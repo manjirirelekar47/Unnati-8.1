@@ -1,0 +1,126 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Devanagari", "Kohinoor Devanagari", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-heading: "Plus Jakarta Sans", "Noto Sans Devanagari", "Kohinoor Devanagari", "Segoe UI", system-ui, sans-serif;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* Warm kraft, terracotta, turmeric & sage palette crafted for high contrast and readability */
+:root {
+  --background: #fbf7f1;
+  --foreground: #2b1f18;
+  --card: #fffdf9;
+  --card-foreground: #2b1f18;
+  --popover: #fffdf9;
+  --popover-foreground: #2b1f18;
+  --primary: #b84a27;
+  --primary-foreground: #fffaf5;
+  --secondary: #f3e6d5;
+  --secondary-foreground: #3e2b20;
+  --muted: #f2eadf;
+  --muted-foreground: #665244;
+  --accent: #e8efe6;
+  --accent-foreground: #244730;
+  --destructive: #b92b27;
+  --border: #e3d4c2;
+  --input: #d9c7b2;
+  --ring: #b84a27;
+  --chart-1: #b84a27;
+  --chart-2: #2e6b46;
+  --chart-3: #c9861f;
+  --chart-4: #7a4b3a;
+  --chart-5: #557a67;
+  --radius: 0.75rem;
+  --sidebar: #f6efe4;
+  --sidebar-foreground: #2b1f18;
+  --sidebar-primary: #b84a27;
+  --sidebar-primary-foreground: #fffaf5;
+  --sidebar-accent: #ebdfd0;
+  --sidebar-accent-foreground: #2b1f18;
+  --sidebar-border: #e3d4c2;
+  --sidebar-ring: #b84a27;
+}
+
+.dark {
+  --background: #1f1713;
+  --foreground: #f8f1e7;
+  --card: #291f19;
+  --card-foreground: #f8f1e7;
+  --popover: #291f19;
+  --popover-foreground: #f8f1e7;
+  --primary: #d96b43;
+  --primary-foreground: #1c120d;
+  --secondary: #382b23;
+  --secondary-foreground: #f5eadc;
+  --muted: #32261f;
+  --muted-foreground: #cab7a6;
+  --accent: #273b2d;
+  --accent-foreground: #d8edd9;
+  --destructive: #e0524d;
+  --border: #47382e;
+  --input: #524136;
+  --ring: #d96b43;
+  --sidebar: #251c16;
+  --sidebar-foreground: #f8f1e7;
+  --sidebar-primary: #d96b43;
+  --sidebar-primary-foreground: #1c120d;
+  --sidebar-accent: #382b23;
+  --sidebar-accent-foreground: #f8f1e7;
+  --sidebar-border: #47382e;
+  --sidebar-ring: #d96b43;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}
