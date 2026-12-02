@@ -1,0 +1,212 @@
+[
+  {
+    "id": "mr-01",
+    "language": "mr",
+    "transcript": "आज मी २५ कापडी पिशव्या शिवल्या",
+    "expected_task": "cotton_bag_stitching",
+    "expected_quantity": 25
+  },
+  {
+    "id": "mr-02",
+    "language": "mr",
+    "transcript": "मी आज ५० पापड लाटले",
+    "expected_task": "papad_rolling",
+    "expected_quantity": 50
+  },
+  {
+    "id": "mr-03",
+    "language": "mr",
+    "transcript": "सकाळी १२ लोणच्याच्या बरण्या भरल्या",
+    "expected_task": "pickle_packaging",
+    "expected_quantity": 12
+  },
+  {
+    "id": "mr-04",
+    "language": "mr",
+    "transcript": "आज १० किलो हळद मसाला दळला",
+    "expected_task": "masala_grinding",
+    "expected_quantity": 10
+  },
+  {
+    "id": "mr-05",
+    "language": "mr",
+    "transcript": "मी ३० पणत्या रंगवल्या",
+    "expected_task": "diya_painting",
+    "expected_quantity": 30
+  },
+  {
+    "id": "mr-06",
+    "language": "mr",
+    "transcript": "आज 18 मेणबत्त्या बनवल्या",
+    "expected_task": "candle_making",
+    "expected_quantity": 18
+  },
+  {
+    "id": "mr-07",
+    "language": "mr",
+    "transcript": "गटासाठी 20 पाकीटे अगरबत्ती वळल्या",
+    "expected_task": "incense_rolling",
+    "expected_quantity": 20
+  },
+  {
+    "id": "mr-08",
+    "language": "mr",
+    "transcript": "आज 6 बांबूच्या टोपल्या विणल्या",
+    "expected_task": "basket_weaving",
+    "expected_quantity": 6
+  },
+  {
+    "id": "mr-09",
+    "language": "mr",
+    "transcript": "मी 4 ब्लाउजवर भरतकाम केले",
+    "expected_task": "embroidery_work",
+    "expected_quantity": 4
+  },
+  {
+    "id": "mr-10",
+    "language": "mr",
+    "transcript": "आज १५ साबण तयार केले",
+    "expected_task": "soap_making",
+    "expected_quantity": 15
+  },
+  {
+    "id": "hi-01",
+    "language": "hi",
+    "transcript": "आज मैंने 20 कपड़े के थैले सिले",
+    "expected_task": "cotton_bag_stitching",
+    "expected_quantity": 20
+  },
+  {
+    "id": "hi-02",
+    "language": "hi",
+    "transcript": "मैंने ६० पापड़ बेले हैं",
+    "expected_task": "papad_rolling",
+    "expected_quantity": 60
+  },
+  {
+    "id": "hi-03",
+    "language": "hi",
+    "transcript": "आज 15 अचार के जार पैक किए",
+    "expected_task": "pickle_packaging",
+    "expected_quantity": 15
+  },
+  {
+    "id": "hi-04",
+    "language": "hi",
+    "transcript": "आज 8 किलो हल्दी मसाला पीसा",
+    "expected_task": "masala_grinding",
+    "expected_quantity": 8
+  },
+  {
+    "id": "hi-05",
+    "language": "hi",
+    "transcript": "मैंने 45 दीये रंगे हैं",
+    "expected_task": "diya_painting",
+    "expected_quantity": 45
+  },
+  {
+    "id": "hi-06",
+    "language": "hi",
+    "transcript": "आज २५ मोमबत्तियां बनाई",
+    "expected_task": "candle_making",
+    "expected_quantity": 25
+  },
+  {
+    "id": "hi-07",
+    "language": "hi",
+    "transcript": "समूह के लिए 30 पैकेट अगरबत्ती बनाई",
+    "expected_task": "incense_rolling",
+    "expected_quantity": 30
+  },
+  {
+    "id": "hi-08",
+    "language": "hi",
+    "transcript": "आज मैंने 5 टोकरी बुनी",
+    "expected_task": "basket_weaving",
+    "expected_quantity": 5
+  },
+  {
+    "id": "hi-09",
+    "language": "hi",
+    "transcript": "मैंने 3 कुर्तों पर कढ़ाई की",
+    "expected_task": "embroidery_work",
+    "expected_quantity": 3
+  },
+  {
+    "id": "hi-10",
+    "language": "hi",
+    "transcript": "आज 24 हस्तनिर्मित साबुन बनाए",
+    "expected_task": "soap_making",
+    "expected_quantity": 24
+  },
+  {
+    "id": "en-01",
+    "language": "en",
+    "transcript": "Stitched 18 cotton bags today",
+    "expected_task": "cotton_bag_stitching",
+    "expected_quantity": 18
+  },
+  {
+    "id": "en-02",
+    "language": "en",
+    "transcript": "Rolled 75 papads in the morning shift",
+    "expected_task": "papad_rolling",
+    "expected_quantity": 75
+  },
+  {
+    "id": "en-03",
+    "language": "en",
+    "transcript": "Packed 14 pickle jars for the local order",
+    "expected_task": "pickle_packaging",
+    "expected_quantity": 14
+  },
+  {
+    "id": "en-04",
+    "language": "en",
+    "transcript": "Ground 6 kg of turmeric masala today",
+    "expected_task": "masala_grinding",
+    "expected_quantity": 6
+  },
+  {
+    "id": "en-05",
+    "language": "en",
+    "transcript": "Painted 40 clay diyas for Diwali",
+    "expected_task": "diya_painting",
+    "expected_quantity": 40
+  },
+  {
+    "id": "en-06",
+    "language": "en",
+    "transcript": "Made 22 candles today",
+    "expected_task": "candle_making",
+    "expected_quantity": 22
+  },
+  {
+    "id": "en-07",
+    "language": "en",
+    "transcript": "Rolled 35 packets of agarbatti",
+    "expected_task": "incense_rolling",
+    "expected_quantity": 35
+  },
+  {
+    "id": "en-08",
+    "language": "en",
+    "transcript": "Wove 7 bamboo baskets for the market",
+    "expected_task": "basket_weaving",
+    "expected_quantity": 7
+  },
+  {
+    "id": "en-09",
+    "language": "en",
+    "transcript": "Finished embroidery on 5 sarees",
+    "expected_task": "embroidery_work",
+    "expected_quantity": 5
+  },
+  {
+    "id": "en-10",
+    "language": "en",
+    "transcript": "Prepared 16 handmade soaps today",
+    "expected_task": "soap_making",
+    "expected_quantity": 16
+  }
+]
