@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { motion, useInView } from "framer-motion";
+import { motion, useInView, useReducedMotion } from "framer-motion";
 
 type ProgressMetricProps = {
   label: string;
@@ -16,11 +16,15 @@ export function ProgressMetric({
 }: ProgressMetricProps) {
   const value = Math.min(100, Math.max(0, Math.round(percent)));
   const segments = 12;
-  const filledCount = Math.round((value / 100) * segments);
+  const filledCount =
+    value === 0
+      ? 0
+      : Math.max(1, Math.min(segments, Math.round((value / 100) * segments)));
   const fill = tone === "plum" ? "bg-ink-plum" : "bg-accent-terracotta";
 
   const barRef = useRef<HTMLDivElement>(null);
-  const isInView = useInView(barRef, { once: true, amount: 0.1 });
+  const isInView = useInView(barRef, { once: true, amount: "some" });
+  const prefersReduced = useReducedMotion();
 
   return (
     <div className="space-y-2">
@@ -44,16 +48,18 @@ export function ProgressMetric({
               key={i}
               className="h-2.5 flex-1 overflow-hidden rounded-full bg-[#F1DED5]"
             >
-              <motion.span
-                initial={{ scaleX: 0 }}
-                animate={{ scaleX: isInView && isFilled ? 1 : 0 }}
-                transition={{
-                  duration: 0.35,
-                  delay: isFilled ? i * 0.025 : 0,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
-                className={`block h-full w-full origin-left rounded-full ${fill}`}
-              />
+              {isFilled && (
+                <motion.span
+                  initial={prefersReduced ? false : { scaleX: 0 }}
+                  animate={{ scaleX: isInView || prefersReduced ? 1 : 0 }}
+                  transition={{
+                    duration: prefersReduced ? 0 : 0.32,
+                    delay: prefersReduced ? 0 : i * 0.025,
+                    ease: [0.22, 1, 0.36, 1],
+                  }}
+                  className={`block h-full w-full origin-left rounded-full ${fill}`}
+                />
+              )}
             </div>
           );
         })}
