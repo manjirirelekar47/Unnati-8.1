@@ -143,12 +143,12 @@ export default function LandingPage() {
     <div className="bg-canvas-peach">
       {/* 1. Peach (#F7EAE1) — Hero with 3-panel slanted/arched collage + 4 category pills */}
       <section aria-labelledby="hero-heading" className="bg-canvas-peach">
-        <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-12 sm:px-6 md:py-16 lg:grid-cols-12 lg:gap-12 lg:px-8 lg:py-20">
+        <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-12 sm:px-6 md:py-16 lg:grid-cols-12 lg:gap-10 lg:px-8 lg:py-20">
           <motion.div
             variants={HERO_CONTAINER_VARIANTS}
             initial="hidden"
             animate="visible"
-            className="space-y-6 lg:col-span-6"
+            className="space-y-6 lg:col-span-5"
           >
             <motion.p
               variants={HERO_ITEM_VARIANTS}
@@ -193,7 +193,7 @@ export default function LandingPage() {
             </motion.div>
           </motion.div>
 
-          <div className="space-y-5 lg:col-span-6">
+          <div className="space-y-5 lg:col-span-7">
             <AsymmetricPhotoFrame
               panels={[
                 {

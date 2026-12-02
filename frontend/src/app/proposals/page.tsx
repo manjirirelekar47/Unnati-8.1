@@ -311,14 +311,14 @@ export default function ProposalsPage() {
                     </div>
                   )}
 
-                  <div className="grid items-center gap-4 pt-1 md:grid-cols-12">
+                  <div className="grid items-center gap-5 pt-2 md:grid-cols-12">
                     <div className="md:col-span-7">
                       <ProgressMetric
                         label={`Group replies (${proposal.approvalsReceived} of ${proposal.approvalsRequired} needed)`}
                         percent={quorumPct}
                         tone="plum"
                       />
-                      <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <p className="mt-2.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                         <Clock className="size-3.5" />
                         <span>
                           Open until {formatShortDate(proposal.expiresAt, locale)} · Silence never counts as approval
@@ -326,7 +326,7 @@ export default function ProposalsPage() {
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap justify-end gap-2 md:col-span-5">
+                    <div className="flex flex-wrap justify-end gap-2.5 md:col-span-5">
                       {proposal.status === "pending" && (
                         <>
                           <Button

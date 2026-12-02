@@ -31,9 +31,9 @@ export function AsymmetricPhotoFrame(props: AsymmetricPhotoFrameProps) {
         />
 
         {/* Cohesive 3-panel fanned cutout collage */}
-        <div className="flex items-center justify-center -space-x-2 px-1 md:-space-x-3">
+        <div className="flex items-center justify-center -space-x-1.5 px-2 sm:-space-x-2.5">
           {/* Left panel (Garments) */}
-          <div className="w-[34%] shrink-0 -rotate-2 md:-rotate-3">
+          <div className="w-[33.5%] shrink-0 -rotate-2 md:-rotate-3">
             <div className="collage-card collage-card-left relative aspect-[3/4] overflow-hidden rounded-[40px_16px_16px_40px] border-4 border-canvas-peach bg-surface-ivory">
               <Image
                 src={left.src}
@@ -47,21 +47,21 @@ export function AsymmetricPhotoFrame(props: AsymmetricPhotoFrameProps) {
           </div>
 
           {/* Center panel (Food products) */}
-          <div className="relative z-10 w-[37%] shrink-0 -translate-y-2">
+          <div className="relative z-10 w-[36%] shrink-0 -translate-y-2">
             <div className="collage-card collage-card-center relative aspect-[3/4.2] overflow-hidden rounded-[36px] border-4 border-canvas-peach bg-surface-ivory shadow-md shadow-[#4E1A2B]/10">
               <Image
                 src={center.src}
                 alt={center.alt}
                 fill
                 priority
-                sizes="(max-width: 768px) 37vw, 20vw"
+                sizes="(max-width: 768px) 36vw, 20vw"
                 className="object-cover object-top"
               />
             </div>
           </div>
 
           {/* Right panel (Handmade crafts) */}
-          <div className="w-[34%] shrink-0 rotate-2 md:rotate-3">
+          <div className="w-[33.5%] shrink-0 rotate-2 md:rotate-3">
             <div className="collage-card collage-card-right relative aspect-[3/4] overflow-hidden rounded-[16px_40px_40px_16px] border-4 border-canvas-peach bg-surface-ivory">
               <Image
                 src={right.src}
