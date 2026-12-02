@@ -1,0 +1,122 @@
+[
+  {
+    "id": "rag-01",
+    "category": "buyer_spec",
+    "language": "en",
+    "query": "What fabric GSM and cotton type are required for the cotton tote bags?",
+    "expected_doc_id": "doc_buyer_spec_cotton_bags",
+    "expected_keywords": ["240 GSM", "organic cotton"]
+  },
+  {
+    "id": "rag-02",
+    "category": "buyer_spec",
+    "language": "en",
+    "query": "What are the exact bag dimensions and tolerance for the tote bag order?",
+    "expected_doc_id": "doc_buyer_spec_cotton_bags",
+    "expected_keywords": ["38 cm", "42 cm", "0.5 cm"]
+  },
+  {
+    "id": "rag-03",
+    "category": "buyer_spec",
+    "language": "en",
+    "query": "What is the minimum stitching density SPI and thread type required?",
+    "expected_doc_id": "doc_buyer_spec_cotton_bags",
+    "expected_keywords": ["10 stitches", "3-ply"]
+  },
+  {
+    "id": "rag-04",
+    "category": "buyer_spec",
+    "language": "en",
+    "query": "How much weight must the handle strap pull test hold?",
+    "expected_doc_id": "doc_buyer_spec_cotton_bags",
+    "expected_keywords": ["5 kg", "20 bags"]
+  },
+  {
+    "id": "rag-05",
+    "category": "buyer_spec",
+    "language": "en",
+    "query": "How should finished cotton tote bags be packaged before dispatch?",
+    "expected_doc_id": "doc_buyer_spec_cotton_bags",
+    "expected_keywords": ["bundles of 10", "kraft paper"]
+  },
+  {
+    "id": "rag-06",
+    "category": "group_rules",
+    "language": "en",
+    "query": "What are the default fairness weights for SHG work allocation?",
+    "expected_doc_id": "doc_group_rules",
+    "expected_keywords": ["40%", "35%", "25%"]
+  },
+  {
+    "id": "rag-07",
+    "category": "group_rules",
+    "language": "en",
+    "query": "Do rework or rejected units count toward member payout?",
+    "expected_doc_id": "doc_group_rules",
+    "expected_keywords": ["Grade A", "never count"]
+  },
+  {
+    "id": "rag-08",
+    "category": "group_rules",
+    "language": "en",
+    "query": "How many members must approve a payout and does silence count as consent?",
+    "expected_doc_id": "doc_group_rules",
+    "expected_keywords": ["50%", "YES 1"]
+  },
+  {
+    "id": "rag-09",
+    "category": "group_rules",
+    "language": "en",
+    "query": "Within how many hours can a member raise a payout dispute?",
+    "expected_doc_id": "doc_group_rules",
+    "expected_keywords": ["48 hours", "dispute"]
+  },
+  {
+    "id": "rag-10",
+    "category": "wage_notification",
+    "language": "en",
+    "query": "What is the official minimum daily wage floor for semi-skilled garment workers?",
+    "expected_doc_id": "doc_wage_notification",
+    "expected_keywords": ["480.00", "Semi-skilled"]
+  },
+  {
+    "id": "rag-11",
+    "category": "wage_notification",
+    "language": "en",
+    "query": "What is the daily wage floor for skilled master tailors and what is the notification ID?",
+    "expected_doc_id": "doc_wage_notification",
+    "expected_keywords": ["540.00", "MH-MWA-2026-GARMENT-Z2"]
+  },
+  {
+    "id": "rag-12",
+    "category": "wage_notification",
+    "language": "en",
+    "query": "How many working hours are in a standard person-day in the wage notification?",
+    "expected_doc_id": "doc_wage_notification",
+    "expected_keywords": ["8 working hours", "person-day"]
+  },
+  {
+    "id": "rag-13",
+    "category": "faq_mr",
+    "language": "mr",
+    "query": "ऑफलाइन मोड मध्ये नोंदवलेले काम सिंक कसे होते आणि Saved Offline बॅज काय दाखवतो?",
+    "expected_doc_id": "doc_faq_mr_hi",
+    "expected_keywords": ["Saved Offline"]
+  },
+  {
+    "id": "rag-14",
+    "category": "faq_mr",
+    "language": "mr",
+    "query": "गटाचे पेमेंट मंजूर करण्यासाठी कोणता संदेश पाठवावा लागतो?",
+    "expected_doc_id": "doc_faq_mr_hi",
+    "expected_keywords": ["YES 1", "NO 2"]
+  },
+  {
+    "id": "rag-15",
+    "category": "faq_hi",
+    "language": "hi",
+    "query": "सदस्य आवाज या कीपैड से काम कैसे दर्ज कर सकते हैं?",
+    "expected_doc_id": "doc_faq_mr_hi",
+    "expected_keywords": ["थैले"]
+  }
+]

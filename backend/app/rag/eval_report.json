@@ -1,0 +1,256 @@
+{
+  "timestamp_utc": "2026-12-02T07:51:07.110444+00:00",
+  "dataset_path": "C:\\Users\\Samruddhi G\\Downloads\\UNNATI\\backend\\app\\rag\\eval_dataset.json",
+  "summary": {
+    "total": 15,
+    "doc_hits": 15,
+    "citation_hits": 15,
+    "keyword_hits": 15,
+    "hit_rate": 1.0,
+    "citation_rate": 1.0,
+    "keyword_match_rate": 1.0
+  },
+  "results": [
+    {
+      "id": "rag-01",
+      "category": "buyer_spec",
+      "query": "What fabric GSM and cotton type are required for the cotton tote bags?",
+      "expected_doc_id": "doc_buyer_spec_cotton_bags",
+      "retrieved_doc_ids": [
+        "doc_buyer_spec_cotton_bags",
+        "doc_buyer_spec_cotton_bags",
+        "doc_buyer_spec_cotton_bags",
+        "doc_buyer_spec_cotton_bags"
+      ],
+      "doc_hit": true,
+      "has_citations": true,
+      "keyword_hit": true,
+      "top_score": 0.4124,
+      "answer": "Fabric grade: 100% unbleached organic cotton canvas, minimum 240 GSM weight. [doc_buyer_spec_cotton_bags · Before Production Checkpoint] Order size: 100 finished cotton tote bags. [doc_buyer_spec_cotton_bags · Buyer Specification: Cotton Tote Bags (100 Units)] Strap pull test: Inspect 1 sample from every batch of 20 bags for a 5 kg load hold without seam tearing. [doc_buyer_spec_cotton_bags · During Production Checkpoint]"
+    },
+    {
+      "id": "rag-02",
+      "category": "buyer_spec",
+      "query": "What are the exact bag dimensions and tolerance for the tote bag order?",
+      "expected_doc_id": "doc_buyer_spec_cotton_bags",
+      "retrieved_doc_ids": [
+        "doc_buyer_spec_cotton_bags",
+        "doc_wage_notification",
+        "doc_group_rules",
+        "doc_buyer_spec_cotton_bags"
+      ],
+      "doc_hit": true,
+      "has_citations": true,
+      "keyword_hit": true,
+      "top_score": 0.3097,
+      "answer": "Dimensions: 38 cm width x 42 cm height x 10 cm gusset (tolerance +/- 0.5 cm). [doc_buyer_spec_cotton_bags · Before Production Checkpoint] Before accepting any bulk order, the Fair-Cost Calculator checks total labour cost divided by estimated person-days against the statutory daily floor. [doc_wage_notification · Underpricing & Wage-Floor Guardrail] If the effective daily wage falls below INR 480.00/day for semi-skilled work or INR 540.00/day for skilled work, UNNATI raises a Minimum-Wage Floor Warning so the group never subsidizes underpriced buyer offers out of women's wages. [doc_wage_notification · Underpricing & Wage-Floor Guardrail]"
+    },
+    {
+      "id": "rag-03",
+      "category": "buyer_spec",
+      "query": "What is the minimum stitching density SPI and thread type required?",
+      "expected_doc_id": "doc_buyer_spec_cotton_bags",
+      "retrieved_doc_ids": [
+        "doc_buyer_spec_cotton_bags",
+        "doc_wage_notification",
+        "doc_group_rules",
+        "doc_wage_notification"
+      ],
+      "doc_hit": true,
+      "has_citations": true,
+      "keyword_hit": true,
+      "top_score": 0.3923,
+      "answer": "Stitching density: Minimum 10 stitches per inch (SPI) on main body seams using 3-ply cotton thread. [doc_buyer_spec_cotton_bags · During Production Checkpoint] Semi-skilled stitching and finishing worker: INR 480.00 per day (INR 60.00 per hour). [doc_wage_notification · Statutory Daily and Hourly Wage Floors] Leader overrides: The leader may adjust recommended quantities, and every manual edit is recorded in the audit log with a reason. [doc_group_rules · Group Membership & Fair Work Allocation Rules]"
+    },
+    {
+      "id": "rag-04",
+      "category": "buyer_spec",
+      "query": "How much weight must the handle strap pull test hold?",
+      "expected_doc_id": "doc_buyer_spec_cotton_bags",
+      "retrieved_doc_ids": [
+        "doc_buyer_spec_cotton_bags",
+        "doc_buyer_spec_cotton_bags"
+      ],
+      "doc_hit": true,
+      "has_citations": true,
+      "keyword_hit": true,
+      "top_score": 0.3616,
+      "answer": "Strap pull test: Inspect 1 sample from every batch of 20 bags for a 5 kg load hold without seam tearing. [doc_buyer_spec_cotton_bags · During Production Checkpoint] Handle straps: Two shoulder straps of 60 cm length x 3 cm width, cross-stitched at anchor points. [doc_buyer_spec_cotton_bags · Before Production Checkpoint] Overlock finishing: All inner raw edges must be overlocked so threads do not fray. [doc_buyer_spec_cotton_bags · During Production Checkpoint]"
+    },
+    {
+      "id": "rag-05",
+      "category": "buyer_spec",
+      "query": "How should finished cotton tote bags be packaged before dispatch?",
+      "expected_doc_id": "doc_buyer_spec_cotton_bags",
+      "retrieved_doc_ids": [
+        "doc_buyer_spec_cotton_bags",
+        "doc_buyer_spec_cotton_bags",
+        "doc_buyer_spec_cotton_bags",
+        "doc_faq_mr_hi"
+      ],
+      "doc_hit": true,
+      "has_citations": true,
+      "keyword_hit": true,
+      "top_score": 0.4599,
+      "answer": "Order size: 100 finished cotton tote bags. [doc_buyer_spec_cotton_bags · Buyer Specification: Cotton Tote Bags (100 Units)] Packaging: Pack in bundles of 10 bags inside moisture-resistant kraft paper wraps with batch tag. [doc_buyer_spec_cotton_bags · Before Dispatch Checkpoint & Packaging] Accepted quantity rule: Dispatch is allowed only when Grade A accepted quantity reaches 100 units. [doc_buyer_spec_cotton_bags · Before Dispatch Checkpoint & Packaging]"
+    },
+    {
+      "id": "rag-06",
+      "category": "group_rules",
+      "query": "What are the default fairness weights for SHG work allocation?",
+      "expected_doc_id": "doc_group_rules",
+      "retrieved_doc_ids": [
+        "doc_group_rules",
+        "doc_wage_notification",
+        "doc_group_rules"
+      ],
+      "doc_hit": true,
+      "has_citations": true,
+      "keyword_hit": true,
+      "top_score": 0.5326,
+      "answer": "Work allocation weights: Default fairness weighting is 40% skill match, 35% available capacity, and 25% workload balance. [doc_group_rules · Group Membership & Fair Work Allocation Rules] If the effective daily wage falls below INR 480.00/day for semi-skilled work or INR 540.00/day for skilled work, UNNATI raises a Minimum-Wage Floor Warning so the group never subsidizes underpriced buyer offers out of women's wages. [doc_wage_notification · Underpricing & Wage-Floor Guardrail] Disputes: A member may raise a payout or work-log question within 48 hours of batch inspection, and the leader must record a resolution reason. [doc_group_rules · Quality, Rework & Payout Calculation Rules]"
+    },
+    {
+      "id": "rag-07",
+      "category": "group_rules",
+      "query": "Do rework or rejected units count toward member payout?",
+      "expected_doc_id": "doc_group_rules",
+      "retrieved_doc_ids": [
+        "doc_group_rules",
+        "doc_group_rules",
+        "doc_buyer_spec_cotton_bags",
+        "doc_buyer_spec_cotton_bags"
+      ],
+      "doc_hit": true,
+      "has_citations": true,
+      "keyword_hit": true,
+      "top_score": 0.586,
+      "answer": "Rework and rejected units never count as payable accepted quantity until repaired and re-approved. [doc_group_rules · Quality, Rework & Payout Calculation Rules] Accepted-only pay rule: Member piece-rate payouts are calculated strictly from Grade A accepted units. [doc_group_rules · Quality, Rework & Payout Calculation Rules] Four-stage payout stepper: Every member sees Work done -> Quality passed -> Buyer paid -> Payout approved. [doc_group_rules · Quality, Rework & Payout Calculation Rules]"
+    },
+    {
+      "id": "rag-08",
+      "category": "group_rules",
+      "query": "How many members must approve a payout and does silence count as consent?",
+      "expected_doc_id": "doc_group_rules",
+      "retrieved_doc_ids": [
+        "doc_group_rules",
+        "doc_group_rules",
+        "doc_buyer_spec_cotton_bags",
+        "doc_faq_mr_hi"
+      ],
+      "doc_hit": true,
+      "has_citations": true,
+      "keyword_hit": true,
+      "top_score": 0.4658,
+      "answer": "Silence is never consent: A payout request passes only when strictly more than 50% of eligible members (>50% majority quorum) explicitly reply YES 1 within the 24-hour approval window. [doc_group_rules · Group Approval & Quorum Rules] Disputes: A member may raise a payout or work-log question within 48 hours of batch inspection, and the leader must record a resolution reason. [doc_group_rules · Quality, Rework & Payout Calculation Rules] Non-replies, expired windows, and unclear messages never auto-approve a payout. [doc_group_rules · Group Approval & Quorum Rules]"
+    },
+    {
+      "id": "rag-09",
+      "category": "group_rules",
+      "query": "Within how many hours can a member raise a payout dispute?",
+      "expected_doc_id": "doc_group_rules",
+      "retrieved_doc_ids": [
+        "doc_group_rules",
+        "doc_group_rules"
+      ],
+      "doc_hit": true,
+      "has_citations": true,
+      "keyword_hit": true,
+      "top_score": 0.4897,
+      "answer": "Disputes: A member may raise a payout or work-log question within 48 hours of batch inspection, and the leader must record a resolution reason. [doc_group_rules · Quality, Rework & Payout Calculation Rules] Silence is never consent: A payout request passes only when strictly more than 50% of eligible members (>50% majority quorum) explicitly reply YES 1 within the 24-hour approval window. [doc_group_rules · Group Approval & Quorum Rules] Accepted-only pay rule: Member piece-rate payouts are calculated strictly from Grade A accepted units. [doc_group_rules · Quality, Rework & Payout Calculation Rules]"
+    },
+    {
+      "id": "rag-10",
+      "category": "wage_notification",
+      "query": "What is the official minimum daily wage floor for semi-skilled garment workers?",
+      "expected_doc_id": "doc_wage_notification",
+      "retrieved_doc_ids": [
+        "doc_wage_notification",
+        "doc_wage_notification",
+        "doc_wage_notification"
+      ],
+      "doc_hit": true,
+      "has_citations": true,
+      "keyword_hit": true,
+      "top_score": 0.6555,
+      "answer": "If the effective daily wage falls below INR 480.00/day for semi-skilled work or INR 540.00/day for skilled work, UNNATI raises a Minimum-Wage Floor Warning so the group never subsidizes underpriced buyer offers out of women's wages. [doc_wage_notification · Underpricing & Wage-Floor Guardrail] Before accepting any bulk order, the Fair-Cost Calculator checks total labour cost divided by estimated person-days against the statutory daily floor. [doc_wage_notification · Underpricing & Wage-Floor Guardrail] Semi-skilled stitching and finishing worker: INR 480.00 per day (INR 60.00 per hour). [doc_wage_notification · Statutory Daily and Hourly Wage Floors]"
+    },
+    {
+      "id": "rag-11",
+      "category": "wage_notification",
+      "query": "What is the daily wage floor for skilled master tailors and what is the notification ID?",
+      "expected_doc_id": "doc_wage_notification",
+      "retrieved_doc_ids": [
+        "doc_wage_notification",
+        "doc_wage_notification",
+        "doc_wage_notification",
+        "doc_group_rules"
+      ],
+      "doc_hit": true,
+      "has_citations": true,
+      "keyword_hit": true,
+      "top_score": 0.4831,
+      "answer": "If the effective daily wage falls below INR 480.00/day for semi-skilled work or INR 540.00/day for skilled work, UNNATI raises a Minimum-Wage Floor Warning so the group never subsidizes underpriced buyer offers out of women's wages. [doc_wage_notification · Underpricing & Wage-Floor Guardrail] Skilled master tailor and pattern cutter: INR 540.00 per day (INR 67.50 per hour). [doc_wage_notification · Statutory Daily and Hourly Wage Floors] Before accepting any bulk order, the Fair-Cost Calculator checks total labour cost divided by estimated person-days against the statutory daily floor. [doc_wage_notification · Underpricing & Wage-Floor Guardrail]"
+    },
+    {
+      "id": "rag-12",
+      "category": "wage_notification",
+      "query": "How many working hours are in a standard person-day in the wage notification?",
+      "expected_doc_id": "doc_wage_notification",
+      "retrieved_doc_ids": [
+        "doc_wage_notification",
+        "doc_wage_notification",
+        "doc_group_rules",
+        "doc_group_rules"
+      ],
+      "doc_hit": true,
+      "has_citations": true,
+      "keyword_hit": true,
+      "top_score": 0.4627,
+      "answer": "Standard workday: 8 working hours per person-day. [doc_wage_notification · Official Minimum Wage Floor Schedule (Garments & Tailoring, Zone II)] If the effective daily wage falls below INR 480.00/day for semi-skilled work or INR 540.00/day for skilled work, UNNATI raises a Minimum-Wage Floor Warning so the group never subsidizes underpriced buyer offers out of women's wages. [doc_wage_notification · Underpricing & Wage-Floor Guardrail] Before accepting any bulk order, the Fair-Cost Calculator checks total labour cost divided by estimated person-days against the statutory daily floor. [doc_wage_notification · Underpricing & Wage-Floor Guardrail]"
+    },
+    {
+      "id": "rag-13",
+      "category": "faq_mr",
+      "query": "ऑफलाइन मोड मध्ये नोंदवलेले काम सिंक कसे होते आणि Saved Offline बॅज काय दाखवतो?",
+      "expected_doc_id": "doc_faq_mr_hi",
+      "retrieved_doc_ids": [
+        "doc_faq_mr_hi",
+        "doc_faq_mr_hi"
+      ],
+      "doc_hit": true,
+      "has_citations": true,
+      "keyword_hit": true,
+      "top_score": 0.5807,
+      "answer": "ऑफलाइन मोड (Saved Offline): इंटरनेट नसताना नोंदवलेले काम फोनमध्ये सुरक्षित जतन होते आणि 'Saved Offline' बॅज दिसतो. [doc_faq_mr_hi · कामाची नोंद आणि ऑफलाइन वापर (Marathi FAQ)] ऑफलाइन बैज: नेटवर्क न होने पर काम फोन में सेव हो जाता है और इंटरनेट आने पर बिना डुप्लीकेट के सिंक होता है। [doc_faq_mr_hi · कार्य लॉग और भुगतान नियम (Hindi FAQ)] नेटवर्क आल्यावर ते आपोआप एकदाच सिंक होते, दुहेरी नोंद होत नाही. [doc_faq_mr_hi · कामाची नोंद आणि ऑफलाइन वापर (Marathi FAQ)]"
+    },
+    {
+      "id": "rag-14",
+      "category": "faq_mr",
+      "query": "गटाचे पेमेंट मंजूर करण्यासाठी कोणता संदेश पाठवावा लागतो?",
+      "expected_doc_id": "doc_faq_mr_hi",
+      "retrieved_doc_ids": [
+        "doc_faq_mr_hi"
+      ],
+      "doc_hit": true,
+      "has_citations": true,
+      "keyword_hit": true,
+      "top_score": 0.5091,
+      "answer": "पेमेंट मंजुरी (YES 1 / NO 2): गटाचे पेमेंट मंजूर करण्यासाठी सदस्यांनी YES 1 (होय) किंवा NO 2 (नाही) असा संदेश पाठवावा. [doc_faq_mr_hi · कामाची नोंद आणि ऑफलाइन वापर (Marathi FAQ)] कामाची नोंद कशी करावी: सदस्य आवाजात (Voice) किंवा कीपॅडवर संख्या टाकून दररोजचे काम नोंदवू शकतात. [doc_faq_mr_hi · कामाची नोंद आणि ऑफलाइन वापर (Marathi FAQ)] उदाहरणार्थ \"आज मी १५ कापडी पिशव्या शिवल्या\". [doc_faq_mr_hi · कामाची नोंद आणि ऑफलाइन वापर (Marathi FAQ)]"
+    },
+    {
+      "id": "rag-15",
+      "category": "faq_hi",
+      "query": "सदस्य आवाज या कीपैड से काम कैसे दर्ज कर सकते हैं?",
+      "expected_doc_id": "doc_faq_mr_hi",
+      "retrieved_doc_ids": [
+        "doc_faq_mr_hi"
+      ],
+      "doc_hit": true,
+      "has_citations": true,
+      "keyword_hit": true,
+      "top_score": 0.6626,
+      "answer": "कार्य कैसे दर्ज करें: सदस्य आवाज बोलकर या कीपैड से काम दर्ज कर सकते हैं, जैसे \"आज मैंने 15 कपड़े के थैले सिले\"। [doc_faq_mr_hi · कार्य लॉग और भुगतान नियम (Hindi FAQ)] ऑफलाइन बैज: नेटवर्क न होने पर काम फोन में सेव हो जाता है और इंटरनेट आने पर बिना डुप्लीकेट के सिंक होता है। [doc_faq_mr_hi · कार्य लॉग और भुगतान नियम (Hindi FAQ)] भुगतान स्वीकृति: समूह भुगतान के लिए YES 1 या NO 2 से जवाब देना जरूरी है। [doc_faq_mr_hi · कार्य लॉग और भुगतान नियम (Hindi FAQ)]"
+    }
+  ]
+}
