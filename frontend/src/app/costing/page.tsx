@@ -1,5 +1,883 @@
-import { ModulePlaceholder } from "@/components/layout/ModulePlaceholder";
+"use client";
+
+import React, { useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  Calculator,
+  CheckCircle2,
+  History,
+  Plus,
+  RotateCcw,
+  Save,
+  Send,
+  ShieldAlert,
+  Trash2,
+} from "lucide-react";
+import { OfflineQueueBanner } from "@/components/offline/OfflineQueueBanner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+import { apiRequest, isMockModeEnabled } from "@/lib/api";
+import { COSTING_ALLOCATION_COPY } from "@/lib/costing-allocation-i18n";
+import {
+  calculateCostEstimate,
+  formatInr,
+  GOLDEN_COST_PRESET,
+  WAGE_FLOOR_SCHEDULE,
+  WAGE_NOTIFICATION_ID,
+  type CostCalculatorInput,
+  type LabourMode,
+  type MaterialItemInput,
+  type PricingMode,
+  type SkillLevel,
+} from "@/lib/engines";
+import { useI18n } from "@/lib/i18n";
+import { enqueueOfflineItem } from "@/lib/offline-queue";
+import { useRole } from "@/lib/role-context";
+
+interface SavedCostSnapshot {
+  version: number;
+  createdAt: string;
+  orderName: string;
+  orderQuantity: number;
+  totalCost: number;
+  recommendedPrice: number;
+  buyerOffer: number | null;
+  status: string;
+}
+
+const EMPTY_PRESET: CostCalculatorInput = {
+  orderName: "New SHG Bulk Order",
+  orderQuantity: 50,
+  materials: [
+    { id: "mat-blank-1", name: "Raw Material", quantity: 50, unit: "units", rate: 60 },
+  ],
+  labourMode: "fixed",
+  labourTotal: 3500,
+  pieceRate: 70,
+  labourHours: 56,
+  hourlyRate: 62.5,
+  packagingCost: 250,
+  transportCost: 300,
+  utilitiesCost: 0,
+  sharedOverheadCost: 500,
+  expectedWastagePct: 0,
+  pricingMode: "markup",
+  targetPct: 20,
+  buyerOffer: null,
+  estimatedPersonDays: 7,
+  skillLevel: "semi_skilled",
+};
 
 export default function CostingPage() {
-  return <ModulePlaceholder routeHref="/costing" />;
+  const { locale } = useI18n();
+  const { role } = useRole();
+  const copy = COSTING_ALLOCATION_COPY[locale].costing;
+
+  const [form, setForm] = useState<CostCalculatorInput>(GOLDEN_COST_PRESET);
+  const [simulatedOffline, setSimulatedOffline] = useState(false);
+  const [snapshots, setSnapshots] = useState<SavedCostSnapshot[]>([
+    {
+      version: 1,
+      createdAt: "Seeded Golden Scenario",
+      orderName: GOLDEN_COST_PRESET.orderName,
+      orderQuantity: 100,
+      totalCost: 17000,
+      recommendedPrice: 20400,
+      buyerOffer: 19000,
+      status: "below_target",
+    },
+  ]);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  const result = useMemo(() => calculateCostEstimate(form), [form]);
+
+  const updateMaterial = (id: string, patch: Partial<MaterialItemInput>) => {
+    setForm((prev) => ({
+      ...prev,
+      materials: prev.materials.map((m) => (m.id === id ? { ...m, ...patch } : m)),
+    }));
+  };
+
+  const addMaterial = () => {
+    setForm((prev) => ({
+      ...prev,
+      materials: [
+        ...prev.materials,
+        {
+          id: `mat-${Date.now()}`,
+          name: "Thread & Accessories",
+          quantity: prev.orderQuantity,
+          unit: "sets",
+          rate: 5,
+        },
+      ],
+    }));
+  };
+
+  const removeMaterial = (id: string) => {
+    setForm((prev) => ({
+      ...prev,
+      materials:
+        prev.materials.length > 1
+          ? prev.materials.filter((m) => m.id !== id)
+          : prev.materials,
+    }));
+  };
+
+  const handleSaveSnapshot = async () => {
+    const nextVersion = snapshots.length + 1;
+    const snapshot: SavedCostSnapshot = {
+      version: nextVersion,
+      createdAt: new Date().toLocaleTimeString(),
+      orderName: form.orderName,
+      orderQuantity: form.orderQuantity,
+      totalCost: result.totalCost,
+      recommendedPrice: result.recommendedPrice,
+      buyerOffer: form.buyerOffer,
+      status: result.buyerOfferAnalysis?.status ?? "no_offer",
+    };
+    setSnapshots((prev) => [snapshot, ...prev]);
+
+    const offline = simulatedOffline || (typeof navigator !== "undefined" && !navigator.onLine);
+    if (offline) {
+      await enqueueOfflineItem({
+        actionType: "cost_snapshot",
+        endpoint: "/api/costing/snapshots",
+        payload: { ...snapshot, breakdown: result },
+      });
+      setStatusMessage(`Snapshot v${nextVersion} saved offline — queued for sync.`);
+      return;
+    }
+
+    if (!isMockModeEnabled()) {
+      await apiRequest("/api/costing/snapshots", {
+        method: "POST",
+        body: { ...snapshot, breakdown: result },
+        role,
+        locale,
+      });
+    }
+    setStatusMessage(`Saved cost snapshot v${nextVersion} (₹${formatInr(result.totalCost)}).`);
+  };
+
+  const handleCreateProposal = async () => {
+    const payload = {
+      type: "pricing_quote",
+      orderName: form.orderName,
+      orderQuantity: form.orderQuantity,
+      totalCost: result.totalCost.toFixed(2),
+      recommendedPrice: result.recommendedPrice.toFixed(2),
+      buyerOffer: form.buyerOffer !== null ? form.buyerOffer.toFixed(2) : null,
+      warnings: [
+        result.buyerOfferAnalysis?.status === "below_cost"
+          ? "Buyer offer is below total order cost."
+          : result.buyerOfferAnalysis?.status === "below_target"
+          ? "Buyer offer is below target profit margin."
+          : null,
+        result.wageFloorCheck?.isBelowFloor
+          ? `Effective daily wage ₹${formatInr(result.wageFloorCheck.effectiveDailyWage)} is below floor.`
+          : null,
+      ].filter(Boolean),
+    };
+
+    const offline = simulatedOffline || (typeof navigator !== "undefined" && !navigator.onLine);
+    if (offline) {
+      await enqueueOfflineItem({
+        actionType: "cost_snapshot",
+        endpoint: "/api/proposals",
+        payload,
+      });
+      setStatusMessage("Pricing proposal saved offline and will sync automatically.");
+      return;
+    }
+
+    if (!isMockModeEnabled()) {
+      await apiRequest("/api/proposals", {
+        method: "POST",
+        body: payload,
+        role,
+        locale,
+      });
+    }
+    setStatusMessage(
+      `Pricing proposal created for ${form.orderName} (Quote ₹${formatInr(result.recommendedPrice)}).`
+    );
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex items-start gap-3">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-secondary text-primary">
+            <Calculator className="size-6" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+              {copy.title}
+            </h1>
+            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{copy.subtitle}</p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            className="h-11 rounded-xl"
+            onClick={() => setForm(GOLDEN_COST_PRESET)}
+            data-testid="load-golden-preset-btn"
+          >
+            {copy.loadGolden}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="lg"
+            className="h-11 rounded-xl"
+            onClick={() => setForm(EMPTY_PRESET)}
+          >
+            <RotateCcw className="size-4" />
+            {copy.resetBlank}
+          </Button>
+        </div>
+      </div>
+
+      <OfflineQueueBanner
+        simulatedOffline={simulatedOffline}
+        onToggleSimulatedOffline={setSimulatedOffline}
+      />
+
+      {statusMessage && (
+        <div
+          data-testid="costing-status-banner"
+          className="flex items-center gap-2 rounded-xl border border-[#BDD3B9] bg-[#E6EFE4] px-4 py-3 text-sm font-medium text-[#244D32]"
+        >
+          <CheckCircle2 className="size-4 shrink-0" />
+          <span>{statusMessage}</span>
+        </div>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Left: Cost Inputs */}
+        <div className="space-y-5 lg:col-span-7">
+          {/* Order Details */}
+          <Card className="border-border bg-card shadow-xs">
+            <CardHeader>
+              <CardTitle>{copy.orderDetails}</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-4 sm:grid-cols-3">
+              <div className="sm:col-span-2">
+                <label className="text-xs font-semibold text-muted-foreground" htmlFor="order-name">
+                  {copy.orderName}
+                </label>
+                <input
+                  id="order-name"
+                  type="text"
+                  value={form.orderName}
+                  onChange={(e) => setForm((p) => ({ ...p, orderName: e.target.value }))}
+                  className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground" htmlFor="order-qty">
+                  {copy.orderQty}
+                </label>
+                <input
+                  id="order-qty"
+                  type="number"
+                  min={1}
+                  value={form.orderQuantity}
+                  onChange={(e) =>
+                    setForm((p) => ({ ...p, orderQuantity: Math.max(1, Number(e.target.value) || 1) }))
+                  }
+                  className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Raw Materials */}
+          <Card className="border-border bg-card shadow-xs">
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div>
+                <CardTitle>{copy.materialsTitle}</CardTitle>
+                <CardDescription>
+                  Total: ₹{formatInr(result.totalMaterialCost)}
+                </CardDescription>
+              </div>
+              <Button type="button" variant="outline" size="sm" className="h-9 rounded-xl" onClick={addMaterial}>
+                <Plus className="size-4" />
+                {copy.addMaterial}
+              </Button>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {form.materials.map((item) => (
+                <div
+                  key={item.id}
+                  className="grid items-end gap-2 rounded-xl border border-border bg-muted/30 p-3 sm:grid-cols-12"
+                >
+                  <div className="sm:col-span-5">
+                    <label className="text-[11px] font-medium text-muted-foreground">Item</label>
+                    <input
+                      type="text"
+                      value={item.name}
+                      onChange={(e) => updateMaterial(item.id, { name: e.target.value })}
+                      className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-2.5 text-sm"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="text-[11px] font-medium text-muted-foreground">Qty</label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.5"
+                      value={item.quantity}
+                      onChange={(e) =>
+                        updateMaterial(item.id, { quantity: Number(e.target.value) || 0 })
+                      }
+                      className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-2.5 text-sm font-mono"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="text-[11px] font-medium text-muted-foreground">Unit</label>
+                    <input
+                      type="text"
+                      value={item.unit}
+                      onChange={(e) => updateMaterial(item.id, { unit: e.target.value })}
+                      className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-2.5 text-sm"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="text-[11px] font-medium text-muted-foreground">Rate (₹)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.5"
+                      value={item.rate}
+                      onChange={(e) =>
+                        updateMaterial(item.id, { rate: Number(e.target.value) || 0 })
+                      }
+                      className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-2.5 text-sm font-mono"
+                    />
+                  </div>
+                  <div className="flex justify-end sm:col-span-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Remove ${item.name}`}
+                      onClick={() => removeMaterial(item.id)}
+                      disabled={form.materials.length <= 1}
+                    >
+                      <Trash2 className="size-4 text-muted-foreground" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+
+          {/* Labour & Wage Floor */}
+          <Card className="border-border bg-card shadow-xs">
+            <CardHeader>
+              <CardTitle>{copy.labourTitle}</CardTitle>
+              <CardDescription>
+                Notification {WAGE_NOTIFICATION_ID}: Semi-skilled floor ₹
+                {WAGE_FLOOR_SCHEDULE.semi_skilled}/day
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                {(["fixed", "piece", "hourly"] as LabourMode[]).map((mode) => (
+                  <Button
+                    key={mode}
+                    type="button"
+                    variant={form.labourMode === mode ? "default" : "outline"}
+                    size="sm"
+                    className="h-9 rounded-xl capitalize"
+                    onClick={() => setForm((p) => ({ ...p, labourMode: mode }))}
+                  >
+                    {mode === "fixed" ? "Total Labour (₹)" : mode === "piece" ? "Piece Rate" : "Hourly Rate"}
+                  </Button>
+                ))}
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-3">
+                {form.labourMode === "fixed" && (
+                  <div>
+                    <label className="text-xs font-semibold text-muted-foreground" htmlFor="labour-total">
+                      Total Labour (₹)
+                    </label>
+                    <input
+                      id="labour-total"
+                      type="number"
+                      min={0}
+                      value={form.labourTotal}
+                      onChange={(e) =>
+                        setForm((p) => ({ ...p, labourTotal: Number(e.target.value) || 0 }))
+                      }
+                      className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
+                    />
+                  </div>
+                )}
+
+                {form.labourMode === "piece" && (
+                  <div>
+                    <label className="text-xs font-semibold text-muted-foreground" htmlFor="piece-rate">
+                      Piece Rate / Unit (₹)
+                    </label>
+                    <input
+                      id="piece-rate"
+                      type="number"
+                      min={0}
+                      value={form.pieceRate}
+                      onChange={(e) =>
+                        setForm((p) => ({ ...p, pieceRate: Number(e.target.value) || 0 }))
+                      }
+                      className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
+                    />
+                  </div>
+                )}
+
+                {form.labourMode === "hourly" && (
+                  <>
+                    <div>
+                      <label className="text-xs font-semibold text-muted-foreground" htmlFor="labour-hours">
+                        Total Hours
+                      </label>
+                      <input
+                        id="labour-hours"
+                        type="number"
+                        min={0}
+                        value={form.labourHours}
+                        onChange={(e) =>
+                          setForm((p) => ({ ...p, labourHours: Number(e.target.value) || 0 }))
+                        }
+                        className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-muted-foreground" htmlFor="hourly-rate">
+                        Hourly Rate (₹)
+                      </label>
+                      <input
+                        id="hourly-rate"
+                        type="number"
+                        min={0}
+                        value={form.hourlyRate}
+                        onChange={(e) =>
+                          setForm((p) => ({ ...p, hourlyRate: Number(e.target.value) || 0 }))
+                        }
+                        className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
+                      />
+                    </div>
+                  </>
+                )}
+
+                <div>
+                  <label className="text-xs font-semibold text-muted-foreground" htmlFor="person-days">
+                    {copy.personDays}
+                  </label>
+                  <input
+                    id="person-days"
+                    type="number"
+                    min={1}
+                    step="0.5"
+                    value={form.estimatedPersonDays}
+                    onChange={(e) =>
+                      setForm((p) => ({
+                        ...p,
+                        estimatedPersonDays: Math.max(0.5, Number(e.target.value) || 1),
+                      }))
+                    }
+                    className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-muted-foreground" htmlFor="skill-level">
+                    {copy.skillLevel}
+                  </label>
+                  <select
+                    id="skill-level"
+                    value={form.skillLevel}
+                    onChange={(e) =>
+                      setForm((p) => ({ ...p, skillLevel: e.target.value as SkillLevel }))
+                    }
+                    className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm"
+                  >
+                    <option value="unskilled">Unskilled (Floor ₹420/day)</option>
+                    <option value="semi_skilled">Semi-Skilled (Floor ₹480/day)</option>
+                    <option value="skilled">Skilled (Floor ₹540/day)</option>
+                  </select>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Expenses & Pricing */}
+          <Card className="border-border bg-card shadow-xs">
+            <CardHeader>
+              <CardTitle>{copy.expensesTitle}</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-4 sm:grid-cols-3">
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground" htmlFor="packaging-cost">
+                  {copy.packaging}
+                </label>
+                <input
+                  id="packaging-cost"
+                  type="number"
+                  min={0}
+                  value={form.packagingCost}
+                  onChange={(e) =>
+                    setForm((p) => ({ ...p, packagingCost: Number(e.target.value) || 0 }))
+                  }
+                  className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground" htmlFor="transport-cost">
+                  {copy.transport}
+                </label>
+                <input
+                  id="transport-cost"
+                  type="number"
+                  min={0}
+                  value={form.transportCost}
+                  onChange={(e) =>
+                    setForm((p) => ({ ...p, transportCost: Number(e.target.value) || 0 }))
+                  }
+                  className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground" htmlFor="overhead-cost">
+                  {copy.overhead}
+                </label>
+                <input
+                  id="overhead-cost"
+                  type="number"
+                  min={0}
+                  value={form.sharedOverheadCost}
+                  onChange={(e) =>
+                    setForm((p) => ({ ...p, sharedOverheadCost: Number(e.target.value) || 0 }))
+                  }
+                  className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground" htmlFor="utilities-cost">
+                  {copy.utilities}
+                </label>
+                <input
+                  id="utilities-cost"
+                  type="number"
+                  min={0}
+                  value={form.utilitiesCost}
+                  onChange={(e) =>
+                    setForm((p) => ({ ...p, utilitiesCost: Number(e.target.value) || 0 }))
+                  }
+                  className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground" htmlFor="wastage-pct">
+                  {copy.wastagePct}
+                </label>
+                <input
+                  id="wastage-pct"
+                  type="number"
+                  min={0}
+                  max={50}
+                  value={form.expectedWastagePct}
+                  onChange={(e) =>
+                    setForm((p) => ({ ...p, expectedWastagePct: Number(e.target.value) || 0 }))
+                  }
+                  className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="border-border bg-card shadow-xs">
+            <CardHeader>
+              <CardTitle>{copy.pricingTitle}</CardTitle>
+              <CardDescription>
+                Markup adds % on cost; Margin ensures % of final selling price is profit.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                {(["markup", "margin"] as PricingMode[]).map((mode) => (
+                  <Button
+                    key={mode}
+                    type="button"
+                    variant={form.pricingMode === mode ? "default" : "outline"}
+                    size="sm"
+                    className="h-9 rounded-xl"
+                    onClick={() => setForm((p) => ({ ...p, pricingMode: mode }))}
+                  >
+                    {mode === "markup" ? copy.markupLabel : copy.marginLabel}
+                  </Button>
+                ))}
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="text-xs font-semibold text-muted-foreground" htmlFor="target-pct">
+                    Target {form.pricingMode === "markup" ? "Markup" : "Margin"} (%)
+                  </label>
+                  <input
+                    id="target-pct"
+                    type="number"
+                    min={0}
+                    max={95}
+                    value={form.targetPct}
+                    onChange={(e) =>
+                      setForm((p) => ({ ...p, targetPct: Number(e.target.value) || 0 }))
+                    }
+                    className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-muted-foreground" htmlFor="buyer-offer">
+                    {copy.buyerOffer}
+                  </label>
+                  <input
+                    id="buyer-offer"
+                    type="number"
+                    min={0}
+                    placeholder="Optional e.g. 19000"
+                    value={form.buyerOffer ?? ""}
+                    onChange={(e) =>
+                      setForm((p) => ({
+                        ...p,
+                        buyerOffer: e.target.value === "" ? null : Number(e.target.value),
+                      }))
+                    }
+                    className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
+                  />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Right: Deterministic Outputs, Warnings & Snapshots */}
+        <div className="space-y-5 lg:col-span-5">
+          <Card className="border-border bg-gradient-to-br from-[#FFFDF9] to-[#F7ECDD] shadow-xs">
+            <CardHeader>
+              <CardTitle>{copy.summaryTitle}</CardTitle>
+              <CardDescription>Pure rule-based arithmetic (zero LLM estimation)</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl border border-border bg-card p-3.5">
+                  <p className="text-xs text-muted-foreground">{copy.totalCost}</p>
+                  <p
+                    data-testid="total-cost-value"
+                    className="mt-1 font-mono text-xl font-bold text-foreground"
+                  >
+                    ₹{formatInr(result.totalCost)}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    ₹{formatInr(result.costPerUnit)} / unit
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-border bg-card p-3.5">
+                  <p className="text-xs text-muted-foreground">{copy.recommendedPrice}</p>
+                  <p
+                    data-testid="recommended-price-value"
+                    className="mt-1 font-mono text-xl font-bold text-primary"
+                  >
+                    ₹{formatInr(result.recommendedPrice)}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    ₹{formatInr(result.pricePerUnit)} / unit
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2 rounded-xl border border-border bg-card p-3.5 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Materials</span>
+                  <span className="font-mono font-medium">₹{formatInr(result.totalMaterialCost)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Labour</span>
+                  <span className="font-mono font-medium">₹{formatInr(result.totalLabourCost)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Packaging + Transport + Overhead</span>
+                  <span className="font-mono font-medium">₹{formatInr(result.otherOrderExpenses)}</span>
+                </div>
+                {result.wastageBufferCost > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Wastage Buffer</span>
+                    <span className="font-mono font-medium">₹{formatInr(result.wastageBufferCost)}</span>
+                  </div>
+                )}
+                <Separator />
+                <div className="flex justify-between font-semibold">
+                  <span>{copy.expectedProfit}</span>
+                  <span data-testid="expected-profit-value" className="font-mono text-[#244D32]">
+                    ₹{formatInr(result.expectedProfit)}
+                  </span>
+                </div>
+                <div className="flex justify-between text-xs text-muted-foreground">
+                  <span>Markup vs Margin</span>
+                  <span className="font-mono">
+                    {result.recommendedMarkupPct.toFixed(2)}% markup ·{" "}
+                    {result.recommendedMarginPct.toFixed(2)}% margin
+                  </span>
+                </div>
+              </div>
+
+              {/* Buyer Offer Alert */}
+              {result.buyerOfferAnalysis && (
+                <div
+                  data-testid="buyer-offer-alert"
+                  className={
+                    result.buyerOfferAnalysis.status === "below_cost"
+                      ? "rounded-xl border border-[#E5A9A6] bg-[#FDECEC] p-3.5 text-sm text-[#8E1E1B]"
+                      : result.buyerOfferAnalysis.status === "below_target"
+                      ? "rounded-xl border border-[#E2C98A] bg-[#FBF2DB] p-3.5 text-sm text-[#7D510D]"
+                      : "rounded-xl border border-[#BDD3B9] bg-[#E6EFE4] p-3.5 text-sm text-[#244D32]"
+                  }
+                >
+                  <div className="flex items-start gap-2.5">
+                    {result.buyerOfferAnalysis.status === "above_target" ? (
+                      <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
+                    ) : (
+                      <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                    )}
+                    <div className="space-y-1">
+                      <p className="font-semibold">
+                        Buyer Offer: ₹{formatInr(result.buyerOfferAnalysis.buyerOffer)} (₹
+                        {formatInr(result.buyerOfferAnalysis.buyerOfferPerUnit)}/unit)
+                      </p>
+                      <p className="text-xs leading-relaxed">
+                        {result.buyerOfferAnalysis.status === "below_cost"
+                          ? `Below cost! Group loses ₹${formatInr(
+                              Math.abs(result.buyerOfferAnalysis.expectedProfit)
+                            )} on this offer.`
+                          : result.buyerOfferAnalysis.status === "below_target"
+                          ? `Low-margin warning: profit ₹${formatInr(
+                              result.buyerOfferAnalysis.expectedProfit
+                            )} (${result.buyerOfferAnalysis.actualMarginPct.toFixed(
+                              2
+                            )}% margin vs ${result.recommendedMarginPct.toFixed(2)}% target).`
+                          : `Healthy offer! Profit ₹${formatInr(
+                              result.buyerOfferAnalysis.expectedProfit
+                            )} (${result.buyerOfferAnalysis.actualMarginPct.toFixed(2)}% margin).`}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Minimum-Wage Floor Guardrail */}
+              {result.wageFloorCheck && (
+                <div
+                  data-testid="wage-floor-card"
+                  className={
+                    result.wageFloorCheck.isBelowFloor
+                      ? "rounded-xl border border-[#E5A9A6] bg-[#FDECEC] p-3.5 text-sm text-[#8E1E1B]"
+                      : "rounded-xl border border-[#BDD3B9] bg-[#E6EFE4] p-3.5 text-sm text-[#244D32]"
+                  }
+                >
+                  <div className="flex items-start gap-2.5">
+                    <ShieldAlert className="mt-0.5 size-4 shrink-0" />
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold">{copy.wageFloorTitle}</span>
+                        <Badge variant="outline" className="text-[10px]">
+                          {result.wageFloorCheck.notificationId}
+                        </Badge>
+                      </div>
+                      <p className="text-xs leading-relaxed">
+                        Effective daily wage: ₹{formatInr(result.wageFloorCheck.effectiveDailyWage)}
+                        /day (₹{formatInr(result.wageFloorCheck.effectiveHourlyWage)}/hr) vs floor ₹
+                        {formatInr(result.wageFloorCheck.floorDailyWage)}/day.
+                        {result.wageFloorCheck.isBelowFloor &&
+                          ` Shortfall: ₹${formatInr(result.wageFloorCheck.totalShortfall)} total.`}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  className="h-11 rounded-xl"
+                  onClick={() => void handleSaveSnapshot()}
+                  data-testid="save-snapshot-btn"
+                >
+                  <Save className="size-4" />
+                  {copy.saveSnapshot}
+                </Button>
+                <Button
+                  type="button"
+                  size="lg"
+                  className="h-11 rounded-xl"
+                  onClick={() => void handleCreateProposal()}
+                  data-testid="send-pricing-proposal-btn"
+                >
+                  <Send className="size-4" />
+                  {copy.sendProposal}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Versioned Snapshots */}
+          <Card className="border-border bg-card shadow-xs">
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <History className="size-4 text-primary" />
+                {copy.snapshotHistory}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2.5">
+              {snapshots.map((snap) => (
+                <div
+                  key={snap.version}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-border bg-muted/30 px-3 py-2.5 text-xs"
+                >
+                  <div>
+                    <p className="font-semibold text-foreground">
+                      v{snap.version} · {snap.orderName}
+                    </p>
+                    <p className="text-muted-foreground">
+                      {snap.createdAt} · {snap.orderQuantity} units
+                    </p>
+                  </div>
+                  <div className="text-right font-mono">
+                    <p className="font-semibold text-foreground">₹{formatInr(snap.recommendedPrice)}</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Cost ₹{formatInr(snap.totalCost)}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
 }
