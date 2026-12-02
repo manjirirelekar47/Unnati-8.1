@@ -2,125 +2,124 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
-
 @theme inline {
+  /* Canonical UNNATI Universal SHG v2.1 Palette */
+  --color-canvas-peach: #F7EAE1;
+  --color-surface-ivory: #FFFBF8;
+  --color-accent-terracotta: #C9736D;
+  --color-accent-blush: #F3A8AC;
+  --color-ink-plum: #4E1A2B;
+  --color-ink-body: #393136;
+  --color-border-warm: #E8C9BD;
+
+  /* Typography: Lora strictly for logo & hero display headline; Plus Jakarta Sans everywhere else */
+  --font-serif: var(--font-lora), "Lora", "Noto Serif Devanagari", Georgia, serif;
+  --font-sans: var(--font-jakarta), "Plus Jakarta Sans", "Noto Sans Devanagari", "Kohinoor Devanagari", system-ui, sans-serif;
+  --font-heading: var(--font-jakarta), "Plus Jakarta Sans", "Noto Sans Devanagari", "Kohinoor Devanagari", system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Mapped shadcn/ui semantic tokens (light-only, solid warm surfaces) */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: "Plus Jakarta Sans", "Noto Sans Devanagari", "Kohinoor Devanagari", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --font-heading: "Plus Jakarta Sans", "Noto Sans Devanagari", "Kohinoor Devanagari", "Segoe UI", system-ui, sans-serif;
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
   --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* Warm kraft, terracotta, turmeric & sage palette crafted for high contrast and readability */
 :root {
-  --background: #fbf7f1;
-  --foreground: #2b1f18;
-  --card: #fffdf9;
-  --card-foreground: #2b1f18;
-  --popover: #fffdf9;
-  --popover-foreground: #2b1f18;
-  --primary: #b84a27;
-  --primary-foreground: #fffaf5;
-  --secondary: #f3e6d5;
-  --secondary-foreground: #3e2b20;
-  --muted: #f2eadf;
-  --muted-foreground: #665244;
-  --accent: #e8efe6;
-  --accent-foreground: #244730;
-  --destructive: #b92b27;
-  --border: #e3d4c2;
-  --input: #d9c7b2;
-  --ring: #b84a27;
-  --chart-1: #b84a27;
-  --chart-2: #2e6b46;
-  --chart-3: #c9861f;
-  --chart-4: #7a4b3a;
-  --chart-5: #557a67;
+  --background: #F7EAE1;
+  --foreground: #393136;
+  --card: #FFFBF8;
+  --card-foreground: #393136;
+  --popover: #FFFBF8;
+  --popover-foreground: #393136;
+  --primary: #C9736D;
+  --primary-foreground: #FFFBF8;
+  --secondary: #F1DED5;
+  --secondary-foreground: #4E1A2B;
+  --muted: #F3E4DB;
+  --muted-foreground: #68555C;
+  --accent: #F9EBEC;
+  --accent-foreground: #4E1A2B;
+  --destructive: #B4383B;
+  --border: #E8C9BD;
+  --input: #DFBFB2;
+  --ring: #4E1A2B;
+  --chart-1: #C9736D;
+  --chart-2: #4E1A2B;
+  --chart-3: #F3A8AC;
+  --chart-4: #8A545B;
+  --chart-5: #B5887D;
   --radius: 0.75rem;
-  --sidebar: #f6efe4;
-  --sidebar-foreground: #2b1f18;
-  --sidebar-primary: #b84a27;
-  --sidebar-primary-foreground: #fffaf5;
-  --sidebar-accent: #ebdfd0;
-  --sidebar-accent-foreground: #2b1f18;
-  --sidebar-border: #e3d4c2;
-  --sidebar-ring: #b84a27;
-}
-
-.dark {
-  --background: #1f1713;
-  --foreground: #f8f1e7;
-  --card: #291f19;
-  --card-foreground: #f8f1e7;
-  --popover: #291f19;
-  --popover-foreground: #f8f1e7;
-  --primary: #d96b43;
-  --primary-foreground: #1c120d;
-  --secondary: #382b23;
-  --secondary-foreground: #f5eadc;
-  --muted: #32261f;
-  --muted-foreground: #cab7a6;
-  --accent: #273b2d;
-  --accent-foreground: #d8edd9;
-  --destructive: #e0524d;
-  --border: #47382e;
-  --input: #524136;
-  --ring: #d96b43;
-  --sidebar: #251c16;
-  --sidebar-foreground: #f8f1e7;
-  --sidebar-primary: #d96b43;
-  --sidebar-primary-foreground: #1c120d;
-  --sidebar-accent: #382b23;
-  --sidebar-accent-foreground: #f8f1e7;
-  --sidebar-border: #47382e;
-  --sidebar-ring: #d96b43;
+  --sidebar: #FFFBF8;
+  --sidebar-foreground: #393136;
+  --sidebar-primary: #C9736D;
+  --sidebar-primary-foreground: #FFFBF8;
+  --sidebar-accent: #F7EAE1;
+  --sidebar-accent-foreground: #4E1A2B;
+  --sidebar-border: #E8C9BD;
+  --sidebar-ring: #4E1A2B;
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
-  }
-  body {
-    @apply bg-background text-foreground;
+    @apply border-border outline-ring/60;
   }
   html {
-    @apply font-sans;
+    @apply font-sans scroll-smooth;
+  }
+  body {
+    @apply bg-canvas-peach text-ink-body antialiased;
+  }
+  h1, h2, h3, h4 {
+    @apply font-sans text-ink-plum;
+  }
+}
+
+/* Gentle CSS hover tilt/lift for the 3-panel hero collage on hover-capable devices only */
+@media (hover: hover) {
+  .collage-card {
+    transition: transform 250ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .collage-card-left:hover {
+    transform: translateY(-4px) rotate(-1deg);
+  }
+  .collage-card-center:hover {
+    transform: translateY(-5px);
+  }
+  .collage-card-right:hover {
+    transform: translateY(-4px) rotate(1deg);
   }
 }
