@@ -1,151 +1,399 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Sparkles } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { motion } from "framer-motion";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+  ArrowRight,
+  Calculator,
+  ClipboardList,
+  LayoutGrid,
+  Palette,
+  ShieldCheck,
+  Shirt,
+  Users,
+  UtensilsCrossed,
+} from "lucide-react";
+import { AsymmetricPhotoFrame } from "@/components/design-system/AsymmetricPhotoFrame";
+import { EditorialCard } from "@/components/design-system/EditorialCard";
+import { ProgressMetric } from "@/components/design-system/ProgressMetric";
+import { WaveDivider } from "@/components/design-system/WaveDivider";
+import { apiClient, isMockModeEnabled } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-import { NAV_ROUTES } from "@/lib/navigation";
 import { useRole } from "@/lib/role-context";
+import type { Order, OrderReadiness } from "@/types/api";
 
-export default function DashboardPage() {
-  const { t } = useI18n();
-  const { role, isMockMode } = useRole();
+const PILLAR_ICONS = [
+  <Calculator key="price" className="size-7" />,
+  <ClipboardList key="record" className="size-7" />,
+  <Users key="distribute" className="size-7" />,
+  <ShieldCheck key="pay" className="size-7" />,
+];
 
-  const coreModules = NAV_ROUTES.filter(
-    (item) => item.href !== "/" && item.group === "core"
-  );
-  const partnerModules = NAV_ROUTES.filter(
-    (item) => item.group === "planning" || item.group === "execution"
-  );
+const HERO_CONTAINER_VARIANTS = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: { staggerChildren: 0.08 },
+  },
+};
 
-  const summaryStats = [
-    { label: t.dashboard.stats.activeOrders, value: "4", tone: "bg-[#FAE6DC] text-[#8F3518]" },
-    { label: t.dashboard.stats.pendingProposals, value: "2", tone: "bg-[#F6ECD2] text-[#7D510D]" },
-    { label: t.dashboard.stats.readyPayouts, value: "₹18,450", tone: "bg-[#E6EFE4] text-[#244D32]" },
-    { label: t.dashboard.stats.activeMembers, value: "14", tone: "bg-secondary text-secondary-foreground" },
+const HERO_ITEM_VARIANTS = {
+  hidden: { opacity: 0, y: 12 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.4, ease: [0.22, 1, 0.36, 1] as const },
+  },
+};
+
+export default function LandingPage() {
+  const { t, locale } = useI18n();
+  const { role } = useRole();
+  const mockMode = isMockModeEnabled();
+
+  const [activeOrder, setActiveOrder] = useState<Order | null>(null);
+  const [readiness, setReadiness] = useState<OrderReadiness | null>(null);
+  const [loadingReadiness, setLoadingReadiness] = useState<boolean>(true);
+
+  useEffect(() => {
+    let active = true;
+    const loadLandingData = async () => {
+      try {
+        const orders = await apiClient
+          .listOrders({ role, locale })
+          .catch(() => [] as Order[]);
+        if (!active) return;
+
+        const primaryOrder = orders[0] ?? null;
+        setActiveOrder(primaryOrder);
+
+        if (primaryOrder) {
+          const orderReadiness = await apiClient
+            .getOrderReadiness(primaryOrder.id, { role, locale })
+            .catch(() => null);
+          if (active) {
+            setReadiness(orderReadiness);
+          }
+        } else {
+          setReadiness(null);
+        }
+      } finally {
+        if (active) {
+          setLoadingReadiness(false);
+        }
+      }
+    };
+    void loadLandingData();
+    return () => {
+      active = false;
+    };
+  }, [locale, role]);
+
+  const productionPct =
+    readiness && readiness.ordered_quantity > 0
+      ? Math.min(
+          100,
+          Math.round((readiness.logged_quantity / readiness.ordered_quantity) * 100)
+        )
+      : 0;
+  const qualityPct =
+    readiness && readiness.inspected_quantity > 0
+      ? Math.min(
+          100,
+          Math.round((readiness.accepted_quantity / readiness.inspected_quantity) * 100)
+        )
+      : 0;
+  const approvalPct = activeOrder
+    ? activeOrder.quorumApproved
+      ? 100
+      : activeOrder.buyerPaid && activeOrder.qualityPassed
+      ? 75
+      : activeOrder.qualityPassed
+      ? 50
+      : 25
+    : 0;
+
+  const categoryPills = [
+    {
+      id: "garments",
+      label: t.landing.categoryPills.garments,
+      icon: Shirt,
+    },
+    {
+      id: "food",
+      label: t.landing.categoryPills.food,
+      icon: UtensilsCrossed,
+    },
+    {
+      id: "crafts",
+      label: t.landing.categoryPills.crafts,
+      icon: Palette,
+    },
+    {
+      id: "more",
+      label: t.landing.categoryPills.more,
+      icon: LayoutGrid,
+    },
   ];
 
-  const renderModuleGrid = (items: typeof NAV_ROUTES) => (
-    <div className="grid gap-4 sm:grid-cols-2">
-      {items.map((item) => {
-        const Icon = item.icon;
-        return (
-          <Card
-            key={item.href}
-            className="border-border bg-card transition-shadow hover:shadow-sm"
-          >
-            <CardHeader className="pb-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-3">
-                  <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary">
-                    <Icon className="size-5" />
-                  </div>
-                  <div>
-                    <CardTitle className="text-base">{t.nav[item.labelKey]}</CardTitle>
-                    <p className="font-mono text-xs text-muted-foreground">{item.href}</p>
-                  </div>
-                </div>
-                <Badge variant="outline" className="text-xs font-medium">
-                  {item.owner}
-                </Badge>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <p className="text-sm leading-relaxed text-muted-foreground">
-                {item.summary}
-              </p>
-              <Button
-                variant="outline"
-                size="lg"
-                className="h-11 w-full justify-between rounded-xl"
-                nativeButton={false}
-                render={<Link href={item.href} />}
-              >
-                <span>{t.nav[item.labelKey]}</span>
-                <ArrowRight className="size-4" />
-              </Button>
-            </CardContent>
-          </Card>
-        );
-      })}
-    </div>
-  );
+  const heroTitleLines = t.landing.heroTitle.split(/(?<=[.।])\s+/);
 
   return (
-    <div className="space-y-6">
-      {/* Hero / Role Context Banner */}
-      <Card className="border-border bg-gradient-to-br from-[#FFFDF9] via-[#FDF4E7] to-[#F7E8D8] shadow-xs">
-        <CardHeader className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge className="gap-1.5 bg-primary px-3 py-1 text-xs text-primary-foreground">
-              <Sparkles className="size-3.5" />
-              {t.dashboard.activeRoleBanner}: {t.roles[role]}
-            </Badge>
-            {isMockMode && (
-              <Badge variant="outline" className="border-[#E2C98A] bg-[#FBF2DB] text-[#7D510D]">
-                {t.mockModeBadge}
-              </Badge>
-            )}
+    <div className="bg-canvas-peach">
+      {/* 1. Peach (#F7EAE1) — Hero with 3-panel slanted/arched collage + 4 category pills */}
+      <section aria-labelledby="hero-heading" className="bg-canvas-peach">
+        <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-12 sm:px-6 md:py-16 lg:grid-cols-12 lg:gap-12 lg:px-8 lg:py-20">
+          <motion.div
+            variants={HERO_CONTAINER_VARIANTS}
+            initial="hidden"
+            animate="visible"
+            className="space-y-6 lg:col-span-6"
+          >
+            <motion.p
+              variants={HERO_ITEM_VARIANTS}
+              className="text-xs font-semibold tracking-widest text-accent-terracotta uppercase sm:text-sm"
+            >
+              {t.landing.eyebrow}
+            </motion.p>
+            <motion.h1
+              id="hero-heading"
+              variants={HERO_ITEM_VARIANTS}
+              className="font-serif text-4xl leading-[1.1] font-semibold tracking-tight text-ink-plum sm:text-5xl lg:text-[3.35rem]"
+            >
+              {heroTitleLines.map((line) => (
+                <span key={line} className="block">
+                  {line}
+                </span>
+              ))}
+            </motion.h1>
+            <motion.p
+              variants={HERO_ITEM_VARIANTS}
+              className="max-w-xl text-base leading-relaxed text-ink-body sm:text-lg"
+            >
+              {t.landing.heroSubtitle}
+            </motion.p>
+            <motion.div
+              variants={HERO_ITEM_VARIANTS}
+              className="flex flex-col gap-3 pt-2 sm:flex-row sm:flex-wrap sm:items-center"
+            >
+              <Link
+                href="/orders"
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-accent-terracotta px-7 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum focus-visible:ring-offset-2 sm:text-base"
+              >
+                <span>{t.landing.primaryCta}</span>
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
+              <Link
+                href="/proposals"
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-border-warm bg-surface-ivory px-7 py-3 text-sm font-semibold text-ink-plum transition-colors hover:bg-surface-ivory/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum focus-visible:ring-offset-2 sm:text-base"
+              >
+                <span>{t.landing.secondaryCta}</span>
+              </Link>
+            </motion.div>
+          </motion.div>
+
+          <div className="space-y-5 lg:col-span-6">
+            <AsymmetricPhotoFrame
+              panels={[
+                {
+                  src: "/images/shg-garments.jpg",
+                  alt: "Women SHG artisans inspecting folded cotton garments",
+                },
+                {
+                  src: "/images/shg-food.jpg",
+                  alt: "Women SHG members packing homemade pickle jars and spice bowls",
+                },
+                {
+                  src: "/images/shg-crafts.jpg",
+                  alt: "Women SHG artisans weaving cane baskets and painting pottery",
+                },
+              ]}
+            />
+
+            {/* 4 ivory category pills on a single clean horizontal row on desktop */}
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1 lg:flex-nowrap">
+              {categoryPills.map((pill) => {
+                const Icon = pill.icon;
+                return (
+                  <div
+                    key={pill.id}
+                    className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-border-warm bg-surface-ivory px-3 py-1.5 text-xs font-medium text-ink-plum"
+                  >
+                    <Icon
+                      className="size-3.5 shrink-0 text-accent-terracotta"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                    <span>{pill.label}</span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-          <CardTitle className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            {t.dashboard.welcomeTitle}
-          </CardTitle>
-          <CardDescription className="max-w-2xl text-sm leading-relaxed text-foreground/80 sm:text-base">
-            {t.dashboard.welcomeSubtitle}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <Separator />
-          <p className="text-xs text-muted-foreground">
-            {t.roleDescriptions[role]} · {t.dashboard.mockNote}
-          </p>
-        </CardContent>
-      </Card>
+        </div>
+        <WaveDivider to="ivory" />
+      </section>
 
-      {/* Summary Metric Cards */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {summaryStats.map((stat) => (
-          <Card key={stat.label} className="border-border bg-card shadow-xs">
-            <CardContent className="p-4">
-              <p className="text-xs font-medium text-muted-foreground">{stat.label}</p>
-              <div className="mt-2 flex items-baseline justify-between">
-                <span className="text-2xl font-bold tracking-tight text-foreground">
-                  {stat.value}
+      {/* 2. Ivory (#FFFBF8) — How UNNATI Works (4 universal steps, no hardcoded spotlight) */}
+      <section aria-labelledby="how-heading" className="bg-surface-ivory">
+        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 md:py-24 lg:px-8">
+          <div className="mx-auto max-w-2xl text-center">
+            <h2
+              id="how-heading"
+              className="font-sans text-3xl font-bold tracking-tight text-ink-plum sm:text-4xl"
+            >
+              {t.landing.howTitle}
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-ink-body sm:text-base">
+              {t.landing.howSubtitle}
+            </p>
+          </div>
+
+          <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {t.landing.steps.map((item, idx) => (
+              <motion.article
+                key={item.step}
+                initial={{ opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{
+                  duration: 0.4,
+                  delay: idx * 0.08,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                className="rounded-2xl border border-border-warm/60 bg-canvas-peach/50 p-7"
+              >
+                <span className="inline-flex rounded-full bg-surface-ivory px-3 py-1 font-sans text-xs font-bold text-ink-plum tabular-nums">
+                  {item.step}
                 </span>
-                <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${stat.tone}`}>
-                  {t.mockModeBadge}
-                </span>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+                <h3 className="mt-4 font-sans text-lg font-semibold text-ink-plum">
+                  {item.title}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-ink-body">
+                  {item.description}
+                </p>
+              </motion.article>
+            ))}
+          </div>
+        </div>
+        <WaveDivider to="peach" />
+      </section>
 
-      {/* Module Directory Tabs */}
-      <Tabs defaultValue="core" className="space-y-4">
-        <TabsList className="h-auto w-full flex-wrap justify-start gap-1 rounded-xl bg-muted/80 p-1 sm:w-fit">
-          <TabsTrigger value="core" className="min-h-10 rounded-lg px-4 text-sm font-semibold">
-            {t.dashboard.quickActionsTitle} ({coreModules.length})
-          </TabsTrigger>
-          <TabsTrigger value="partners" className="min-h-10 rounded-lg px-4 text-sm font-semibold">
-            {t.dashboard.teammateModulesTitle} ({partnerModules.length})
-          </TabsTrigger>
-        </TabsList>
+      {/* 3. Peach (#F7EAE1) — The Four Pillars of UNNATI */}
+      <section aria-labelledby="pillars-heading" className="bg-canvas-peach">
+        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 md:py-24 lg:px-8">
+          <div className="mx-auto max-w-2xl text-center">
+            <h2
+              id="pillars-heading"
+              className="font-sans text-3xl font-bold tracking-tight text-ink-plum sm:text-4xl"
+            >
+              {t.landing.pillarsTitle}
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-ink-body sm:text-base">
+              {t.landing.pillarsSubtitle}
+            </p>
+          </div>
 
-        <TabsContent value="core">{renderModuleGrid(coreModules)}</TabsContent>
-        <TabsContent value="partners">{renderModuleGrid(partnerModules)}</TabsContent>
-      </Tabs>
+          <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {t.landing.pillars.map((pillar, index) => (
+              <Link
+                key={pillar.id}
+                href={pillar.href}
+                className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum focus-visible:ring-offset-2"
+              >
+                <EditorialCard
+                  title={pillar.title}
+                  subtitle={pillar.subtitle}
+                  icon={PILLAR_ICONS[index]}
+                />
+              </Link>
+            ))}
+          </div>
+        </div>
+        <WaveDivider to="ivory" />
+      </section>
+
+      {/* 4. Ivory (#FFFBF8) — Order Readiness (wired to live order data from api.ts) */}
+      <section aria-labelledby="readiness-heading" className="bg-surface-ivory">
+        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 md:py-24 lg:px-8">
+          <div className="grid items-center gap-8 rounded-3xl border border-border-warm/70 bg-canvas-peach/50 p-7 sm:p-10 lg:grid-cols-12 lg:gap-12">
+            <div className="space-y-3 lg:col-span-5">
+              <h2
+                id="readiness-heading"
+                className="font-sans text-3xl font-bold tracking-tight text-ink-plum"
+              >
+                {t.landing.readinessTitle}
+              </h2>
+              <p className="text-sm leading-relaxed text-ink-body sm:text-base">
+                {t.landing.readinessSubtitle}
+              </p>
+              {activeOrder && (
+                <div className="pt-2 text-xs text-ink-body">
+                  <span className="font-semibold text-ink-plum">
+                    {activeOrder.title}
+                  </span>{" "}
+                  ·{" "}
+                  <span className="tabular-nums">
+                    {activeOrder.items
+                      .map((it) => `${it.quantity} ${it.unit.label}`)
+                      .join(", ")}
+                  </span>
+                </div>
+              )}
+              {mockMode && (
+                <p className="text-xs font-medium text-accent-terracotta">
+                  {t.landing.readinessDemoNote}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-5 lg:col-span-7">
+              {loadingReadiness ? (
+                <div className="space-y-4">
+                  <div className="h-6 w-full animate-pulse rounded-full bg-surface-ivory" />
+                  <div className="h-6 w-full animate-pulse rounded-full bg-surface-ivory" />
+                  <div className="h-6 w-full animate-pulse rounded-full bg-surface-ivory" />
+                </div>
+              ) : activeOrder && readiness ? (
+                <>
+                  <ProgressMetric
+                    label={t.landing.readinessProduction}
+                    percent={productionPct}
+                    tone="terra"
+                  />
+                  <ProgressMetric
+                    label={t.landing.readinessQuality}
+                    percent={qualityPct}
+                    tone="plum"
+                  />
+                  <ProgressMetric
+                    label={t.landing.readinessPayout}
+                    percent={approvalPct}
+                    tone="terra"
+                  />
+                </>
+              ) : (
+                <p className="rounded-2xl bg-surface-ivory p-5 text-sm text-ink-body">
+                  {t.landing.readinessEmpty}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Quiet Trust Footer */}
+        <footer className="border-t border-border-warm bg-surface-ivory">
+          <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 py-8 text-center sm:flex-row sm:px-6 sm:text-left lg:px-8">
+            <p className="text-xs leading-relaxed text-ink-body sm:text-sm">
+              {t.landing.footerTrust}
+            </p>
+            <p className="font-sans text-sm font-semibold tracking-wide text-ink-plum uppercase">
+              {t.landing.footerMotto}
+            </p>
+          </div>
+        </footer>
+      </section>
     </div>
   );
 }

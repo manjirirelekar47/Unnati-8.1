@@ -1,5 +1,367 @@
-import { ModulePlaceholder } from "@/components/layout/ModulePlaceholder";
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Inbox,
+  RefreshCw,
+  XCircle,
+} from "lucide-react";
+import { ProgressMetric } from "@/components/design-system/ProgressMetric";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { apiClient } from "@/lib/api";
+import { formatInrAmount, formatShortDate } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
+import { useRole } from "@/lib/role-context";
+import type { Proposal, ProposalStatus } from "@/types/api";
+
+const STATUS_BADGE: Record<ProposalStatus, string> = {
+  pending: "border-accent-terracotta/40 bg-[#F9EBEC] text-ink-plum",
+  approved: "border-border-warm bg-canvas-peach text-ink-plum",
+  rejected: "border-destructive/40 bg-surface-ivory text-destructive",
+  expired: "border-border-warm bg-muted text-muted-foreground",
+};
+
+const STATUS_TEXT: Record<ProposalStatus, string> = {
+  pending: "Waiting for group approval",
+  approved: "Approved by group",
+  rejected: "Changes requested",
+  expired: "Approval window closed",
+};
 
 export default function ProposalsPage() {
-  return <ModulePlaceholder routeHref="/proposals" />;
+  const { locale } = useI18n();
+  const { role } = useRole();
+
+  const [proposals, setProposals] = useState<Proposal[]>([]);
+  const [filter, setFilter] = useState<"all" | ProposalStatus>("all");
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const loadProposals = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await apiClient.listProposals({ role, locale });
+      setProposals(data);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not load proposals right now."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [locale, role]);
+
+  useEffect(() => {
+    let active = true;
+    const init = async () => {
+      try {
+        const data = await apiClient.listProposals({ role, locale });
+        if (!active) return;
+        setError(null);
+        setProposals(data);
+      } catch (err) {
+        if (!active) return;
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Could not load proposals right now."
+        );
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void init();
+    return () => {
+      active = false;
+    };
+  }, [locale, role]);
+
+  const handleDecision = async (
+    proposalId: string,
+    decision: "approved" | "rejected"
+  ) => {
+    setBusyId(proposalId);
+    setError(null);
+    try {
+      const updated = await apiClient.decideProposal(
+        proposalId,
+        decision,
+        undefined,
+        { role, locale }
+      );
+      setProposals((prev) =>
+        prev.map((item) => (item.id === proposalId ? updated : item))
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not record your response. Please try again."
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const visibleProposals =
+    filter === "all"
+      ? proposals
+      : proposals.filter((p) => p.status === filter);
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="font-sans text-2xl font-bold tracking-tight text-ink-plum sm:text-3xl">
+            Proposals Inbox
+          </h1>
+          <p className="mt-1 text-sm text-ink-body">
+            Suggested prices, work plans, and payout requests waiting for your group’s decision.
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="lg"
+          onClick={() => void loadProposals()}
+          className="h-11 rounded-full border-border-warm bg-surface-ivory px-4 text-ink-plum hover:bg-surface-ivory/80"
+        >
+          <RefreshCw className="size-4" />
+          Refresh
+        </Button>
+      </div>
+
+      <Tabs
+        value={filter}
+        onValueChange={(v) => setFilter(v as "all" | ProposalStatus)}
+      >
+        <TabsList className="inline-flex h-auto flex-wrap items-center gap-1 rounded-full border border-border-warm bg-surface-ivory p-1">
+          <TabsTrigger
+            value="all"
+            className="h-9 rounded-full px-4 text-sm font-medium text-ink-body data-active:bg-accent-terracotta data-active:text-white data-active:shadow-none"
+          >
+            All ({proposals.length})
+          </TabsTrigger>
+          <TabsTrigger
+            value="pending"
+            className="h-9 rounded-full px-4 text-sm font-medium text-ink-body data-active:bg-accent-terracotta data-active:text-white data-active:shadow-none"
+          >
+            Waiting ({proposals.filter((p) => p.status === "pending").length})
+          </TabsTrigger>
+          <TabsTrigger
+            value="approved"
+            className="h-9 rounded-full px-4 text-sm font-medium text-ink-body data-active:bg-accent-terracotta data-active:text-white data-active:shadow-none"
+          >
+            Approved ({proposals.filter((p) => p.status === "approved").length})
+          </TabsTrigger>
+          <TabsTrigger
+            value="rejected"
+            className="h-9 rounded-full px-4 text-sm font-medium text-ink-body data-active:bg-accent-terracotta data-active:text-white data-active:shadow-none"
+          >
+            Returned ({proposals.filter((p) => p.status === "rejected").length})
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
+
+      {error && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/40 bg-surface-ivory p-4 text-sm text-destructive"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="size-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void loadProposals()}
+            className="rounded-full"
+          >
+            Try again
+          </Button>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="space-y-5">
+          <div className="h-44 animate-pulse rounded-2xl bg-surface-ivory" />
+          <div className="h-44 animate-pulse rounded-2xl bg-surface-ivory" />
+        </div>
+      ) : visibleProposals.length === 0 ? (
+        <Card className="border-border-warm bg-surface-ivory text-center shadow-none">
+          <CardContent className="space-y-3 py-12">
+            <Inbox className="mx-auto size-10 text-accent-terracotta" />
+            <h2 className="font-sans text-xl font-semibold text-ink-plum">
+              Nothing waiting in this view
+            </h2>
+            <p className="text-sm text-ink-body">
+              New suggested quotes and payout requests will appear here for group review.
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-6">
+          {visibleProposals.map((proposal) => {
+            const quorumPct =
+              proposal.approvalsRequired > 0
+                ? Math.min(
+                    100,
+                    Math.round(
+                      (proposal.approvalsReceived / proposal.approvalsRequired) * 100
+                    )
+                  )
+                : 0;
+
+            return (
+              <Card
+                key={proposal.id}
+                className="bg-surface-ivory shadow-none"
+              >
+                <CardHeader className="pb-1">
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        <span>{proposal.categoryLabel}</span>
+                        <span>·</span>
+                        <span>{proposal.orderName}</span>
+                        {proposal.quantity && proposal.unitLabel && (
+                          <>
+                            <span>·</span>
+                            <span className="tabular-nums font-medium text-ink-plum">
+                              {proposal.quantity} {proposal.unitLabel}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                      <CardTitle className="font-sans text-lg font-bold text-ink-plum sm:text-xl">
+                        {proposal.title}
+                      </CardTitle>
+                      <CardDescription className="text-sm leading-relaxed text-ink-body">
+                        {proposal.summary}
+                      </CardDescription>
+                    </div>
+                    <Badge
+                      variant="outline"
+                      className={STATUS_BADGE[proposal.status]}
+                    >
+                      {STATUS_TEXT[proposal.status]}
+                    </Badge>
+                  </div>
+                </CardHeader>
+
+                <CardContent className="space-y-5">
+                  <div className="rounded-2xl bg-[#F7EAE1]/55 p-5 text-sm leading-relaxed text-ink-body">
+                    {proposal.plainExplanation}
+                  </div>
+
+                  {(proposal.totalCost || proposal.recommendedPrice || proposal.buyerOffer) && (
+                    <div className="grid gap-5 rounded-2xl bg-[#F7EAE1]/40 p-5 sm:grid-cols-3">
+                      {proposal.totalCost && (
+                        <div>
+                          <p className="text-xs text-muted-foreground">Estimated Cost</p>
+                          <p className="mt-1 font-sans text-lg font-bold text-ink-plum tabular-nums">
+                            {formatInrAmount(proposal.totalCost)}
+                          </p>
+                        </div>
+                      )}
+                      {proposal.recommendedPrice && (
+                        <div>
+                          <p className="text-xs text-muted-foreground">Suggested Price</p>
+                          <p className="mt-1 font-sans text-lg font-bold text-ink-plum tabular-nums">
+                            {formatInrAmount(proposal.recommendedPrice)}
+                          </p>
+                        </div>
+                      )}
+                      {proposal.buyerOffer && (
+                        <div>
+                          <p className="text-xs text-muted-foreground">Buyer’s Offer</p>
+                          <p className="mt-1 font-sans text-lg font-bold text-accent-terracotta tabular-nums">
+                            {formatInrAmount(proposal.buyerOffer)}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {proposal.warnings.length > 0 && (
+                    <div className="space-y-1.5 rounded-2xl bg-[#F9EBEC] p-4 text-xs text-ink-plum">
+                      {proposal.warnings.map((warning) => (
+                        <div key={warning} className="flex items-start gap-2">
+                          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-accent-terracotta" />
+                          <span>{warning}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="grid items-center gap-4 pt-1 md:grid-cols-12">
+                    <div className="md:col-span-7">
+                      <ProgressMetric
+                        label={`Group replies (${proposal.approvalsReceived} of ${proposal.approvalsRequired} needed)`}
+                        percent={quorumPct}
+                        tone="plum"
+                      />
+                      <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <Clock className="size-3.5" />
+                        <span>
+                          Open until {formatShortDate(proposal.expiresAt, locale)} · Silence never counts as approval
+                        </span>
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap justify-end gap-2 md:col-span-5">
+                      {proposal.status === "pending" && (
+                        <>
+                          <Button
+                            variant="outline"
+                            size="lg"
+                            disabled={busyId === proposal.id}
+                            onClick={() =>
+                              void handleDecision(proposal.id, "rejected")
+                            }
+                            className="h-11 rounded-full border-border-warm px-4 text-ink-plum hover:bg-canvas-peach"
+                          >
+                            <XCircle className="size-4" />
+                            Request Changes
+                          </Button>
+                          <Button
+                            size="lg"
+                            disabled={busyId === proposal.id}
+                            onClick={() =>
+                              void handleDecision(proposal.id, "approved")
+                            }
+                            className="h-11 rounded-full bg-accent-terracotta px-5 text-white hover:opacity-95"
+                          >
+                            <CheckCircle2 className="size-4" />
+                            {busyId === proposal.id ? "Saving…" : "Approve"}
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }
