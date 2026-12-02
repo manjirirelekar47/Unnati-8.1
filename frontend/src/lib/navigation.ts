@@ -1,12 +1,12 @@
 import type { LucideIcon } from "lucide-react";
 import {
-  Bot,
+  Activity,
   Calculator,
   Camera,
   CheckCircle2,
   ClipboardList,
   Inbox,
-  LayoutDashboard,
+  LayoutGrid,
   ShieldCheck,
   ShoppingBag,
   Users,
@@ -23,6 +23,7 @@ export interface NavRouteItem {
   group: NavGroupKey;
   owner: "Manjiri" | "Samruddhi" | "Sharvari";
   icon: LucideIcon;
+  primaryDesktop?: boolean;
   primaryMobile?: boolean;
   summary: string;
 }
@@ -33,9 +34,10 @@ export const NAV_ROUTES: NavRouteItem[] = [
     labelKey: "dashboard",
     group: "core",
     owner: "Manjiri",
-    icon: LayoutDashboard,
+    icon: LayoutGrid,
+    primaryDesktop: true,
     primaryMobile: true,
-    summary: "SHG command overview, quick actions, and live role summary",
+    summary: "Universal SHG overview, enterprise examples, and live readiness",
   },
   {
     href: "/orders",
@@ -43,8 +45,9 @@ export const NAV_ROUTES: NavRouteItem[] = [
     group: "core",
     owner: "Manjiri",
     icon: ShoppingBag,
+    primaryDesktop: true,
     primaryMobile: true,
-    summary: "Bulk buyer orders, quantities, deadlines, and fulfillment status",
+    summary: "Bulk buyer orders with product-specific units and checklists",
   },
   {
     href: "/proposals",
@@ -52,8 +55,9 @@ export const NAV_ROUTES: NavRouteItem[] = [
     group: "core",
     owner: "Manjiri",
     icon: Inbox,
+    primaryDesktop: true,
     primaryMobile: true,
-    summary: "AI-drafted order proposals awaiting SHG leader acceptance",
+    summary: "Suggested quotes, plans, and requests waiting for group approval",
   },
   {
     href: "/payouts",
@@ -61,16 +65,18 @@ export const NAV_ROUTES: NavRouteItem[] = [
     group: "core",
     owner: "Manjiri",
     icon: Wallet,
+    primaryDesktop: true,
     primaryMobile: true,
-    summary: "Member payout ledger and milestone disbursement stepper",
+    summary: "4-stage payout stepper, plain-language explanations, and group release",
   },
   {
     href: "/agents",
     labelKey: "agents",
     group: "core",
     owner: "Manjiri",
-    icon: Bot,
-    summary: "Transparent timeline of agentic costing, allocation, and QA steps",
+    icon: Activity,
+    primaryDesktop: true,
+    summary: "Live activity timeline showing automated steps and human approvals",
   },
   {
     href: "/costing",
@@ -78,7 +84,7 @@ export const NAV_ROUTES: NavRouteItem[] = [
     group: "planning",
     owner: "Samruddhi",
     icon: Calculator,
-    summary: "Raw material estimation, fair labor rate, and margin calculation",
+    summary: "Raw materials, fair daily wages, and suggested price calculator",
   },
   {
     href: "/allocation",
@@ -86,7 +92,7 @@ export const NAV_ROUTES: NavRouteItem[] = [
     group: "planning",
     owner: "Samruddhi",
     icon: Users,
-    summary: "Skill-aware task distribution across SHG members",
+    summary: "Skill- and capacity-aware work sharing across group members",
   },
   {
     href: "/work-log",
@@ -94,7 +100,7 @@ export const NAV_ROUTES: NavRouteItem[] = [
     group: "execution",
     owner: "Sharvari",
     icon: ClipboardList,
-    summary: "Daily member output check-ins and voice-assisted batch logs",
+    summary: "Simple daily production check-ins in your product's own units",
   },
   {
     href: "/quality",
@@ -102,7 +108,7 @@ export const NAV_ROUTES: NavRouteItem[] = [
     group: "execution",
     owner: "Sharvari",
     icon: ShieldCheck,
-    summary: "Batch inspection checklists and quality scorecards",
+    summary: "Order-specific quality checklists and batch inspection",
   },
   {
     href: "/approvals",
@@ -110,7 +116,7 @@ export const NAV_ROUTES: NavRouteItem[] = [
     group: "execution",
     owner: "Sharvari",
     icon: CheckCircle2,
-    summary: "Human-in-the-loop sign-off queue for sensitive actions",
+    summary: "Group quorum sign-offs where silence never counts as consent",
   },
   {
     href: "/evidence",
@@ -118,7 +124,7 @@ export const NAV_ROUTES: NavRouteItem[] = [
     group: "execution",
     owner: "Sharvari",
     icon: Camera,
-    summary: "Photo verification, packaging proofs, and dispatch receipts",
+    summary: "Photo records, batch packaging proof, and dispatch receipts",
   },
 ];
 

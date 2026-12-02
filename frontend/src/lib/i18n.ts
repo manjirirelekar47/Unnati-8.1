@@ -7,26 +7,26 @@ export type Locale = "en" | "mr" | "hi";
 
 export interface LocaleOption {
   code: Locale;
-  label: string;
+  shortLabel: string;
   nativeLabel: string;
 }
 
 export const LOCALE_OPTIONS: LocaleOption[] = [
-  { code: "en", label: "English", nativeLabel: "English" },
-  { code: "mr", label: "Marathi", nativeLabel: "मराठी" },
-  { code: "hi", label: "Hindi", nativeLabel: "हिंदी" },
+  { code: "en", shortLabel: "EN", nativeLabel: "English" },
+  { code: "mr", shortLabel: "मराठी", nativeLabel: "मराठी" },
+  { code: "hi", shortLabel: "हिंदी", nativeLabel: "हिंदी" },
 ];
 
 const dictionaries = {
   en: {
     brandName: "UNNATI",
-    brandTagline: "SHG Agentic Order Platform",
-    shgGroupName: "Savitribai Mahila Bachat Gat",
-    mockModeBadge: "MOCK MODE",
-    liveModeBadge: "LIVE API",
+    brandTagline: "Organised Bulk Orders for Women’s Self-Help Groups",
+    mockModeBadge: "Demo Mode",
+    liveModeBadge: "Live",
     languageLabel: "Language",
     roleLabel: "Demo Role",
     menuButtonLabel: "Menu",
+    moreLabel: "More",
     closeLabel: "Close",
     roles: {
       leader: "Leader",
@@ -34,177 +34,396 @@ const dictionaries = {
       quality_checker: "Quality Checker",
     },
     roleDescriptions: {
-      leader: "Reviews orders, approves proposals & releases group payouts",
-      member: "Logs daily production work & tracks personal earnings",
-      quality_checker: "Inspects finished batches & uploads verification evidence",
+      leader: "Reviews bulk orders, confirms quotes, and opens group payout approvals.",
+      member: "Records daily work output and checks plain-language pay details.",
+      quality_checker: "Inspects finished batches using each order’s own checklist.",
     },
     navGroups: {
       core: "Order & Payout Hub",
-      planning: "Costing & Allocation",
-      execution: "Work & Quality",
+      planning: "Price & Work Split",
+      execution: "Daily Work & Checks",
     },
     nav: {
-      dashboard: "Overview",
+      dashboard: "Home",
       orders: "Orders",
       proposals: "Proposals",
       payouts: "Payouts",
       agents: "Agents",
       costing: "Costing",
-      allocation: "Allocation",
+      allocation: "Work Split",
       workLog: "Work Log",
       quality: "Quality",
       approvals: "Approvals",
-      evidence: "Evidence",
+      evidence: "Proofs",
     },
-    dashboard: {
-      welcomeTitle: "Namaste! Ready for today’s SHG orders",
-      welcomeSubtitle:
-        "Coordinate bulk orders, fair piece-rate costing, member work logs, and transparent payouts in one place.",
-      activeRoleBanner: "Viewing workspace as",
-      quickActionsTitle: "Core Modules",
-      teammateModulesTitle: "Partner Modules",
-      stats: {
-        activeOrders: "Active Orders",
-        pendingProposals: "Proposals Inbox",
-        readyPayouts: "Pending Payouts",
-        activeMembers: "Active Members",
+    landing: {
+      eyebrow: "Empowering Women’s Self-Help Groups",
+      heroTitle: "Bulk Orders. Organised Work. Fair Earnings.",
+      heroSubtitle:
+        "A shared platform for Self-Help Groups taking bulk orders — for garments, food products, handmade crafts, and more. Plan a fair price, track daily work, and share clear payouts with group approval.",
+      primaryCta: "View Orders",
+      secondaryCta: "Review Proposals",
+      examplesTitle: "Built for every kind of SHG work",
+      examplesSubtitle:
+        "Whether your group makes garments, packaged foods, handmade crafts, or other local goods, each order brings its own units and quality checks.",
+      andMoreLabel: "And more local goods",
+      andMoreShort: "& More",
+      categoryPills: {
+        garments: "Garments",
+        food: "Food Products",
+        crafts: "Handmade Crafts",
+        more: "& More",
       },
-      mockNote: "Running in Mock Mode with sample SHG data until backend APIs connect.",
+      andMoreDesc:
+        "Any product your group produces — with flexible units like kg, litres, jars, packs, sets, or pieces.",
+      howTitle: "How UNNATI works",
+      howSubtitle:
+        "Four simple steps from a buyer’s enquiry to group-approved pay.",
+      steps: [
+        {
+          step: "01",
+          title: "Record the order",
+          description:
+            "Save what the buyer wants, the quantity in your product’s own units, due date, and what needs checking.",
+        },
+        {
+          step: "02",
+          title: "Plan fair price & capacity",
+          description:
+            "Check real material costs, fair daily wages, and how much work your group can take comfortably.",
+        },
+        {
+          step: "03",
+          title: "Coordinate work & quality",
+          description:
+            "Share tasks fairly, log daily output easily, and verify each order’s custom quality checklist.",
+        },
+        {
+          step: "04",
+          title: "Explain & approve pay",
+          description:
+            "Show every member why they got their amount in plain words, then release pay only after group approval.",
+        },
+      ],
+      pillarsTitle: "The Four Pillars of UNNATI",
+      pillarsSubtitle:
+        "Suggested prices and plans stay transparent — your group makes every final call.",
+      pillars: [
+        {
+          id: "price",
+          title: "Price Smarter",
+          subtitle: "Work out material costs, a fair wage, and a clear quote before saying yes.",
+          href: "/costing",
+        },
+        {
+          id: "record",
+          title: "Record Simply",
+          subtitle: "Log daily work and quality checks without complicated forms or jargon.",
+          href: "/work-log",
+        },
+        {
+          id: "distribute",
+          title: "Distribute Fairly",
+          subtitle: "Share work by member skills, free time, and balanced load.",
+          href: "/allocation",
+        },
+        {
+          id: "pay",
+          title: "Pay Transparently",
+          subtitle: "Calculate and explain every member’s earnings for group approval.",
+          href: "/payouts",
+        },
+      ],
+      readinessTitle: "Order Readiness",
+      readinessSubtitle:
+        "Live progress, inspection results, and payout status pulled from current orders.",
+      readinessDemoNote: "Showing sample demo order while backend is offline.",
+      readinessEmpty: "No active orders yet. Add an order to follow progress here.",
+      readinessProduction: "Work Completed",
+      readinessQuality: "Quality Passed",
+      readinessPayout: "Group Approval Progress",
+      footerTrust:
+        "Human approval at every money decision · Plain-language pay explanations · English, मराठी & हिंदी",
+      footerMotto: "Together We Rise.",
     },
     placeholder: {
       ownerLabel: "Module Owner",
       routeLabel: "Route",
-      statusBadge: "Foundation Ready",
-      comingSoonTitle: "Workspace ready for integration",
+      statusBadge: "Workspace Ready",
+      comingSoonTitle: "Ready for feature integration",
       comingSoonBody:
-        "This route is wired into the shared UNNATI App Shell, i18n context, role switcher, and API client. Replace this placeholder with your feature module.",
-      backToOverview: "Back to Overview",
+        "This screen shares the UNNATI theme, language switcher, role switcher, and API client.",
+      backToOverview: "Back to Home",
     },
   },
   mr: {
     brandName: "उन्नती",
-    brandTagline: "बचत गट ऑर्डर मंच",
-    shgGroupName: "सावित्रीबाई महिला बचत गट",
-    mockModeBadge: "मॉक मोड",
-    liveModeBadge: "लाइव्ह API",
+    brandTagline: "महिला बचत गटांसाठी एकत्रित ऑर्डर मंच",
+    mockModeBadge: "डेमो मोड",
+    liveModeBadge: "लाइव्ह",
     languageLabel: "भाषा",
     roleLabel: "डेमो भूमिका",
     menuButtonLabel: "मेनू",
+    moreLabel: "इतर",
     closeLabel: "बंद करा",
     roles: {
-      leader: "प्रमुख (Leader)",
-      member: "सदस्य (Member)",
+      leader: "प्रमुख",
+      member: "सदस्य",
       quality_checker: "गुणवत्ता तपासणीस",
     },
     roleDescriptions: {
-      leader: "ऑर्डर तपासणे, प्रस्ताव मंजूर करणे आणि गटाचे पेमेंट देणे",
-      member: "दैनंदिन कामाची नोंद करणे आणि स्वतःचे उत्पन्न पाहणे",
-      quality_checker: "तयार मालाची तपासणी करणे आणि पुरावे अपलोड करणे",
+      leader: "ऑर्डर तपासतात, दर मंजूर करतात आणि गटाचे पेमेंट खुले करतात.",
+      member: "रोजचे काम नोंदवतात आणि स्वतःचे पेमेंट सोप्या भाषेत पाहतात.",
+      quality_checker: "प्रत्येक ऑर्डरच्या यादीनुसार तयार मालाची तपासणी करतात.",
     },
     navGroups: {
-      core: "ऑर्डर आणि पेमेंट केंद्र",
-      planning: "खर्च आणि वाटप",
-      execution: "काम आणि गुणवत्ता",
+      core: "ऑर्डर आणि पेमेंट",
+      planning: "दर आणि काम वाटप",
+      execution: "रोजचे काम आणि तपासणी",
     },
     nav: {
-      dashboard: "मुख्य पृष्ठ",
+      dashboard: "मुख्यपृष्ठ",
       orders: "ऑर्डर्स",
       proposals: "प्रस्ताव",
       payouts: "पेमेंट्स",
-      agents: "एजंट्स",
-      costing: "खर्च अंदाज",
+      agents: "हालचाली",
+      costing: "खर्च हिशोब",
       allocation: "काम वाटप",
       workLog: "कामाची नोंद",
       quality: "गुणवत्ता",
       approvals: "मंजुरी",
       evidence: "पुरावे",
     },
-    dashboard: {
-      welcomeTitle: "नमस्कार! आजच्या बचत गट ऑर्डर्ससाठी सज्ज",
-      welcomeSubtitle:
-        "मोठ्या ऑर्डर्स, योग्य दर निश्चिती, सदस्यांच्या कामाची नोंद आणि पारदर्शक पेमेंट एकाच ठिकाणी व्यवस्थापित करा.",
-      activeRoleBanner: "सध्याची भूमिका",
-      quickActionsTitle: "मुख्य विभाग",
-      teammateModulesTitle: "सहकारी विभाग",
-      stats: {
-        activeOrders: "सक्रिय ऑर्डर्स",
-        pendingProposals: "प्रलंबित प्रस्ताव",
-        readyPayouts: "देय पेमेंट्स",
-        activeMembers: "सक्रिय सदस्य",
+    landing: {
+      eyebrow: "महिला बचत गट सक्षमीकरण",
+      heroTitle: "मोठ्या ऑर्डर्स. सुसूत्र काम. योग्य मोबदला.",
+      heroSubtitle:
+        "कपडे, खाद्यपदार्थ, हस्तकला आणि इतर स्थानिक उत्पादने बनवणाऱ्या बचत गटांसाठी एक सामायिक मंच. योग्य दर ठरवा, कामाची नोंद ठेवा आणि गटाच्या संमतीने पारदर्शक पेमेंट मिळवा.",
+      primaryCta: "ऑर्डर्स पहा",
+      secondaryCta: "प्रस्ताव तपासा",
+      examplesTitle: "प्रत्येक प्रकारच्या बचत गट कामासाठी",
+      examplesSubtitle:
+        "कपडे असोत, घरगुती खाद्यपदार्थ असोत वा हस्तकला — प्रत्येक ऑर्डर स्वतःचे एकक आणि तपासणी यादी घेऊन येते.",
+      andMoreLabel: "आणि इतर स्थानिक वस्तू",
+      andMoreShort: "आणि इतर",
+      categoryPills: {
+        garments: "कपडे",
+        food: "खाद्यपदार्थ",
+        crafts: "हस्तकला",
+        more: "आणि इतर",
       },
-      mockNote: "बॅकएंड API जोडेपर्यंत नमुना बचत गट माहितीसह मॉक मोड सुरू आहे.",
+      andMoreDesc:
+        "तुमचा गट जे बनवतो ते सर्व — किलो, लिटर, बरण्या, पॅकेट्स, सेट किंवा नग अशा सोप्या मोजमापांसह.",
+      howTitle: "उन्नती कसे काम करते",
+      howSubtitle: "ऑर्डर आल्यापासून गटाने मंजूर केलेल्या पेमेंटपर्यंत चार सोपे टप्पे.",
+      steps: [
+        {
+          step: "०१",
+          title: "ऑर्डर नोंदवा",
+          description:
+            "खरेदीदाराची मागणी, उत्पादनाचे योग्य मोजमाप, अंतिम तारीख आणि तपासणीचे मुद्दे नोंदवा.",
+        },
+        {
+          step: "०२",
+          title: "योग्य दर आणि क्षमता तपासा",
+          description:
+            "कच्च्या मालाचा खर्च, रास्त मजुरी आणि गटाची काम करण्याची क्षमता यांची खात्री करा.",
+        },
+        {
+          step: "०३",
+          title: "काम आणि गुणवत्ता सांभाळा",
+          description:
+            "सदस्यांमध्ये कामाची योग्य वाटणी करा, रोजचे काम नोंदवा आणि तपासणी पूर्ण करा.",
+        },
+        {
+          step: "०४",
+          title: "हिशोब समजावून पेमेंट मंजूर करा",
+          description:
+            "प्रत्येक सदस्याला मिळालेल्या रकमेचे सोपे कारण दाखवा आणि गटाच्या संमतीने पेमेंट द्या.",
+        },
+      ],
+      pillarsTitle: "उन्नतीचे चार आधारस्तंभ",
+      pillarsSubtitle: "सर्व हिशोब पारदर्शक राहतात — अंतिम निर्णय नेहमी तुमचा गट घेतो.",
+      pillars: [
+        {
+          id: "price",
+          title: "योग्य किंमत ठरवा",
+          subtitle: "कच्चा माल, रास्त मजुरी आणि नफा मोजून अचूक दर ठरवा.",
+          href: "/costing",
+        },
+        {
+          id: "record",
+          title: "सोप्या पद्धतीने नोंदवा",
+          subtitle: "अवघड फॉर्मशिवाय रोजचे काम आणि गुणवत्ता सहज नोंदवा.",
+          href: "/work-log",
+        },
+        {
+          id: "distribute",
+          title: "समान व योग्य वाटप",
+          subtitle: "कौशल्य आणि वेळेनुसार सर्व सदस्यांना काम वाटा.",
+          href: "/allocation",
+        },
+        {
+          id: "pay",
+          title: "पारदर्शक पेमेंट",
+          subtitle: "प्रत्येक सदस्याचा हिशोब सोप्या शब्दांत मांडा आणि गटाची संमती घ्या.",
+          href: "/payouts",
+        },
+      ],
+      readinessTitle: "ऑर्डरची सद्यस्थिती",
+      readinessSubtitle: "सध्याच्या ऑर्डर्सवरून काम, गुणवत्ता आणि मंजुरीची ताजी स्थिती.",
+      readinessDemoNote: "बॅकएंड जोडलेला नसल्याने नमुना ऑर्डरची माहिती दाखवली आहे.",
+      readinessEmpty: "अद्याप सक्रिय ऑर्डर नाही. नवीन ऑर्डर नोंदवल्यावर स्थिती येथे दिसेल.",
+      readinessProduction: "पूर्ण झालेले काम",
+      readinessQuality: "गुणवत्ता तपासणी पास",
+      readinessPayout: "गट मंजुरी प्रगती",
+      footerTrust:
+        "प्रत्येक आर्थिक निर्णयावर मानवी संमती · सोप्या भाषेत पेमेंट हिशोब · English, मराठी व हिंदी",
+      footerMotto: "एकत्र येऊन प्रगती करूया.",
     },
     placeholder: {
       ownerLabel: "विभाग प्रमुख",
       routeLabel: "मार्ग",
-      statusBadge: "प्रारंभिक रचना तयार",
-      comingSoonTitle: "हा विभाग जोडण्यासाठी तयार आहे",
+      statusBadge: "तयार",
+      comingSoonTitle: "विभाग जोडण्यासाठी तयार आहे",
       comingSoonBody:
-        "हा मार्ग UNNATI अ‍ॅप शेल, भाषा निवड, भूमिका संदर्भ आणि API क्लायंटशी जोडलेला आहे. येथे तुमचे मुख्य पृष्ठ जोडा.",
-      backToOverview: "मुख्य पृष्ठावर जा",
+        "हा विभाग उन्नतीची मांडणी, भाषा निवड, भूमिका बदल आणि API जोडणी वापरतो.",
+      backToOverview: "मुख्य पानावर जा",
     },
   },
   hi: {
     brandName: "उन्नति",
-    brandTagline: "स्वयं सहायता समूह ऑर्डर मंच",
-    shgGroupName: "सावित्रीबाई महिला स्वयं सहायता समूह",
-    mockModeBadge: "मॉक मोड",
-    liveModeBadge: "लाइव API",
+    brandTagline: "महिला स्वयं सहायता समूहों के लिए संगठित ऑर्डर मंच",
+    mockModeBadge: "डेमो मोड",
+    liveModeBadge: "लाइव",
     languageLabel: "भाषा",
     roleLabel: "डेमो भूमिका",
     menuButtonLabel: "मेनू",
+    moreLabel: "अन्य",
     closeLabel: "बंद करें",
     roles: {
-      leader: "प्रमुख (Leader)",
-      member: "सदस्य (Member)",
+      leader: "प्रमुख",
+      member: "सदस्य",
       quality_checker: "गुणवत्ता निरीक्षक",
     },
     roleDescriptions: {
-      leader: "ऑर्डर की समीक्षा, प्रस्ताव स्वीकृति और समूह भुगतान जारी करना",
-      member: "दैनिक उत्पादन कार्य दर्ज करना और अपनी आय देखना",
-      quality_checker: "तैयार माल की जांच करना और प्रमाण अपलोड करना",
+      leader: "थोक ऑर्डर देखती हैं, कीमत की पुष्टि करती हैं और समूह भुगतान खोलती हैं।",
+      member: "रोज़ का काम दर्ज करती हैं और सरल शब्दों में अपनी कमाई देखती हैं।",
+      quality_checker: "हर ऑर्डर की अपनी जांच सूची से तैयार माल की जांच करती हैं।",
     },
     navGroups: {
-      core: "ऑर्डर और भुगतान केंद्र",
-      planning: "लागत और आवंटन",
-      execution: "कार्य और गुणवत्ता",
+      core: "ऑर्डर और भुगतान",
+      planning: "लागत और काम बंटवारा",
+      execution: "दैनिक कार्य और जांच",
     },
     nav: {
-      dashboard: "मुख्य पृष्ठ",
+      dashboard: "होम",
       orders: "ऑर्डर",
       proposals: "प्रस्ताव",
       payouts: "भुगतान",
-      agents: "एजेंट",
+      agents: "गतिविधि",
       costing: "लागत",
-      allocation: "आवंटन",
+      allocation: "काम बंटवारा",
       workLog: "कार्य लॉग",
       quality: "गुणवत्ता",
       approvals: "स्वीकृति",
       evidence: "प्रमाण",
     },
-    dashboard: {
-      welcomeTitle: "नमस्ते! आज के समूह ऑर्डर के लिए तैयार",
-      welcomeSubtitle:
-        "थोक ऑर्डर, उचित लागत गणना, सदस्यों के कार्य लॉग और पारदर्शी भुगतान को एक साथ संभालें।",
-      activeRoleBanner: "वर्तमान डेमो भूमिका",
-      quickActionsTitle: "मुख्य मॉड्यूल",
-      teammateModulesTitle: "सहयोगी मॉड्यूल",
-      stats: {
-        activeOrders: "सक्रिय ऑर्डर",
-        pendingProposals: "लंबित प्रस्ताव",
-        readyPayouts: "लंबित भुगतान",
-        activeMembers: "सक्रिय सदस्य",
+    landing: {
+      eyebrow: "महिला स्वयं सहायता समूह सशक्तिकरण",
+      heroTitle: "थोक ऑर्डर। व्यवस्थित काम। उचित कमाई।",
+      heroSubtitle:
+        "कपड़े, खाद्य उत्पाद, हस्तशिल्प और अन्य स्थानीय उत्पाद बनाने वाले समूहों के लिए एक साझा मंच। सही कीमत तय करें, काम दर्ज करें और समूह की सहमति से साफ-सुथरा भुगतान पाएं।",
+      primaryCta: "ऑर्डर देखें",
+      secondaryCta: "प्रस्ताव जांचें",
+      examplesTitle: "हर तरह के समूह कार्य के लिए",
+      examplesSubtitle:
+        "चाहे आपका समूह कपड़े बनाए, अचार-मसाले या हस्तशिल्प — हर ऑर्डर अपनी इकाई और जांच सूची के साथ आता है।",
+      andMoreLabel: "और अन्य स्थानीय उत्पाद",
+      andMoreShort: "और अन्य",
+      categoryPills: {
+        garments: "कपड़े",
+        food: "खाद्य उत्पाद",
+        crafts: "हस्तशिल्प",
+        more: "और अन्य",
       },
-      mockNote: "बैकएंड API जुड़ने तक नमूना डेटा के साथ मॉक मोड सक्रिय है।",
+      andMoreDesc:
+        "आपका समूह जो भी बनाए — किलो, लीटर, जार, पैकेट, सेट या पीस जैसी लचीली इकाइयों के साथ।",
+      howTitle: "उन्नति कैसे काम करता है",
+      howSubtitle: "ऑर्डर मिलने से लेकर समूह द्वारा स्वीकृत भुगतान तक चार आसान कदम।",
+      steps: [
+        {
+          step: "०१",
+          title: "ऑर्डर दर्ज करें",
+          description:
+            "खरीदार की मांग, उत्पाद की सही इकाई में मात्रा, तारीख और जरूरी जांच बिंदु दर्ज करें।",
+        },
+        {
+          step: "०२",
+          title: "सही कीमत और क्षमता देखें",
+          description:
+            "कच्चे माल की लागत, उचित दैनिक मजदूरी और समूह की कार्य क्षमता की जांच करें।",
+        },
+        {
+          step: "०३",
+          title: "काम और गुणवत्ता संभालें",
+          description:
+            "सदस्यों में काम का सही बंटवारा करें, दैनिक काम लिखें और गुणवत्ता जांच पूरी करें।",
+        },
+        {
+          step: "०४",
+          title: "हिसाब समझाकर भुगतान मंजूर करें",
+          description:
+            "हर सदस्य को आसान भाषा में उनकी कमाई बताएं और समूह की सहमति के बाद भुगतान जारी करें।",
+        },
+      ],
+      pillarsTitle: "उन्नति के चार स्तंभ",
+      pillarsSubtitle: "हर हिसाब पारदर्शी रहता है — अंतिम फैसला हमेशा आपका समूह लेता है।",
+      pillars: [
+        {
+          id: "price",
+          title: "समझदारी से कीमत तय करें",
+          subtitle: "कच्चा माल, उचित मजदूरी और मुनाफा जोड़कर सही भाव निकालें।",
+          href: "/costing",
+        },
+        {
+          id: "record",
+          title: "आसानी से दर्ज करें",
+          subtitle: "बिना कठिन फॉर्म के दैनिक काम और गुणवत्ता जांच दर्ज करें।",
+          href: "/work-log",
+        },
+        {
+          id: "distribute",
+          title: "न्यायपूर्ण बंटवारा",
+          subtitle: "कौशल, समय और संतुलन के अनुसार सदस्यों को काम दें।",
+          href: "/allocation",
+        },
+        {
+          id: "pay",
+          title: "पारदर्शी भुगतान",
+          subtitle: "हर सदस्य की कमाई सरल शब्दों में समझाएं और समूह की मंजूरी लें।",
+          href: "/payouts",
+        },
+      ],
+      readinessTitle: "ऑर्डर की ताज़ा स्थिति",
+      readinessSubtitle: "मौजूदा ऑर्डर से काम, गुणवत्ता और स्वीकृति की वास्तविक स्थिति।",
+      readinessDemoNote: "बैकएंड ऑफ़लाइन होने के कारण नमूना ऑर्डर दिखाया जा रहा है।",
+      readinessEmpty: "अभी कोई सक्रिय ऑर्डर नहीं है। ऑर्डर जोड़ने पर स्थिति यहां दिखेगी।",
+      readinessProduction: "पूरा हुआ काम",
+      readinessQuality: "गुणवत्ता पास",
+      readinessPayout: "समूह स्वीकृति प्रगति",
+      footerTrust:
+        "हर पैसों के फैसले पर मानवीय मंजूरी · सरल भाषा में भुगतान विवरण · English, मराठी व हिंदी",
+      footerMotto: "साथ बढ़ें, आगे बढ़ें।",
     },
     placeholder: {
       ownerLabel: "मॉड्यूल स्वामी",
       routeLabel: "रूट",
-      statusBadge: "आधार तैयार",
-      comingSoonTitle: "यह मॉड्यूल एकीकरण के लिए तैयार है",
+      statusBadge: "तैयार",
+      comingSoonTitle: "एकीकरण के लिए तैयार",
       comingSoonBody:
-        "यह रूट साझा UNNATI ऐप शेल, भाषा संदर्भ, भूमिका स्विचर और API क्लायंट से जुड़ा है। यहां अपना फीचर पेज जोड़ें।",
-      backToOverview: "मुख्य पृष्ठ पर लौटें",
+        "यह पेज साझा उन्नति थीम, भाषा स्विचर, भूमिका स्विचर और API क्लाइंट से जुड़ा है।",
+      backToOverview: "मुख्य पृष्ठ पर जाएं",
     },
   },
 } as const;
