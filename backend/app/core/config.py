@@ -53,6 +53,7 @@ class Settings:
     app_version: str = "0.1.0"
     api_prefix: str = "/api"
     mock_mode: bool = field(default_factory=_resolve_mock_mode)
+    database_url: str = field(default_factory=lambda: os.getenv("DATABASE_URL", "").strip())
     database_path: str = field(
         default_factory=lambda: os.getenv(
             "UNNATI_DB_PATH",
