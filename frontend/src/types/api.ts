@@ -87,7 +87,9 @@ export type ProposalType =
   | "pricing_quote"
   | "allocation_plan"
   | "payout_release"
-  | "buyer_counter";
+  | "buyer_counter"
+  | "quality_rework"
+  | "rescue_plan";
 
 export type ProposalStatus = "pending" | "approved" | "rejected" | "expired";
 
