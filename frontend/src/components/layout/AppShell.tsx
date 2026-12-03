@@ -4,11 +4,26 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
-import { ChevronDown, Menu, UserCheck } from "lucide-react";
+import {
+  ArrowRight,
+  ChevronDown,
+  LockKeyhole,
+  LogIn,
+  Menu,
+  UserCheck,
+} from "lucide-react";
 import { cn } from "cn";
 import { UnnatiLogo } from "@/components/brand/UnnatiLogo";
 import { UnnatiMark } from "@/components/brand/UnnatiMark";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import {
   Select,
   SelectContent,
@@ -26,7 +41,15 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { LOCALE_OPTIONS, type Locale, useI18n } from "@/lib/i18n";
-import { NAV_GROUP_ORDER, NAV_ROUTES } from "@/lib/navigation";
+import { NAV_GROUP_ORDER } from "@/lib/navigation";
+import {
+  canRoleAccessPath,
+  getRoleNavigation,
+  getRolesForPath,
+  getRouteGuardCopy,
+  getSwitchAccountCopy,
+  toDemoRole,
+} from "@/lib/role-access";
 import { DEMO_ROLES, type DemoRole, useRole } from "@/lib/role-context";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -37,12 +60,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
 
-  const primaryDesktopNav = NAV_ROUTES.filter((item) => item.primaryDesktop);
-  const partnerRoutes = NAV_ROUTES.filter(
-    (item) => item.href !== "/" && !item.primaryDesktop
-  );
-  const mobilePrimaryNav = NAV_ROUTES.filter((item) => item.primaryMobile);
+  const roleNav = getRoleNavigation(role);
+  const primaryDesktopNav = roleNav.primaryNav;
+  const partnerRoutes = roleNav.moreNav;
+  const mobilePrimaryNav = roleNav.mobileNav;
   const isHome = pathname === "/";
+  const isLoginPage = pathname === "/login" || pathname.startsWith("/login/");
+  const isAllowedRoute = isLoginPage || canRoleAccessPath(role, pathname);
+
+  const switchCopy = getSwitchAccountCopy(locale);
+  const guardCopy = getRouteGuardCopy(locale);
+  const allowedRoleLabels = getRolesForPath(pathname)
+    .map((candidate) => t.roles[toDemoRole(candidate)])
+    .join(" / ");
 
   const isPartnerRouteActive = partnerRoutes.some(
     (item) => pathname === item.href || pathname.startsWith(`${item.href}/`)
@@ -74,7 +104,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const renderDrawerNavigation = () => (
     <div className="space-y-5">
       {NAV_GROUP_ORDER.map((groupKey) => {
-        const items = NAV_ROUTES.filter((route) => route.group === groupKey);
+        const items = roleNav.allNav.filter((route) => route.group === groupKey);
+        if (items.length === 0) return null;
         return (
           <div key={groupKey} className="space-y-1.5">
             <p className="px-3 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
@@ -120,28 +151,55 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {/* Left: Clean Brand Lockup */}
           <UnnatiLogo />
 
-          {/* Center: Home + 4 Main Links + Clean "More" Dropdown for Teammate Routes */}
-          <nav
-            aria-label="Primary navigation"
-            className="hidden items-center gap-1 lg:flex"
-          >
-            {primaryDesktopNav.map((item) => {
-              const isActive =
-                item.href === "/"
-                  ? pathname === "/"
-                  : pathname === item.href || pathname.startsWith(`${item.href}/`);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
+          {/* Center: Role-Filtered Main Links + Clean "More" Dropdown (hidden on /login) */}
+          {!isLoginPage && (
+            <nav
+              aria-label="Primary navigation"
+              className="hidden items-center gap-1 lg:flex"
+            >
+              {primaryDesktopNav.map((item) => {
+                const isActive =
+                  item.href === "/"
+                    ? pathname === "/"
+                    : pathname === item.href || pathname.startsWith(`${item.href}/`);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={cn(
+                      "relative inline-flex min-h-10 items-center rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
+                      isActive
+                        ? "text-white"
+                        : "text-ink-plum hover:bg-canvas-peach/70"
+                    )}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="unnati-nav-pill"
+                        transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                        className="absolute inset-0 rounded-full bg-accent-terracotta"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="relative z-10">{t.nav[item.labelKey]}</span>
+                  </Link>
+                );
+              })}
+
+              <div className="relative" ref={moreMenuRef}>
+                <button
+                  type="button"
+                  aria-expanded={moreOpen}
+                  aria-haspopup="menu"
+                  onClick={() => setMoreOpen((prev) => !prev)}
                   className={cn(
-                    "relative inline-flex min-h-10 items-center rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
-                    isActive
+                    "relative inline-flex min-h-10 items-center gap-1 rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
+                    isPartnerRouteActive
                       ? "text-white"
                       : "text-ink-plum hover:bg-canvas-peach/70"
                   )}
                 >
-                  {isActive && (
+                  {isPartnerRouteActive && (
                     <motion.span
                       layoutId="unnati-nav-pill"
                       transition={{ type: "spring", stiffness: 420, damping: 34 }}
@@ -149,77 +207,64 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       aria-hidden="true"
                     />
                   )}
-                  <span className="relative z-10">{t.nav[item.labelKey]}</span>
-                </Link>
-              );
-            })}
-
-            <div className="relative" ref={moreMenuRef}>
-              <button
-                type="button"
-                aria-expanded={moreOpen}
-                aria-haspopup="menu"
-                onClick={() => setMoreOpen((prev) => !prev)}
-                className={cn(
-                  "relative inline-flex min-h-10 items-center gap-1 rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
-                  isPartnerRouteActive
-                    ? "text-white"
-                    : "text-ink-plum hover:bg-canvas-peach/70"
-                )}
-              >
-                {isPartnerRouteActive && (
-                  <motion.span
-                    layoutId="unnati-nav-pill"
-                    transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                    className="absolute inset-0 rounded-full bg-accent-terracotta"
+                  <span className="relative z-10">{t.moreLabel}</span>
+                  <ChevronDown
+                    className={cn(
+                      "relative z-10 size-4 transition-transform duration-150",
+                      moreOpen && "rotate-180"
+                    )}
                     aria-hidden="true"
                   />
+                </button>
+
+                {moreOpen && (
+                  <div
+                    role="menu"
+                    aria-label="Additional workspace pages"
+                    className="absolute right-0 z-50 mt-2 w-64 rounded-2xl border border-border-warm bg-surface-ivory p-2 shadow-sm"
+                  >
+                    {partnerRoutes.map((item) => {
+                      const Icon = item.icon;
+                      const active =
+                        pathname === item.href ||
+                        pathname.startsWith(`${item.href}/`);
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          role="menuitem"
+                          onClick={() => setMoreOpen(false)}
+                          className={cn(
+                            "flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
+                            active
+                              ? "bg-canvas-peach text-ink-plum font-semibold"
+                              : "text-ink-body hover:bg-canvas-peach/60 hover:text-ink-plum"
+                          )}
+                        >
+                          <Icon className="size-4 shrink-0 text-accent-terracotta" />
+                          <span>{t.nav[item.labelKey]}</span>
+                        </Link>
+                      );
+                    })}
+
+                    <Separator className="my-1.5 bg-border-warm" />
+
+                    <Link
+                      href="/login"
+                      role="menuitem"
+                      onClick={() => setMoreOpen(false)}
+                      className="flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-ink-plum transition-colors hover:bg-canvas-peach/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
+                    >
+                      <LogIn className="size-4 shrink-0 text-accent-terracotta" />
+                      <span>{switchCopy.menuLabel}</span>
+                    </Link>
+                  </div>
                 )}
-                <span className="relative z-10">{t.moreLabel}</span>
-                <ChevronDown
-                  className={cn(
-                    "relative z-10 size-4 transition-transform duration-150",
-                    moreOpen && "rotate-180"
-                  )}
-                  aria-hidden="true"
-                />
-              </button>
+              </div>
+            </nav>
+          )}
 
-              {moreOpen && (
-                <div
-                  role="menu"
-                  aria-label="Additional workspace pages"
-                  className="absolute right-0 z-50 mt-2 w-60 rounded-2xl border border-border-warm bg-surface-ivory p-2 shadow-sm"
-                >
-                  {partnerRoutes.map((item) => {
-                    const Icon = item.icon;
-                    const active =
-                      pathname === item.href ||
-                      pathname.startsWith(`${item.href}/`);
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        role="menuitem"
-                        onClick={() => setMoreOpen(false)}
-                        className={cn(
-                          "flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
-                          active
-                            ? "bg-canvas-peach text-ink-plum font-semibold"
-                            : "text-ink-body hover:bg-canvas-peach/60 hover:text-ink-plum"
-                        )}
-                      >
-                        <Icon className="size-4 shrink-0 text-accent-terracotta" />
-                        <span>{t.nav[item.labelKey]}</span>
-                      </Link>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </nav>
-
-          {/* Right: Compact Language Switcher, Demo Role Switcher & Mobile Drawer */}
+          {/* Right: Compact Language Switcher, Demo Role Switcher, Login Link & Mobile Drawer */}
           <div className="flex items-center gap-2">
             <div
               className="inline-flex items-center rounded-full border border-border-warm bg-surface-ivory p-0.5"
@@ -247,7 +292,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               })}
             </div>
 
-            {canSwitchRole && (
+            {!isLoginPage && canSwitchRole && (
               <Select
                 value={role}
                 onValueChange={(value) => {
@@ -256,7 +301,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 <SelectTrigger
                   aria-label={t.roleLabel}
-                  className="h-10 min-w-[118px] rounded-full border-border-warm bg-canvas-peach/70 px-3 text-xs font-semibold text-ink-plum focus-visible:ring-2 focus-visible:ring-ink-plum sm:min-w-[136px] sm:text-sm"
+                  className="h-10 min-w-[114px] rounded-full border-border-warm bg-canvas-peach/70 px-3 text-xs font-semibold text-ink-plum focus-visible:ring-2 focus-visible:ring-ink-plum sm:min-w-[132px] sm:text-sm"
                 >
                   <span className="flex items-center gap-1.5">
                     <UserCheck className="size-3.5 shrink-0 text-accent-terracotta" />
@@ -276,102 +321,199 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Select>
             )}
 
-            {/* Mobile/Tablet Drawer Trigger */}
-            <div className="lg:hidden">
-              <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-                <SheetTrigger
-                  render={
-                    <Button
-                      variant="outline"
-                      size="icon-lg"
-                      className="size-10 rounded-full border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
-                      aria-label={t.menuButtonLabel}
-                    />
-                  }
-                >
-                  <Menu className="size-4" />
-                </SheetTrigger>
-                <SheetContent
-                  side="left"
-                  className="w-[86vw] max-w-xs border-border-warm bg-surface-ivory p-0"
-                >
-                  <SheetHeader className="border-b border-border-warm px-4 py-4">
-                    <SheetTitle className="flex items-center gap-2.5 font-serif text-xl font-semibold text-ink-plum">
-                      <UnnatiMark size={28} />
-                      <span>{t.brandName}</span>
-                    </SheetTitle>
-                    <SheetDescription className="text-xs text-ink-body">
-                      {t.brandTagline}
-                    </SheetDescription>
-                  </SheetHeader>
-                  <div className="flex-1 overflow-y-auto px-3 py-4">
-                    {renderDrawerNavigation()}
-                    <Separator className="my-5 bg-border-warm" />
-                    <div className="rounded-xl bg-canvas-peach/65 p-3.5 text-xs">
-                      <p className="font-semibold text-ink-plum">
-                        {t.roleLabel}: {t.roles[role]}
-                      </p>
-                      <p className="mt-1 leading-relaxed text-ink-body">
-                        {t.roleDescriptions[role]}
-                      </p>
+            {!isLoginPage && (
+              <Link
+                href="/login"
+                title={switchCopy.menuLabel}
+                aria-label={switchCopy.menuLabel}
+                className="hidden h-10 items-center gap-1.5 rounded-full border border-border-warm bg-surface-ivory px-3 text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum xl:inline-flex"
+              >
+                <LogIn className="size-3.5 text-accent-terracotta" />
+                <span>{switchCopy.shortLabel}</span>
+              </Link>
+            )}
+
+            {/* Mobile/Tablet Drawer Trigger (hidden on /login) */}
+            {!isLoginPage && (
+              <div className="lg:hidden">
+                <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
+                  <SheetTrigger
+                    render={
+                      <Button
+                        variant="outline"
+                        size="icon-lg"
+                        className="size-10 rounded-full border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
+                        aria-label={t.menuButtonLabel}
+                      />
+                    }
+                  >
+                    <Menu className="size-4" />
+                  </SheetTrigger>
+                  <SheetContent
+                    side="left"
+                    className="w-[86vw] max-w-xs border-border-warm bg-surface-ivory p-0"
+                  >
+                    <SheetHeader className="border-b border-border-warm px-4 py-4">
+                      <SheetTitle className="flex items-center gap-2.5 font-serif text-xl font-semibold text-ink-plum">
+                        <UnnatiMark size={28} />
+                        <span>{t.brandName}</span>
+                      </SheetTitle>
+                      <SheetDescription className="text-xs text-ink-body">
+                        {t.brandTagline}
+                      </SheetDescription>
+                    </SheetHeader>
+                    <div className="flex-1 overflow-y-auto px-3 py-4">
+                      {renderDrawerNavigation()}
+                      <Separator className="my-5 bg-border-warm" />
+                      <div className="space-y-3 rounded-xl bg-canvas-peach/65 p-3.5 text-xs">
+                        <div>
+                          <p className="font-semibold text-ink-plum">
+                            {t.roleLabel}: {t.roles[role]}
+                          </p>
+                          <p className="mt-1 leading-relaxed text-ink-body">
+                            {t.roleDescriptions[role]}
+                          </p>
+                        </div>
+                        <Link
+                          href="/login"
+                          onClick={() => setDrawerOpen(false)}
+                          className="inline-flex min-h-9 w-full items-center justify-center gap-2 rounded-full border border-border-warm bg-surface-ivory px-3 py-1.5 text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
+                        >
+                          <LogIn className="size-3.5 text-accent-terracotta" />
+                          <span>{switchCopy.menuLabel}</span>
+                        </Link>
+                      </div>
                     </div>
-                  </div>
-                </SheetContent>
-              </Sheet>
-            </div>
+                  </SheetContent>
+                </Sheet>
+              </div>
+            )}
           </div>
         </div>
       </header>
 
-      {/* Main Content */}
+      {/* Main Content (with clean Role-Based Route Guard) */}
       <main
         className={cn(
-          "min-w-0 pb-24 md:pb-12",
-          !isHome && "mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8"
+          "min-w-0",
+          isLoginPage ? "pb-12" : "pb-24 md:pb-12",
+          !isHome && !isLoginPage && "mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8"
         )}
       >
-        {children}
+        {isAllowedRoute ? (
+          children
+        ) : (
+          <div className="mx-auto max-w-2xl py-6 sm:py-10">
+            <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
+              <CardHeader className="space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <Badge
+                    variant="outline"
+                    className="border-accent-blush bg-accent-blush/20 px-3 py-1 text-xs font-semibold text-ink-plum"
+                  >
+                    <LockKeyhole className="mr-1.5 size-3.5 text-accent-terracotta" />
+                    {guardCopy.badge}
+                  </Badge>
+                  <span className="font-mono text-xs font-semibold text-muted-foreground">
+                    {pathname}
+                  </span>
+                </div>
+                <CardTitle className="font-serif text-2xl font-bold text-ink-plum">
+                  {guardCopy.title}
+                </CardTitle>
+                <CardDescription className="text-sm leading-relaxed text-ink-body">
+                  {guardCopy.subtitle}
+                </CardDescription>
+              </CardHeader>
+
+              <CardContent className="space-y-5">
+                <div className="grid gap-3 rounded-2xl border border-border-warm/80 bg-canvas-peach/60 p-4 text-sm sm:grid-cols-2">
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground">
+                      {guardCopy.currentRoleLabel}
+                    </p>
+                    <p className="mt-1 font-semibold text-ink-plum">
+                      {t.roles[role]}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground">
+                      {guardCopy.allowedRolesLabel}
+                    </p>
+                    <p className="mt-1 font-semibold text-ink-plum">
+                      {allowedRoleLabels || t.roles.leader}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button
+                    size="lg"
+                    nativeButton={false}
+                    render={<Link href={roleNav.defaultHome} />}
+                    className="h-11 rounded-full bg-accent-terracotta px-5 text-sm font-semibold text-white hover:bg-ink-plum"
+                  >
+                    <span>{guardCopy.workspaceCta}</span>
+                    <ArrowRight className="ml-1.5 size-4" />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="lg"
+                    nativeButton={false}
+                    render={<Link href="/login" />}
+                    className="h-11 rounded-full border-border-warm px-5 text-sm font-semibold text-ink-plum hover:bg-canvas-peach"
+                  >
+                    <LogIn className="mr-1.5 size-4 text-accent-terracotta" />
+                    <span>{guardCopy.switchRoleCta}</span>
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        )}
       </main>
 
-      {/* Mobile Bottom Navigation */}
-      <nav
-        aria-label="Primary mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-border-warm bg-surface-ivory md:hidden"
-      >
-        <div className="grid grid-cols-5 gap-1 px-1.5 py-1.5">
-          {mobilePrimaryNav.map((item) => {
-            const Icon = item.icon;
-            const isActive =
-              item.href === "/"
-                ? pathname === "/"
-                : pathname === item.href || pathname.startsWith(`${item.href}/`);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "flex min-h-13 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
-                  isActive
-                    ? "bg-accent-terracotta text-white"
-                    : "text-ink-body hover:bg-canvas-peach hover:text-ink-plum"
-                )}
-              >
-                <Icon className="size-4 shrink-0" />
-                <span className="max-w-full truncate">{t.nav[item.labelKey]}</span>
-              </Link>
-            );
-          })}
+      {/* Mobile Bottom Navigation (role-filtered, hidden on /login) */}
+      {!isLoginPage && (
+        <nav
+          aria-label="Primary mobile navigation"
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-border-warm bg-surface-ivory md:hidden"
+        >
+          <div className="grid grid-cols-5 gap-1 px-1.5 py-1.5">
+            {mobilePrimaryNav.map((item) => {
+              const Icon = item.icon;
+              const isActive =
+                item.href === "/"
+                  ? pathname === "/"
+                  : pathname === item.href || pathname.startsWith(`${item.href}/`);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    "flex min-h-13 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
+                    isActive
+                      ? "bg-accent-terracotta text-white"
+                      : "text-ink-body hover:bg-canvas-peach hover:text-ink-plum"
+                  )}
+                >
+                  <Icon className="size-4 shrink-0" />
+                  <span className="max-w-full truncate">{t.nav[item.labelKey]}</span>
+                </Link>
+              );
+            })}
 
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(true)}
-            className="flex min-h-13 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[11px] font-semibold text-ink-body transition-colors hover:bg-canvas-peach hover:text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
-          >
-            <Menu className="size-4 shrink-0" />
-            <span>{t.menuButtonLabel}</span>
-          </button>
-        </div>
-      </nav>
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              className="flex min-h-13 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[11px] font-semibold text-ink-body transition-colors hover:bg-canvas-peach hover:text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
+            >
+              <Menu className="size-4 shrink-0" />
+              <span>{t.menuButtonLabel}</span>
+            </button>
+          </div>
+        </nav>
+      )}
     </div>
   );
 }

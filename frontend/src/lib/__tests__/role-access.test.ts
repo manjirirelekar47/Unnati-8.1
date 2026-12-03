@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import {
+  canRoleAccessPath,
+  getLoginPageCopy,
+  getRoleNavigation,
+  getRolesForPath,
+  getRouteGuardCopy,
+  normalizeRoleKey,
+  toDemoRole,
+} from "../role-access";
+
+describe("Role-Based Access & Navigation", () => {
+  it("normalizes checker/quality_checker consistently", () => {
+    expect(normalizeRoleKey("checker")).toBe("checker");
+    expect(normalizeRoleKey("quality_checker")).toBe("checker");
+    expect(toDemoRole("checker")).toBe("quality_checker");
+    expect(toDemoRole("quality_checker")).toBe("quality_checker");
+    expect(toDemoRole("member")).toBe("member");
+    expect(toDemoRole("leader")).toBe("leader");
+  });
+
+  it("maps exact default homes and scoped navigation per role", () => {
+    const leaderNav = getRoleNavigation("leader");
+    expect(leaderNav.defaultHome).toBe("/orders");
+    expect(leaderNav.primaryNav.map((n) => n.href)).toEqual([
+      "/",
+      "/orders",
+      "/proposals",
+      "/payouts",
+      "/agents",
+    ]);
+    expect(leaderNav.moreNav.map((n) => n.href)).toEqual([
+      "/costing",
+      "/allocation",
+      "/approvals",
+      "/evidence",
+    ]);
+
+    const memberNav = getRoleNavigation("member");
+    expect(memberNav.defaultHome).toBe("/work-log");
+    expect(memberNav.primaryNav.map((n) => n.href)).toEqual([
+      "/",
+      "/work-log",
+      "/payouts",
+      "/approvals",
+    ]);
+    expect(memberNav.moreNav.map((n) => n.href)).toEqual(["/agents"]);
+
+    const checkerNav = getRoleNavigation("quality_checker");
+    expect(checkerNav.defaultHome).toBe("/quality");
+    expect(checkerNav.primaryNav.map((n) => n.href)).toEqual([
+      "/",
+      "/quality",
+      "/orders",
+      "/agents",
+    ]);
+    expect(checkerNav.moreNav.map((n) => n.href)).toEqual(["/evidence"]);
+  });
+
+  it("enforces route guards cleanly across roles and subpaths", () => {
+    expect(canRoleAccessPath("leader", "/costing")).toBe(true);
+    expect(canRoleAccessPath("leader", "/work-log")).toBe(false);
+    expect(canRoleAccessPath("leader", "/quality")).toBe(false);
+
+    expect(canRoleAccessPath("member", "/work-log")).toBe(true);
+    expect(canRoleAccessPath("member", "/payouts")).toBe(true);
+    expect(canRoleAccessPath("member", "/approvals")).toBe(true);
+    expect(canRoleAccessPath("member", "/costing")).toBe(false);
+    expect(canRoleAccessPath("member", "/allocation")).toBe(false);
+    expect(canRoleAccessPath("member", "/quality")).toBe(false);
+
+    expect(canRoleAccessPath("checker", "/quality")).toBe(true);
+    expect(canRoleAccessPath("checker", "/orders/123")).toBe(true);
+    expect(canRoleAccessPath("checker", "/payouts")).toBe(false);
+    expect(canRoleAccessPath("checker", "/costing")).toBe(false);
+
+    expect(canRoleAccessPath("member", "/")).toBe(true);
+    expect(canRoleAccessPath("checker", "/login")).toBe(true);
+
+    expect(getRolesForPath("/costing")).toEqual(["leader"]);
+    expect(getRolesForPath("/payouts")).toEqual(["leader", "member"]);
+    expect(getRolesForPath("/quality")).toEqual(["checker"]);
+  });
+
+  it("provides full localized copy across EN, MR, and HI", () => {
+    for (const locale of ["en", "mr", "hi"] as const) {
+      const loginCopy = getLoginPageCopy(locale);
+      const guardCopy = getRouteGuardCopy(locale);
+      expect(loginCopy.pageTitle.length).toBeGreaterThan(0);
+      expect(loginCopy.roleCards.leader.title.length).toBeGreaterThan(0);
+      expect(loginCopy.roleCards.member.title.length).toBeGreaterThan(0);
+      expect(loginCopy.roleCards.checker.title.length).toBeGreaterThan(0);
+      expect(guardCopy.workspaceCta.length).toBeGreaterThan(0);
+      expect(guardCopy.switchRoleCta.length).toBeGreaterThan(0);
+    }
+  });
+});

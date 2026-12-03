@@ -46,9 +46,14 @@ const AGENT_NAMES: Record<string, Record<Locale, string>> = {
     hi: "कार्य वितरण सहायक",
   },
   quality: {
-    en: "Quality Monitor",
+    en: "Quality Helper",
     mr: "गुणवत्ता तपासणी",
-    hi: "गुणवत्ता निगरानी",
+    hi: "गुणवत्ता जांच सहायक",
+  },
+  "quality monitor": {
+    en: "Quality Helper",
+    mr: "गुणवत्ता तपासणी",
+    hi: "गुणवत्ता जांच सहायक",
   },
   payout: {
     en: "Payout Explainer",
@@ -285,6 +290,9 @@ export function presentAgentEvent(
   } else if (
     rawEventType === "costing_completed" ||
     rawEventType === "tool_calculate_cost" ||
+    rawEventType === "tool_calculate_order_cost" ||
+    rawToolName === "calculate_cost" ||
+    rawToolName === "calculate_order_cost" ||
     rawEventType === "pricing_completed"
   ) {
     category = "orders";
@@ -309,7 +317,10 @@ export function presentAgentEvent(
           ? `कुल लागत ₹${totalCost}, अनुशंसित समूह मूल्य ₹${recPrice}।`
           : "सामग्री, मजदूरी और न्यूनतम उचित वेतन की जांच की गई।";
     }
-  } else if (rawEventType === "tool_check_wage_floor") {
+  } else if (
+    rawEventType === "tool_check_wage_floor" ||
+    rawToolName === "check_wage_floor"
+  ) {
     category = "orders";
     if (locale === "en") {
       title = "Checked Fair Daily Wage";
@@ -320,6 +331,21 @@ export function presentAgentEvent(
     } else {
       title = "न्यूनतम दैनिक मजदूरी जांची";
       explanation = "श्रम भुगतान की न्यूनतम मजदूरी सीमा से तुलना की गई।";
+    }
+  } else if (
+    rawEventType === "tool_check_order_readiness" ||
+    rawToolName === "check_order_readiness"
+  ) {
+    category = "orders";
+    if (locale === "en") {
+      title = "Checked Dispatch Readiness";
+      explanation = "Checked production count, quality status, and buyer payment before payout.";
+    } else if (locale === "mr") {
+      title = "वितरण व मोबदला तयारी तपासली";
+      explanation = "उत्पादन संख्या, गुणवत्ता आणि ग्राहक देयक स्थिती तपासली.";
+    } else {
+      title = "तैयारी और भुगतान जांच की";
+      explanation = "भुगतान से पहले उत्पादन संख्या, गुणवत्ता और खरीदार भुगतान की जांच की गई।";
     }
   } else if (rawEventType === "quality_rework_flagged" || rawEventType === "quality_completed") {
     category = event.requiresApproval ? "approval" : "orders";
@@ -417,7 +443,10 @@ export function presentAgentEvent(
     if (locale === "en") {
       title = "Checked Order Records";
       explanation =
-        rawMsg && !hasDevanagari(rawMsg)
+        rawMsg &&
+        !hasDevanagari(rawMsg) &&
+        !/^tool\b/i.test(rawMsg.trim()) &&
+        !/[a-z]+_[a-z]+/.test(rawMsg)
           ? rawMsg
           : "Checked order progress and group records.";
     } else if (locale === "mr") {
