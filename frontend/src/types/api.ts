@@ -173,11 +173,13 @@ export type AgentEvent = {
   orderId?: UUID;
   orderTitle?: string;
   agentName: string;
+  eventType?: string;
   stepTitle: string;
   plainExplanation: string;
   status: AgentEventStatus;
   timestamp: ISODateTimeString;
   requiresApproval?: boolean;
+  metadata?: Record<string, unknown>;
 };
 
 export type WorkLogInput = {
