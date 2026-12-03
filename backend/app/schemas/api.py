@@ -1,38 +1,112 @@
-"""Pydantic v2 schemas matching the UNNATI frontend & engine contracts."""
+"""Pydantic v2 schemas matching UNNATI frontend contracts & deterministic engines."""
 
 from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from app.engines.money import MoneyInput, format_inr
+
+
+def _to_inr(value: MoneyInput, *, field_name: str = "amount") -> str:
+    return format_inr(value, field_name=field_name)
 
 
 class HealthResponse(BaseModel):
     status: Literal["ok", "degraded"] = "ok"
     mockMode: bool = True
+    dbMode: str = "sqlite"
     timestamp: str
+
+
+class DemoResetResponse(BaseModel):
+    status: Literal["reset"] = "reset"
+    groupId: str
+    seededOrders: int
+    seededProposals: int
+    seededMembers: int
+    timestamp: str
+
+
+class UnitOption(BaseModel):
+    id: str
+    label: str
+    abbreviation: str
+
+
+class QualityCheckItem(BaseModel):
+    id: str
+    label: str
+    required: bool = True
+    passed: bool | None = None
+    notes: str | None = None
+
+
+class OrderItemSchema(BaseModel):
+    id: str
+    productCategoryId: str
+    categoryLabel: str
+    productName: str
+    quantity: int = Field(..., gt=0)
+    unit: UnitOption
+    qualityChecklist: list[QualityCheckItem] = Field(default_factory=list)
+
+
+class OrderItemInput(BaseModel):
+    productCategoryId: str = "general"
+    categoryLabel: str = "General"
+    productName: str = Field(..., min_length=1)
+    quantity: int = Field(..., gt=0)
+    unit: UnitOption
+    qualityChecklist: list[QualityCheckItem] = Field(default_factory=list)
 
 
 class CreateOrderInput(BaseModel):
     title: str = Field(..., min_length=1)
-    category: str = Field(..., min_length=1)
-    quantity: int = Field(..., gt=0)
-    unit: str = Field(default="units")
+    category: str = Field(default="General", min_length=1)
+    categoryLabel: str | None = None
+    quantity: int | None = Field(default=None, gt=0)
+    unit: str | UnitOption = "units"
     deadlineDays: int = Field(default=14, gt=0)
-    quotedRatePerUnit: float = Field(..., ge=0)
+    dueDate: str | None = None
+    quotedRatePerUnit: str | int | float | None = None
+    totalAmount: str | int | float | None = None
     buyerName: str = Field(default="Institutional Buyer")
-    shgName: str = Field(default="Unnati Mahila SHG")
+    shgName: str = Field(default="Demo SHG")
     notes: str | None = None
+    qualityChecklist: list[QualityCheckItem] = Field(default_factory=list)
+    items: list[OrderItemInput] = Field(default_factory=list)
+
+    @field_validator("quotedRatePerUnit")
+    @classmethod
+    def _validate_rate(cls, v: str | int | float | None) -> str | None:
+        if v is None:
+            return None
+        return _to_inr(v, field_name="quotedRatePerUnit")
+
+    @field_validator("totalAmount")
+    @classmethod
+    def _validate_total(cls, v: str | int | float | None) -> str | None:
+        if v is None:
+            return None
+        return _to_inr(v, field_name="totalAmount")
 
 
 class Order(BaseModel):
     id: str
+    groupId: str
+    code: str
     title: str
     category: str
+    categoryLabel: str
     quantity: int
     unit: str
+    unitMeta: UnitOption
     deadlineDays: int
-    quotedRatePerUnit: float
+    dueDate: str
+    quotedRatePerUnit: str
+    totalAmount: str
     buyerName: str
     shgName: str
     status: Literal[
@@ -44,81 +118,380 @@ class Order(BaseModel):
         "payout_ready",
         "completed",
     ]
-    fairWageFloorPerUnit: float | None = None
-    estimatedMarginPct: float | None = None
+    fairWageFloorPerUnit: str | None = None
+    estimatedMarginPct: str | None = None
+    qualityChecklist: list[QualityCheckItem] = Field(default_factory=list)
+    items: list[OrderItemSchema] = Field(default_factory=list)
+    buyerPaid: bool = False
+    qualityPassed: bool = False
+    quorumApproved: bool = False
     createdAt: str
     updatedAt: str
 
 
 class OrderReadiness(BaseModel):
     orderId: str
+    orderedQuantity: int = 0
+    loggedQuantity: int = 0
+    inspectedQuantity: int = 0
+    acceptedQuantity: int = 0
+    reworkQuantity: int = 0
+    rejectedQuantity: int = 0
+    pendingProductionQuantity: int = 0
+    pendingInspectionQuantity: int = 0
     readyForProduction: bool
     costingComplete: bool
     allocationComplete: bool
     quorumApproved: bool
+    dispatchReady: bool = False
     blockers: list[str] = Field(default_factory=list)
+    # Mirrored snake_case fields matching frontend/src/types/api.ts OrderReadiness
+    order_id: str | None = None
+    ordered_quantity: int | None = None
+    logged_quantity: int | None = None
+    inspected_quantity: int | None = None
+    accepted_quantity: int | None = None
+    rework_quantity: int | None = None
+    rejected_quantity: int | None = None
+    pending_production_quantity: int | None = None
+    pending_inspection_quantity: int | None = None
+    dispatch_ready: bool | None = None
+    block_reasons: list[str] | None = None
+
+    @model_validator(mode="after")
+    def _sync_readiness_aliases(self) -> OrderReadiness:
+        self.order_id = self.order_id or self.orderId
+        self.ordered_quantity = (
+            self.orderedQuantity
+            if self.ordered_quantity is None
+            else self.ordered_quantity
+        )
+        self.logged_quantity = (
+            self.loggedQuantity
+            if self.logged_quantity is None
+            else self.logged_quantity
+        )
+        self.inspected_quantity = (
+            self.inspectedQuantity
+            if self.inspected_quantity is None
+            else self.inspected_quantity
+        )
+        self.accepted_quantity = (
+            self.acceptedQuantity
+            if self.accepted_quantity is None
+            else self.accepted_quantity
+        )
+        self.rework_quantity = (
+            self.reworkQuantity
+            if self.rework_quantity is None
+            else self.rework_quantity
+        )
+        self.rejected_quantity = (
+            self.rejectedQuantity
+            if self.rejected_quantity is None
+            else self.rejected_quantity
+        )
+        self.pending_production_quantity = (
+            self.pendingProductionQuantity
+            if self.pending_production_quantity is None
+            else self.pending_production_quantity
+        )
+        self.pending_inspection_quantity = (
+            self.pendingInspectionQuantity
+            if self.pending_inspection_quantity is None
+            else self.pending_inspection_quantity
+        )
+        self.dispatch_ready = (
+            self.dispatchReady
+            if self.dispatch_ready is None
+            else self.dispatch_ready
+        )
+        if self.block_reasons is None:
+            self.block_reasons = list(self.blockers)
+        return self
 
 
 class Proposal(BaseModel):
     id: str
+    groupId: str
     orderId: str
+    proposalType: Literal[
+        "pricing_quote",
+        "allocation_plan",
+        "payout_release",
+        "buyer_counter",
+        "quality_rework",
+        "rescue_plan",
+    ] = "pricing_quote"
+    type: str | None = None
     title: str
+    orderName: str = ""
+    categoryLabel: str = ""
     summary: str
-    proposedRatePerUnit: float
-    fairWageFloorPerUnit: float
-    status: Literal["pending", "approved", "rejected"]
+    plainExplanation: str = ""
+    proposedRatePerUnit: str
+    fairWageFloorPerUnit: str
+    totalCost: str | None = None
+    recommendedPrice: str | None = None
+    buyerOffer: str | None = None
+    quantity: int | None = None
+    unitLabel: str | None = None
+    warnings: list[str] = Field(default_factory=list)
+    status: Literal["pending", "approved", "rejected", "expired"]
     approvalsCount: int = 0
     requiredQuorum: int = 3
+    approvalsReceived: int | None = None
+    approvalsRequired: int | None = None
+    expiresAt: str
     createdAt: str
+    updatedAt: str
+
+    @model_validator(mode="after")
+    def _sync_proposal_aliases(self) -> Proposal:
+        self.type = self.type or self.proposalType
+        self.approvalsReceived = (
+            self.approvalsCount
+            if self.approvalsReceived is None
+            else self.approvalsReceived
+        )
+        self.approvalsRequired = (
+            self.requiredQuorum
+            if self.approvalsRequired is None
+            else self.approvalsRequired
+        )
+        return self
 
 
 class ProposalDecisionInput(BaseModel):
     decision: Literal["approved", "rejected"]
-    memberId: str = Field(default="member-1")
     channel: Literal["app", "sms", "voice"] = "app"
     comment: str | None = None
+    note: str | None = None
+
+    @property
+    def effective_comment(self) -> str | None:
+        return self.comment if self.comment is not None else self.note
 
 
 class PayoutMemberItem(BaseModel):
     memberId: str
     memberName: str
-    unitsCompleted: int
-    grossAmount: float
-    deductions: float = 0.0
-    netAmount: float
-    status: Literal["pending", "approved", "paid"]
+    taskName: str = "Order contribution"
+    loggedQuantity: int = 0
+    acceptedQuantity: int = 0
+    reworkQuantity: int = 0
+    rejectedQuantity: int = 0
+    unitLabel: str = "units"
+    pieceRate: str
+    grossAmount: str
+    bonus: str = "0.00"
+    deductions: str = "0.00"
+    netAmount: str
+    stage: Literal[
+        "work_done", "quality_passed", "buyer_paid", "payout_approved"
+    ] = "work_done"
+    status: Literal["pending", "approved", "paid"] = "pending"
+    explanationText: str = ""
+    explanationFacts: dict[str, Any] = Field(default_factory=dict)
+    # Mirrored snake_case fields matching frontend/src/types/api.ts MemberPayoutItem
+    member_id: str | None = None
+    member_name: str | None = None
+    task_name: str | None = None
+    logged_quantity: int | None = None
+    accepted_quantity: int | None = None
+    rework_quantity: int | None = None
+    rejected_quantity: int | None = None
+    unit_label: str | None = None
+    piece_rate: str | None = None
+    gross_piece_earnings: str | None = None
+    net_payout: str | None = None
+    explanation_facts: dict[str, Any] | None = None
+    plain_explanation: str | None = None
+
+    @model_validator(mode="after")
+    def _sync_member_payout_aliases(self) -> PayoutMemberItem:
+        self.member_id = self.member_id or self.memberId
+        self.member_name = self.member_name or self.memberName
+        self.task_name = self.task_name or self.taskName
+        self.logged_quantity = (
+            self.loggedQuantity
+            if self.logged_quantity is None
+            else self.logged_quantity
+        )
+        self.accepted_quantity = (
+            self.acceptedQuantity
+            if self.accepted_quantity is None
+            else self.accepted_quantity
+        )
+        self.rework_quantity = (
+            self.reworkQuantity
+            if self.rework_quantity is None
+            else self.rework_quantity
+        )
+        self.rejected_quantity = (
+            self.rejectedQuantity
+            if self.rejected_quantity is None
+            else self.rejected_quantity
+        )
+        self.unit_label = self.unit_label or self.unitLabel
+        self.piece_rate = self.piece_rate or self.pieceRate
+        self.gross_piece_earnings = self.gross_piece_earnings or self.grossAmount
+        self.net_payout = self.net_payout or self.netAmount
+        if self.explanation_facts is None:
+            self.explanation_facts = dict(self.explanationFacts)
+        self.plain_explanation = (
+            self.explanationText
+            if self.plain_explanation is None
+            else self.plain_explanation
+        )
+        return self
 
 
 class OrderPayoutSummary(BaseModel):
     orderId: str
-    totalNetPayout: float
+    groupId: str
+    stage: Literal[
+        "work_done", "quality_passed", "buyer_paid", "payout_approved"
+    ] = "work_done"
+    qualityPassed: bool = False
+    buyerPaid: bool = False
+    quorumApproved: bool = False
+    releaseAllowed: bool = False
+    totalGrossPayout: str
+    totalDeductions: str = "0.00"
+    totalNetPayout: str
     totalUnits: int
     status: Literal["pending", "approved", "disbursed"]
     members: list[PayoutMemberItem] = Field(default_factory=list)
+    # Mirrored snake_case fields matching frontend/src/types/api.ts OrderPayoutSummary
+    order_id: str | None = None
+    order_title: str | None = None
+    unit_label: str | None = None
+    quality_passed: bool | None = None
+    buyer_paid: bool | None = None
+    quorum_approved: bool | None = None
+    release_allowed: bool | None = None
+    total_logged_units: int | None = None
+    total_accepted_units: int | None = None
+    total_rework_units: int | None = None
+    total_rejected_units: int | None = None
+    total_gross_payout: str | None = None
+    total_deductions: str | None = None
+    total_net_payout: str | None = None
+    items: list[PayoutMemberItem] | None = None
+
+    @model_validator(mode="after")
+    def _sync_payout_summary_aliases(self) -> OrderPayoutSummary:
+        self.order_id = self.order_id or self.orderId
+        self.quality_passed = (
+            self.qualityPassed if self.quality_passed is None else self.quality_passed
+        )
+        self.buyer_paid = (
+            self.buyerPaid if self.buyer_paid is None else self.buyer_paid
+        )
+        self.quorum_approved = (
+            self.quorumApproved
+            if self.quorum_approved is None
+            else self.quorum_approved
+        )
+        self.release_allowed = (
+            self.releaseAllowed
+            if self.release_allowed is None
+            else self.release_allowed
+        )
+        self.total_gross_payout = self.total_gross_payout or self.totalGrossPayout
+        self.total_deductions = self.total_deductions or self.totalDeductions
+        self.total_net_payout = self.total_net_payout or self.totalNetPayout
+        if self.items is None:
+            self.items = list(self.members)
+        if self.total_logged_units is None:
+            self.total_logged_units = (
+                sum(m.loggedQuantity for m in self.members)
+                if self.members
+                else self.totalUnits
+            )
+        if self.total_accepted_units is None:
+            self.total_accepted_units = (
+                sum(m.acceptedQuantity for m in self.members)
+                if self.members
+                else self.totalUnits
+            )
+        if self.total_rework_units is None:
+            self.total_rework_units = sum(m.reworkQuantity for m in self.members)
+        if self.total_rejected_units is None:
+            self.total_rejected_units = sum(m.rejectedQuantity for m in self.members)
+        return self
 
 
 class WorkLogInput(BaseModel):
     orderId: str
-    memberId: str
+    itemId: str | None = None
+    memberId: str | None = None
     memberName: str = "SHG Member"
-    unitsCompleted: int = Field(..., gt=0)
+    taskName: str | None = None
+    unitsCompleted: int | None = Field(default=None, gt=0)
+    quantity: int | None = Field(default=None, gt=0)
+    unit: str | None = None
+    unitLabel: str | None = None
     hoursWorked: float = Field(default=4.0, gt=0)
     notes: str | None = None
+
+    @model_validator(mode="after")
+    def _resolve_quantity_and_unit(self) -> WorkLogInput:
+        qty = self.unitsCompleted if self.unitsCompleted is not None else self.quantity
+        if qty is None or qty <= 0:
+            raise ValueError("Provide a positive unitsCompleted or quantity.")
+        self.unitsCompleted = qty
+        self.quantity = qty
+        resolved_unit = (self.unit or self.unitLabel or "units").strip() or "units"
+        self.unit = resolved_unit
+        self.unitLabel = resolved_unit
+        return self
 
 
 class WorkLogResponse(BaseModel):
     id: str
+    orderId: str
+    groupId: str
+    unitsCompleted: int
     status: Literal["recorded", "verified"] = "recorded"
+    deduplicated: bool = False
 
 
 class AgentEvent(BaseModel):
     id: str
+    groupId: str
     orderId: str | None = None
+    orderTitle: str | None = None
     agentName: str
     eventType: str
+    stepTitle: str | None = None
     message: str
+    plainExplanation: str | None = None
+    status: Literal["running", "completed", "waiting_human", "failed"] = "completed"
+    requiresApproval: bool = False
     timestamp: str
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _sync_agent_event_aliases(self) -> AgentEvent:
+        if not self.stepTitle:
+            self.stepTitle = self.eventType.replace("_", " ").strip().title()
+        if self.plainExplanation is None:
+            self.plainExplanation = self.message
+        return self
+
+
+class AuditEvent(BaseModel):
+    id: str
+    groupId: str
+    entityType: str
+    entityId: str
+    action: str
+    actorId: str
+    actorRole: str
+    details: dict[str, Any] = Field(default_factory=dict)
+    createdAt: str
 
 
 class VoiceIntakeRequest(BaseModel):
@@ -136,21 +509,473 @@ class VoiceIntakeResponse(BaseModel):
 class RagQueryRequest(BaseModel):
     query: str = Field(..., min_length=1)
     topK: int = Field(default=3, ge=1, le=10)
+    docType: str | None = None
+    language: str = "en"
 
 
 class RagQueryResponse(BaseModel):
     query: str
+    found: bool = True
+    answer: str = ""
+    citations: list[dict[str, Any]] = Field(default_factory=list)
     matches: list[dict[str, Any]] = Field(default_factory=list)
 
 
+class RagIngestRequest(BaseModel):
+    docId: str | None = None
+    title: str = Field(..., min_length=1)
+    docType: Literal[
+        "buyer_spec", "group_rules", "wage_notification", "faq", "general"
+    ] = "buyer_spec"
+    language: Literal["en", "mr", "hi"] = "en"
+    content: str = Field(..., min_length=10)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class RagIngestResponse(BaseModel):
+    docId: str
+    title: str
+    docType: str
+    chunksCreated: int
+    totalDocuments: int
+
+
 class SmsApprovalRequest(BaseModel):
-    proposalId: str
-    memberId: str
+    proposalId: str | None = None
+    approvalRequestId: str | None = None
+    memberId: str | None = None
     smsText: str = Field(..., min_length=1)
+
+    @model_validator(mode="after")
+    def _require_target(self) -> SmsApprovalRequest:
+        if not self.proposalId and not self.approvalRequestId:
+            raise ValueError("Provide either proposalId or approvalRequestId.")
+        return self
 
 
 class SmsApprovalResponse(BaseModel):
-    proposalId: str
+    proposalId: str | None = None
+    approvalRequestId: str | None = None
     memberId: str
     decision: str
+    quorumStatus: str = "pending"
     quorumReached: bool
+    yesCount: int = 0
+    noCount: int = 0
+    requiredApprovals: int = 0
+    totalEligibleMembers: int = 0
+    pendingCount: int = 0
+
+
+# ---------------------------------------------------------------------------
+# Step 3 Schemas: Categories, Groups/Members, Costing, Allocation, Quality,
+# Disputes, Approval Requests, Agents, Risk/Monitor, Evidence & Demo Accounts
+# ---------------------------------------------------------------------------
+
+
+class EnterpriseCategoryConfig(BaseModel):
+    id: str
+    title: str
+    description: str
+    image: str
+    defaultUnits: list[UnitOption] = Field(default_factory=list)
+    suggestedChecks: list[QualityCheckItem] = Field(default_factory=list)
+
+
+class CreateGroupInput(BaseModel):
+    name: str = Field(..., min_length=1)
+    primaryLanguage: Literal["en", "mr", "hi"] = "en"
+    fairnessWeights: dict[str, float] | None = None
+
+
+class GroupSchema(BaseModel):
+    id: str
+    name: str
+    primaryLanguage: Literal["en", "mr", "hi"] = "en"
+    fairnessWeights: dict[str, float] = Field(default_factory=dict)
+    createdAt: str
+
+
+class CreateMemberInput(BaseModel):
+    name: str = Field(..., min_length=1)
+    role: Literal["leader", "member", "checker"] = "member"
+    skills: list[str] = Field(default_factory=list)
+    availableCapacity: int = Field(default=30, ge=0)
+    currentAssignedLoad: int = Field(default=0, ge=0)
+    isAvailable: bool = True
+    language: Literal["en", "mr", "hi"] = "mr"
+
+
+class MemberSchema(BaseModel):
+    id: str
+    groupId: str
+    name: str
+    role: Literal["leader", "member", "checker"]
+    skills: list[str] = Field(default_factory=list)
+    availableCapacity: int
+    currentAssignedLoad: int
+    remainingCapacity: int
+    isAvailable: bool
+    language: str
+    consentRecorded: bool = True
+    createdAt: str
+
+
+class MaterialLineInput(BaseModel):
+    name: str = Field(..., min_length=1)
+    quantity: str | int | float
+    rate: str | int | float
+    unit: str = "units"
+
+
+class CostEstimateRequest(BaseModel):
+    orderQuantity: int | None = Field(default=None, gt=0)
+    materials: list[MaterialLineInput] = Field(default_factory=list)
+    labourTotal: str | int | float | None = None
+    pieceRate: str | int | float | None = None
+    labourHours: str | int | float | None = None
+    hourlyRate: str | int | float | None = None
+    packagingCost: str | int | float = "0.00"
+    transportCost: str | int | float = "0.00"
+    utilitiesCost: str | int | float = "0.00"
+    sharedOverheadCost: str | int | float = "0.00"
+    expectedWastagePct: str | int | float = "0"
+    pricingMode: Literal["markup", "margin"] = "markup"
+    targetPct: str | int | float = "20"
+    buyerOffer: str | int | float | None = None
+    estimatedPersonDays: str | int | float | None = None
+    skillLevel: str = "semi_skilled"
+
+
+class CostEstimateResponse(BaseModel):
+    id: str
+    groupId: str
+    orderId: str
+    version: int
+    orderQuantity: int
+    pricingMode: Literal["markup", "margin"]
+    targetPct: str
+    totalMaterialCost: str
+    totalLabourCost: str
+    packagingCost: str
+    transportCost: str
+    utilitiesCost: str
+    sharedOverheadCost: str
+    wastageBufferCost: str
+    totalCost: str
+    costPerUnit: str
+    minimumViablePrice: str
+    recommendedPrice: str
+    pricePerUnit: str
+    expectedProfit: str
+    recommendedMarkupPct: str
+    recommendedMarginPct: str
+    buyerOffer: str | None = None
+    buyerOfferAnalysis: dict[str, Any] | None = None
+    wageFloorOk: bool = True
+    wageFloorCheck: dict[str, Any] | None = None
+    warnings: list[str] = Field(default_factory=list)
+    snapshotHash: str
+    createdAt: str
+    # Exact-named aliases for convenience
+    total_cost: str | None = None
+    cost_per_unit: str | None = None
+    recommended_price: str | None = None
+    price_per_unit: str | None = None
+    expected_profit: str | None = None
+
+    @model_validator(mode="after")
+    def _sync_cost_aliases(self) -> CostEstimateResponse:
+        self.total_cost = self.total_cost or self.totalCost
+        self.cost_per_unit = self.cost_per_unit or self.costPerUnit
+        self.recommended_price = self.recommended_price or self.recommendedPrice
+        self.price_per_unit = self.price_per_unit or self.pricePerUnit
+        self.expected_profit = self.expected_profit or self.expectedProfit
+        return self
+
+
+class AllocationRequestInput(BaseModel):
+    taskId: str | None = None
+    taskName: str | None = None
+    requiredSkill: str | None = None
+    quantityRequired: int | None = Field(default=None, gt=0)
+    dueDate: str | None = None
+    fairnessVsSpeed: float | None = Field(default=None, ge=0.0, le=1.0)
+    createProposal: bool = True
+    language: Literal["en", "mr", "hi"] = "en"
+
+
+class AssignmentSchema(BaseModel):
+    id: str
+    groupId: str
+    orderId: str
+    taskId: str
+    memberId: str
+    memberName: str = ""
+    assignedQuantity: int
+    unit: str
+    dueDate: str
+    status: Literal["not_started", "in_progress", "done", "stalled"]
+    skillScore: str
+    capacityScore: str
+    balanceScore: str
+    compositeScore: str
+    reason: str
+    createdAt: str
+    updatedAt: str
+
+
+class AllocationResponse(BaseModel):
+    orderId: str
+    taskId: str
+    taskName: str
+    requiredSkill: str
+    quantityRequired: int
+    allocatedQuantity: int
+    shortfallQuantity: int
+    status: str
+    isFeasible: bool
+    summary: str
+    rescueOptions: list[str] = Field(default_factory=list)
+    assignments: list[AssignmentSchema] = Field(default_factory=list)
+    excludedMembers: list[dict[str, Any]] = Field(default_factory=list)
+    proposalId: str | None = None
+
+
+class AssignmentPatchInput(BaseModel):
+    assignedQuantity: int | None = Field(default=None, ge=0)
+    status: Literal["not_started", "in_progress", "done", "stalled"] | None = None
+    reason: str | None = None
+
+
+class QualityCheckCreateInput(BaseModel):
+    checkpointStage: Literal[
+        "before_production", "during_production", "before_dispatch"
+    ] = "before_dispatch"
+    checklistItemId: str | None = None
+    label: str = "Quality Inspection"
+    grade: Literal["A", "B", "reject"] | None = None
+    quantity: int | None = Field(default=None, gt=0)
+    acceptedQuantity: int = Field(default=0, ge=0)
+    reworkQuantity: int = Field(default=0, ge=0)
+    rejectedQuantity: int = Field(default=0, ge=0)
+    defectType: str | None = None
+    severity: Literal["minor", "major", "critical"] = "minor"
+    assignedMemberId: str | None = None
+    notes: str | None = None
+
+    @model_validator(mode="after")
+    def _resolve_grade_quantities(self) -> QualityCheckCreateInput:
+        if self.grade is not None and self.quantity is not None:
+            if self.grade == "A":
+                self.acceptedQuantity = self.quantity
+                self.reworkQuantity = 0
+                self.rejectedQuantity = 0
+            elif self.grade == "B":
+                # Grade B rework NEVER counts as accepted.
+                self.acceptedQuantity = 0
+                self.reworkQuantity = self.quantity
+                self.rejectedQuantity = 0
+            elif self.grade == "reject":
+                self.acceptedQuantity = 0
+                self.reworkQuantity = 0
+                self.rejectedQuantity = self.quantity
+        total = self.acceptedQuantity + self.reworkQuantity + self.rejectedQuantity
+        if total <= 0:
+            raise ValueError(
+                "Inspection must record at least 1 accepted, rework, or rejected unit."
+            )
+        return self
+
+
+class QualityCheckRecord(BaseModel):
+    id: str
+    groupId: str
+    orderId: str
+    checkpointStage: str
+    checklistItemId: str | None = None
+    label: str
+    required: bool = True
+    passed: bool
+    inspectedQuantity: int
+    acceptedQuantity: int
+    reworkQuantity: int
+    rejectedQuantity: int
+    checkedBy: str | None = None
+    notes: str | None = None
+    createdAt: str
+
+
+class DefectRecord(BaseModel):
+    id: str
+    groupId: str
+    orderId: str
+    qualityCheckId: str | None = None
+    issueType: str
+    affectedQuantity: int
+    severity: str
+    notes: str | None = None
+    reportedBy: str | None = None
+    createdAt: str
+
+
+class ReworkRecord(BaseModel):
+    id: str
+    groupId: str
+    orderId: str
+    defectId: str | None = None
+    assignedMemberId: str | None = None
+    reworkQuantity: int
+    followUpNotes: str | None = None
+    recheckPassed: bool = False
+    recheckBy: str | None = None
+    createdAt: str
+    resolvedAt: str | None = None
+
+
+class QualityCheckMutationResponse(BaseModel):
+    qualityCheck: QualityCheckRecord
+    defect: DefectRecord | None = None
+    rework: ReworkRecord | None = None
+    readiness: OrderReadiness
+
+
+class QualityChecksListResponse(BaseModel):
+    orderId: str
+    qualityChecks: list[QualityCheckRecord] = Field(default_factory=list)
+    defects: list[DefectRecord] = Field(default_factory=list)
+    reworkRecords: list[ReworkRecord] = Field(default_factory=list)
+    readiness: OrderReadiness
+
+
+class DisputeCreateInput(BaseModel):
+    memberId: str | None = None
+    payoutItemId: str | None = None
+    reason: str = Field(..., min_length=3)
+
+
+class DisputeRecord(BaseModel):
+    id: str
+    groupId: str
+    orderId: str
+    memberId: str
+    payoutItemId: str | None = None
+    reason: str
+    status: Literal["open", "resolved"] = "open"
+    resolutionNotes: str | None = None
+    createdAt: str
+    resolvedAt: str | None = None
+
+
+class ApprovalRequestCreateInput(BaseModel):
+    orderId: str
+    proposalId: str | None = None
+    requestType: Literal[
+        "pricing_quote", "allocation_plan", "payout_release", "order_acceptance"
+    ] = "payout_release"
+    title: str = Field(..., min_length=3)
+    totalEligibleMembers: int | None = Field(default=None, ge=1)
+    quorumPercentage: float = Field(default=50.0, ge=50.0, le=100.0)
+    windowHours: int = Field(default=24, ge=1, le=720)
+
+
+class ApprovalRequestRecord(BaseModel):
+    id: str
+    groupId: str
+    orderId: str
+    proposalId: str | None = None
+    requestType: str
+    title: str
+    totalEligibleMembers: int
+    requiredApprovals: int
+    quorumPercentage: str
+    status: Literal["pending", "approved", "rejected", "expired"]
+    expiresAt: str
+    createdAt: str
+
+
+class AgentRunRequest(BaseModel):
+    triggerEvent: Literal[
+        "order_created",
+        "pricing_check",
+        "allocation_request",
+        "voice_entry",
+        "quality_check",
+        "payout_explain",
+        "monitor_scan",
+    ]
+    orderId: str | None = None
+    language: Literal["en", "mr", "hi"] = "en"
+    inputPayload: dict[str, Any] = Field(default_factory=dict)
+
+
+class AgentRunResponse(BaseModel):
+    runId: str
+    threadId: str
+    specialist: str
+    supervisorPlan: str
+    status: str
+    criticPassed: bool
+    usedFallback: bool
+    requiresHumanApproval: bool
+    proposalId: str | None = None
+    proposal: Proposal | None = None
+    finalOutput: dict[str, Any] = Field(default_factory=dict)
+    events: list[AgentEvent] = Field(default_factory=list)
+
+
+class OrderRiskResponse(BaseModel):
+    orderId: str
+    riskLevel: str
+    riskScore: int
+    completionPct: float
+    reworkRatePct: float
+    daysRemaining: int
+    stalledAssignmentCount: int
+    buyerPaymentOverdue: bool
+    alerts: list[str] = Field(default_factory=list)
+    rescueOptions: list[str] = Field(default_factory=list)
+
+
+class MonitorRunRequest(BaseModel):
+    orderId: str | None = None
+    language: Literal["en", "mr", "hi"] = "en"
+    daysRemainingOverride: int | None = None
+    stalledAssignmentCountOverride: int | None = None
+    buyerPaymentOverdueOverride: bool | None = None
+
+
+class MonitorRunResponse(BaseModel):
+    runId: str
+    scannedCount: int
+    highestRiskLevel: str
+    riskScore: int
+    requiresHumanApproval: bool
+    proposalId: str | None = None
+    proposal: Proposal | None = None
+    alerts: list[str] = Field(default_factory=list)
+    rescueActions: list[str] = Field(default_factory=list)
+
+
+class EvidenceResponse(BaseModel):
+    generatedAt: str
+    ragEval: dict[str, Any] = Field(default_factory=dict)
+    voiceLlmEval: dict[str, Any] = Field(default_factory=dict)
+    recentAgentRuns: list[dict[str, Any]] = Field(default_factory=list)
+    testSuites: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class DemoAccountItem(BaseModel):
+    memberId: str
+    groupId: str
+    role: Literal["leader", "member", "checker"]
+    displayName: str
+    language: str
+    demoOnly: bool = True
+    headerExample: dict[str, str] = Field(default_factory=dict)
+
+
+class DemoAccountsResponse(BaseModel):
+    demoOnly: bool = True
+    mockMode: bool
+    accounts: list[DemoAccountItem] = Field(default_factory=list)

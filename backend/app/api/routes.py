@@ -1,174 +1,1058 @@
-"""API routes for UNNATI orders, proposals, payouts, work logs, agents, voice, and RAG."""
+"""Complete UNNATI FastAPI routes: setup, costing, allocation, quality, payouts, approvals, RAG, agents & SSE."""
 
 from __future__ import annotations
 
+import asyncio
 import json
-from typing import AsyncIterator
+import threading
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, AsyncIterator
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import (
+    APIRouter,
+    Depends,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    status,
+)
 from fastapi.responses import StreamingResponse
 
-from app.approvals import ApprovalDecision, parse_approval_reply
-from app.db.database import UnnatiDatabase, get_db
-from app.rag import answer_question_with_rag, build_seeded_rag_store
-from app.voice import normalize_language, sanitize_transcript_data
+from app.agents import resume_agent_workflow, run_agent_workflow
+from app.agents.tools import ToolExecutionContext, check_order_risk
+from app.core.auth import (
+    DEMO_ACCOUNTS,
+    DEMO_GROUP_ID,
+    RequestContext,
+    get_request_context,
+)
+from app.core.config import get_settings
+from app.db.database import (
+    CrossGroupAccessError,
+    DomainValidationError,
+    PayoutGateError,
+    RolePermissionError,
+    UnnatiDatabase,
+    get_db,
+)
+from app.rag import (
+    DocumentInput,
+    InMemoryVectorStore,
+    answer_question_with_rag,
+    build_seeded_rag_store,
+)
 from app.schemas.api import (
     AgentEvent,
+    AgentRunRequest,
+    AgentRunResponse,
+    AllocationRequestInput,
+    AllocationResponse,
+    ApprovalRequestCreateInput,
+    ApprovalRequestRecord,
+    AssignmentPatchInput,
+    AssignmentSchema,
+    AuditEvent,
+    CostEstimateRequest,
+    CostEstimateResponse,
+    CreateGroupInput,
+    CreateMemberInput,
     CreateOrderInput,
+    DemoAccountItem,
+    DemoAccountsResponse,
+    DemoResetResponse,
+    DisputeCreateInput,
+    DisputeRecord,
+    EnterpriseCategoryConfig,
+    EvidenceResponse,
+    GroupSchema,
+    HealthResponse,
+    MemberSchema,
+    MonitorRunRequest,
+    MonitorRunResponse,
     Order,
     OrderPayoutSummary,
     OrderReadiness,
+    OrderRiskResponse,
     Proposal,
     ProposalDecisionInput,
+    QualityCheckCreateInput,
+    QualityCheckItem,
+    QualityCheckMutationResponse,
+    QualityChecksListResponse,
+    RagIngestRequest,
+    RagIngestResponse,
     RagQueryRequest,
     RagQueryResponse,
     SmsApprovalRequest,
     SmsApprovalResponse,
+    UnitOption,
     VoiceIntakeRequest,
     VoiceIntakeResponse,
     WorkLogInput,
     WorkLogResponse,
 )
+from app.voice import (
+    generate_readback,
+    normalize_language,
+    process_voice_intake,
+    sanitize_transcript_data,
+)
 
 router = APIRouter()
 
+_RAG_STORE_LOCK = threading.RLock()
+_RAG_STORE: InMemoryVectorStore | None = None
 
-@router.get("/orders", response_model=list[Order])
-def list_orders(db: UnnatiDatabase = Depends(get_db)) -> list[Order]:
-    return db.list_orders()
+_RAG_EVAL_PATH = Path(__file__).resolve().parents[1] / "rag" / "eval_report.json"
+_VOICE_EVAL_PATH = Path(__file__).resolve().parents[2] / "evals" / "report.json"
+
+_DEFAULT_CATEGORIES: list[EnterpriseCategoryConfig] = [
+    EnterpriseCategoryConfig(
+        id="garments",
+        title="Garments",
+        description="School uniforms, cotton totes, handloom stoles, and tailored batch orders.",
+        image="/images/shg-garments.jpg",
+        defaultUnits=[
+            UnitOption(id="pieces", label="pieces", abbreviation="pcs"),
+            UnitOption(id="sets", label="sets", abbreviation="sets"),
+            UnitOption(id="dozens", label="dozens", abbreviation="doz"),
+        ],
+        suggestedChecks=[
+            QualityCheckItem(id="chk-size", label="Size & measurements match order sheet", required=True),
+            QualityCheckItem(id="chk-finish", label="Clean seams and pressed finish", required=True),
+            QualityCheckItem(id="chk-pack", label="Folded and labelled per bundle", required=False),
+        ],
+    ),
+    EnterpriseCategoryConfig(
+        id="food",
+        title="Food products",
+        description="Pickles, papad, spice blends, millet snacks, and dry packaged staples.",
+        image="/images/shg-food.jpg",
+        defaultUnits=[
+            UnitOption(id="jars", label="jars", abbreviation="jars"),
+            UnitOption(id="kg", label="kg", abbreviation="kg"),
+            UnitOption(id="packs", label="packs", abbreviation="packs"),
+            UnitOption(id="litres", label="litres", abbreviation="L"),
+        ],
+        suggestedChecks=[
+            QualityCheckItem(id="chk-seal", label="Airtight seal and tamper check passed", required=True),
+            QualityCheckItem(id="chk-weight", label="Net weight matches label", required=True),
+            QualityCheckItem(id="chk-date", label="Batch & best-before date stamped clearly", required=True),
+        ],
+    ),
+    EnterpriseCategoryConfig(
+        id="crafts",
+        title="Handmade crafts",
+        description="Woven baskets, painted pottery, natural-fibre decor, and gift sets.",
+        image="/images/shg-crafts.jpg",
+        defaultUnits=[
+            UnitOption(id="pieces", label="pieces", abbreviation="pcs"),
+            UnitOption(id="sets", label="sets", abbreviation="sets"),
+        ],
+        suggestedChecks=[
+            QualityCheckItem(id="chk-surface", label="Surface finish even and crack-free", required=True),
+            QualityCheckItem(id="chk-cushion", label="Protective wrapping ready for transit", required=True),
+        ],
+    ),
+]
 
 
-@router.post("/orders", response_model=Order, status_code=201)
+def _get_rag_store() -> InMemoryVectorStore:
+    global _RAG_STORE
+    with _RAG_STORE_LOCK:
+        if _RAG_STORE is None:
+            _RAG_STORE = build_seeded_rag_store()
+        return _RAG_STORE
+
+
+def _resolve_language(accept_language: str | None, explicit_lang: str | None = None) -> str:
+    candidate = explicit_lang or accept_language or "en"
+    prefix = candidate.split(",")[0].split("-")[0].strip().lower()
+    return normalize_language(prefix)
+
+
+def _handle_domain_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, (CrossGroupAccessError, RolePermissionError)):
+        return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+    if isinstance(exc, PayoutGateError):
+        return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+    if isinstance(exc, (DomainValidationError, ValueError)):
+        return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    return HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc))
+
+
+# ---------------------------------------------------------------------------
+# Health, Demo Reset & Setup / Categories
+# ---------------------------------------------------------------------------
+
+
+@router.get("/health", response_model=HealthResponse, tags=["health"])
+def api_health(db: UnnatiDatabase = Depends(get_db)) -> HealthResponse:
+    settings = get_settings()
+    return HealthResponse(
+        status="ok",
+        mockMode=settings.mock_mode,
+        dbMode=db.db_mode,
+        timestamp=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+    )
+
+
+@router.post("/demo/reset", response_model=DemoResetResponse, tags=["demo"])
+def demo_reset(
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> DemoResetResponse:
+    return db.reset_demo_data(group_id=ctx.group_id)
+
+
+@router.get("/demo/accounts", response_model=DemoAccountsResponse, tags=["demo"])
+def list_demo_accounts() -> DemoAccountsResponse:
+    settings = get_settings()
+    accounts = [
+        DemoAccountItem(
+            memberId=member_id,
+            groupId=DEMO_GROUP_ID,
+            role=role_name,
+            displayName=display_name,
+            language="mr" if role_name in {"leader", "member", "checker"} else "en",
+            demoOnly=True,
+            headerExample={"X-Demo-Role": role_name},
+        )
+        for role_name, (member_id, display_name) in DEMO_ACCOUNTS.items()
+    ]
+    return DemoAccountsResponse(
+        demoOnly=True,
+        mockMode=settings.mock_mode,
+        accounts=accounts,
+    )
+
+
+@router.get("/categories", response_model=list[EnterpriseCategoryConfig], tags=["setup"])
+def list_categories() -> list[EnterpriseCategoryConfig]:
+    return _DEFAULT_CATEGORIES
+
+
+@router.get("/groups", response_model=list[GroupSchema], tags=["setup"])
+def list_groups(
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> list[GroupSchema]:
+    return db.list_groups(group_id=ctx.group_id)
+
+
+@router.post(
+    "/groups",
+    response_model=GroupSchema,
+    status_code=status.HTTP_201_CREATED,
+    tags=["setup"],
+)
+def create_group(
+    payload: CreateGroupInput,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> GroupSchema:
+    try:
+        return db.create_group(payload, ctx=ctx)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
+        raise _handle_domain_error(exc) from exc
+
+
+@router.get("/members", response_model=list[MemberSchema], tags=["setup"])
+def list_members(
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> list[MemberSchema]:
+    return db.list_member_schemas(group_id=ctx.group_id)
+
+
+@router.post(
+    "/members",
+    response_model=MemberSchema,
+    status_code=status.HTTP_201_CREATED,
+    tags=["setup"],
+)
+def create_member(
+    payload: CreateMemberInput,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> MemberSchema:
+    try:
+        return db.create_member(payload, ctx=ctx)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
+        raise _handle_domain_error(exc) from exc
+
+
+# ---------------------------------------------------------------------------
+# Orders, Readiness & Versioned Fair Costing
+# ---------------------------------------------------------------------------
+
+
+@router.get("/orders", response_model=list[Order], tags=["orders"])
+def list_orders(
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> list[Order]:
+    return db.list_orders(group_id=ctx.group_id)
+
+
+@router.post(
+    "/orders",
+    response_model=Order,
+    status_code=status.HTTP_201_CREATED,
+    tags=["orders"],
+)
 def create_order(
-    payload: CreateOrderInput, db: UnnatiDatabase = Depends(get_db)
+    payload: CreateOrderInput,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
 ) -> Order:
-    return db.create_order(payload)
+    return db.create_order(payload, ctx=ctx)
 
 
-@router.get("/orders/{order_id}/readiness", response_model=OrderReadiness)
+@router.get("/orders/{order_id}/readiness", response_model=OrderReadiness, tags=["orders"])
 def get_order_readiness(
-    order_id: str, db: UnnatiDatabase = Depends(get_db)
+    order_id: str,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
 ) -> OrderReadiness:
-    readiness = db.get_order_readiness(order_id)
+    try:
+        readiness = db.get_order_readiness(order_id, group_id=ctx.group_id)
+    except CrossGroupAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     if not readiness:
-        raise HTTPException(status_code=404, detail="Order not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
     return readiness
 
 
-@router.get("/proposals", response_model=list[Proposal])
-def list_proposals(db: UnnatiDatabase = Depends(get_db)) -> list[Proposal]:
-    return db.list_proposals()
+@router.post(
+    "/orders/{order_id}/cost-estimate",
+    response_model=CostEstimateResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["costing"],
+)
+def create_order_cost_estimate(
+    order_id: str,
+    payload: CostEstimateRequest,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> CostEstimateResponse:
+    try:
+        estimate = db.save_cost_estimate(order_id, payload, ctx=ctx)
+    except (CrossGroupAccessError, DomainValidationError, ValueError) as exc:
+        raise _handle_domain_error(exc) from exc
+    if not estimate:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return estimate
 
 
-@router.post("/proposals/{proposal_id}/decision", response_model=Proposal)
+@router.get(
+    "/orders/{order_id}/cost-estimates",
+    response_model=list[CostEstimateResponse],
+    tags=["costing"],
+)
+def list_order_cost_estimates(
+    order_id: str,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> list[CostEstimateResponse]:
+    try:
+        estimates = db.list_cost_estimates(order_id, group_id=ctx.group_id)
+    except CrossGroupAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    if estimates is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return estimates
+
+
+# ---------------------------------------------------------------------------
+# Allocation & Assignment Overrides
+# ---------------------------------------------------------------------------
+
+
+@router.post("/orders/{order_id}/allocate", response_model=AllocationResponse, tags=["allocation"])
+def allocate_order(
+    order_id: str,
+    payload: AllocationRequestInput | None = None,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> AllocationResponse:
+    req = payload or AllocationRequestInput()
+    try:
+        res = db.allocate_order(order_id, req, ctx=ctx)
+    except (CrossGroupAccessError, DomainValidationError, ValueError) as exc:
+        raise _handle_domain_error(exc) from exc
+    if not res:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+
+    db.record_agent_event(
+        group_id=ctx.group_id,
+        order_id=order_id,
+        agent_name="allocation",
+        event_type="allocation_recommended",
+        message=res.summary,
+        status="waiting_human" if res.proposalId else "completed",
+        requires_approval=bool(res.proposalId),
+        metadata={
+            "task_id": res.taskId,
+            "proposal_id": res.proposalId,
+            "allocated_quantity": res.allocatedQuantity,
+            "shortfall_quantity": res.shortfallQuantity,
+        },
+    )
+    return res
+
+
+@router.get(
+    "/orders/{order_id}/assignments",
+    response_model=list[AssignmentSchema],
+    tags=["allocation"],
+)
+def list_order_assignments(
+    order_id: str,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> list[AssignmentSchema]:
+    try:
+        assignments = db.list_order_assignments(order_id, group_id=ctx.group_id)
+    except CrossGroupAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    if assignments is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return assignments
+
+
+@router.patch(
+    "/assignments/{assignment_id}",
+    response_model=AssignmentSchema,
+    tags=["allocation"],
+)
+def patch_assignment(
+    assignment_id: str,
+    payload: AssignmentPatchInput,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> AssignmentSchema:
+    try:
+        updated = db.patch_assignment(assignment_id, payload, ctx=ctx)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError, ValueError) as exc:
+        raise _handle_domain_error(exc) from exc
+    if not updated:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
+    return updated
+
+
+# ---------------------------------------------------------------------------
+# Quality Inspection, Defects & Rework
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/orders/{order_id}/quality-checks",
+    response_model=QualityCheckMutationResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["quality"],
+)
+def create_quality_check(
+    order_id: str,
+    payload: QualityCheckCreateInput,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> QualityCheckMutationResponse:
+    try:
+        created = db.record_quality_check(order_id, payload, ctx=ctx)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError, ValueError) as exc:
+        raise _handle_domain_error(exc) from exc
+    if not created:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return created
+
+
+@router.get(
+    "/orders/{order_id}/quality-checks",
+    response_model=QualityChecksListResponse,
+    tags=["quality"],
+)
+def list_quality_checks(
+    order_id: str,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> QualityChecksListResponse:
+    try:
+        records = db.list_quality_checks(order_id, group_id=ctx.group_id)
+    except CrossGroupAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    if not records:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return records
+
+
+# ---------------------------------------------------------------------------
+# Proposals, Decisions, Approvals (SMS Quorum) & Work Logs
+# ---------------------------------------------------------------------------
+
+
+@router.get("/proposals", response_model=list[Proposal], tags=["approvals"])
+def list_proposals(
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> list[Proposal]:
+    return db.list_proposals(group_id=ctx.group_id)
+
+
+@router.post("/proposals/{proposal_id}/decision", response_model=Proposal, tags=["approvals"])
 def decide_proposal(
     proposal_id: str,
     payload: ProposalDecisionInput,
+    ctx: RequestContext = Depends(get_request_context),
     db: UnnatiDatabase = Depends(get_db),
 ) -> Proposal:
-    proposal = db.decide_proposal(proposal_id, payload)
+    try:
+        proposal = db.decide_proposal(proposal_id, payload, ctx=ctx)
+    except CrossGroupAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     if not proposal:
-        raise HTTPException(status_code=404, detail="Proposal not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Proposal not found")
+
+    if proposal.status in {"approved", "rejected"}:
+        paused_thread = db.find_paused_thread_for_proposal(
+            group_id=ctx.group_id, proposal_id=proposal_id
+        )
+        if paused_thread:
+            try:
+                resume_agent_workflow(
+                    thread_id=paused_thread,
+                    decision=proposal.status,
+                    ctx=ctx,
+                    channel=payload.channel,
+                    comment=payload.effective_comment,
+                    already_decided=True,
+                    db=db,
+                )
+            except Exception:
+                # In-memory checkpointer may not survive process restarts; DB state is already updated
+                pass
+
     return proposal
 
 
-@router.get("/orders/{order_id}/payouts", response_model=OrderPayoutSummary)
-def get_order_payouts(
-    order_id: str, db: UnnatiDatabase = Depends(get_db)
-) -> OrderPayoutSummary:
-    summary = db.get_payout_summary(order_id)
-    if not summary:
-        raise HTTPException(status_code=404, detail="Order not found")
-    return summary
+@router.post(
+    "/approvals/requests",
+    response_model=ApprovalRequestRecord,
+    status_code=status.HTTP_201_CREATED,
+    tags=["approvals"],
+)
+def create_approval_request(
+    payload: ApprovalRequestCreateInput,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> ApprovalRequestRecord:
+    try:
+        created = db.create_approval_request(payload, ctx=ctx)
+    except (CrossGroupAccessError, DomainValidationError, ValueError) as exc:
+        raise _handle_domain_error(exc) from exc
+    if not created:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return created
 
 
-@router.post("/orders/{order_id}/payouts/approve", response_model=OrderPayoutSummary)
-def approve_order_payouts(
-    order_id: str, db: UnnatiDatabase = Depends(get_db)
-) -> OrderPayoutSummary:
-    summary = db.approve_payout(order_id)
-    if not summary:
-        raise HTTPException(status_code=404, detail="Order not found")
-    return summary
+@router.post("/approvals/sms", response_model=SmsApprovalResponse, tags=["approvals"])
+def sms_approval(
+    payload: SmsApprovalRequest,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> SmsApprovalResponse:
+    try:
+        res = db.record_sms_approval(payload, ctx=ctx)
+    except (CrossGroupAccessError, DomainValidationError, ValueError) as exc:
+        raise _handle_domain_error(exc) from exc
+    if not res:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Proposal or approval request not found",
+        )
+    if res.proposalId and res.quorumStatus in {"approved", "rejected"}:
+        paused_thread = db.find_paused_thread_for_proposal(
+            group_id=ctx.group_id, proposal_id=res.proposalId
+        )
+        if paused_thread:
+            try:
+                resume_agent_workflow(
+                    thread_id=paused_thread,
+                    decision=res.quorumStatus,
+                    ctx=ctx,
+                    channel="sms",
+                    already_decided=True,
+                    db=db,
+                )
+            except Exception:
+                pass
+    return res
 
 
-@router.post("/work-logs", response_model=WorkLogResponse, status_code=201)
+@router.post(
+    "/work-logs",
+    response_model=WorkLogResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["work-logs"],
+)
 def create_work_log(
-    payload: WorkLogInput, db: UnnatiDatabase = Depends(get_db)
+    payload: WorkLogInput,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
 ) -> WorkLogResponse:
-    return db.record_work_log(payload)
+    try:
+        recorded = db.record_work_log(
+            payload, ctx=ctx, idempotency_key=idempotency_key
+        )
+    except CrossGroupAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    if not recorded:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return recorded
 
 
-@router.get("/agents/events", response_model=list[AgentEvent])
+# ---------------------------------------------------------------------------
+# Payouts, Localized Explanations & Disputes
+# ---------------------------------------------------------------------------
+
+
+@router.get("/orders/{order_id}/payouts", response_model=OrderPayoutSummary, tags=["payouts"])
+def get_order_payouts(
+    order_id: str,
+    lang: str | None = Query(default=None),
+    accept_language: str | None = Header(default=None, alias="Accept-Language"),
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> OrderPayoutSummary:
+    resolved_lang = _resolve_language(accept_language, lang)
+    try:
+        summary = db.get_payout_summary(
+            order_id, group_id=ctx.group_id, language=resolved_lang
+        )
+    except CrossGroupAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    if not summary:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return summary
+
+
+@router.post(
+    "/orders/{order_id}/payouts/approve",
+    response_model=OrderPayoutSummary,
+    tags=["payouts"],
+)
+def approve_order_payouts(
+    order_id: str,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> OrderPayoutSummary:
+    try:
+        summary = db.approve_payout(order_id, ctx=ctx)
+    except (CrossGroupAccessError, RolePermissionError, PayoutGateError) as exc:
+        raise _handle_domain_error(exc) from exc
+    if not summary:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return summary
+
+
+@router.post(
+    "/orders/{order_id}/disputes",
+    response_model=DisputeRecord,
+    status_code=status.HTTP_201_CREATED,
+    tags=["payouts"],
+)
+def create_dispute(
+    order_id: str,
+    payload: DisputeCreateInput,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> DisputeRecord:
+    try:
+        created = db.create_dispute(order_id, payload, ctx=ctx)
+    except CrossGroupAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    if not created:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return created
+
+
+@router.get(
+    "/orders/{order_id}/disputes",
+    response_model=list[DisputeRecord],
+    tags=["payouts"],
+)
+def list_disputes(
+    order_id: str,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> list[DisputeRecord]:
+    try:
+        disputes = db.list_disputes(order_id, group_id=ctx.group_id)
+    except CrossGroupAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    if disputes is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return disputes
+
+
+# ---------------------------------------------------------------------------
+# Agents, Monitor Risk & Live SSE Stream
+# ---------------------------------------------------------------------------
+
+
+@router.post("/agents/run", response_model=AgentRunResponse, tags=["agents"])
+def trigger_agent_run(
+    payload: AgentRunRequest,
+    accept_language: str | None = Header(default=None, alias="Accept-Language"),
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> AgentRunResponse:
+    lang = payload.language or _resolve_language(accept_language)
+    try:
+        state = run_agent_workflow(
+            trigger_event=payload.triggerEvent,
+            ctx=ctx,
+            order_id=payload.orderId,
+            language=lang,
+            input_payload=payload.inputPayload,
+            db=db,
+        )
+    except (CrossGroupAccessError, ValueError) as exc:
+        raise _handle_domain_error(exc) from exc
+
+    proposal_obj: Proposal | None = None
+    prop_id = state.get("proposal_id")
+    if prop_id:
+        for p in db.list_proposals(group_id=ctx.group_id):
+            if p.id == prop_id:
+                proposal_obj = p
+                break
+
+    events = [AgentEvent.model_validate(e) for e in state.get("emitted_events", [])]
+    return AgentRunResponse(
+        runId=str(state["run_id"]),
+        threadId=str(state["thread_id"]),
+        specialist=str(state["specialist"]),
+        supervisorPlan=str(state.get("supervisor_plan") or ""),
+        status=str(state.get("status") or "completed"),
+        criticPassed=bool(state.get("critic_passed", False)),
+        usedFallback=bool(state.get("used_fallback", False)),
+        requiresHumanApproval=bool(state.get("requires_human_approval", False)),
+        proposalId=str(prop_id) if prop_id else None,
+        proposal=proposal_obj,
+        finalOutput=dict(state.get("final_output") or {}),
+        events=events,
+    )
+
+
+@router.get("/agents/events", response_model=list[AgentEvent], tags=["agents"])
 def list_agent_events(
     orderId: str | None = Query(default=None),
+    order_id: str | None = Query(default=None),
+    ctx: RequestContext = Depends(get_request_context),
     db: UnnatiDatabase = Depends(get_db),
 ) -> list[AgentEvent]:
-    return db.list_agent_events(order_id=orderId)
+    target_order = orderId or order_id
+    try:
+        return db.list_timeline_events(group_id=ctx.group_id, order_id=target_order)
+    except CrossGroupAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
 
 
-@router.get("/agents/stream")
+@router.get("/agents/stream", tags=["agents"])
 async def stream_agent_events(
+    request: Request,
     orderId: str | None = Query(default=None),
+    order_id: str | None = Query(default=None),
+    once: bool = Query(default=False),
+    maxEvents: int | None = Query(default=None, ge=1),
+    ctx: RequestContext = Depends(get_request_context),
     db: UnnatiDatabase = Depends(get_db),
 ) -> StreamingResponse:
+    target_order = orderId or order_id
+    try:
+        initial_events = db.list_timeline_events(
+            group_id=ctx.group_id, order_id=target_order
+        )
+    except CrossGroupAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
     async def event_generator() -> AsyncIterator[str]:
-        events = db.list_agent_events(order_id=orderId)
-        for evt in events:
-            yield f"data: {json.dumps(evt.model_dump())}\n\n"
+        loop = asyncio.get_running_loop()
+        queue = db.subscribe_agent_events(
+            loop=loop, group_id=ctx.group_id, order_id=target_order
+        )
+        emitted = 0
+        try:
+            for evt in initial_events:
+                payload = json.dumps(evt.model_dump())
+                yield f"id: {evt.id}\ndata: {payload}\n\n"
+                emitted += 1
+                if maxEvents is not None and emitted >= maxEvents:
+                    return
 
-    return StreamingResponse(event_generator(), media_type="text/event-stream")
+            if once:
+                return
+
+            while True:
+                if await request.is_disconnected():
+                    return
+                try:
+                    live_evt = await asyncio.wait_for(queue.get(), timeout=15.0)
+                    payload = json.dumps(live_evt.model_dump())
+                    yield f"id: {live_evt.id}\ndata: {payload}\n\n"
+                    emitted += 1
+                    if maxEvents is not None and emitted >= maxEvents:
+                        return
+                except asyncio.TimeoutError:
+                    yield ": keep-alive\n\n"
+        finally:
+            db.unsubscribe_agent_events(queue)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
-@router.post("/voice/intake", response_model=VoiceIntakeResponse)
-def voice_intake(payload: VoiceIntakeRequest) -> VoiceIntakeResponse:
-    cleaned, _ = sanitize_transcript_data(payload.transcript)
+@router.get("/orders/{order_id}/risk", response_model=OrderRiskResponse, tags=["monitor"])
+def get_order_risk(
+    order_id: str,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> OrderRiskResponse:
+    tool_ctx = ToolExecutionContext(
+        group_id=ctx.group_id, user_id=ctx.user_id, role=ctx.role
+    )
+    try:
+        risk_bundle = check_order_risk(context=tool_ctx, order_id=order_id, db=db)
+    except CrossGroupAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    highest = risk_bundle.get("highest_risk")
+    if not highest:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return OrderRiskResponse(
+        orderId=str(highest["order_id"]),
+        riskLevel=str(highest["risk_level"]),
+        riskScore=int(highest["risk_score"]),
+        completionPct=float(highest["completion_pct"]),
+        reworkRatePct=float(highest["rework_rate_pct"]),
+        daysRemaining=int(highest["days_remaining"]),
+        stalledAssignmentCount=int(highest["stalled_assignment_count"]),
+        buyerPaymentOverdue=bool(highest["buyer_payment_overdue"]),
+        alerts=list(highest.get("alerts") or []),
+        rescueOptions=list(highest.get("rescue_options") or []),
+    )
+
+
+@router.post("/monitor/run", response_model=MonitorRunResponse, tags=["monitor"])
+def trigger_monitor_scan(
+    payload: MonitorRunRequest | None = None,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> MonitorRunResponse:
+    req = payload or MonitorRunRequest()
+    try:
+        state = run_agent_workflow(
+            trigger_event="monitor_scan",
+            ctx=ctx,
+            order_id=req.orderId,
+            language=req.language,
+            input_payload={
+                "days_remaining_override": req.daysRemainingOverride,
+                "stalled_assignment_count_override": req.stalledAssignmentCountOverride,
+                "buyer_payment_overdue_override": req.buyerPaymentOverdueOverride,
+            },
+            db=db,
+        )
+    except (CrossGroupAccessError, ValueError) as exc:
+        raise _handle_domain_error(exc) from exc
+
+    final_out = dict(state.get("final_output") or {})
+    prop_id = state.get("proposal_id")
+    proposal_obj: Proposal | None = None
+    if prop_id:
+        for p in db.list_proposals(group_id=ctx.group_id):
+            if p.id == prop_id:
+                proposal_obj = p
+                break
+
+    scanned_count = 0
+    for tc in state.get("tool_results") or []:
+        if tc.get("tool_name") == "check_order_risk":
+            scanned_count = int((tc.get("result") or {}).get("scanned_count", 0))
+
+    return MonitorRunResponse(
+        runId=str(state["run_id"]),
+        scannedCount=scanned_count,
+        highestRiskLevel=str(final_out.get("highest_risk_level") or "low"),
+        riskScore=int(final_out.get("risk_score", 0)),
+        requiresHumanApproval=bool(state.get("requires_human_approval", False)),
+        proposalId=str(prop_id) if prop_id else None,
+        proposal=proposal_obj,
+        alerts=list(final_out.get("alerts") or []),
+        rescueActions=list(final_out.get("rescue_actions") or []),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Voice, RAG, Audit & Evidence
+# ---------------------------------------------------------------------------
+
+
+@router.post("/voice/intake", response_model=VoiceIntakeResponse, tags=["voice"])
+def voice_intake(
+    payload: VoiceIntakeRequest,
+    ctx: RequestContext = Depends(get_request_context),
+) -> VoiceIntakeResponse:
+    del ctx
+    cleaned, injection_detected = sanitize_transcript_data(payload.transcript)
     lang = normalize_language(payload.locale.split("-")[0])
+    parsed = process_voice_intake(transcript=payload.transcript, language=lang)
+    readback = generate_readback(parsed, language=lang)
     intent = (
         "create_order"
-        if any(w in cleaned.lower() for w in ("order", "bag", "kg", "turmeric"))
+        if any(w in cleaned.lower() for w in ("order", "bag", "kg", "turmeric", "jars", "baskets"))
+        else "work_log"
+        if parsed.quantity_done is not None
         else "general_query"
     )
     return VoiceIntakeResponse(
         transcript=cleaned,
         locale=lang,
         intent=intent,
-        extracted={"rawLength": len(cleaned)},
+        extracted={
+            "rawLength": len(cleaned),
+            "taskName": parsed.task_name,
+            "quantityDone": parsed.quantity_done,
+            "unit": parsed.unit,
+            "needsClarification": parsed.needs_clarification,
+            "injectionDetected": injection_detected,
+            "readback": readback,
+        },
     )
 
 
-@router.post("/rag/query", response_model=RagQueryResponse)
-def rag_query(payload: RagQueryRequest) -> RagQueryResponse:
-    store = build_seeded_rag_store()
-    result = answer_question_with_rag(
-        payload.query, store=store, top_k=payload.topK
-    )
+@router.post("/rag/query", response_model=RagQueryResponse, tags=["knowledge"])
+def rag_query(
+    payload: RagQueryRequest,
+    ctx: RequestContext = Depends(get_request_context),
+) -> RagQueryResponse:
+    del ctx
+    store = _get_rag_store()
+    with _RAG_STORE_LOCK:
+        result = answer_question_with_rag(
+            payload.query,
+            store=store,
+            top_k=payload.topK,
+            doc_type=payload.docType,
+            language=payload.language,
+        )
+    citations = [c.to_dict() for c in result.citations]
     matches = [
         {
-            "source": getattr(c, "title", getattr(c, "doc_id", "unknown")),
-            "score": round(getattr(c, "score", 0.0), 4),
-            "snippet": getattr(c, "excerpt", getattr(c, "text", "")),
+            "source": c["title"],
+            "docId": c["doc_id"],
+            "section": c["section"],
+            "score": round(float(c["score"]), 4),
+            "snippet": c["excerpt"],
         }
-        for c in result.citations
+        for c in citations
     ]
-    return RagQueryResponse(query=payload.query, matches=matches)
-
-
-@router.post("/approvals/sms", response_model=SmsApprovalResponse)
-def sms_approval(
-    payload: SmsApprovalRequest, db: UnnatiDatabase = Depends(get_db)
-) -> SmsApprovalResponse:
-    parsed = parse_approval_reply(payload.smsText)
-    decision = "approved" if parsed.decision == ApprovalDecision.APPROVE else "rejected"
-    updated = db.decide_proposal(
-        payload.proposalId,
-        ProposalDecisionInput(decision=decision, memberId=payload.memberId, channel="sms"),
+    return RagQueryResponse(
+        query=payload.query,
+        found=result.found,
+        answer=result.answer,
+        citations=citations,
+        matches=matches,
     )
-    if not updated:
-        raise HTTPException(status_code=404, detail="Proposal not found")
-    return SmsApprovalResponse(
-        proposalId=payload.proposalId,
-        memberId=payload.memberId,
-        decision=decision,
-        quorumReached=updated.status == "approved",
+
+
+@router.post(
+    "/rag/ingest",
+    response_model=RagIngestResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["knowledge"],
+)
+def rag_ingest(
+    payload: RagIngestRequest,
+    ctx: RequestContext = Depends(get_request_context),
+) -> RagIngestResponse:
+    if ctx.role != "leader":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only an SHG leader may ingest new reference documents.",
+        )
+    doc_id = payload.docId or f"doc_{uuid.uuid4().hex[:10]}"
+    store = _get_rag_store()
+    doc = DocumentInput(
+        doc_id=doc_id,
+        title=payload.title,
+        doc_type=payload.docType,
+        language=payload.language,
+        content=payload.content,
+        metadata=payload.metadata,
+    )
+    with _RAG_STORE_LOCK:
+        chunks = store.ingest_document(doc)
+        total_docs = store.document_count
+    return RagIngestResponse(
+        docId=doc_id,
+        title=payload.title,
+        docType=payload.docType,
+        chunksCreated=len(chunks),
+        totalDocuments=total_docs,
+    )
+
+
+@router.get("/audit-events", response_model=list[AuditEvent], tags=["audit"])
+def list_audit_events(
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> list[AuditEvent]:
+    return db.list_audit_events(group_id=ctx.group_id)
+
+
+@router.get("/evidence", response_model=EvidenceResponse, tags=["evidence"])
+def get_evidence(
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> EvidenceResponse:
+    rag_eval: dict[str, Any] = {}
+    if _RAG_EVAL_PATH.exists():
+        try:
+            rag_eval = json.loads(_RAG_EVAL_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            rag_eval = {"error": "Unable to parse RAG eval report"}
+
+    voice_eval: dict[str, Any] = {}
+    if _VOICE_EVAL_PATH.exists():
+        try:
+            voice_eval = json.loads(_VOICE_EVAL_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            voice_eval = {"error": "Unable to parse voice eval report"}
+
+    recent_runs = db.list_agent_runs(group_id=ctx.group_id)[:10]
+    return EvidenceResponse(
+        generatedAt=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        ragEval=rag_eval.get("summary", rag_eval),
+        voiceLlmEval=voice_eval.get("summary", voice_eval),
+        recentAgentRuns=recent_runs,
+        testSuites=[
+            {"name": "backend/tests/test_engines.py", "scope": "Deterministic money, costing, wage floor, allocation, payout, readiness"},
+            {"name": "backend/tests/test_approvals.py", "scope": "SMS YES 1 / NO 2 parser, majority quorum, silence is never consent"},
+            {"name": "backend/tests/test_negative_paths.py", "scope": "Cross-group isolation, capacity limits, rework exclusion, payout gates"},
+            {"name": "backend/tests/test_rag.py", "scope": "Hybrid vector+lexical retrieval, 15-pair evaluation & checklist grounding"},
+            {"name": "backend/tests/test_voice_and_evals.py", "scope": "Multilingual mr/hi/en voice intake & prompt-injection defense"},
+            {"name": "backend/tests/test_agents.py", "scope": "LangGraph Supervisor, 6 specialists, allow-list tools, Critic & fallback"},
+            {"name": "backend/tests/test_api.py", "scope": "End-to-end REST API, idempotency, SSE stream & RBAC isolation"},
+        ],
     )
