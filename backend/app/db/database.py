@@ -2592,6 +2592,31 @@ class UnnatiDatabase:
                 return str(meta["thread_id"])
         return None
 
+    def mark_run_events_settled(
+        self,
+        *,
+        group_id: str,
+        run_id: str,
+        settled_status: str = "completed",
+    ) -> None:
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT id, metadata_json
+                FROM agent_events
+                WHERE group_id = ? AND status = 'running' AND event_type = 'workflow_started'
+                """,
+                (group_id,),
+            ).fetchall()
+            for r in rows:
+                meta = json.loads(r["metadata_json"] or "{}")
+                if meta.get("run_id") == run_id:
+                    self._conn.execute(
+                        "UPDATE agent_events SET status = ? WHERE id = ?",
+                        (settled_status, r["id"]),
+                    )
+            self._conn.commit()
+
     def list_timeline_events(
         self, *, group_id: str, order_id: str | None = None
     ) -> list[AgentEvent]:
@@ -2599,6 +2624,7 @@ class UnnatiDatabase:
         with self._lock:
             runs = self.list_agent_runs(group_id=group_id, order_id=order_id)
             run_order_map = {str(r["id"]): r.get("order_id") for r in runs}
+            run_status_map = {str(r["id"]): str(r["status"]) for r in runs}
             tc_rows = self._conn.execute(
                 """
                 SELECT tc.*, ar.order_id AS run_order_id, o.title AS order_title
@@ -2611,6 +2637,14 @@ class UnnatiDatabase:
                 """,
                 (group_id,),
             ).fetchall()
+
+        # Prevent finished runs' workflow_started cards from remaining stuck on 'running'
+        for evt in events:
+            if evt.eventType == "workflow_started" and evt.status == "running":
+                rid = str(evt.metadata.get("run_id") or "")
+                if rid and run_status_map.get(rid) in {"waiting_human", "completed", "failed"}:
+                    evt.status = "completed"
+
         seen_ids = {e.id for e in events}
         for r in tc_rows:
             run_oid = r["run_order_id"] or run_order_map.get(r["agent_run_id"])
@@ -2638,7 +2672,13 @@ class UnnatiDatabase:
                     status="failed" if tstatus in {"failed", "blocked"} else "completed",
                     requiresApproval=False,
                     timestamp=r["created_at"],
-                    metadata={"agent_run_id": r["agent_run_id"], "tool_name": tname, "tool_status": tstatus},
+                    metadata={
+                        "agent_run_id": r["agent_run_id"],
+                        "agent_key": r["agent_name"],
+                        "event_kind": "critic_check" if tname.startswith("critic") else "tool_call",
+                        "tool_name": tname,
+                        "tool_status": tstatus,
+                    },
                 )
             )
         events.sort(key=lambda e: e.timestamp, reverse=True)

@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Pause,
   Play,
@@ -14,40 +15,35 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  type AgentFilterCategory,
+  dedupeRoutineEvents,
+  getAgentsPageCopy,
+  presentAgentEvent,
+} from "@/lib/agent-events-i18n";
 import { apiClient, isMockModeEnabled } from "@/lib/api";
 import { formatTimeAgoOrClock } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useRole } from "@/lib/role-context";
 import type { AgentEvent, AgentEventStatus } from "@/types/api";
 
-const EVENT_STATUS_META: Record<
-  AgentEventStatus,
-  { label: string; badgeClass: string }
-> = {
-  completed: {
-    label: "Completed",
-    badgeClass: "border-border-warm bg-canvas-peach text-ink-plum",
-  },
-  waiting_human: {
-    label: "Waiting for group approval",
-    badgeClass: "border-accent-terracotta/50 bg-[#F9EBEC] text-ink-plum",
-  },
-  running: {
-    label: "In progress",
-    badgeClass: "border-accent-terracotta bg-accent-terracotta text-white",
-  },
-  failed: {
-    label: "Needs attention",
-    badgeClass: "border-destructive/40 bg-surface-ivory text-destructive",
-  },
+const STATUS_BADGE_CLASSES: Record<AgentEventStatus, string> = {
+  completed: "border-border-warm bg-canvas-peach text-ink-plum",
+  waiting_human: "border-accent-terracotta/50 bg-[#F9EBEC] text-ink-plum",
+  running: "border-accent-terracotta bg-accent-terracotta text-white",
+  failed: "border-destructive/40 bg-surface-ivory text-destructive",
 };
+
+const FILTER_KEYS: AgentFilterCategory[] = ["all", "approval", "orders", "routine"];
 
 export default function AgentsActivityPage() {
   const { locale } = useI18n();
   const { role } = useRole();
   const mockMode = isMockModeEnabled();
+  const copy = useMemo(() => getAgentsPageCopy(locale), [locale]);
 
   const [events, setEvents] = useState<AgentEvent[]>([]);
+  const [filter, setFilter] = useState<AgentFilterCategory>("all");
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [liveEnabled, setLiveEnabled] = useState<boolean>(true);
@@ -58,17 +54,13 @@ export default function AgentsActivityPage() {
     setError(null);
     try {
       const initial = await apiClient.listAgentEvents(undefined, { role, locale });
-      setEvents(initial);
+      setEvents(dedupeRoutineEvents(initial));
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Could not load recent activity right now."
-      );
+      setError(err instanceof Error ? err.message : copy.loadError);
     } finally {
       setLoading(false);
     }
-  }, [locale, role]);
+  }, [copy.loadError, locale, role]);
 
   useEffect(() => {
     let active = true;
@@ -80,14 +72,10 @@ export default function AgentsActivityPage() {
         });
         if (!active) return;
         setError(null);
-        setEvents(initial);
+        setEvents(dedupeRoutineEvents(initial));
       } catch (err) {
         if (!active) return;
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Could not load recent activity right now."
-        );
+        setError(err instanceof Error ? err.message : copy.loadError);
       } finally {
         if (active) setLoading(false);
       }
@@ -96,7 +84,7 @@ export default function AgentsActivityPage() {
     return () => {
       active = false;
     };
-  }, [locale, role]);
+  }, [copy.loadError, locale, role]);
 
   useEffect(() => {
     if (!liveEnabled) return;
@@ -105,42 +93,73 @@ export default function AgentsActivityPage() {
         setStreamWarning(null);
         setEvents((prev) => {
           if (prev.some((item) => item.id === incoming.id)) return prev;
-          return [incoming, ...prev].slice(0, 30);
+          return dedupeRoutineEvents([incoming, ...prev]).slice(0, 40);
         });
       },
       () => {
         if (!mockMode) {
-          setStreamWarning(
-            "Live update connection paused — click Refresh to check again."
-          );
+          setStreamWarning(copy.streamPausedWarn);
         }
       }
     );
     return unsubscribe;
-  }, [liveEnabled, mockMode]);
+  }, [copy.streamPausedWarn, liveEnabled, mockMode]);
+
+  const presentedEvents = useMemo(
+    () =>
+      events.map((event) => ({
+        event,
+        presented: presentAgentEvent(event, locale),
+      })),
+    [events, locale]
+  );
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<AgentFilterCategory, number> = {
+      all: presentedEvents.length,
+      approval: 0,
+      orders: 0,
+      routine: 0,
+    };
+    for (const item of presentedEvents) {
+      counts[item.presented.category] += 1;
+    }
+    return counts;
+  }, [presentedEvents]);
+
+  const visibleEvents = useMemo(
+    () =>
+      filter === "all"
+        ? presentedEvents
+        : presentedEvents.filter((item) => item.presented.category === filter),
+    [filter, presentedEvents]
+  );
 
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-sans text-2xl font-bold tracking-tight text-ink-plum sm:text-3xl">
-            Activity Timeline
+            {copy.pageTitle}
           </h1>
-          <p className="mt-1 text-sm text-ink-body">
-            Plain-language log of calculations, order checks, and steps waiting for group approval.
-          </p>
+          <p className="mt-1 text-sm text-ink-body">{copy.pageSubtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Badge
             variant="outline"
-            className="h-9 rounded-full border-border-warm bg-surface-ivory px-3.5 text-xs font-semibold text-ink-plum"
+            className="h-9 border-border-warm bg-surface-ivory px-3 text-ink-plum"
           >
+            <span
+              className={`size-2 rounded-full ${
+                liveEnabled ? "bg-accent-terracotta" : "bg-muted-foreground"
+              }`}
+            />
             {liveEnabled
               ? mockMode
-                ? "Demo Live Updates On"
-                : "Live Stream Connected"
-              : "Updates Paused"}
+                ? copy.liveDemoOn
+                : copy.liveStreamOn
+              : copy.updatesPaused}
           </Badge>
           <Button
             variant="outline"
@@ -151,12 +170,12 @@ export default function AgentsActivityPage() {
             {liveEnabled ? (
               <>
                 <Pause className="size-4" />
-                Pause
+                {copy.pause}
               </>
             ) : (
               <>
                 <Play className="size-4" />
-                Resume
+                {copy.resume}
               </>
             )}
           </Button>
@@ -167,10 +186,38 @@ export default function AgentsActivityPage() {
             className="h-11 rounded-full border-border-warm bg-surface-ivory px-4 text-ink-plum hover:bg-surface-ivory/80"
           >
             <RefreshCw className="size-4" />
-            Refresh
+            {copy.refresh}
           </Button>
         </div>
       </div>
+
+      {!loading && events.length > 0 && (
+        <div
+          className="inline-flex flex-wrap items-center gap-1 rounded-full border border-border-warm bg-surface-ivory p-1"
+          role="tablist"
+          aria-label={copy.pageTitle}
+        >
+          {FILTER_KEYS.map((key) => {
+            const active = filter === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setFilter(key)}
+                className={`min-h-9 rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum ${
+                  active
+                    ? "bg-accent-terracotta text-white"
+                    : "text-ink-body hover:bg-canvas-peach/60 hover:text-ink-plum"
+                }`}
+              >
+                {copy.filters[key]} ({categoryCounts[key]})
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {error && (
         <div
@@ -187,7 +234,7 @@ export default function AgentsActivityPage() {
             onClick={() => void loadInitialEvents()}
             className="rounded-full"
           >
-            Try again
+            {copy.tryAgain}
           </Button>
         </div>
       )}
@@ -204,32 +251,30 @@ export default function AgentsActivityPage() {
           <div className="h-28 animate-pulse rounded-2xl bg-surface-ivory" />
           <div className="h-28 animate-pulse rounded-2xl bg-surface-ivory" />
         </div>
-      ) : events.length === 0 ? (
+      ) : visibleEvents.length === 0 ? (
         <Card className="border-border-warm bg-surface-ivory text-center shadow-none">
           <CardContent className="space-y-3 py-12">
             <Activity className="mx-auto size-10 text-accent-terracotta" />
             <h2 className="font-sans text-xl font-semibold text-ink-plum">
-              No activity recorded yet
+              {copy.emptyTitle}
             </h2>
             <p className="text-sm text-ink-body">
-              Cost checks, quality reminders, and approval requests appear here in real time.
+              {events.length > 0 ? copy.emptyFilterDesc : copy.emptyDesc}
             </p>
           </CardContent>
         </Card>
       ) : (
         <div className="space-y-5">
-          {events.map((event) => {
-            const meta = EVENT_STATUS_META[event.status];
+          {visibleEvents.map(({ event, presented }) => {
+            const statusLabel = copy.statuses[event.status] ?? event.status;
+            const badgeClass = STATUS_BADGE_CLASSES[event.status];
             return (
-              <Card
-                key={event.id}
-                className="bg-surface-ivory shadow-none"
-              >
+              <Card key={event.id} className="bg-surface-ivory shadow-none">
                 <CardContent className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="space-y-1.5">
+                  <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       <span className="font-semibold text-ink-plum">
-                        {event.agentName}
+                        {presented.agentLabel}
                       </span>
                       {event.orderTitle && (
                         <>
@@ -244,19 +289,39 @@ export default function AgentsActivityPage() {
                       </span>
                     </div>
                     <h2 className="font-sans text-lg font-semibold text-ink-plum">
-                      {event.stepTitle}
+                      {presented.title}
                     </h2>
                     <p className="text-sm leading-relaxed text-ink-body">
-                      {event.plainExplanation}
+                      {presented.explanation}
                     </p>
+
+                    <details className="group pt-1 text-xs text-muted-foreground">
+                      <summary className="inline-flex cursor-pointer list-none items-center gap-1 font-medium text-ink-body hover:text-ink-plum focus-visible:outline-none">
+                        <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" />
+                        <span>{copy.technicalDetails}</span>
+                      </summary>
+                      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 rounded-xl bg-canvas-peach/50 px-3 py-2 font-mono text-[11px] text-ink-body">
+                        <span>agent: {presented.rawAgent}</span>
+                        <span>event: {presented.rawEventType}</span>
+                        {presented.rawToolName && (
+                          <span>tool: {presented.rawToolName}</span>
+                        )}
+                        {presented.rawToolStatus && (
+                          <span>tool_status: {presented.rawToolStatus}</span>
+                        )}
+                        {presented.rawRunId && (
+                          <span>run: {presented.rawRunId.slice(0, 8)}</span>
+                        )}
+                      </div>
+                    </details>
                   </div>
 
                   <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end">
-                    <Badge variant="outline" className={meta.badgeClass}>
+                    <Badge variant="outline" className={badgeClass}>
                       {event.status === "completed" && (
                         <CheckCircle2 className="size-3.5" />
                       )}
-                      {meta.label}
+                      {statusLabel}
                     </Badge>
                     {event.requiresApproval && (
                       <Button
@@ -265,7 +330,7 @@ export default function AgentsActivityPage() {
                         nativeButton={false}
                         render={<Link href="/proposals" />}
                       >
-                        Review in Proposals
+                        {copy.reviewProposals}
                       </Button>
                     )}
                   </div>

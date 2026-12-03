@@ -699,9 +699,35 @@ def test_cors_and_scheduled_monitor_pass(monkeypatch: pytest.MonkeyPatch) -> Non
         == "http://localhost:3000"
     )
 
+    runs_before = len(db.list_agent_runs(group_id=GROUP_1_ID))
+
     # Scheduled monitor job runs cleanly across both seeded groups
     scanned_groups = run_scheduled_monitor_pass(db=db)
     assert scanned_groups == 2
+
+    # Second consecutive low-risk scan is deduplicated (no duplicate spam rows)
+    runs_after_first = len(db.list_agent_runs(group_id=GROUP_1_ID))
+    events_after_first = len(db.list_agent_events(group_id=GROUP_1_ID))
+    assert runs_after_first == runs_before + 1
+    assert db.list_agent_runs(group_id=GROUP_1_ID)[0]["status"] in {
+        "completed",
+        "waiting_human",
+    }
+    # Scheduled monitor output uses English baseline (no Marathi leaking into English mode)
+    assert all(
+        "ऑर्डर तपासले" not in evt.message
+        for evt in db.list_agent_events(group_id=GROUP_1_ID)
+    )
+    # Workflow started events are settled as completed once the run finishes
+    assert all(
+        evt.status != "running"
+        for evt in db.list_timeline_events(group_id=GROUP_1_ID)
+    )
+
+    scanned_second = run_scheduled_monitor_pass(db=db)
+    assert scanned_second == 2
+    assert len(db.list_agent_runs(group_id=GROUP_1_ID)) == runs_after_first
+    assert len(db.list_agent_events(group_id=GROUP_1_ID)) == events_after_first
 
 
 def test_step3_security_negative_paths_and_live_sse() -> None:

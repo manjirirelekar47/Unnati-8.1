@@ -38,11 +38,11 @@ def _resolve_monitor_scheduler_enabled() -> bool:
 
 
 def _resolve_monitor_interval_seconds() -> int:
-    raw = os.getenv("MONITOR_INTERVAL_SECONDS", "300")
+    raw = os.getenv("MONITOR_INTERVAL_SECONDS", "1800")
     try:
         return max(10, int(raw))
     except ValueError:
-        return 300
+        return 1800
 
 
 @dataclass(frozen=True)
