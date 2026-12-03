@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 import uuid
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -79,6 +80,7 @@ class UnnatiDatabase:
         self.db_path = db_path or settings.database_path
         if self.db_path != ":memory:":
             Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
         self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA foreign_keys = ON;")
@@ -1398,6 +1400,653 @@ class UnnatiDatabase:
             )
             for r in rows
         ]
+
+    # ------------------------------------------------------------------
+    # Group-scoped lookups & persistence helpers for UNNATI AI agents
+    # ------------------------------------------------------------------
+
+    def list_group_members(self, *, group_id: str) -> list[dict[str, object]]:
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT * FROM members
+                WHERE group_id = ?
+                ORDER BY created_at ASC, id ASC
+                """,
+                (group_id,),
+            ).fetchall()
+        members: list[dict[str, object]] = []
+        for r in rows:
+            members.append(
+                {
+                    "id": r["id"],
+                    "group_id": r["group_id"],
+                    "name": r["name"],
+                    "role": r["role"],
+                    "skills": json.loads(r["skills_json"] or "[]"),
+                    "available_capacity": int(r["available_capacity"]),
+                    "current_assigned_load": int(r["current_assigned_load"]),
+                    "is_available": bool(r["is_available"]),
+                    "language": r["language"],
+                    "consent_recorded": bool(r["consent_recorded"]),
+                }
+            )
+        return members
+
+    def list_active_orders_for_group(self, *, group_id: str) -> list[Order]:
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT * FROM orders
+                WHERE group_id = ? AND status != 'completed'
+                ORDER BY deadline_days ASC, created_at DESC
+                """,
+                (group_id,),
+            ).fetchall()
+        return [self._row_to_order(r) for r in rows]
+
+    def get_order_work_context(
+        self, order_id: str, *, group_id: str
+    ) -> dict[str, object] | None:
+        with self._lock:
+            order = self.get_order(order_id, group_id=group_id)
+            if not order:
+                return None
+
+            grp_row = self._conn.execute(
+                "SELECT * FROM groups WHERE id = ?", (group_id,)
+            ).fetchone()
+            group_info = (
+                {
+                    "id": grp_row["id"],
+                    "name": grp_row["name"],
+                    "primary_language": grp_row["primary_language"],
+                    "fairness_weights": json.loads(
+                        grp_row["fairness_weights_json"] or "{}"
+                    ),
+                }
+                if grp_row
+                else {
+                    "id": group_id,
+                    "name": order.shgName,
+                    "primary_language": "en",
+                    "fairness_weights": {},
+                }
+            )
+
+            members = self.list_group_members(group_id=group_id)
+
+            tasks_rows = self._conn.execute(
+                "SELECT * FROM tasks WHERE order_id = ? AND group_id = ? ORDER BY created_at ASC",
+                (order_id, group_id),
+            ).fetchall()
+            tasks = [
+                {
+                    "id": r["id"],
+                    "order_id": r["order_id"],
+                    "title": r["title"],
+                    "required_skill": r["required_skill"],
+                    "quantity_required": int(r["quantity_required"]),
+                    "unit": r["unit"],
+                    "due_date": r["due_date"],
+                    "status": r["status"],
+                }
+                for r in tasks_rows
+            ]
+
+            assign_rows = self._conn.execute(
+                "SELECT * FROM assignments WHERE order_id = ? AND group_id = ? ORDER BY created_at ASC",
+                (order_id, group_id),
+            ).fetchall()
+            assignments = [
+                {
+                    "id": r["id"],
+                    "task_id": r["task_id"],
+                    "member_id": r["member_id"],
+                    "assigned_quantity": int(r["assigned_quantity"]),
+                    "unit": r["unit"],
+                    "due_date": r["due_date"],
+                    "status": r["status"],
+                    "skill_score": r["skill_score"],
+                    "capacity_score": r["capacity_score"],
+                    "balance_score": r["balance_score"],
+                    "composite_score": r["composite_score"],
+                    "reason": r["reason"],
+                }
+                for r in assign_rows
+            ]
+
+            log_rows = self._conn.execute(
+                "SELECT * FROM work_logs WHERE order_id = ? AND group_id = ? ORDER BY created_at DESC",
+                (order_id, group_id),
+            ).fetchall()
+            work_logs = [
+                {
+                    "id": r["id"],
+                    "member_id": r["member_id"],
+                    "member_name": r["member_name"],
+                    "units_completed": int(r["units_completed"]),
+                    "unit": r["unit"],
+                    "hours_worked": r["hours_worked"],
+                    "notes": r["notes"] or "",
+                    "status": r["status"],
+                    "created_at": r["created_at"],
+                }
+                for r in log_rows
+            ]
+
+            qc_rows = self._conn.execute(
+                "SELECT * FROM quality_checks WHERE order_id = ? AND group_id = ? ORDER BY created_at DESC",
+                (order_id, group_id),
+            ).fetchall()
+            quality_checks = [
+                {
+                    "id": r["id"],
+                    "checkpoint_stage": r["checkpoint_stage"],
+                    "label": r["label"],
+                    "passed": bool(r["passed"]),
+                    "inspected_quantity": int(r["inspected_quantity"]),
+                    "accepted_quantity": int(r["accepted_quantity"]),
+                    "rework_quantity": int(r["rework_quantity"]),
+                    "rejected_quantity": int(r["rejected_quantity"]),
+                    "checked_by": r["checked_by"],
+                    "notes": r["notes"] or "",
+                }
+                for r in qc_rows
+            ]
+
+            defect_rows = self._conn.execute(
+                "SELECT * FROM defects WHERE order_id = ? AND group_id = ? ORDER BY created_at DESC",
+                (order_id, group_id),
+            ).fetchall()
+            defects = [
+                {
+                    "id": r["id"],
+                    "issue_type": r["issue_type"],
+                    "affected_quantity": int(r["affected_quantity"]),
+                    "severity": r["severity"],
+                    "notes": r["notes"] or "",
+                    "reported_by": r["reported_by"],
+                }
+                for r in defect_rows
+            ]
+
+            rework_rows = self._conn.execute(
+                "SELECT * FROM rework_records WHERE order_id = ? AND group_id = ? ORDER BY created_at DESC",
+                (order_id, group_id),
+            ).fetchall()
+            rework_records = [
+                {
+                    "id": r["id"],
+                    "assigned_member_id": r["assigned_member_id"],
+                    "rework_quantity": int(r["rework_quantity"]),
+                    "follow_up_notes": r["follow_up_notes"] or "",
+                    "recheck_passed": bool(r["recheck_passed"]),
+                }
+                for r in rework_rows
+            ]
+
+            ce_row = self._conn.execute(
+                """
+                SELECT * FROM cost_estimates
+                WHERE order_id = ? AND group_id = ?
+                ORDER BY version DESC LIMIT 1
+                """,
+                (order_id, group_id),
+            ).fetchone()
+            latest_cost_estimate = (
+                {
+                    "id": ce_row["id"],
+                    "version": int(ce_row["version"]),
+                    "order_quantity": int(ce_row["order_quantity"]),
+                    "pricing_mode": ce_row["pricing_mode"],
+                    "target_pct": ce_row["target_pct"],
+                    "total_material_cost": ce_row["total_material_cost"],
+                    "total_labour_cost": ce_row["total_labour_cost"],
+                    "packaging_cost": ce_row["packaging_cost"],
+                    "transport_cost": ce_row["transport_cost"],
+                    "utilities_cost": ce_row["utilities_cost"],
+                    "shared_overhead_cost": ce_row["shared_overhead_cost"],
+                    "wastage_buffer_cost": ce_row["wastage_buffer_cost"],
+                    "total_cost": ce_row["total_cost"],
+                    "cost_per_unit": ce_row["cost_per_unit"],
+                    "minimum_viable_price": ce_row["minimum_viable_price"],
+                    "recommended_price": ce_row["recommended_price"],
+                    "price_per_unit": ce_row["price_per_unit"],
+                    "expected_profit": ce_row["expected_profit"],
+                    "recommended_markup_pct": ce_row["recommended_markup_pct"],
+                    "recommended_margin_pct": ce_row["recommended_margin_pct"],
+                    "buyer_offer": ce_row["buyer_offer"],
+                    "buyer_offer_status": ce_row["buyer_offer_status"],
+                    "wage_floor_ok": bool(ce_row["wage_floor_ok"]),
+                    "warnings": json.loads(ce_row["warnings_json"] or "[]"),
+                    "breakdown": json.loads(ce_row["breakdown_json"] or "{}"),
+                }
+                if ce_row
+                else None
+            )
+
+            readiness = self.get_order_readiness(order_id, group_id=group_id)
+            payout = self.get_payout_summary(order_id, group_id=group_id)
+
+        return {
+            "order": order.model_dump(),
+            "group": group_info,
+            "members": members,
+            "tasks": tasks,
+            "assignments": assignments,
+            "work_logs": work_logs,
+            "quality_checks": quality_checks,
+            "defects": defects,
+            "rework_records": rework_records,
+            "latest_cost_estimate": latest_cost_estimate,
+            "readiness": readiness.model_dump() if readiness else None,
+            "payout_summary": payout.model_dump() if payout else None,
+        }
+
+    def create_pending_proposal(
+        self,
+        *,
+        group_id: str,
+        order_id: str,
+        proposal_type: str,
+        title: str,
+        summary: str,
+        plain_explanation: str = "",
+        proposed_rate_per_unit: str | Decimal | int | float,
+        fair_wage_floor_per_unit: str | Decimal | int | float,
+        total_cost: str | Decimal | int | float | None = None,
+        recommended_price: str | Decimal | int | float | None = None,
+        buyer_offer: str | Decimal | int | float | None = None,
+        warnings: list[str] | None = None,
+        payload: dict[str, object] | None = None,
+        required_quorum: int = 3,
+        expires_days: int = 7,
+        actor_id: str = "unnati-agent",
+        actor_role: str = "agent",
+    ) -> Proposal:
+        with self._lock:
+            order = self.get_order(order_id, group_id=group_id)
+            if not order:
+                raise ValueError(f"Order '{order_id}' not found for group '{group_id}'.")
+
+            now = _utc_now()
+            expires_at = _future_utc(expires_days)
+            proposal_id = str(uuid.uuid4())
+
+            rate_str = format_inr(
+                round_money(proposed_rate_per_unit, field_name="proposedRatePerUnit"),
+                field_name="proposedRatePerUnit",
+            )
+            floor_str = format_inr(
+                round_money(fair_wage_floor_per_unit, field_name="fairWageFloorPerUnit"),
+                field_name="fairWageFloorPerUnit",
+            )
+            total_cost_str = (
+                format_inr(
+                    round_money(total_cost, field_name="totalCost"),
+                    field_name="totalCost",
+                )
+                if total_cost is not None
+                else None
+            )
+            rec_price_str = (
+                format_inr(
+                    round_money(recommended_price, field_name="recommendedPrice"),
+                    field_name="recommendedPrice",
+                )
+                if recommended_price is not None
+                else None
+            )
+            buyer_offer_str = (
+                format_inr(
+                    round_money(buyer_offer, field_name="buyerOffer"),
+                    field_name="buyerOffer",
+                )
+                if buyer_offer is not None
+                else None
+            )
+
+            self._conn.execute(
+                """
+                INSERT INTO proposals (
+                    id, group_id, order_id, proposal_type, title, summary,
+                    plain_explanation, proposed_rate_per_unit, fair_wage_floor_per_unit,
+                    total_cost, recommended_price, buyer_offer, warnings_json,
+                    payload_json, status, approvals_count, required_quorum,
+                    expires_at, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?, ?)
+                """,
+                (
+                    proposal_id,
+                    group_id,
+                    order_id,
+                    proposal_type,
+                    title,
+                    summary,
+                    plain_explanation,
+                    rate_str,
+                    floor_str,
+                    total_cost_str,
+                    rec_price_str,
+                    buyer_offer_str,
+                    json.dumps(list(warnings or [])),
+                    json.dumps(dict(payload or {}), default=str),
+                    max(1, int(required_quorum)),
+                    expires_at,
+                    now,
+                    now,
+                ),
+            )
+            self._write_audit_event(
+                group_id=group_id,
+                entity_type="proposal",
+                entity_id=proposal_id,
+                action="pending_proposal_created",
+                actor_id=actor_id,
+                actor_role=actor_role,
+                details={
+                    "orderId": order_id,
+                    "proposalType": proposal_type,
+                    "status": "pending",
+                    "requiredQuorum": max(1, int(required_quorum)),
+                },
+                timestamp=now,
+            )
+            self._conn.commit()
+            row = self._conn.execute(
+                "SELECT * FROM proposals WHERE id = ?", (proposal_id,)
+            ).fetchone()
+            return self._row_to_proposal(row)
+
+    def record_agent_run(
+        self,
+        *,
+        run_id: str | None = None,
+        group_id: str,
+        order_id: str | None = None,
+        trigger_event: str,
+        supervisor_plan: str = "",
+        status: str = "running",
+        critic_passed: bool = False,
+        started_at: str | None = None,
+        completed_at: str | None = None,
+    ) -> dict[str, object]:
+        with self._lock:
+            rid = run_id or str(uuid.uuid4())
+            now = started_at or _utc_now()
+            self._conn.execute(
+                """
+                INSERT INTO agent_runs (
+                    id, group_id, order_id, trigger_event, supervisor_plan,
+                    status, critic_passed, started_at, completed_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    rid,
+                    group_id,
+                    order_id,
+                    trigger_event,
+                    supervisor_plan,
+                    status,
+                    1 if critic_passed else 0,
+                    now,
+                    completed_at,
+                ),
+            )
+            self._conn.commit()
+            row = self._conn.execute(
+                "SELECT * FROM agent_runs WHERE id = ?", (rid,)
+            ).fetchone()
+            return dict(row)
+
+    def update_agent_run(
+        self,
+        *,
+        run_id: str,
+        group_id: str,
+        supervisor_plan: str | None = None,
+        status: str | None = None,
+        critic_passed: bool | None = None,
+        completed_at: str | None = None,
+    ) -> dict[str, object] | None:
+        with self._lock:
+            existing = self._conn.execute(
+                "SELECT * FROM agent_runs WHERE id = ?", (run_id,)
+            ).fetchone()
+            if not existing:
+                return None
+            if existing["group_id"] != group_id:
+                raise CrossGroupAccessError("Agent run belongs to another SHG group.")
+
+            new_plan = (
+                supervisor_plan
+                if supervisor_plan is not None
+                else existing["supervisor_plan"]
+            )
+            new_status = status if status is not None else existing["status"]
+            new_critic = (
+                (1 if critic_passed else 0)
+                if critic_passed is not None
+                else existing["critic_passed"]
+            )
+            new_completed = (
+                completed_at
+                if completed_at is not None
+                else existing["completed_at"]
+            )
+            self._conn.execute(
+                """
+                UPDATE agent_runs
+                SET supervisor_plan = ?, status = ?, critic_passed = ?, completed_at = ?
+                WHERE id = ?
+                """,
+                (new_plan, new_status, new_critic, new_completed, run_id),
+            )
+            self._conn.commit()
+            updated = self._conn.execute(
+                "SELECT * FROM agent_runs WHERE id = ?", (run_id,)
+            ).fetchone()
+            return dict(updated)
+
+    def list_agent_runs(
+        self, *, group_id: str, order_id: str | None = None
+    ) -> list[dict[str, object]]:
+        with self._lock:
+            if order_id:
+                self.get_order(order_id, group_id=group_id)
+                rows = self._conn.execute(
+                    "SELECT * FROM agent_runs WHERE group_id = ? AND order_id = ? ORDER BY started_at DESC",
+                    (group_id, order_id),
+                ).fetchall()
+            else:
+                rows = self._conn.execute(
+                    "SELECT * FROM agent_runs WHERE group_id = ? ORDER BY started_at DESC",
+                    (group_id,),
+                ).fetchall()
+            return [
+                {
+                    "id": r["id"],
+                    "group_id": r["group_id"],
+                    "order_id": r["order_id"],
+                    "trigger_event": r["trigger_event"],
+                    "supervisor_plan": r["supervisor_plan"],
+                    "status": r["status"],
+                    "critic_passed": bool(r["critic_passed"]),
+                    "started_at": r["started_at"],
+                    "completed_at": r["completed_at"],
+                }
+                for r in rows
+            ]
+
+    def record_tool_call(
+        self,
+        *,
+        group_id: str,
+        agent_run_id: str,
+        agent_name: str,
+        tool_name: str,
+        arguments: dict[str, object],
+        result: dict[str, object],
+        status: str = "succeeded",
+        call_id: str | None = None,
+    ) -> dict[str, object]:
+        with self._lock:
+            cid = call_id or str(uuid.uuid4())
+            now = _utc_now()
+            self._conn.execute(
+                """
+                INSERT INTO tool_calls (
+                    id, group_id, agent_run_id, agent_name, tool_name,
+                    arguments_json, result_json, status, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    cid,
+                    group_id,
+                    agent_run_id,
+                    agent_name,
+                    tool_name,
+                    json.dumps(arguments, default=str),
+                    json.dumps(result, default=str),
+                    status,
+                    now,
+                ),
+            )
+            self._conn.commit()
+            return {
+                "id": cid,
+                "group_id": group_id,
+                "agent_run_id": agent_run_id,
+                "agent_name": agent_name,
+                "tool_name": tool_name,
+                "arguments": arguments,
+                "result": result,
+                "status": status,
+                "created_at": now,
+            }
+
+    def list_tool_calls(
+        self, *, group_id: str, agent_run_id: str | None = None
+    ) -> list[dict[str, object]]:
+        with self._lock:
+            if agent_run_id:
+                rows = self._conn.execute(
+                    "SELECT * FROM tool_calls WHERE group_id = ? AND agent_run_id = ? ORDER BY created_at ASC",
+                    (group_id, agent_run_id),
+                ).fetchall()
+            else:
+                rows = self._conn.execute(
+                    "SELECT * FROM tool_calls WHERE group_id = ? ORDER BY created_at ASC",
+                    (group_id,),
+                ).fetchall()
+            return [
+                {
+                    "id": r["id"],
+                    "group_id": r["group_id"],
+                    "agent_run_id": r["agent_run_id"],
+                    "agent_name": r["agent_name"],
+                    "tool_name": r["tool_name"],
+                    "arguments": json.loads(r["arguments_json"] or "{}"),
+                    "result": json.loads(r["result_json"] or "{}"),
+                    "status": r["status"],
+                    "created_at": r["created_at"],
+                }
+                for r in rows
+            ]
+
+    def record_agent_event(
+        self,
+        *,
+        group_id: str,
+        order_id: str | None,
+        agent_name: str,
+        event_type: str,
+        message: str,
+        status: str = "completed",
+        requires_approval: bool = False,
+        metadata: dict[str, object] | None = None,
+        event_id: str | None = None,
+    ) -> AgentEvent:
+        with self._lock:
+            eid = event_id or str(uuid.uuid4())
+            now = _utc_now()
+            meta = dict(metadata or {})
+            self._conn.execute(
+                """
+                INSERT INTO agent_events (
+                    id, group_id, order_id, agent_name, event_type,
+                    message, status, requires_approval, timestamp, metadata_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    eid,
+                    group_id,
+                    order_id,
+                    agent_name,
+                    event_type,
+                    message,
+                    status,
+                    1 if requires_approval else 0,
+                    now,
+                    json.dumps(meta, default=str),
+                ),
+            )
+            self._conn.commit()
+            return AgentEvent(
+                id=eid,
+                groupId=group_id,
+                orderId=order_id,
+                agentName=agent_name,
+                eventType=event_type,
+                message=message,
+                status=status,  # type: ignore[arg-type]
+                requiresApproval=requires_approval,
+                timestamp=now,
+                metadata=meta,
+            )
+
+    def upsert_agent_memory(
+        self, *, group_id: str, memory_key: str, memory_value: dict[str, object]
+    ) -> None:
+        with self._lock:
+            now = _utc_now()
+            existing = self._conn.execute(
+                "SELECT id FROM agent_memory WHERE group_id = ? AND memory_key = ?",
+                (group_id, memory_key),
+            ).fetchone()
+            if existing:
+                self._conn.execute(
+                    "UPDATE agent_memory SET memory_value_json = ?, updated_at = ? WHERE id = ?",
+                    (json.dumps(memory_value, default=str), now, existing["id"]),
+                )
+            else:
+                self._conn.execute(
+                    """
+                    INSERT INTO agent_memory (id, group_id, memory_key, memory_value_json, updated_at)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (
+                        str(uuid.uuid4()),
+                        group_id,
+                        memory_key,
+                        json.dumps(memory_value, default=str),
+                        now,
+                    ),
+                )
+            self._conn.commit()
+
+    def get_agent_memory(
+        self, *, group_id: str, memory_key: str
+    ) -> dict[str, object] | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT memory_value_json FROM agent_memory WHERE group_id = ? AND memory_key = ?",
+                (group_id, memory_key),
+            ).fetchone()
+            if not row:
+                return None
+            return json.loads(row["memory_value_json"] or "{}")
 
 
 _DB_INSTANCE: UnnatiDatabase | None = None
