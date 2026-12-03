@@ -47,7 +47,24 @@ export interface RequestOptions extends Omit<RequestInit, "body"> {
 export interface HealthResponse {
   status: "ok" | "degraded";
   mockMode: boolean;
+  dbMode?: string;
   timestamp: string;
+}
+
+const BACKEND_ORDER_STATUS_MAP: Record<string, Order["status"]> = {
+  intake: "enquiry",
+  costing: "enquiry",
+  awaiting_approval: "proposed",
+  in_production: "in_progress",
+  quality_check: "quality_review",
+  payout_ready: "ready_for_dispatch",
+};
+
+function adaptLiveOrder(order: Order): Order {
+  const mappedStatus = BACKEND_ORDER_STATUS_MAP[order.status] ?? order.status;
+  return mappedStatus === order.status
+    ? order
+    : { ...order, status: mappedStatus };
 }
 
 const AUTH_TOKEN_KEY = "unnati_auth_token";
@@ -154,8 +171,8 @@ export async function apiRequest<T>(
     mergedHeaders.set("Authorization", `Bearer ${activeToken}`);
   }
 
-  // Send X-Demo-Role strictly in MOCK_MODE so production auth relies on Bearer tokens.
-  if (isMockModeEnabled() && role) {
+  // Send X-Demo-Role when operating without a Bearer token; backend rejects it when MOCK_MODE=false.
+  if (!activeToken && role) {
     mergedHeaders.set("X-Demo-Role", role);
   }
   if (locale) {
@@ -244,7 +261,11 @@ export const apiClient = {
     if (isMockModeEnabled()) {
       return MOCK_ORDERS;
     }
-    return apiRequest<Order[]>("/api/orders", { method: "GET", ...opts });
+    const orders = await apiRequest<Order[]>("/api/orders", {
+      method: "GET",
+      ...opts,
+    });
+    return orders.map(adaptLiveOrder);
   },
 
   createOrder: async (
@@ -274,11 +295,12 @@ export const apiClient = {
         })),
       };
     }
-    return apiRequest<Order>("/api/orders", {
+    const created = await apiRequest<Order>("/api/orders", {
       method: "POST",
       body: input,
       ...opts,
     });
+    return adaptLiveOrder(created);
   },
 
   getOrderReadiness: async (
@@ -470,5 +492,78 @@ export const apiClient = {
     return () => {
       source.close();
     };
+  },
+
+  resetDemoData: async (opts?: {
+    role?: string;
+    locale?: string;
+  }): Promise<{ status: string; seededOrders: number }> => {
+    if (isMockModeEnabled()) {
+      return { status: "reset", seededOrders: MOCK_ORDERS.length };
+    }
+    return apiRequest<{ status: string; seededOrders: number }>(
+      "/api/demo/reset",
+      { method: "POST", ...opts }
+    );
+  },
+
+  getEvidence: async (opts?: {
+    role?: string;
+    locale?: string;
+  }): Promise<Record<string, unknown>> => {
+    if (isMockModeEnabled()) {
+      return { generatedAt: new Date().toISOString(), mockMode: true };
+    }
+    return apiRequest<Record<string, unknown>>("/api/evidence", {
+      method: "GET",
+      ...opts,
+    });
+  },
+
+  getDemoAccounts: async (): Promise<{
+    demoOnly: boolean;
+    mockMode: boolean;
+    accounts: Array<{
+      memberId: string;
+      groupId: string;
+      role: string;
+      displayName: string;
+      language: string;
+      demoOnly: boolean;
+    }>;
+  }> => {
+    if (isMockModeEnabled()) {
+      return {
+        demoOnly: true,
+        mockMode: true,
+        accounts: [
+          {
+            memberId: "22222222-2222-4222-8222-000000000001",
+            groupId: "11111111-1111-4111-8111-000000000001",
+            role: "leader",
+            displayName: "Group Coordinator (Demo)",
+            language: "mr",
+            demoOnly: true,
+          },
+          {
+            memberId: "22222222-2222-4222-8222-000000000002",
+            groupId: "11111111-1111-4111-8111-000000000001",
+            role: "member",
+            displayName: "SHG Member (Demo)",
+            language: "mr",
+            demoOnly: true,
+          },
+          {
+            memberId: "22222222-2222-4222-8222-000000000003",
+            groupId: "11111111-1111-4111-8111-000000000001",
+            role: "checker",
+            displayName: "Quality Checker (Demo)",
+            language: "mr",
+            demoOnly: true,
+          },
+        ],
+      };
+    }
+    return apiRequest("/api/demo/accounts", { method: "GET" });
   },
 };
