@@ -1,7 +1,7 @@
 "use client";
 
-import React, { createContext, useContext, useMemo } from "react";
-import { isMockModeEnabled } from "@/lib/api";
+import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { apiClient, getAuthToken, isMockModeEnabled } from "@/lib/api";
 import { usePersistedSetting } from "@/lib/persisted-store";
 
 export type DemoRole = "leader" | "member" | "quality_checker";
@@ -12,6 +12,7 @@ interface RoleContextValue {
   role: DemoRole;
   setRole: (next: DemoRole) => void;
   isMockMode: boolean;
+  canSwitchRole: boolean;
 }
 
 const STORAGE_KEY = "unnati_demo_role";
@@ -29,14 +30,44 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
     isValidRole
   );
   const isMockMode = isMockModeEnabled();
+  const [backendMockMode, setBackendMockMode] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (isMockMode) return;
+    let active = true;
+    apiClient
+      .healthCheck()
+      .then((health) => {
+        if (active) {
+          setBackendMockMode(Boolean(health.mockMode));
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setBackendMockMode(null);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [isMockMode]);
+
+  const canSwitchRole = useMemo(() => {
+    if (isMockMode) return true;
+    if (backendMockMode === true) return true;
+    if (backendMockMode === false) return false;
+    // Before health responds, allow switching in demo mode when no Bearer token is active
+    return !getAuthToken();
+  }, [backendMockMode, isMockMode]);
 
   const value = useMemo<RoleContextValue>(
     () => ({
       role,
       setRole,
       isMockMode,
+      canSwitchRole,
     }),
-    [role, setRole, isMockMode]
+    [canSwitchRole, isMockMode, role, setRole]
   );
 
   return <RoleContext.Provider value={value}>{children}</RoleContext.Provider>;

@@ -32,7 +32,7 @@ import { DEMO_ROLES, type DemoRole, useRole } from "@/lib/role-context";
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { locale, setLocale, t } = useI18n();
-  const { role, setRole, isMockMode } = useRole();
+  const { role, setRole, canSwitchRole } = useRole();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
@@ -247,7 +247,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               })}
             </div>
 
-            {isMockMode && (
+            {canSwitchRole && (
               <Select
                 value={role}
                 onValueChange={(value) => {
