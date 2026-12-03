@@ -791,7 +791,13 @@ def supervisor_node(state: AgentGraphState, config: RunnableConfig) -> dict[str,
         message=f"Supervisor routed '{trigger_event}' to {specialist} agent.",
         status="running",
         requires_approval=False,
-        metadata={"run_id": run_id, "specialist": specialist},
+        metadata={
+            "run_id": run_id,
+            "specialist": specialist,
+            "trigger_event": trigger_event,
+            "agent_key": "supervisor",
+            "event_kind": "workflow_started",
+        },
     )
 
     return {
@@ -1027,23 +1033,44 @@ def persist_and_gate_node(state: AgentGraphState, config: RunnableConfig) -> dic
         critic_passed=critic_passed,
         completed_at=completed_at,
     )
+    db.mark_run_events_settled(
+        group_id=group_id,
+        run_id=run_id,
+        settled_status="completed",
+    )
+
+    event_kind = "proposal_awaiting_approval" if requires_approval else f"{specialist}_completed"
+    metadata: dict[str, Any] = {
+        "run_id": run_id,
+        "thread_id": state.get("thread_id"),
+        "proposal_id": proposal_id,
+        "used_fallback": bool(state.get("used_fallback", False)),
+        "critic_passed": critic_passed,
+        "language": state.get("language", "en"),
+        "agent_key": specialist,
+        "event_kind": event_kind,
+        "trigger_event": state.get("trigger_event"),
+    }
+    if specialist == "monitor":
+        for tc in state.get("tool_results") or []:
+            if tc.get("tool_name") == "check_order_risk":
+                metadata["orders_checked"] = int(
+                    (tc.get("result") or {}).get("scanned_count", 0)
+                )
+        if "highest_risk_level" in final_output:
+            metadata["risk_level"] = final_output["highest_risk_level"]
+        if "risk_score" in final_output:
+            metadata["risk_score"] = final_output["risk_score"]
 
     evt = db.record_agent_event(
         group_id=group_id,
         order_id=order_id,
         agent_name=specialist,
-        event_type="proposal_awaiting_approval" if requires_approval else f"{specialist}_completed",
+        event_type=event_kind,
         message=str(final_output.get("summary") or f"{specialist} run {status}."),
         status=status,
         requires_approval=requires_approval,
-        metadata={
-            "run_id": run_id,
-            "thread_id": state.get("thread_id"),
-            "proposal_id": proposal_id,
-            "used_fallback": bool(state.get("used_fallback", False)),
-            "critic_passed": critic_passed,
-            "language": state.get("language", "en"),
-        },
+        metadata=metadata,
     )
     events = list(state.get("emitted_events") or [])
     events.append(evt.model_dump())
