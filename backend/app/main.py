@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import router as api_router
 from app.core.config import get_settings
+from app.db.database import UnnatiDatabase, get_db
 from app.schemas.api import HealthResponse
 
 
@@ -28,10 +29,12 @@ def create_app() -> FastAPI:
     )
 
     @app.get("/health", response_model=HealthResponse, tags=["health"])
-    def health() -> HealthResponse:
+    def health(db: UnnatiDatabase = Depends(get_db)) -> HealthResponse:
+        current_settings = get_settings()
         return HealthResponse(
             status="ok",
-            mockMode=settings.mock_mode,
+            mockMode=current_settings.mock_mode,
+            dbMode=db.db_mode,
             timestamp=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         )
 

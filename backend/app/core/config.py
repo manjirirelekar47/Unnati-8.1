@@ -4,8 +4,14 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
-from functools import lru_cache
 from pathlib import Path
+
+
+def _resolve_mock_mode() -> bool:
+    raw = os.getenv("MOCK_MODE")
+    if raw is None:
+        raw = os.getenv("UNNATI_MOCK_MODE", "true")
+    return raw.strip().lower() not in {"false", "0", "no"}
 
 
 @dataclass(frozen=True)
@@ -15,10 +21,7 @@ class Settings:
     app_name: str = "UNNATI Agentic Order Platform API"
     app_version: str = "0.1.0"
     api_prefix: str = "/api"
-    mock_mode: bool = field(
-        default_factory=lambda: os.getenv("UNNATI_MOCK_MODE", "true").strip().lower()
-        not in {"false", "0", "no"}
-    )
+    mock_mode: bool = field(default_factory=_resolve_mock_mode)
     database_path: str = field(
         default_factory=lambda: os.getenv(
             "UNNATI_DB_PATH",
@@ -36,7 +39,6 @@ class Settings:
     )
 
 
-@lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    """Return cached application settings."""
+    """Return current application settings from environment variables."""
     return Settings()
