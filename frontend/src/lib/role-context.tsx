@@ -1,8 +1,16 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { apiClient, getAuthToken, isMockModeEnabled } from "@/lib/api";
 import { usePersistedSetting } from "@/lib/persisted-store";
+import { toDemoRole } from "@/lib/role-access";
 
 export type DemoRole = "leader" | "member" | "quality_checker";
 
@@ -11,14 +19,27 @@ export const DEMO_ROLES: DemoRole[] = ["leader", "member", "quality_checker"];
 interface RoleContextValue {
   role: DemoRole;
   setRole: (next: DemoRole) => void;
+  demoSessionActive: boolean;
+  demoAccountName: string;
+  loginWithRole: (nextRole: DemoRole | string, accountName?: string) => DemoRole;
   isMockMode: boolean;
   canSwitchRole: boolean;
 }
 
 const STORAGE_KEY = "unnati_demo_role";
+const SESSION_STORAGE_KEY = "unnati_demo_session";
+const ACCOUNT_NAME_STORAGE_KEY = "unnati_demo_account_name";
 
 function isValidRole(value: string): value is DemoRole {
   return value === "leader" || value === "member" || value === "quality_checker";
+}
+
+function isValidSessionFlag(value: string): value is "active" | "none" {
+  return value === "active" || value === "none";
+}
+
+function isNonEmptyString(value: string): value is string {
+  return typeof value === "string";
 }
 
 const RoleContext = createContext<RoleContextValue | undefined>(undefined);
@@ -28,6 +49,16 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
     STORAGE_KEY,
     "leader",
     isValidRole
+  );
+  const [sessionFlag, setSessionFlag] = usePersistedSetting<"active" | "none">(
+    SESSION_STORAGE_KEY,
+    "none",
+    isValidSessionFlag
+  );
+  const [demoAccountName, setDemoAccountName] = usePersistedSetting<string>(
+    ACCOUNT_NAME_STORAGE_KEY,
+    "",
+    isNonEmptyString
   );
   const isMockMode = isMockModeEnabled();
   const [backendMockMode, setBackendMockMode] = useState<boolean | null>(null);
@@ -52,6 +83,21 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
     };
   }, [isMockMode]);
 
+  const loginWithRole = useCallback(
+    (nextRole: DemoRole | string, accountName?: string): DemoRole => {
+      const normalized = toDemoRole(nextRole);
+      setRole(normalized);
+      setSessionFlag("active");
+      if (accountName && accountName.trim()) {
+        setDemoAccountName(accountName.trim());
+      } else {
+        setDemoAccountName("");
+      }
+      return normalized;
+    },
+    [setDemoAccountName, setRole, setSessionFlag]
+  );
+
   const canSwitchRole = useMemo(() => {
     if (isMockMode) return true;
     if (backendMockMode === true) return true;
@@ -64,10 +110,21 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
     () => ({
       role,
       setRole,
+      demoSessionActive: sessionFlag === "active",
+      demoAccountName,
+      loginWithRole,
       isMockMode,
       canSwitchRole,
     }),
-    [canSwitchRole, isMockMode, role, setRole]
+    [
+      canSwitchRole,
+      demoAccountName,
+      isMockMode,
+      loginWithRole,
+      role,
+      sessionFlag,
+      setRole,
+    ]
   );
 
   return <RoleContext.Provider value={value}>{children}</RoleContext.Provider>;
