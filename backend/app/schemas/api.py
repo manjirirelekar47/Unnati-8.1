@@ -152,7 +152,12 @@ class Proposal(BaseModel):
     groupId: str
     orderId: str
     proposalType: Literal[
-        "pricing_quote", "allocation_plan", "payout_release", "buyer_counter"
+        "pricing_quote",
+        "allocation_plan",
+        "payout_release",
+        "buyer_counter",
+        "quality_rework",
+        "rescue_plan",
     ] = "pricing_quote"
     title: str
     summary: str
