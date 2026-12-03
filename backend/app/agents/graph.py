@@ -133,6 +133,7 @@ def resume_agent_workflow(
     ctx: RequestContext,
     channel: str = "app",
     comment: str | None = None,
+    already_decided: bool = False,
     db: UnnatiDatabase | None = None,
     gateway: LLMGateway | None = None,
     checkpointer: Any | None = None,
@@ -163,6 +164,7 @@ def resume_agent_workflow(
                 "channel": channel,
                 "comment": comment,
                 "actor_id": ctx.user_id,
+                "already_decided": already_decided,
             }
         },
     )

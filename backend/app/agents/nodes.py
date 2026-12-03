@@ -1038,6 +1038,7 @@ def persist_and_gate_node(state: AgentGraphState, config: RunnableConfig) -> dic
         requires_approval=requires_approval,
         metadata={
             "run_id": run_id,
+            "thread_id": state.get("thread_id"),
             "proposal_id": proposal_id,
             "used_fallback": bool(state.get("used_fallback", False)),
             "critic_passed": critic_passed,
@@ -1070,7 +1071,7 @@ def human_approval_gate_node(
 
     decision_val = str(decision_payload.get("decision") or "approved")
     channel_val = str(decision_payload.get("channel") or "app")
-    if proposal_id:
+    if proposal_id and not bool(decision_payload.get("already_decided", False)):
         ctx = RequestContext(
             user_id=state["user_id"],
             group_id=group_id,
