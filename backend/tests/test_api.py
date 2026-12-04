@@ -857,3 +857,51 @@ def test_step3_security_negative_paths_and_live_sse() -> None:
 
     asyncio.run(_probe_live_queue())
     assert len(received_ids) == 1
+
+
+def test_buyer_milestone_payment_confirmation_and_material_stock() -> None:
+    client, _ = _make_client()
+
+    # 1. Read-only buyer milestone endpoint works for an order
+    milestone = client.get(f"/api/buyer/orders/{ORDER_G1_GARMENTS_ID}")
+    assert milestone.status_code == 200
+    assert milestone.json()["order"]["id"] == ORDER_G1_GARMENTS_ID
+
+    # 2. Confirm buyer payment flips buyerPaid=True and records payment reference
+    confirm = client.post(
+        f"/api/buyer/orders/{ORDER_G1_GARMENTS_ID}/confirm-payment",
+        json={
+            "payerName": "Sahyadri Eco Retail",
+            "paymentRef": "UTR-909090",
+            "paidAmount": "20400.00",
+        },
+    )
+    assert confirm.status_code == 200
+    assert confirm.json()["buyerPaid"] is True
+    assert confirm.json()["paymentRef"] == "UTR-909090"
+
+    # 3. Material stock CRUD works per order
+    mat_add = client.post(
+        f"/api/orders/{ORDER_G1_GARMENTS_ID}/materials",
+        json={
+            "materialName": "240 GSM Cotton Canvas",
+            "unit": "meters",
+            "purchasedQty": 120,
+            "consumedQty": 40,
+            "unitCost": "80.00",
+        },
+    )
+    assert mat_add.status_code == 201
+    mat_id = mat_add.json()["id"]
+    assert mat_add.json()["remainingQty"] == 80.0
+
+    mat_patch = client.patch(
+        f"/api/materials/{mat_id}",
+        json={"consumedQty": 130},
+    )
+    assert mat_patch.status_code == 200
+    assert mat_patch.json()["remainingQty"] == -10.0
+
+    mat_list = client.get(f"/api/orders/{ORDER_G1_GARMENTS_ID}/materials")
+    assert mat_list.status_code == 200
+    assert len(mat_list.json()) >= 1

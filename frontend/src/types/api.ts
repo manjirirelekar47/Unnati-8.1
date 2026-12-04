@@ -200,3 +200,70 @@ export type EnterpriseCategoryConfig = {
   defaultUnits: UnitOption[];
   suggestedChecks: QualityCheck[];
 };
+
+export type RagCitation = {
+  doc_id: string;
+  title: string;
+  doc_type: string;
+  section: string;
+  score: number;
+  excerpt: string;
+};
+
+export type RagQueryMatch = {
+  source: string;
+  docId?: string;
+  section?: string;
+  score: number;
+  snippet: string;
+};
+
+export type RagQueryResponse = {
+  query: string;
+  found: boolean;
+  answer: string;
+  citations: RagCitation[];
+  matches: RagQueryMatch[];
+};
+
+export type BuyerPaymentConfirmInput = {
+  paymentRef?: string;
+  payerName?: string;
+  paidAmount?: string;
+  notes?: string;
+};
+
+export type BuyerMilestoneResponse = {
+  order: Order;
+  readiness: OrderReadiness;
+  qualityPassed: boolean;
+  buyerPaid: boolean;
+  quorumApproved: boolean;
+  paymentRef?: string | null;
+  payerName?: string | null;
+  paidAmount?: string | null;
+  paymentConfirmedAt?: string | null;
+};
+
+export type MaterialStockItem = {
+  id: string;
+  groupId?: string;
+  orderId: string;
+  materialName: string;
+  unit: string;
+  purchasedQty: number;
+  consumedQty: number;
+  remainingQty: number;
+  unitCost: string;
+  supplier?: string | null;
+  updatedAt: string;
+};
+
+export type MaterialStockInput = {
+  materialName: string;
+  unit: string;
+  purchasedQty: number;
+  consumedQty?: number;
+  unitCost?: string;
+  supplier?: string;
+};

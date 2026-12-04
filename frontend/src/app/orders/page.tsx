@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   AlertCircle,
   CheckSquare,
+  ExternalLink,
   Plus,
   RefreshCw,
   Share2,
@@ -768,6 +769,16 @@ export default function OrdersPage() {
                   >
                     <Share2 className="size-4" />
                     Share Quote (WhatsApp / PDF)
+                  </Button>
+                  <Button
+                    variant="outline"
+                    data-testid="open-buyer-milestone-btn"
+                    className="h-11 rounded-full border-border-warm px-5 text-ink-plum"
+                    nativeButton={false}
+                    render={<Link href={`/buyer/${selectedOrder.id}`} />}
+                  >
+                    <ExternalLink className="size-4" />
+                    Buyer Milestone Link
                   </Button>
                   <Button
                     className="h-11 rounded-full bg-accent-terracotta px-5 text-white"

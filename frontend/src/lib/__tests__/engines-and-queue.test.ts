@@ -5,6 +5,13 @@ import {
   getWhatsAppShareUrl,
 } from "../share-slip";
 import {
+  addLocalMaterialLot,
+  analyzeMultiOrderCapacity,
+  updateLocalMaterialLot,
+} from "../material-capacity";
+import { queryMockRag } from "../rag-mock";
+import { canRoleAccessPath } from "../role-access";
+import {
   calculateCostEstimate,
   computeAllocationRecommendation,
   GOLDEN_COST_PRESET,
@@ -147,5 +154,63 @@ describe("WhatsApp & UPI Quote / Payout Slip Builders", () => {
     );
     expect(payoutMsg).toContain("Net Payout: ₹4,400.00");
     expect(payoutMsg).toContain("UTR / Payment Ref: UTR-9988");
+  });
+});
+
+describe("RAG Assistant, Buyer Route Access, Material Stock & Capacity Conflicts", () => {
+  it("answers wage floor and Marathi policy queries with citations and refuses unrelated queries", () => {
+    const wageRes = queryMockRag({
+      query: "What is the minimum wage floor?",
+      language: "en",
+    });
+    expect(wageRes.found).toBe(true);
+    expect(wageRes.answer).toContain("480");
+    expect(wageRes.citations.length).toBeGreaterThan(0);
+
+    const mrRes = queryMockRag({
+      query: "किमान वेतन दर काय आहे?",
+      language: "mr",
+    });
+    expect(mrRes.found).toBe(true);
+    expect(mrRes.citations[0].doc_id).toBe("doc_wage_notification");
+
+    const unknownRes = queryMockRag({
+      query: "quantum physics rocket fuel",
+      language: "en",
+    });
+    expect(unknownRes.found).toBe(false);
+    expect(unknownRes.citations).toEqual([]);
+  });
+
+  it("allows buyer milestone links for all roles", () => {
+    expect(canRoleAccessPath("leader", "/buyer/123")).toBe(true);
+    expect(canRoleAccessPath("member", "/buyer/123")).toBe(true);
+    expect(canRoleAccessPath("checker", "/buyer/123")).toBe(true);
+  });
+
+  it("detects multi-order capacity conflicts and tracks material stock remaining", () => {
+    const summary = analyzeMultiOrderCapacity({
+      members: SEEDED_SHG_MEMBERS,
+      draftAssignments: [{ memberId: "m-01", assignedQty: 20 }],
+      targetDueDate: "2026-12-12",
+    });
+    const m01 = summary.memberRows.find((r) => r.memberId === "m-01");
+    expect(m01).toBeDefined();
+    // m-01 has 10 concurrent + 20 draft = 30 vs 25 availableCapacity -> conflict
+    expect(m01?.status).toBe("conflict");
+    expect(m01?.suggestion).toContain("Overbooked");
+
+    const createdLot = addLocalMaterialLot("ord-test-mat", {
+      materialName: "Organic Cotton Canvas",
+      unit: "meters",
+      purchasedQty: 100,
+      consumedQty: 40,
+    });
+    expect(createdLot.remainingQty).toBe(60);
+
+    const updatedLot = updateLocalMaterialLot("ord-test-mat", createdLot.id, {
+      consumedQty: 110,
+    });
+    expect(updatedLot?.remainingQty).toBe(-10);
   });
 });
