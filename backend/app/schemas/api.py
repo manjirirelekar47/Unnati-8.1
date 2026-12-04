@@ -585,6 +585,11 @@ class VoiceIntakeResponse(BaseModel):
     extracted: dict[str, Any] = Field(default_factory=dict)
 
 
+class TtsRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=2000)
+    lang: str = Field(default="mr-IN", min_length=2, max_length=20)
+
+
 class RagQueryRequest(BaseModel):
     query: str = Field(..., min_length=1)
     topK: int = Field(default=3, ge=1, le=10)

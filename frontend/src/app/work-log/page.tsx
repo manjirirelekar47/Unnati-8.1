@@ -40,6 +40,7 @@ import { LOCALE_OPTIONS, type Locale, useI18n } from "@/lib/i18n";
 import { MOCK_ORDERS } from "@/lib/mock-data";
 import { buildIdempotencyKey, enqueueOfflineItem } from "@/lib/offline-queue";
 import { useRole } from "@/lib/role-context";
+import { playTtsReadback, stopTtsPlayback } from "@/lib/tts";
 import {
   buildWorkLogReadback,
   extractWorkLogLocally,
@@ -226,9 +227,7 @@ export default function WorkLogPage() {
         mediaRecorderRef.current.stop();
       }
       mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
+      stopTtsPlayback();
     };
   }, []);
 
@@ -275,6 +274,8 @@ export default function WorkLogPage() {
   );
 
   const handleLanguageChange = (nextLocale: Locale) => {
+    stopTtsPlayback();
+    setSpeaking(false);
     setLocale(nextLocale);
     setTtsNotice(null);
     setSubmitFeedback(null);
@@ -452,46 +453,23 @@ export default function WorkLogPage() {
 
   const handleSpeakReadback = () => {
     setTtsNotice(null);
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      setTtsNotice(copy.ttsUnsupportedNotice);
-      return;
-    }
-
-    const synth = window.speechSynthesis;
     if (speaking) {
-      synth.cancel();
+      stopTtsPlayback();
       setSpeaking(false);
       return;
     }
 
-    try {
-      synth.cancel();
-      const utterance = new SpeechSynthesisUtterance(extracted.readback);
-      const targetBcp47 = VOICE_LOCALE_MAP[locale];
-      utterance.lang = targetBcp47;
-      utterance.rate = 0.95;
-
-      const voices = synth.getVoices();
-      const matchedVoice =
-        voices.find((v) => v.lang.toLowerCase() === targetBcp47.toLowerCase()) ??
-        voices.find((v) => v.lang.toLowerCase().startsWith(locale));
-      if (matchedVoice) {
-        utterance.voice = matchedVoice;
-      }
-
-      utterance.onstart = () => setSpeaking(true);
-      utterance.onend = () => setSpeaking(false);
-      utterance.onerror = () => {
+    void playTtsReadback({
+      text: extracted.readback,
+      locale,
+      offline: effectiveOffline,
+      onStart: () => setSpeaking(true),
+      onEnd: () => setSpeaking(false),
+      onUnsupported: () => {
         setSpeaking(false);
         setTtsNotice(copy.ttsUnsupportedNotice);
-      };
-
-      setSpeaking(true);
-      synth.speak(utterance);
-    } catch {
-      setSpeaking(false);
-      setTtsNotice(copy.ttsUnsupportedNotice);
-    }
+      },
+    });
   };
 
   const handleSubmitWorkLog = async () => {

@@ -34,6 +34,7 @@ import { apiClient } from "@/lib/api";
 import { formatInrAmount } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useRole } from "@/lib/role-context";
+import { playTtsReadback, stopTtsPlayback } from "@/lib/tts";
 import {
   localizePayoutExplanation,
   localizeUnitLabel,
@@ -123,9 +124,7 @@ export default function PayoutsPage() {
     void init();
     return () => {
       active = false;
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
+      stopTtsPlayback();
     };
   }, [copy.loadError, fetchPayoutBundle]);
 
@@ -169,26 +168,22 @@ export default function PayoutsPage() {
 
   const handleReadAloud = (memberId: string, text: string) => {
     setSpeechNote(null);
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      setSpeechNote(copy.speechUnsupported);
-      return;
-    }
-
     if (speakingId === memberId) {
-      window.speechSynthesis.cancel();
+      stopTtsPlayback();
       setSpeakingId(null);
       return;
     }
 
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang =
-      locale === "mr" ? "mr-IN" : locale === "hi" ? "hi-IN" : "en-IN";
-    utterance.rate = 0.95;
-    utterance.onend = () => setSpeakingId(null);
-    utterance.onerror = () => setSpeakingId(null);
-    setSpeakingId(memberId);
-    window.speechSynthesis.speak(utterance);
+    void playTtsReadback({
+      text,
+      locale,
+      onStart: () => setSpeakingId(memberId),
+      onEnd: () => setSpeakingId(null),
+      onUnsupported: () => {
+        setSpeakingId(null);
+        setSpeechNote(copy.speechUnsupported);
+      },
+    });
   };
 
   const currentStageIdx = summary ? STAGE_INDEX[summary.stage] : 0;

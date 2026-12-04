@@ -1,4 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  playTtsReadback,
+  sanitizeTextForTts,
+  selectFallbackSpeechVoice,
+  stopTtsPlayback,
+} from "../tts";
 import {
   buildWorkLogReadback,
   extractWorkLogLocally,
@@ -102,5 +108,131 @@ describe("Work-Log Voice Intake & Readback Helpers", () => {
     expect(fallbackResult.source).toBe("local_fallback");
     expect(fallbackResult.task_name).toBe("pickle_packaging");
     expect(fallbackResult.quantity_done).toBe(15);
+  });
+});
+
+describe("Marathi Neural TTS Sanitization & Offline SpeechSynthesis Fallback", () => {
+  afterEach(() => {
+    stopTtsPlayback();
+    vi.unstubAllGlobals();
+  });
+
+  it("normalizes alphanumeric order codes and digits for natural Marathi TTS", () => {
+    expect(sanitizeTextForTts("ORD-2026-101 तयार आहे • 25 पिशव्या", "mr")).toBe(
+      "ऑर्डर १०१ तयार आहे , २५ पिशव्या"
+    );
+    expect(sanitizeTextForTts("ORD-2026-042 पूर्ण झाले", "mr")).toBe(
+      "ऑर्डर ४२ पूर्ण झाले"
+    );
+    expect(sanitizeTextForTts("ORD-2026-101 is ready", "en")).toBe(
+      "ORD-2026-101 is ready"
+    );
+  });
+
+  it("selects mr-IN or hi-IN fallback voice for Marathi and never picks English", () => {
+    const enOnly = [{ lang: "en-US", name: "English" }, { lang: "en-IN", name: "English India" }];
+    expect(selectFallbackSpeechVoice(enOnly, "mr")).toBeNull();
+
+    const withHindi = [...enOnly, { lang: "hi-IN", name: "Hindi" }];
+    expect(selectFallbackSpeechVoice(withHindi, "mr")?.lang).toBe("hi-IN");
+
+    const withMarathi = [...withHindi, { lang: "mr-IN", name: "Marathi" }];
+    expect(selectFallbackSpeechVoice(withMarathi, "mr")?.lang).toBe("mr-IN");
+  });
+
+  it("plays /api/tts MP3 audio for Marathi online and falls back cleanly when offline", async () => {
+    const pauseSpy = vi.fn();
+    const playSpy = vi.fn().mockResolvedValue(undefined);
+    const createdUrls: string[] = [];
+    const revokedUrls: string[] = [];
+
+    class FakeAudio {
+      src: string;
+      currentTime = 0;
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(src: string) {
+        this.src = src;
+      }
+      play = playSpy;
+      pause = pauseSpy;
+    }
+
+    vi.stubGlobal("Audio", FakeAudio);
+    vi.stubGlobal("URL", {
+      createObjectURL: () => {
+        const u = "blob:mock-tts-mp3";
+        createdUrls.push(u);
+        return u;
+      },
+      revokeObjectURL: (u: string) => {
+        revokedUrls.push(u);
+      },
+    });
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      blob: async () => new Blob(["mock-mp3"], { type: "audio/mpeg" }),
+    });
+
+    await playTtsReadback({
+      text: "ORD-2026-101 साठी 25 पिशव्या नोंदवल्या",
+      locale: "mr",
+      offline: false,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, init] = fetchMock.mock.calls[0];
+    expect(JSON.parse(String(init.body))).toEqual({
+      text: "ऑर्डर १०१ साठी २५ पिशव्या नोंदवल्या",
+      lang: "mr-IN",
+    });
+    expect(createdUrls).toEqual(["blob:mock-tts-mp3"]);
+    expect(playSpy).toHaveBeenCalledTimes(1);
+
+    // Stopping cancels active HTML5 Audio and revokes blob URL
+    stopTtsPlayback();
+    expect(pauseSpy).toHaveBeenCalledTimes(1);
+    expect(revokedUrls).toEqual(["blob:mock-tts-mp3"]);
+
+    // Offline fallback uses mr-IN / hi-IN speechSynthesis voice (never English)
+    const speakSpy = vi.fn();
+    const cancelSpy = vi.fn();
+    class FakeUtterance {
+      text: string;
+      lang = "";
+      rate = 1;
+      voice: unknown = null;
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(text: string) {
+        this.text = text;
+      }
+    }
+
+    vi.stubGlobal("SpeechSynthesisUtterance", FakeUtterance);
+    vi.stubGlobal("window", {
+      speechSynthesis: {
+        getVoices: () => [
+          { lang: "en-US", name: "English" },
+          { lang: "hi-IN", name: "Swara Hindi" },
+        ],
+        speak: speakSpy,
+        cancel: cancelSpy,
+      },
+    });
+
+    await playTtsReadback({
+      text: "ORD-2026-101 तयार आहे",
+      locale: "mr",
+      offline: true,
+    });
+
+    expect(speakSpy).toHaveBeenCalledTimes(1);
+    const spokenUtterance = speakSpy.mock.calls[0][0] as FakeUtterance;
+    expect(spokenUtterance.text).toBe("ऑर्डर १०१ तयार आहे");
+    expect(spokenUtterance.lang).toBe("hi-IN");
   });
 });

@@ -54,6 +54,7 @@ import { LOCALE_OPTIONS, type Locale, useI18n } from "@/lib/i18n";
 import { MOCK_ORDERS, MOCK_READINESS } from "@/lib/mock-data";
 import { buildIdempotencyKey, enqueueOfflineItem } from "@/lib/offline-queue";
 import { useRole } from "@/lib/role-context";
+import { playTtsReadback, stopTtsPlayback } from "@/lib/tts";
 import type { Order } from "@/types/api";
 
 interface SavedEvidenceItem {
@@ -155,9 +156,7 @@ export default function EvidencePage() {
 
   useEffect(() => {
     return () => {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
+      stopTtsPlayback();
     };
   }, []);
 
@@ -399,46 +398,23 @@ export default function EvidencePage() {
 
   const handleSpeakSummary = () => {
     setTtsNotice(null);
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      setTtsNotice(copy.ttsUnavailable);
-      return;
-    }
-
-    const synth = window.speechSynthesis;
     if (speaking) {
-      synth.cancel();
+      stopTtsPlayback();
       setSpeaking(false);
       return;
     }
 
-    try {
-      synth.cancel();
-      const utterance = new SpeechSynthesisUtterance(readbackSentence);
-      const targetLang = VOICE_LOCALE_MAP[locale];
-      utterance.lang = targetLang;
-      utterance.rate = 0.95;
-
-      const voices = synth.getVoices();
-      const match =
-        voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase()) ??
-        voices.find((v) => v.lang.toLowerCase().startsWith(locale));
-      if (match) {
-        utterance.voice = match;
-      }
-
-      utterance.onstart = () => setSpeaking(true);
-      utterance.onend = () => setSpeaking(false);
-      utterance.onerror = () => {
+    void playTtsReadback({
+      text: readbackSentence,
+      locale,
+      offline: effectiveOffline,
+      onStart: () => setSpeaking(true),
+      onEnd: () => setSpeaking(false),
+      onUnsupported: () => {
         setSpeaking(false);
         setTtsNotice(copy.ttsUnavailable);
-      };
-
-      setSpeaking(true);
-      synth.speak(utterance);
-    } catch {
-      setSpeaking(false);
-      setTtsNotice(copy.ttsUnavailable);
-    }
+      },
+    });
   };
 
   return (
