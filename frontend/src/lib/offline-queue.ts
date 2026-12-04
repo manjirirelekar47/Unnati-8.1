@@ -1,6 +1,11 @@
 import Dexie, { type Table } from "dexie";
 
-export type OfflineActionType = "work_log" | "cost_snapshot" | "allocation_approval";
+export type OfflineActionType =
+  | "work_log"
+  | "cost_snapshot"
+  | "allocation_approval"
+  | "quality_inspection"
+  | "evidence_proof";
 export type OfflineItemStatus = "saved_offline" | "syncing" | "synced" | "failed";
 
 export interface OfflineQueueItem<TPayload = Record<string, unknown>> {

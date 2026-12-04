@@ -105,3 +105,109 @@ def test_voice_and_rag_endpoints() -> None:
     r_res = client.post("/api/rag/query", json={"query": "fair wage floor", "topK": 1})
     assert r_res.status_code == 200
     assert len(r_res.json()["matches"]) == 1
+
+
+def test_categories_costing_allocation_quality_and_evidence_endpoints() -> None:
+    client = _make_client()
+
+    cat_res = client.get("/api/categories")
+    assert cat_res.status_code == 200
+    assert len(cat_res.json()) >= 3
+
+    est_res = client.post(
+        "/api/costing/estimate",
+        json={
+            "orderQuantity": 100,
+            "materials": [{"name": "Canvas", "quantity": 100, "rate": 80, "unit": "meters"}],
+            "labourTotal": 7000,
+            "packagingCost": 500,
+            "transportCost": 500,
+            "sharedOverheadCost": 1000,
+            "pricingMode": "markup",
+            "targetPct": 20,
+            "buyerOffer": 19000,
+            "estimatedPersonDays": 14,
+            "skillLevel": "semi_skilled",
+        },
+    )
+    assert est_res.status_code == 200
+    assert est_res.json()["total_cost"] == "17000.00"
+    assert est_res.json()["recommended_price"] == "20400.00"
+
+    snap_res = client.post(
+        "/api/costing/snapshots",
+        json={
+            "orderName": "100 Tote Bags",
+            "orderQuantity": 100,
+            "version": 1,
+            "totalCost": 17000.0,
+            "recommendedPrice": 20400.0,
+            "buyerOffer": 19000.0,
+            "status": "below_target",
+        },
+    )
+    assert snap_res.status_code == 201
+    assert len(client.get("/api/costing/snapshots").json()) == 1
+
+    alloc_res = client.post(
+        "/api/allocation/recommend",
+        json={
+            "requiredSkill": "stitching",
+            "quantityRequired": 20,
+            "members": [
+                {
+                    "memberId": "m-1",
+                    "name": "Asha",
+                    "skills": ["stitching"],
+                    "availableCapacity": 30,
+                }
+            ],
+        },
+    )
+    assert alloc_res.status_code == 200
+    assert alloc_res.json()["allocated_quantity"] == 20
+
+    approve_alloc = client.post(
+        "/api/allocation/approve",
+        json={
+            "requiredSkill": "stitching",
+            "quantityRequired": 20,
+            "allocatedTotal": 20,
+            "shortfallQuantity": 0,
+            "dueDate": "2026-12-12",
+            "assignments": [{"memberId": "m-1", "assignedQuantity": 20}],
+        },
+    )
+    assert approve_alloc.status_code == 201
+    assert len(client.get("/api/allocation/plans").json()) == 1
+
+    qc_res = client.post(
+        "/api/quality/inspections",
+        json={
+            "orderId": "ord-101",
+            "inspectorName": "Sunita Tai",
+            "acceptedQuantity": 45,
+            "reworkQuantity": 5,
+            "rejectedQuantity": 0,
+            "passed": True,
+        },
+    )
+    assert qc_res.status_code == 201
+    assert len(client.get("/api/quality/inspections?orderId=ord-101").json()) == 1
+
+    ev_res = client.post(
+        "/api/evidence",
+        json={
+            "orderId": "ord-101",
+            "title": "Packed Cartons",
+            "category": "packaging",
+            "capturedBy": "Kavita Patil",
+            "notes": "Batch sealed",
+        },
+    )
+    assert ev_res.status_code == 201
+    assert len(client.get("/api/evidence?orderId=ord-101").json()) == 1
+
+    # Verify both orderId and order_id query params work
+    assert len(client.get("/api/agents/events?order_id=ord-101").json()) >= 1
+    assert len(client.get("/api/work-logs?orderId=ord-101").json()) == 0

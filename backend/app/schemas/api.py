@@ -154,3 +154,163 @@ class SmsApprovalResponse(BaseModel):
     memberId: str
     decision: str
     quorumReached: bool
+
+
+class UnitOptionSchema(BaseModel):
+    id: str
+    label: str
+    abbreviation: str
+
+
+class QualityCheckSchema(BaseModel):
+    id: str
+    label: str
+    required: bool = True
+    passed: bool | None = None
+    notes: str | None = None
+
+
+class EnterpriseCategoryConfig(BaseModel):
+    id: str
+    title: str
+    description: str
+    image: str
+    defaultUnits: list[UnitOptionSchema] = Field(default_factory=list)
+    suggestedChecks: list[QualityCheckSchema] = Field(default_factory=list)
+
+
+class MaterialItemSchema(BaseModel):
+    name: str
+    quantity: float = Field(..., ge=0)
+    rate: float = Field(..., ge=0)
+    unit: str = "units"
+
+
+class CostEstimateRequest(BaseModel):
+    orderQuantity: int = Field(..., gt=0)
+    materials: list[MaterialItemSchema] = Field(default_factory=list)
+    labourTotal: float | None = Field(default=None, ge=0)
+    pieceRate: float | None = Field(default=None, ge=0)
+    labourHours: float | None = Field(default=None, ge=0)
+    hourlyRate: float | None = Field(default=None, ge=0)
+    packagingCost: float = Field(default=0.0, ge=0)
+    transportCost: float = Field(default=0.0, ge=0)
+    utilitiesCost: float = Field(default=0.0, ge=0)
+    sharedOverheadCost: float = Field(default=0.0, ge=0)
+    expectedWastagePct: float = Field(default=0.0, ge=0)
+    pricingMode: Literal["markup", "margin"] = "markup"
+    targetPct: float = Field(default=20.0, ge=0)
+    buyerOffer: float | None = Field(default=None, ge=0)
+    estimatedPersonDays: float | None = Field(default=None, gt=0)
+    skillLevel: str = "semi_skilled"
+    version: int = 1
+
+
+class CostSnapshotInput(BaseModel):
+    orderId: str | None = None
+    orderName: str = Field(..., min_length=1)
+    orderQuantity: int = Field(..., gt=0)
+    version: int = 1
+    totalCost: float = Field(..., ge=0)
+    recommendedPrice: float = Field(..., ge=0)
+    buyerOffer: float | None = None
+    status: str = "no_offer"
+    breakdown: dict[str, Any] = Field(default_factory=dict)
+
+
+class CostSnapshotRecord(CostSnapshotInput):
+    id: str
+    createdAt: str
+
+
+class CreateProposalInput(BaseModel):
+    orderId: str | None = None
+    type: str = "pricing_quote"
+    orderName: str = Field(..., min_length=1)
+    orderQuantity: int = Field(default=1, gt=0)
+    totalCost: str | float | None = None
+    recommendedPrice: str | float = 0
+    buyerOffer: str | float | None = None
+    warnings: list[str] = Field(default_factory=list)
+    title: str | None = None
+    summary: str | None = None
+
+
+class AllocationMemberInput(BaseModel):
+    memberId: str
+    name: str
+    skills: list[str] = Field(default_factory=list)
+    availableCapacity: int = Field(..., ge=0)
+    currentAssignedLoad: int = Field(default=0, ge=0)
+    isAvailable: bool = True
+    language: str = "mr"
+
+
+class AllocationRecommendRequest(BaseModel):
+    taskId: str = "task-1"
+    taskName: str = "SHG Task"
+    requiredSkill: str = Field(..., min_length=1)
+    quantityRequired: int = Field(..., gt=0)
+    dueDate: str = "2026-12-12"
+    fairnessVsSpeed: float = Field(default=0.5, ge=0.0, le=1.0)
+    members: list[AllocationMemberInput] = Field(default_factory=list)
+
+
+class AllocationApproveInput(BaseModel):
+    orderId: str | None = None
+    requiredSkill: str = Field(..., min_length=1)
+    quantityRequired: int = Field(..., gt=0)
+    allocatedTotal: int = Field(..., ge=0)
+    shortfallQuantity: int = Field(default=0, ge=0)
+    dueDate: str
+    weights: dict[str, Any] = Field(default_factory=dict)
+    assignments: list[dict[str, Any]] = Field(default_factory=list)
+    auditLog: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class AllocationPlanRecord(AllocationApproveInput):
+    id: str
+    status: str = "published"
+    createdAt: str
+
+
+class WorkLogRecord(BaseModel):
+    id: str
+    orderId: str
+    memberId: str
+    memberName: str
+    unitsCompleted: int
+    hoursWorked: float
+    notes: str | None = None
+    status: str = "recorded"
+    createdAt: str
+
+
+class QualityInspectionInput(BaseModel):
+    orderId: str = Field(..., min_length=1)
+    inspectorName: str = Field(..., min_length=1)
+    acceptedQuantity: int = Field(..., ge=0)
+    reworkQuantity: int = Field(default=0, ge=0)
+    rejectedQuantity: int = Field(default=0, ge=0)
+    checklist: list[QualityCheckSchema] = Field(default_factory=list)
+    notes: str | None = None
+    passed: bool = False
+
+
+class QualityInspectionRecord(QualityInspectionInput):
+    id: str
+    createdAt: str
+
+
+class EvidenceInput(BaseModel):
+    orderId: str = Field(..., min_length=1)
+    title: str = Field(..., min_length=1)
+    category: Literal["production", "quality", "packaging", "dispatch"] = "production"
+    capturedBy: str = Field(..., min_length=1)
+    notes: str | None = None
+    imageDataUrl: str | None = None
+
+
+class EvidenceRecord(EvidenceInput):
+    id: str
+    createdAt: str

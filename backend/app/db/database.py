@@ -17,13 +17,23 @@ from app.mocks.seed_data import (
 )
 from app.schemas.api import (
     AgentEvent,
+    AllocationApproveInput,
+    AllocationPlanRecord,
+    CostSnapshotInput,
+    CostSnapshotRecord,
     CreateOrderInput,
+    CreateProposalInput,
+    EvidenceInput,
+    EvidenceRecord,
     Order,
     OrderPayoutSummary,
     OrderReadiness,
     Proposal,
     ProposalDecisionInput,
+    QualityInspectionInput,
+    QualityInspectionRecord,
     WorkLogInput,
+    WorkLogRecord,
     WorkLogResponse,
 )
 
@@ -358,6 +368,286 @@ class UnnatiDatabase:
                 message=r["message"],
                 timestamp=r["timestamp"],
                 metadata=json.loads(r["metadata_json"] or "{}"),
+            )
+            for r in rows
+        ]
+
+    def create_proposal(self, payload: CreateProposalInput) -> Proposal:
+        prop_id = f"prop-{uuid.uuid4().hex[:6]}"
+        now = _utc_now()
+        orders = self.list_orders()
+        order_id = payload.orderId or (orders[0].id if orders else "ord-101")
+        qty = max(1, payload.orderQuantity)
+        rec_price = float(payload.recommendedPrice or 0)
+        total_cost = float(payload.totalCost or 0)
+        rate_per_unit = round(rec_price / qty, 2)
+        floor_per_unit = round((total_cost * 0.85) / qty, 2) if total_cost > 0 else round(rate_per_unit * 0.8, 2)
+        title = payload.title or f"Suggested price for {payload.orderName}"
+        summary = payload.summary or (
+            f"{qty} units · Cost ₹{total_cost:.2f}, Recommended ₹{rec_price:.2f}"
+        )
+        prop = Proposal(
+            id=prop_id,
+            orderId=order_id,
+            title=title,
+            summary=summary,
+            proposedRatePerUnit=rate_per_unit,
+            fairWageFloorPerUnit=floor_per_unit,
+            status="pending",
+            approvalsCount=0,
+            requiredQuorum=3,
+            createdAt=now,
+        )
+        self._conn.execute(
+            """
+            INSERT INTO proposals (
+                id, order_id, title, summary, proposed_rate_per_unit,
+                fair_wage_floor_per_unit, status, approvals_count, required_quorum, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                prop.id,
+                prop.orderId,
+                prop.title,
+                prop.summary,
+                prop.proposedRatePerUnit,
+                prop.fairWageFloorPerUnit,
+                prop.status,
+                prop.approvalsCount,
+                prop.requiredQuorum,
+                prop.createdAt,
+            ),
+        )
+        self._conn.commit()
+        return prop
+
+    def list_work_logs(self, order_id: str | None = None) -> list[WorkLogRecord]:
+        if order_id:
+            rows = self._conn.execute(
+                "SELECT * FROM work_logs WHERE order_id = ? ORDER BY created_at DESC",
+                (order_id,),
+            ).fetchall()
+        else:
+            rows = self._conn.execute(
+                "SELECT * FROM work_logs ORDER BY created_at DESC"
+            ).fetchall()
+        return [
+            WorkLogRecord(
+                id=r["id"],
+                orderId=r["order_id"],
+                memberId=r["member_id"],
+                memberName=r["member_name"],
+                unitsCompleted=r["units_completed"],
+                hoursWorked=r["hours_worked"],
+                notes=r["notes"],
+                status=r["status"],
+                createdAt=r["created_at"],
+            )
+            for r in rows
+        ]
+
+    def save_cost_snapshot(self, payload: CostSnapshotInput) -> CostSnapshotRecord:
+        snap_id = f"snap-{uuid.uuid4().hex[:6]}"
+        now = _utc_now()
+        self._conn.execute(
+            """
+            INSERT INTO cost_snapshots (
+                id, order_id, order_name, order_quantity, version, total_cost,
+                recommended_price, buyer_offer, status, breakdown_json, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                snap_id,
+                payload.orderId,
+                payload.orderName,
+                payload.orderQuantity,
+                payload.version,
+                payload.totalCost,
+                payload.recommendedPrice,
+                payload.buyerOffer,
+                payload.status,
+                json.dumps(payload.breakdown),
+                now,
+            ),
+        )
+        self._conn.commit()
+        return CostSnapshotRecord(id=snap_id, createdAt=now, **payload.model_dump())
+
+    def list_cost_snapshots(self) -> list[CostSnapshotRecord]:
+        rows = self._conn.execute(
+            "SELECT * FROM cost_snapshots ORDER BY created_at DESC"
+        ).fetchall()
+        return [
+            CostSnapshotRecord(
+                id=r["id"],
+                orderId=r["order_id"],
+                orderName=r["order_name"],
+                orderQuantity=r["order_quantity"],
+                version=r["version"],
+                totalCost=r["total_cost"],
+                recommendedPrice=r["recommended_price"],
+                buyerOffer=r["buyer_offer"],
+                status=r["status"],
+                breakdown=json.loads(r["breakdown_json"] or "{}"),
+                createdAt=r["created_at"],
+            )
+            for r in rows
+        ]
+
+    def save_allocation_plan(self, payload: AllocationApproveInput) -> AllocationPlanRecord:
+        plan_id = f"alloc-{uuid.uuid4().hex[:6]}"
+        now = _utc_now()
+        self._conn.execute(
+            """
+            INSERT INTO allocation_plans (
+                id, order_id, required_skill, quantity_required, allocated_total,
+                shortfall_quantity, due_date, weights_json, assignments_json,
+                audit_log_json, status, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                plan_id,
+                payload.orderId,
+                payload.requiredSkill,
+                payload.quantityRequired,
+                payload.allocatedTotal,
+                payload.shortfallQuantity,
+                payload.dueDate,
+                json.dumps(payload.weights),
+                json.dumps(payload.assignments),
+                json.dumps(payload.auditLog),
+                "published",
+                now,
+            ),
+        )
+        self._conn.commit()
+        return AllocationPlanRecord(
+            id=plan_id, status="published", createdAt=now, **payload.model_dump()
+        )
+
+    def list_allocation_plans(self) -> list[AllocationPlanRecord]:
+        rows = self._conn.execute(
+            "SELECT * FROM allocation_plans ORDER BY created_at DESC"
+        ).fetchall()
+        return [
+            AllocationPlanRecord(
+                id=r["id"],
+                orderId=r["order_id"],
+                requiredSkill=r["required_skill"],
+                quantityRequired=r["quantity_required"],
+                allocatedTotal=r["allocated_total"],
+                shortfallQuantity=r["shortfall_quantity"],
+                dueDate=r["due_date"],
+                weights=json.loads(r["weights_json"] or "{}"),
+                assignments=json.loads(r["assignments_json"] or "[]"),
+                auditLog=json.loads(r["audit_log_json"] or "[]"),
+                status=r["status"],
+                createdAt=r["created_at"],
+            )
+            for r in rows
+        ]
+
+    def record_quality_inspection(
+        self, payload: QualityInspectionInput
+    ) -> QualityInspectionRecord:
+        insp_id = f"qc-{uuid.uuid4().hex[:6]}"
+        now = _utc_now()
+        self._conn.execute(
+            """
+            INSERT INTO quality_inspections (
+                id, order_id, inspector_name, accepted_quantity, rework_quantity,
+                rejected_quantity, checklist_json, notes, passed, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                insp_id,
+                payload.orderId,
+                payload.inspectorName,
+                payload.acceptedQuantity,
+                payload.reworkQuantity,
+                payload.rejectedQuantity,
+                json.dumps([c.model_dump() for c in payload.checklist]),
+                payload.notes,
+                1 if payload.passed else 0,
+                now,
+            ),
+        )
+        self._conn.commit()
+        return QualityInspectionRecord(
+            id=insp_id, createdAt=now, **payload.model_dump()
+        )
+
+    def list_quality_inspections(
+        self, order_id: str | None = None
+    ) -> list[QualityInspectionRecord]:
+        if order_id:
+            rows = self._conn.execute(
+                "SELECT * FROM quality_inspections WHERE order_id = ? ORDER BY created_at DESC",
+                (order_id,),
+            ).fetchall()
+        else:
+            rows = self._conn.execute(
+                "SELECT * FROM quality_inspections ORDER BY created_at DESC"
+            ).fetchall()
+        return [
+            QualityInspectionRecord(
+                id=r["id"],
+                orderId=r["order_id"],
+                inspectorName=r["inspector_name"],
+                acceptedQuantity=r["accepted_quantity"],
+                reworkQuantity=r["rework_quantity"],
+                rejectedQuantity=r["rejected_quantity"],
+                checklist=json.loads(r["checklist_json"] or "[]"),
+                notes=r["notes"],
+                passed=bool(r["passed"]),
+                createdAt=r["created_at"],
+            )
+            for r in rows
+        ]
+
+    def record_evidence(self, payload: EvidenceInput) -> EvidenceRecord:
+        ev_id = f"ev-{uuid.uuid4().hex[:6]}"
+        now = _utc_now()
+        self._conn.execute(
+            """
+            INSERT INTO evidence_items (
+                id, order_id, title, category, captured_by, notes, image_data_url, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                ev_id,
+                payload.orderId,
+                payload.title,
+                payload.category,
+                payload.capturedBy,
+                payload.notes,
+                payload.imageDataUrl,
+                now,
+            ),
+        )
+        self._conn.commit()
+        return EvidenceRecord(id=ev_id, createdAt=now, **payload.model_dump())
+
+    def list_evidence(self, order_id: str | None = None) -> list[EvidenceRecord]:
+        if order_id:
+            rows = self._conn.execute(
+                "SELECT * FROM evidence_items WHERE order_id = ? ORDER BY created_at DESC",
+                (order_id,),
+            ).fetchall()
+        else:
+            rows = self._conn.execute(
+                "SELECT * FROM evidence_items ORDER BY created_at DESC"
+            ).fetchall()
+        return [
+            EvidenceRecord(
+                id=r["id"],
+                orderId=r["order_id"],
+                title=r["title"],
+                category=r["category"],
+                capturedBy=r["captured_by"],
+                notes=r["notes"],
+                imageDataUrl=r["image_data_url"],
+                createdAt=r["created_at"],
             )
             for r in rows
         ]

@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { apiClient } from "../api";
+import { resetMockState } from "../mock-store";
 import {
   calculateCostEstimate,
   computeAllocationRecommendation,
@@ -81,5 +83,75 @@ describe("Offline Work-Log & Proposal Queue", () => {
     expect(secondFlush.syncedCount).toBe(0);
     expect(deliveredKeys).toEqual([key]);
     expect((await listQueuedItems())[0].status).toBe("synced");
+  });
+});
+
+describe("Mock-mode State Persistence Across Pages", () => {
+  beforeEach(() => {
+    resetMockState();
+  });
+
+  it("persists created orders, proposal decisions, work logs, quality checks, and evidence", async () => {
+    const initialOrders = await apiClient.listOrders();
+    const created = await apiClient.createOrder({
+      buyerName: "Test Buyer",
+      title: "50 Cane Baskets",
+      categoryLabel: "Handmade crafts",
+      dueDate: "2026-12-25T12:00:00Z",
+      totalAmount: "9000.00",
+      items: [
+        {
+          productCategoryId: "crafts",
+          categoryLabel: "Handmade crafts",
+          productName: "Cane Baskets",
+          quantity: 50,
+          unit: { id: "pieces", label: "pieces", abbreviation: "pcs" },
+          qualityChecklist: [{ id: "chk-1", label: "Smooth finish", required: true }],
+        },
+      ],
+    });
+
+    const afterCreate = await apiClient.listOrders();
+    expect(afterCreate.length).toBe(initialOrders.length + 1);
+    expect(afterCreate[0].id).toBe(created.id);
+
+    await apiClient.submitWorkLog({
+      orderId: created.id,
+      memberId: "m-01",
+      memberName: "Mangalatai Shinde",
+      taskName: "Weaving",
+      quantity: 20,
+      unitLabel: "pieces",
+    });
+    const readiness = await apiClient.getOrderReadiness(created.id);
+    expect(readiness.logged_quantity).toBe(20);
+    expect(readiness.pending_production_quantity).toBe(30);
+
+    await apiClient.submitQualityInspection({
+      orderId: created.id,
+      inspectorName: "Sunita Tai",
+      acceptedQuantity: 20,
+      reworkQuantity: 0,
+      rejectedQuantity: 0,
+      checklist: [{ id: "chk-1", label: "Smooth finish", required: true, passed: true }],
+      passed: true,
+    });
+    const afterQc = await apiClient.listQualityInspections(created.id);
+    expect(afterQc.length).toBe(1);
+    expect(afterQc[0].passed).toBe(true);
+
+    await apiClient.submitEvidence({
+      orderId: created.id,
+      title: "Basket batch photo",
+      category: "packaging",
+      capturedBy: "Mangalatai",
+    });
+    const ev = await apiClient.listEvidence(created.id);
+    expect(ev.length).toBe(1);
+
+    const props = await apiClient.listProposals();
+    await apiClient.decideProposal(props[0].id, "approved");
+    const updatedProps = await apiClient.listProposals();
+    expect(updatedProps[0].status).toBe("approved");
   });
 });
