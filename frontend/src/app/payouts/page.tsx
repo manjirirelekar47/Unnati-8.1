@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   AlertCircle,
   CheckCircle2,
+  ExternalLink,
   Lock,
   RefreshCw,
   Share2,
@@ -364,7 +366,21 @@ export default function PayoutsPage() {
                   ) : !summary.quality_passed ? (
                     <span>Waiting for quality inspection to pass before payout release.</span>
                   ) : !summary.buyer_paid ? (
-                    <span>Quality passed. Waiting for buyer payment confirmation.</span>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span>Quality passed. Waiting for buyer payment confirmation.</span>
+                      {selectedOrderId && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-9 rounded-full border-border-warm bg-surface-ivory px-3.5 text-ink-plum"
+                          nativeButton={false}
+                          render={<Link href={`/buyer/${selectedOrderId}`} />}
+                        >
+                          <ExternalLink className="size-3.5" />
+                          Open Buyer Payment Link
+                        </Button>
+                      )}
+                    </div>
                   ) : (
                     <span>
                       Quality passed and buyer paid. Ready for final group approval.

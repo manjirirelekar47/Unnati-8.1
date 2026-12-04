@@ -55,6 +55,8 @@ from app.schemas.api import (
     AssignmentPatchInput,
     AssignmentSchema,
     AuditEvent,
+    BuyerMilestoneResponse,
+    BuyerPaymentConfirmInput,
     CostEstimateRequest,
     CostEstimateResponse,
     CreateGroupInput,
@@ -69,6 +71,9 @@ from app.schemas.api import (
     EvidenceResponse,
     GroupSchema,
     HealthResponse,
+    MaterialStockItemSchema,
+    MaterialStockPatchInput,
+    MaterialStockUpsertInput,
     MemberSchema,
     MonitorRunRequest,
     MonitorRunResponse,
@@ -1056,3 +1061,99 @@ def get_evidence(
             {"name": "backend/tests/test_api.py", "scope": "End-to-end REST API, idempotency, SSE stream & RBAC isolation"},
         ],
     )
+
+
+# ---------------------------------------------------------------------------
+# Buyer Milestone Portal & Raw Material Stock
+# ---------------------------------------------------------------------------
+
+
+@router.get(
+    "/buyer/orders/{order_id}",
+    response_model=BuyerMilestoneResponse,
+    tags=["buyer"],
+)
+def get_buyer_order_milestone(
+    order_id: str,
+    db: UnnatiDatabase = Depends(get_db),
+) -> BuyerMilestoneResponse:
+    milestone = db.get_buyer_milestone_view(order_id)
+    if not milestone:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return milestone
+
+
+@router.post(
+    "/buyer/orders/{order_id}/confirm-payment",
+    response_model=BuyerMilestoneResponse,
+    tags=["buyer"],
+)
+def confirm_buyer_order_payment(
+    order_id: str,
+    payload: BuyerPaymentConfirmInput,
+    db: UnnatiDatabase = Depends(get_db),
+) -> BuyerMilestoneResponse:
+    milestone = db.confirm_buyer_payment(order_id, payload)
+    if not milestone:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return milestone
+
+
+@router.get(
+    "/orders/{order_id}/materials",
+    response_model=list[MaterialStockItemSchema],
+    tags=["materials"],
+)
+def list_order_materials(
+    order_id: str,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> list[MaterialStockItemSchema]:
+    try:
+        items = db.list_material_stock(order_id, group_id=ctx.group_id)
+    except CrossGroupAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    if items is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return items
+
+
+@router.post(
+    "/orders/{order_id}/materials",
+    response_model=MaterialStockItemSchema,
+    status_code=status.HTTP_201_CREATED,
+    tags=["materials"],
+)
+def add_order_material(
+    order_id: str,
+    payload: MaterialStockUpsertInput,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> MaterialStockItemSchema:
+    try:
+        item = db.upsert_material_stock(order_id, payload, ctx=ctx)
+    except CrossGroupAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    if not item:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return item
+
+
+@router.patch(
+    "/materials/{material_id}",
+    response_model=MaterialStockItemSchema,
+    tags=["materials"],
+)
+def update_order_material(
+    material_id: str,
+    payload: MaterialStockPatchInput,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> MaterialStockItemSchema:
+    try:
+        item = db.patch_material_stock(material_id, payload, ctx=ctx)
+    except CrossGroupAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    if not item:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Material lot not found")
+    return item

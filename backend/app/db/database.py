@@ -67,6 +67,8 @@ from app.schemas.api import (
     AssignmentPatchInput,
     AssignmentSchema,
     AuditEvent,
+    BuyerMilestoneResponse,
+    BuyerPaymentConfirmInput,
     CostEstimateRequest,
     CostEstimateResponse,
     CreateGroupInput,
@@ -77,6 +79,9 @@ from app.schemas.api import (
     DisputeCreateInput,
     DisputeRecord,
     GroupSchema,
+    MaterialStockItemSchema,
+    MaterialStockPatchInput,
+    MaterialStockUpsertInput,
     MemberSchema,
     Order,
     OrderItemSchema,
@@ -4109,6 +4114,227 @@ class UnnatiDatabase:
             if not row:
                 return None
             return json.loads(row["memory_value_json"] or "{}")
+
+    def get_buyer_milestone_view(
+        self, order_id: str
+    ) -> BuyerMilestoneResponse | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM orders WHERE id = ?", (order_id,)
+            ).fetchone()
+            if not row:
+                return None
+            order = self._row_to_order(row)
+            readiness = self.get_order_readiness(order.id, group_id=order.groupId)
+            if not readiness:
+                return None
+            pay_row = self._conn.execute(
+                """
+                SELECT payment_ref, payer_name, paid_amount, confirmed_at
+                FROM buyer_payments
+                WHERE order_id = ?
+                ORDER BY confirmed_at DESC LIMIT 1
+                """,
+                (order.id,),
+            ).fetchone()
+            return BuyerMilestoneResponse(
+                order=order,
+                readiness=readiness,
+                qualityPassed=order.qualityPassed,
+                buyerPaid=order.buyerPaid,
+                quorumApproved=order.quorumApproved,
+                paymentRef=pay_row["payment_ref"] if pay_row else None,
+                payerName=pay_row["payer_name"] if pay_row else None,
+                paidAmount=pay_row["paid_amount"] if pay_row else None,
+                paymentConfirmedAt=pay_row["confirmed_at"] if pay_row else None,
+            )
+
+    def confirm_buyer_payment(
+        self, order_id: str, payload: BuyerPaymentConfirmInput
+    ) -> BuyerMilestoneResponse | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM orders WHERE id = ?", (order_id,)
+            ).fetchone()
+            if not row:
+                return None
+            order = self._row_to_order(row)
+            now = _utc_now()
+            paid_amt = payload.paidAmount or order.totalAmount
+            payer = payload.payerName.strip() or order.buyerName
+            ref = payload.paymentRef.strip() or f"BUYER-{uuid.uuid4().hex[:8].upper()}"
+
+            self._conn.execute(
+                """
+                INSERT INTO buyer_payments (
+                    id, group_id, order_id, payment_ref, payer_name, paid_amount, notes, confirmed_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(uuid.uuid4()),
+                    order.groupId,
+                    order.id,
+                    ref,
+                    payer,
+                    str(paid_amt),
+                    payload.notes,
+                    now,
+                ),
+            )
+            self._conn.execute(
+                """
+                UPDATE orders
+                SET buyer_paid = 1, updated_at = ?
+                WHERE id = ?
+                """,
+                (now, order.id),
+            )
+            if order.qualityPassed:
+                self._conn.execute(
+                    """
+                    UPDATE payout_items
+                    SET stage = 'buyer_paid', updated_at = ?
+                    WHERE order_id = ? AND stage IN ('work_done', 'quality_passed')
+                    """,
+                    (now, order.id),
+                )
+            self._write_audit_event(
+                group_id=order.groupId,
+                entity_type="buyer_payment",
+                entity_id=order.id,
+                action="buyer_payment_confirmed",
+                actor_id="buyer-portal",
+                actor_role="buyer",
+                details={"paymentRef": ref, "payerName": payer, "paidAmount": paid_amt},
+                timestamp=now,
+            )
+            self._conn.commit()
+            self.record_agent_event(
+                group_id=order.groupId,
+                order_id=order.id,
+                agent_name="payout",
+                event_type="buyer_payment_confirmed",
+                message=f"Buyer confirmed payment ({ref}) for {order.title}.",
+                status="waiting_human" if order.qualityPassed else "completed",
+                requires_approval=order.qualityPassed,
+                metadata={"paymentRef": ref, "paidAmount": paid_amt},
+            )
+            return self.get_buyer_milestone_view(order.id)
+
+    def _row_to_material_stock(self, r: sqlite3.Row) -> MaterialStockItemSchema:
+        purchased = float(r["purchased_qty"])
+        consumed = float(r["consumed_qty"])
+        return MaterialStockItemSchema(
+            id=r["id"],
+            groupId=r["group_id"],
+            orderId=r["order_id"],
+            materialName=r["material_name"],
+            unit=r["unit"],
+            purchasedQty=purchased,
+            consumedQty=consumed,
+            remainingQty=round(purchased - consumed, 2),
+            unitCost=str(r["unit_cost"]),
+            supplier=r["supplier"],
+            updatedAt=r["updated_at"],
+        )
+
+    def list_material_stock(
+        self, order_id: str, *, group_id: str
+    ) -> list[MaterialStockItemSchema] | None:
+        with self._lock:
+            order = self.get_order(order_id, group_id=group_id)
+            if not order:
+                return None
+            rows = self._conn.execute(
+                """
+                SELECT * FROM material_stock
+                WHERE order_id = ? AND group_id = ?
+                ORDER BY updated_at DESC
+                """,
+                (order_id, group_id),
+            ).fetchall()
+            return [self._row_to_material_stock(r) for r in rows]
+
+    def upsert_material_stock(
+        self,
+        order_id: str,
+        payload: MaterialStockUpsertInput,
+        *,
+        ctx: RequestContext,
+    ) -> MaterialStockItemSchema | None:
+        with self._lock:
+            order = self.get_order(order_id, group_id=ctx.group_id)
+            if not order:
+                return None
+            now = _utc_now()
+            mat_id = f"mat-{uuid.uuid4().hex[:8]}"
+            self._conn.execute(
+                """
+                INSERT INTO material_stock (
+                    id, group_id, order_id, material_name, unit,
+                    purchased_qty, consumed_qty, unit_cost, supplier, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    mat_id,
+                    ctx.group_id,
+                    order_id,
+                    payload.materialName.strip(),
+                    payload.unit.strip(),
+                    float(payload.purchasedQty),
+                    float(payload.consumedQty),
+                    payload.unitCost,
+                    payload.supplier,
+                    now,
+                ),
+            )
+            self._conn.commit()
+            row = self._conn.execute(
+                "SELECT * FROM material_stock WHERE id = ?", (mat_id,)
+            ).fetchone()
+            return self._row_to_material_stock(row)
+
+    def patch_material_stock(
+        self,
+        material_id: str,
+        payload: MaterialStockPatchInput,
+        *,
+        ctx: RequestContext,
+    ) -> MaterialStockItemSchema | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM material_stock WHERE id = ?", (material_id,)
+            ).fetchone()
+            if not row:
+                return None
+            if row["group_id"] != ctx.group_id:
+                raise CrossGroupAccessError(
+                    "Material lot belongs to another SHG group."
+                )
+            purchased = (
+                float(payload.purchasedQty)
+                if payload.purchasedQty is not None
+                else float(row["purchased_qty"])
+            )
+            consumed = (
+                float(payload.consumedQty)
+                if payload.consumedQty is not None
+                else float(row["consumed_qty"])
+            )
+            now = _utc_now()
+            self._conn.execute(
+                """
+                UPDATE material_stock
+                SET purchased_qty = ?, consumed_qty = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (purchased, consumed, now, material_id),
+            )
+            self._conn.commit()
+            updated = self._conn.execute(
+                "SELECT * FROM material_stock WHERE id = ?", (material_id,)
+            ).fetchone()
+            return self._row_to_material_stock(updated)
 
 
 _DB_INSTANCE: UnnatiDatabase | None = None

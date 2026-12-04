@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import { Lora, Plus_Jakarta_Sans } from "next/font/google";
 import { AppShell } from "@/components/layout/AppShell";
 import { Providers } from "@/components/providers/Providers";
@@ -45,7 +46,9 @@ export default function RootLayout({
     <html lang="en" className={`${sans.variable} ${serif.variable} h-full`}>
       <body className="min-h-full bg-canvas-peach text-ink-body">
         <Providers>
-          <AppShell>{children}</AppShell>
+          <Suspense fallback={null}>
+            <AppShell>{children}</AppShell>
+          </Suspense>
         </Providers>
       </body>
     </html>

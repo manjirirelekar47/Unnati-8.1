@@ -6,14 +6,25 @@ import {
   MOCK_PROPOSALS,
   MOCK_READINESS,
 } from "@/lib/mock-data";
+import {
+  addLocalMaterialLot,
+  readStoredMaterialStock,
+  updateLocalMaterialLot,
+} from "@/lib/material-capacity";
+import { queryMockRag } from "@/lib/rag-mock";
 import type {
   AgentEvent,
+  BuyerMilestoneResponse,
+  BuyerPaymentConfirmInput,
   CreateOrderInput,
   EnterpriseCategoryConfig,
+  MaterialStockInput,
+  MaterialStockItem,
   Order,
   OrderPayoutSummary,
   OrderReadiness,
   Proposal,
+  RagQueryResponse,
   WorkLogInput,
 } from "@/types/api";
 
@@ -68,6 +79,33 @@ function adaptLiveOrder(order: Order): Order {
 }
 
 const AUTH_TOKEN_KEY = "unnati_auth_token";
+const BUYER_PAYMENTS_STORAGE_KEY = "unnati_buyer_payments_v1";
+
+interface StoredBuyerPayment {
+  paymentRef: string;
+  payerName: string;
+  paidAmount: string;
+  confirmedAt: string;
+}
+
+function readMockBuyerPayments(): Record<string, StoredBuyerPayment> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(BUYER_PAYMENTS_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, StoredBuyerPayment>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeMockBuyerPayments(next: Record<string, StoredBuyerPayment>): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(BUYER_PAYMENTS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 export function getApiUrl(): string {
   const raw = process.env.NEXT_PUBLIC_API_URL?.trim();
@@ -259,7 +297,10 @@ export const apiClient = {
 
   listOrders: async (opts?: { role?: string; locale?: string }): Promise<Order[]> => {
     if (isMockModeEnabled()) {
-      return MOCK_ORDERS;
+      const paidMap = readMockBuyerPayments();
+      return MOCK_ORDERS.map((ord) =>
+        paidMap[ord.id] ? { ...ord, buyerPaid: true } : ord
+      );
     }
     const orders = await apiRequest<Order[]>("/api/orders", {
       method: "GET",
@@ -370,7 +411,8 @@ export const apiClient = {
     opts?: { role?: string; locale?: string }
   ): Promise<OrderPayoutSummary> => {
     if (isMockModeEnabled()) {
-      return (
+      const paidMap = readMockBuyerPayments();
+      const base =
         MOCK_PAYOUTS[orderId] ?? {
           order_id: orderId,
           stage: "work_done",
@@ -386,8 +428,22 @@ export const apiClient = {
           total_deductions: "0.00",
           total_net_payout: "0.00",
           items: [],
-        }
-      );
+        };
+      if (paidMap[orderId]) {
+        const nextStage =
+          base.quorum_approved && base.quality_passed
+            ? "payout_approved"
+            : base.quality_passed
+            ? "buyer_paid"
+            : base.stage;
+        return {
+          ...base,
+          buyer_paid: true,
+          stage: nextStage,
+          items: base.items.map((it) => ({ ...it, stage: nextStage })),
+        };
+      }
+      return base;
     }
     return apiRequest<OrderPayoutSummary>(`/api/orders/${orderId}/payouts`, {
       method: "GET",
@@ -565,5 +621,146 @@ export const apiClient = {
       };
     }
     return apiRequest("/api/demo/accounts", { method: "GET" });
+  },
+
+  queryRag: async (
+    params: {
+      query: string;
+      topK?: number;
+      docType?: string;
+      language?: "en" | "mr" | "hi";
+    },
+    opts?: { role?: string; locale?: string }
+  ): Promise<RagQueryResponse> => {
+    if (isMockModeEnabled()) {
+      return queryMockRag(params);
+    }
+    return apiRequest<RagQueryResponse>("/api/rag/query", {
+      method: "POST",
+      body: {
+        query: params.query,
+        topK: params.topK ?? 3,
+        docType:
+          params.docType && params.docType !== "all" ? params.docType : undefined,
+        language: params.language,
+      },
+      ...opts,
+    });
+  },
+
+  getBuyerOrderMilestone: async (
+    orderId: string,
+    opts?: { locale?: string }
+  ): Promise<BuyerMilestoneResponse> => {
+    if (isMockModeEnabled()) {
+      const paidMap = readMockBuyerPayments();
+      const baseOrder =
+        MOCK_ORDERS.find((o) => o.id === orderId) ?? MOCK_ORDERS[0];
+      const payment = paidMap[baseOrder.id];
+      const order: Order = payment
+        ? { ...baseOrder, buyerPaid: true }
+        : baseOrder;
+      const readiness = MOCK_READINESS[order.id] ?? {
+        order_id: order.id,
+        ordered_quantity: 100,
+        logged_quantity: 0,
+        inspected_quantity: 0,
+        accepted_quantity: 0,
+        rework_quantity: 0,
+        rejected_quantity: 0,
+        pending_production_quantity: 100,
+        pending_inspection_quantity: 0,
+        dispatch_ready: false,
+        block_reasons: [],
+      };
+      return {
+        order,
+        readiness,
+        qualityPassed: order.qualityPassed,
+        buyerPaid: order.buyerPaid,
+        quorumApproved: order.quorumApproved,
+        paymentRef: payment?.paymentRef ?? (order.buyerPaid ? "UTR-VERIFIED-042" : null),
+        payerName: payment?.payerName ?? (order.buyerPaid ? order.buyerName : null),
+        paidAmount: payment?.paidAmount ?? (order.buyerPaid ? order.totalAmount : null),
+        paymentConfirmedAt: payment?.confirmedAt ?? (order.buyerPaid ? order.updatedAt : null),
+      };
+    }
+    return apiRequest<BuyerMilestoneResponse>(`/api/buyer/orders/${orderId}`, {
+      method: "GET",
+      ...opts,
+    });
+  },
+
+  confirmBuyerPayment: async (
+    orderId: string,
+    input: BuyerPaymentConfirmInput,
+    opts?: { locale?: string }
+  ): Promise<BuyerMilestoneResponse> => {
+    if (isMockModeEnabled()) {
+      const target = MOCK_ORDERS.find((o) => o.id === orderId) ?? MOCK_ORDERS[0];
+      const map = readMockBuyerPayments();
+      const now = new Date().toISOString();
+      map[target.id] = {
+        paymentRef: input.paymentRef?.trim() || `BUYER-${Date.now().toString().slice(-6)}`,
+        payerName: input.payerName?.trim() || target.buyerName,
+        paidAmount: input.paidAmount?.trim() || target.totalAmount,
+        confirmedAt: now,
+      };
+      writeMockBuyerPayments(map);
+      return apiClient.getBuyerOrderMilestone(target.id, opts);
+    }
+    return apiRequest<BuyerMilestoneResponse>(
+      `/api/buyer/orders/${orderId}/confirm-payment`,
+      {
+        method: "POST",
+        body: input,
+        ...opts,
+      }
+    );
+  },
+
+  listOrderMaterials: async (
+    orderId: string,
+    opts?: { role?: string; locale?: string }
+  ): Promise<MaterialStockItem[]> => {
+    if (isMockModeEnabled()) {
+      const all = readStoredMaterialStock();
+      return all[orderId] ?? [];
+    }
+    return apiRequest<MaterialStockItem[]>(`/api/orders/${orderId}/materials`, {
+      method: "GET",
+      ...opts,
+    });
+  },
+
+  addOrderMaterial: async (
+    orderId: string,
+    input: MaterialStockInput,
+    opts?: { role?: string; locale?: string }
+  ): Promise<MaterialStockItem> => {
+    if (isMockModeEnabled()) {
+      return addLocalMaterialLot(orderId, input);
+    }
+    return apiRequest<MaterialStockItem>(`/api/orders/${orderId}/materials`, {
+      method: "POST",
+      body: input,
+      ...opts,
+    });
+  },
+
+  updateOrderMaterial: async (
+    orderId: string,
+    materialId: string,
+    patch: { purchasedQty?: number; consumedQty?: number },
+    opts?: { role?: string; locale?: string }
+  ): Promise<MaterialStockItem | null> => {
+    if (isMockModeEnabled()) {
+      return updateLocalMaterialLot(orderId, materialId, patch);
+    }
+    return apiRequest<MaterialStockItem>(`/api/materials/${materialId}`, {
+      method: "PATCH",
+      body: patch,
+      ...opts,
+    });
   },
 };

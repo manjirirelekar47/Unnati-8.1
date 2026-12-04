@@ -1,0 +1,561 @@
+"use client";
+
+import React, { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import {
+  AlertCircle,
+  CheckCircle2,
+  CheckSquare,
+  Clock,
+  CreditCard,
+  ExternalLink,
+  ShieldCheck,
+  ShoppingBag,
+} from "lucide-react";
+import { ProgressMetric } from "@/components/design-system/ProgressMetric";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { apiClient } from "@/lib/api";
+import { formatInrAmount, formatShortDate, formatTimeAgoOrClock } from "@/lib/format";
+import { type Locale, useI18n } from "@/lib/i18n";
+import type { BuyerMilestoneResponse } from "@/types/api";
+
+const BUYER_COPY: Record<
+  Locale,
+  {
+    portalTitle: string;
+    portalSubtitle: string;
+    loading: string;
+    notFound: string;
+    orderValue: string;
+    milestonesTitle: string;
+    stepOrder: string;
+    stepProd: string;
+    stepQuality: string;
+    stepPayment: string;
+    progressTitle: string;
+    workLogged: string;
+    qualityAccepted: string;
+    qualityChecksTitle: string;
+    paymentTitle: string;
+    paymentSubtitle: string;
+    payerLabel: string;
+    refLabel: string;
+    refPlaceholder: string;
+    amountLabel: string;
+    notesLabel: string;
+    confirmBtn: string;
+    confirmingBtn: string;
+    confirmedTitle: string;
+    confirmedBody: string;
+    refPrefix: string;
+    payerPrefix: string;
+    backHome: string;
+  }
+> = {
+  en: {
+    portalTitle: "Buyer Order Milestone & Payment Confirmation",
+    portalSubtitle:
+      "Read-only live view of production progress, quality inspection checks, and payment confirmation for the Women’s Self-Help Group.",
+    loading: "Loading order milestones…",
+    notFound: "We could not find this order link. Please check the order ID with the SHG coordinator.",
+    orderValue: "Total Order Value",
+    milestonesTitle: "Order Progress Milestones",
+    stepOrder: "Order Recorded",
+    stepProd: "Production Progress",
+    stepQuality: "Quality Inspection",
+    stepPayment: "Buyer Payment",
+    progressTitle: "Live Production & Quality Readiness",
+    workLogged: "Units Logged",
+    qualityAccepted: "Quality Accepted",
+    qualityChecksTitle: "Product Quality Checklist & Inspection Proof",
+    paymentTitle: "Confirm Buyer Payment",
+    paymentSubtitle:
+      "Confirming payment unlocks the 'Buyer Paid' gate so the SHG can proceed with group-approved member payouts.",
+    payerLabel: "Buyer / Organisation Name",
+    refLabel: "Payment / UTR Reference",
+    refPlaceholder: "e.g. UTR-43289102 or NEFT Ref",
+    amountLabel: "Amount Paid (INR)",
+    notesLabel: "Payment Note (optional)",
+    confirmBtn: "Confirm Payment Sent",
+    confirmingBtn: "Recording confirmation…",
+    confirmedTitle: "Buyer Payment Confirmed",
+    confirmedBody:
+      "Thank you! The 'Buyer Paid' gate is now verified for this order.",
+    refPrefix: "Payment Ref",
+    payerPrefix: "Paid By",
+    backHome: "Visit UNNATI Overview",
+  },
+  mr: {
+    portalTitle: "खरेदीदार ऑर्डर प्रगती आणि पेमेंट पुष्टी",
+    portalSubtitle:
+      "महिला बचत गटाच्या कामाची प्रगती, गुणवत्ता तपासणी आणि पेमेंट पुष्टी पाहण्यासाठी सुरक्षित पान.",
+    loading: "ऑर्डर माहिती लोड होत आहे…",
+    notFound: "ही ऑर्डर सापडली नाही. कृपया गट प्रमुखाकडे लिंक तपासा.",
+    orderValue: "एकूण ऑर्डर रक्कम",
+    milestonesTitle: "ऑर्डर टप्पे",
+    stepOrder: "ऑर्डर नोंदवली",
+    stepProd: "उत्पादन प्रगती",
+    stepQuality: "गुणवत्ता तपासणी",
+    stepPayment: "खरेदीदार पेमेंट",
+    progressTitle: "उत्पादन आणि गुणवत्ता स्थिती",
+    workLogged: "नोंदवलेले नग",
+    qualityAccepted: "मंजूर नग",
+    qualityChecksTitle: "गुणवत्ता तपासणी यादी आणि पुरावा",
+    paymentTitle: "पेमेंट झाल्याची पुष्टी करा",
+    paymentSubtitle:
+      "पेमेंट पुष्टी केल्यानंतर बचत गटाच्या सदस्यांना मोबदला वितरित करण्याचा टप्पा खुला होतो.",
+    payerLabel: "खरेदीदार / संस्थेचे नाव",
+    refLabel: "पेमेंट / UTR संदर्भ क्रमांक",
+    refPlaceholder: "उदा. UTR-43289102",
+    amountLabel: "भरलेली रक्कम (INR)",
+    notesLabel: "टीप (ऐच्छिक)",
+    confirmBtn: "पेमेंट झाल्याची पुष्टी करा",
+    confirmingBtn: "जतन करत आहे…",
+    confirmedTitle: "पेमेंट पुष्टी पूर्ण झाली",
+    confirmedBody: "धन्यवाद! या ऑर्डरसाठी खरेदीदार पेमेंट टप्पा पूर्ण झाला आहे.",
+    refPrefix: "संदर्भ क्रमांक",
+    payerPrefix: "पेमेंट करणारे",
+    backHome: "उन्नती मुख्यपृष्ठ पहा",
+  },
+  hi: {
+    portalTitle: "खरीदार ऑर्डर प्रगति और भुगतान पुष्टि",
+    portalSubtitle:
+      "महिला स्वयं सहायता समूह के उत्पादन, गुणवत्ता जांच और भुगतान पुष्टि को देखने के लिए सुरक्षित पेज।",
+    loading: "ऑर्डर विवरण लोड हो रहा है…",
+    notFound: "यह ऑर्डर नहीं मिला। कृपया समूह समन्वयक से लिंक जांचें।",
+    orderValue: "कुल ऑर्डर मूल्य",
+    milestonesTitle: "ऑर्डर प्रगति चरण",
+    stepOrder: "ऑर्डर दर्ज",
+    stepProd: "उत्पादन प्रगति",
+    stepQuality: "गुणवत्ता जांच",
+    stepPayment: "खरीदार भुगतान",
+    progressTitle: "लाइव उत्पादन और गुणवत्ता स्थिति",
+    workLogged: "दर्ज इकाइयाँ",
+    qualityAccepted: "स्वीकृत इकाइयाँ",
+    qualityChecksTitle: "गुणवत्ता जांच सूची और प्रमाण",
+    paymentTitle: "खरीदार भुगतान की पुष्टि करें",
+    paymentSubtitle:
+      "भुगतान पुष्टि होने से 'खरीदार भुगतान' चरण पूरा होता है और समूह सदस्यों के भुगतान की प्रक्रिया आगे बढ़ती है।",
+    payerLabel: "खरीदार / संस्था का नाम",
+    refLabel: "भुगतान / UTR संदर्भ संख्या",
+    refPlaceholder: "जैसे UTR-43289102",
+    amountLabel: "भुगतान राशि (INR)",
+    notesLabel: "टिप्पणी (वैकल्पिक)",
+    confirmBtn: "भुगतान भेजने की पुष्टि करें",
+    confirmingBtn: "पुष्टि सहेजी जा रही है…",
+    confirmedTitle: "खरीदार भुगतान की पुष्टि हो गई",
+    confirmedBody: "धन्यवाद! इस ऑर्डर के लिए खरीदार भुगतान चरण सत्यापित हो गया है।",
+    refPrefix: "भुगतान संदर्भ",
+    payerPrefix: "भुगतानकर्ता",
+    backHome: "उन्नति होमपेज देखें",
+  },
+};
+
+export default function BuyerOrderMilestonePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-4xl space-y-5 py-4">
+          <div className="h-32 animate-pulse rounded-3xl bg-surface-ivory" />
+          <div className="h-64 animate-pulse rounded-3xl bg-surface-ivory" />
+        </div>
+      }
+    >
+      <BuyerOrderMilestoneContent />
+    </Suspense>
+  );
+}
+
+function BuyerOrderMilestoneContent() {
+  const params = useParams<{ orderId: string }>();
+  const orderId = params?.orderId ?? "";
+  const { locale } = useI18n();
+  const copy = BUYER_COPY[locale];
+
+  const [data, setData] = useState<BuyerMilestoneResponse | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState<boolean>(false);
+
+  const [payerName, setPayerName] = useState<string>("");
+  const [paymentRef, setPaymentRef] = useState<string>("");
+  const [paidAmount, setPaidAmount] = useState<string>("");
+  const [notes, setNotes] = useState<string>("");
+
+  useEffect(() => {
+    let active = true;
+    const init = async () => {
+      if (!orderId) {
+        setLoading(false);
+        return;
+      }
+      try {
+        const res = await apiClient.getBuyerOrderMilestone(orderId, { locale });
+        if (!active) return;
+        setData(res);
+        setPayerName(res.order.buyerName);
+        setPaidAmount(res.order.totalAmount);
+      } catch (err) {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : copy.notFound);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void init();
+    return () => {
+      active = false;
+    };
+  }, [copy.notFound, locale, orderId]);
+
+  const handleConfirmPayment = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!data) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const updated = await apiClient.confirmBuyerPayment(
+        data.order.id,
+        {
+          payerName: payerName.trim() || data.order.buyerName,
+          paymentRef: paymentRef.trim(),
+          paidAmount: paidAmount.trim() || data.order.totalAmount,
+          notes: notes.trim() || undefined,
+        },
+        { locale }
+      );
+      setData(updated);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not confirm payment."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-4xl space-y-5 py-4">
+        <div className="h-32 animate-pulse rounded-3xl bg-surface-ivory" />
+        <div className="h-64 animate-pulse rounded-3xl bg-surface-ivory" />
+      </div>
+    );
+  }
+
+  if (error || !data) {
+    return (
+      <div className="mx-auto max-w-2xl py-8">
+        <Card className="border-border-warm bg-surface-ivory shadow-none">
+          <CardContent className="space-y-4 p-8 text-center">
+            <AlertCircle className="mx-auto size-10 text-destructive" />
+            <p className="text-base font-semibold text-ink-plum">
+              {error ?? copy.notFound}
+            </p>
+            <Button
+              variant="outline"
+              className="rounded-full border-border-warm"
+              nativeButton={false}
+              render={<Link href="/" />}
+            >
+              {copy.backHome}
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  const { order, readiness } = data;
+  const prodPct =
+    readiness.ordered_quantity > 0
+      ? Math.min(
+          100,
+          Math.round((readiness.logged_quantity / readiness.ordered_quantity) * 100)
+        )
+      : 0;
+  const qualPct =
+    readiness.ordered_quantity > 0
+      ? Math.min(
+          100,
+          Math.round((readiness.accepted_quantity / readiness.ordered_quantity) * 100)
+        )
+      : 0;
+
+  const milestones = [
+    { label: copy.stepOrder, done: true, icon: ShoppingBag },
+    { label: copy.stepProd, done: prodPct >= 100, icon: Clock },
+    { label: copy.stepQuality, done: data.qualityPassed, icon: ShieldCheck },
+    { label: copy.stepPayment, done: data.buyerPaid, icon: CreditCard },
+  ];
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-6">
+      {/* Header Summary */}
+      <Card className="border-border-warm bg-surface-ivory shadow-none">
+        <CardHeader>
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold tracking-wider text-accent-terracotta uppercase">
+                {copy.portalTitle}
+              </p>
+              <CardTitle className="font-sans text-2xl font-bold text-ink-plum">
+                {order.code} — {order.title}
+              </CardTitle>
+              <CardDescription className="text-sm text-ink-body">
+                {order.buyerName} · {order.categoryLabel} · Due{" "}
+                {formatShortDate(order.dueDate, locale)}
+              </CardDescription>
+            </div>
+            <div className="rounded-2xl bg-canvas-peach/70 px-5 py-3 text-right">
+              <p className="text-xs text-muted-foreground">{copy.orderValue}</p>
+              <p className="mt-0.5 font-sans text-2xl font-bold text-ink-plum tabular-nums">
+                {formatInrAmount(order.totalAmount)}
+              </p>
+            </div>
+          </div>
+          <p className="pt-1 text-xs text-muted-foreground">{copy.portalSubtitle}</p>
+        </CardHeader>
+      </Card>
+
+      {/* 4 Milestone Chips */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {milestones.map((step) => {
+          const Icon = step.icon;
+          return (
+            <div
+              key={step.label}
+              className={`flex items-center gap-3 rounded-2xl border p-4 ${
+                step.done
+                  ? "border-accent-terracotta/50 bg-surface-ivory text-ink-plum"
+                  : "border-border-warm/60 bg-surface-ivory/60 text-muted-foreground"
+              }`}
+            >
+              <div
+                className={`flex size-10 shrink-0 items-center justify-center rounded-full ${
+                  step.done
+                    ? "bg-accent-terracotta text-white"
+                    : "bg-canvas-peach text-ink-body"
+                }`}
+              >
+                <Icon className="size-4" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-ink-plum">{step.label}</p>
+                <p className="text-xs">
+                  {step.done ? "Verified" : "In progress"}
+                </p>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Live Progress & Checklist */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        <Card className="border-border-warm bg-surface-ivory shadow-none lg:col-span-6">
+          <CardHeader>
+            <CardTitle className="font-sans text-lg font-semibold text-ink-plum">
+              {copy.progressTitle}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <ProgressMetric
+              label={`${copy.workLogged} (${readiness.logged_quantity}/${readiness.ordered_quantity})`}
+              percent={prodPct}
+              tone="terra"
+            />
+            <ProgressMetric
+              label={`${copy.qualityAccepted} (${readiness.accepted_quantity}/${readiness.ordered_quantity})`}
+              percent={qualPct}
+              tone="plum"
+            />
+            <div className="space-y-2 border-t border-border-warm/70 pt-3">
+              <p className="text-xs font-semibold tracking-wide text-ink-plum uppercase">
+                {copy.qualityChecksTitle}
+              </p>
+              {order.items.map((item) => (
+                <div key={item.id} className="space-y-1.5 rounded-xl bg-canvas-peach/35 p-3">
+                  <p className="text-xs font-semibold text-ink-plum">
+                    {item.productName} ({item.quantity} {item.unit.label})
+                  </p>
+                  {item.qualityChecklist.map((chk) => (
+                    <div
+                      key={chk.id}
+                      className="flex items-center gap-2 text-xs text-ink-body"
+                    >
+                      <CheckSquare
+                        className={`size-3.5 shrink-0 ${
+                          chk.passed
+                            ? "text-accent-terracotta"
+                            : "text-muted-foreground"
+                        }`}
+                      />
+                      <span>{chk.label}</span>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Payment Confirmation Card */}
+        <Card className="border-border-warm bg-surface-ivory shadow-none lg:col-span-6">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 font-sans text-lg font-semibold text-ink-plum">
+              <CreditCard className="size-5 text-accent-terracotta" />
+              {data.buyerPaid ? copy.confirmedTitle : copy.paymentTitle}
+            </CardTitle>
+            <CardDescription className="text-xs text-ink-body">
+              {data.buyerPaid ? copy.confirmedBody : copy.paymentSubtitle}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {data.buyerPaid ? (
+              <div
+                data-testid="buyer-payment-confirmed-banner"
+                className="space-y-3 rounded-2xl border border-[#BDD3B9] bg-[#E6EFE4] p-5 text-sm text-[#244D32]"
+              >
+                <div className="flex items-center gap-2 font-bold">
+                  <CheckCircle2 className="size-5 shrink-0" />
+                  <span>{copy.confirmedTitle}</span>
+                </div>
+                <div className="space-y-1 text-xs">
+                  {data.payerName && (
+                    <p>
+                      <span className="font-semibold">{copy.payerPrefix}:</span>{" "}
+                      {data.payerName}
+                    </p>
+                  )}
+                  {data.paymentRef && (
+                    <p className="font-mono">
+                      <span className="font-sans font-semibold">
+                        {copy.refPrefix}:
+                      </span>{" "}
+                      {data.paymentRef}
+                    </p>
+                  )}
+                  {data.paidAmount && (
+                    <p className="tabular-nums">
+                      <span className="font-semibold">{copy.amountLabel}:</span>{" "}
+                      {formatInrAmount(data.paidAmount)}
+                    </p>
+                  )}
+                  {data.paymentConfirmedAt && (
+                    <p className="text-[11px] opacity-85">
+                      Confirmed {formatTimeAgoOrClock(data.paymentConfirmedAt)}
+                    </p>
+                  )}
+                </div>
+                <div className="pt-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="rounded-full border-[#244D32]/30 bg-white text-[#244D32]"
+                    nativeButton={false}
+                    render={<Link href="/payouts" />}
+                  >
+                    <ExternalLink className="size-3.5" />
+                    View SHG Payout Stepper
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleConfirmPayment} className="space-y-4">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="buyer-payer-name"
+                    className="block text-xs font-semibold text-ink-plum"
+                  >
+                    {copy.payerLabel}
+                  </label>
+                  <input
+                    id="buyer-payer-name"
+                    name="payerName"
+                    type="text"
+                    required
+                    value={payerName}
+                    onChange={(e) => setPayerName(e.target.value)}
+                    className="min-h-11 w-full rounded-xl border border-border-warm bg-canvas-peach/40 px-3.5 text-sm text-ink-plum"
+                  />
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="buyer-payment-ref"
+                      className="block text-xs font-semibold text-ink-plum"
+                    >
+                      {copy.refLabel}
+                    </label>
+                    <input
+                      id="buyer-payment-ref"
+                      name="paymentRef"
+                      type="text"
+                      value={paymentRef}
+                      onChange={(e) => setPaymentRef(e.target.value)}
+                      placeholder={copy.refPlaceholder}
+                      className="min-h-11 w-full rounded-xl border border-border-warm bg-canvas-peach/40 px-3.5 font-mono text-sm text-ink-plum"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="buyer-paid-amount"
+                      className="block text-xs font-semibold text-ink-plum"
+                    >
+                      {copy.amountLabel}
+                    </label>
+                    <input
+                      id="buyer-paid-amount"
+                      name="paidAmount"
+                      type="text"
+                      inputMode="decimal"
+                      value={paidAmount}
+                      onChange={(e) => setPaidAmount(e.target.value)}
+                      className="min-h-11 w-full rounded-xl border border-border-warm bg-canvas-peach/40 px-3.5 font-mono text-sm text-ink-plum tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="buyer-payment-notes"
+                    className="block text-xs font-semibold text-ink-plum"
+                  >
+                    {copy.notesLabel}
+                  </label>
+                  <textarea
+                    id="buyer-payment-notes"
+                    name="notes"
+                    rows={2}
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    className="w-full rounded-xl border border-border-warm bg-canvas-peach/40 p-3 text-sm text-ink-plum"
+                  />
+                </div>
+
+                <Button
+                  type="submit"
+                  disabled={submitting}
+                  data-testid="confirm-buyer-payment-btn"
+                  className="min-h-12 w-full rounded-full bg-accent-terracotta px-6 text-sm font-semibold text-white hover:opacity-95"
+                >
+                  {submitting ? copy.confirmingBtn : copy.confirmBtn}
+                </Button>
+              </form>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
