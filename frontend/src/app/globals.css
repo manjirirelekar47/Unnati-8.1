@@ -13,9 +13,9 @@
   --color-border-warm: #E8C9BD;
 
   /* Typography: Lora strictly for logo & hero display headline; Plus Jakarta Sans everywhere else */
-  --font-serif: var(--font-lora), "Lora", "Noto Serif Devanagari", Georgia, serif;
-  --font-sans: var(--font-jakarta), "Plus Jakarta Sans", "Noto Sans Devanagari", "Kohinoor Devanagari", system-ui, sans-serif;
-  --font-heading: var(--font-jakarta), "Plus Jakarta Sans", "Noto Sans Devanagari", "Kohinoor Devanagari", system-ui, sans-serif;
+  --font-serif: var(--font-lora), var(--font-devanagari-serif), "Lora", "Noto Serif Devanagari", Georgia, serif;
+  --font-sans: var(--font-jakarta), var(--font-devanagari-sans), "Plus Jakarta Sans", "Noto Sans Devanagari", "Kohinoor Devanagari", system-ui, sans-serif;
+  --font-heading: var(--font-jakarta), var(--font-devanagari-sans), "Plus Jakarta Sans", "Noto Sans Devanagari", "Kohinoor Devanagari", system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Mapped shadcn/ui semantic tokens (light-only, solid warm surfaces) */

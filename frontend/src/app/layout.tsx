@@ -1,6 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
-import { Lora, Plus_Jakarta_Sans } from "next/font/google";
+import {
+  Lora,
+  Noto_Sans_Devanagari,
+  Noto_Serif_Devanagari,
+  Plus_Jakarta_Sans,
+} from "next/font/google";
 import { AppShell } from "@/components/layout/AppShell";
 import { Providers } from "@/components/providers/Providers";
 import "./globals.css";
@@ -18,6 +23,22 @@ const serif = Lora({
   variable: "--font-lora",
   display: "swap",
 });
+
+const devanagariSans = Noto_Sans_Devanagari({
+  subsets: ["devanagari"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-devanagari-sans",
+  display: "swap",
+});
+
+const devanagariSerif = Noto_Serif_Devanagari({
+  subsets: ["devanagari"],
+  weight: ["500", "600", "700"],
+  variable: "--font-devanagari-serif",
+  display: "swap",
+});
+
+const LOCALE_INIT_SCRIPT = `(function(){try{var l=window.localStorage.getItem("unnati_locale");if(l==="mr"||l==="hi"||l==="en"){document.documentElement.lang=l;}}catch(e){}})();`;
 
 export const metadata: Metadata = {
   title: "UNNATI — Universal SHG Order Platform",
@@ -43,7 +64,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${sans.variable} ${serif.variable} h-full`}>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${sans.variable} ${serif.variable} ${devanagariSans.variable} ${devanagariSerif.variable} h-full`}
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: LOCALE_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-full bg-canvas-peach text-ink-body">
         <Providers>
           <Suspense fallback={null}>
