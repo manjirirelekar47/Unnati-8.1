@@ -84,6 +84,7 @@ const DRAWER_COPY: Record<
     sourcesLabel: string;
     emptyTitle: string;
     emptyBody: string;
+    networkError: string;
   }
 > = {
   en: {
@@ -99,6 +100,7 @@ const DRAWER_COPY: Record<
     emptyTitle: "Grounded answers with citations",
     emptyBody:
       "Tap a question below or type your own in English, मराठी, or हिंदी.",
+    networkError: "Could not reach the SHG knowledge base right now.",
   },
   mr: {
     triggerLabel: "नियम मदत",
@@ -112,6 +114,7 @@ const DRAWER_COPY: Record<
     sourcesLabel: "संदर्भ स्रोत",
     emptyTitle: "संदर्भासह अचूक उत्तरे",
     emptyBody: "खालीलपैकी एखादा प्रश्न निवडा किंवा तुमचा प्रश्न टाइप करा.",
+    networkError: "सध्या बचत गट नियम माहितीकोशाशी संपर्क होऊ शकला नाही.",
   },
   hi: {
     triggerLabel: "नियम सहायता",
@@ -125,6 +128,7 @@ const DRAWER_COPY: Record<
     sourcesLabel: "उद्धृत स्रोत",
     emptyTitle: "स्रोत के साथ सटीक उत्तर",
     emptyBody: "नीचे दिया प्रश्न चुनें या अपना प्रश्न लिखें।",
+    networkError: "अभी स्वयं सहायता समूह ज्ञान आधार से संपर्क नहीं हो पा रहा है।",
   },
 };
 
@@ -172,9 +176,12 @@ export function PolicyAssistantDrawer() {
           id: `rag-err-${Date.now()}`,
           query: trimmed,
           answer:
-            err instanceof Error
+            err instanceof Error &&
+            err.message.trim() &&
+            (locale === "en" ||
+              !/failed to fetch|network|load failed|fetch/i.test(err.message))
               ? err.message
-              : "Could not reach the SHG knowledge base right now.",
+              : copy.networkError,
           found: false,
           citations: [],
         },

@@ -93,6 +93,12 @@ describe("Role-Based Access & Navigation", () => {
       const loginCopy = getLoginPageCopy(locale);
       const guardCopy = getRouteGuardCopy(locale);
       expect(loginCopy.pageTitle.length).toBeGreaterThan(0);
+      expect(loginCopy.demoModeBadge.length).toBeGreaterThan(0);
+      expect(loginCopy.resetDemoCta.length).toBeGreaterThan(0);
+      expect(loginCopy.resetDemoSuccess.length).toBeGreaterThan(0);
+      expect(loginCopy.resetDemoError.length).toBeGreaterThan(0);
+      expect(loginCopy.mobileLabel.length).toBeGreaterThan(0);
+      expect(loginCopy.mobilePlaceholder.length).toBeGreaterThan(0);
       expect(loginCopy.roleCards.leader.title.length).toBeGreaterThan(0);
       expect(loginCopy.roleCards.member.title.length).toBeGreaterThan(0);
       expect(loginCopy.roleCards.checker.title.length).toBeGreaterThan(0);

@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: unnati-backend
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: MOCK_MODE
+        value: "true"
+      - key: CORS_ORIGINS
+        value: "https://your-unnati-frontend.vercel.app,http://localhost:3000,http://127.0.0.1:3000"
+      - key: ENABLE_MONITOR_SCHEDULER
+        value: "true"
+      - key: MONITOR_INTERVAL_SECONDS
+        value: "1800"
