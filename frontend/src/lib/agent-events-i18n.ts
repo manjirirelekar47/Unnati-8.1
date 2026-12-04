@@ -114,8 +114,25 @@ function normalizeEventType(event: AgentEvent): string {
   if (titleLower.includes("critic")) return "critic_check";
   if (titleLower.includes("lookup")) return "tool_lookup_order_and_members";
   if (titleLower.includes("order risk")) return "tool_check_order_risk";
-  if (titleLower.includes("calculate cost") || titleLower.includes("cost estimate")) {
+  if (
+    titleLower.includes("calculate cost") ||
+    titleLower.includes("cost estimate") ||
+    titleLower.includes("suggested price") ||
+    titleLower.includes("wage check")
+  ) {
     return "costing_completed";
+  }
+  if (
+    titleLower.includes("waiting for group approval") ||
+    titleLower.includes("awaiting approval")
+  ) {
+    return "proposal_awaiting_approval";
+  }
+  if (titleLower.includes("rework") || titleLower.includes("flagged")) {
+    return "quality_rework_flagged";
+  }
+  if (titleLower.includes("member earnings") || titleLower.includes("payout")) {
+    return "payout_completed";
   }
   return titleLower.replace(/\s+/g, "_");
 }
@@ -303,6 +320,8 @@ export function presentAgentEvent(
       explanation =
         totalCost && recPrice
           ? `Total cost ₹${totalCost}, suggested group price ₹${recPrice}.`
+          : rawMsg && !hasDevanagari(rawMsg)
+          ? rawMsg
           : "Checked materials, labour, and fair minimum wages.";
     } else if (locale === "mr") {
       title = "योग्य खर्च व किंमत काढली";
@@ -397,7 +416,10 @@ export function presentAgentEvent(
     category = event.requiresApproval ? "approval" : "orders";
     if (locale === "en") {
       title = "Prepared Payout Breakdown";
-      explanation = "Calculated member earnings strictly from accepted units.";
+      explanation =
+        rawMsg && !hasDevanagari(rawMsg)
+          ? rawMsg
+          : "Calculated member earnings strictly from accepted units.";
     } else if (locale === "mr") {
       title = "मोबदला हिशोब तयार केला";
       explanation = "फक्त स्वीकारलेल्या नगांवरून सदस्यांचा मोबदला काढला.";
@@ -457,10 +479,16 @@ export function presentAgentEvent(
       explanation = "ऑर्डर की प्रगति और समूह रिकॉर्ड की जांच की गई।";
     }
   } else {
-    // Fallback for any custom mock/live event — still enforce zero Devanagari leak in EN
+    // Enforce target language even on custom/unmapped mock or backend events
     if (locale === "en" && hasDevanagari(explanation)) {
       title = "Checked Order Update";
       explanation = "Checked active order status and updated group timeline.";
+    } else if (locale === "mr" && !hasDevanagari(explanation)) {
+      title = "ऑर्डर स्थिती तपासली";
+      explanation = "सक्रिय ऑर्डरची स्थिती तपासून गटाची नोंद अद्ययावत केली.";
+    } else if (locale === "hi" && !hasDevanagari(explanation)) {
+      title = "ऑर्डर अपडेट जांचा गया";
+      explanation = "सक्रिय ऑर्डर की स्थिति जांचकर समूह समयरेखा अपडेट की गई।";
     }
   }
 

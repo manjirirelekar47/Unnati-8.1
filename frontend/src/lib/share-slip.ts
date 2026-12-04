@@ -74,36 +74,194 @@ export function buildUpiUri(params: {
   return `upi://pay?${query}`;
 }
 
+const WHATSAPP_LABELS: Record<
+  Locale,
+  {
+    quoteCodePrefix: string;
+    quoteTitle: string;
+    order: string;
+    buyer: string;
+    group: string;
+    defaultShg: string;
+    qty: string;
+    due: string;
+    breakdown: string;
+    quotedTotal: string;
+    perUnit: string;
+    note: string;
+    upiId: string;
+    payRef: string;
+    payViaUpi: string;
+    quoteFooter: string;
+    payoutTitle: string;
+    member: string;
+    task: string;
+    accepted: string;
+    grossEarnings: string;
+    bonus: string;
+    deductions: string;
+    reworkPending: string;
+    netPayout: string;
+    status: string;
+    explanation: string;
+    memberUpiId: string;
+    utrRef: string;
+    qualityPassed: string;
+    qualityPending: string;
+    buyerPaid: string;
+    awaitingBuyer: string;
+    groupApproved: string;
+    awaitingGroup: string;
+    payoutFooter: string;
+  }
+> = {
+  en: {
+    quoteCodePrefix: "UNNATI Buyer Quote",
+    quoteTitle: "UNNATI Fair-Cost Buyer Quote",
+    order: "Order",
+    buyer: "Buyer",
+    group: "Group",
+    defaultShg: "UNNATI Women's SHG",
+    qty: "Quantity",
+    due: "Target Due",
+    breakdown: "Breakdown:",
+    quotedTotal: "Quoted Total",
+    perUnit: "unit",
+    note: "Note",
+    upiId: "UPI ID",
+    payRef: "Payment Ref",
+    payViaUpi: "Pay via UPI",
+    quoteFooter: "Generated with UNNATI — Transparent SHG Bulk Orders",
+    payoutTitle: "UNNATI Member Payout Slip",
+    member: "Member",
+    task: "Task",
+    accepted: "Accepted",
+    grossEarnings: "Gross Piece Earnings",
+    bonus: "Bonus",
+    deductions: "Deductions",
+    reworkPending: "Rework Pending",
+    netPayout: "Net Payout",
+    status: "Status",
+    explanation: "Explanation",
+    memberUpiId: "Member UPI ID",
+    utrRef: "UTR / Payment Ref",
+    qualityPassed: "Quality Passed",
+    qualityPending: "Quality Pending",
+    buyerPaid: "Buyer Paid",
+    awaitingBuyer: "Awaiting Buyer Payment",
+    groupApproved: "Group Approved",
+    awaitingGroup: "Awaiting Group Approval",
+    payoutFooter: "Generated with UNNATI — Human Approval at Every Money Decision",
+  },
+  mr: {
+    quoteCodePrefix: "उन्नती खरेदीदार दरपत्रक",
+    quoteTitle: "उन्नती योग्य-खर्च दरपत्रक",
+    order: "ऑर्डर",
+    buyer: "खरेदीदार",
+    group: "बचत गट",
+    defaultShg: "उन्नती महिला बचत गट",
+    qty: "प्रमाण",
+    due: "अंतिम तारीख",
+    breakdown: "तपशील:",
+    quotedTotal: "एकूण देऊ केलेली किंमत",
+    perUnit: "नग",
+    note: "टीप",
+    upiId: "UPI आयडी",
+    payRef: "पेमेंट संदर्भ",
+    payViaUpi: "UPI ने पेमेंट करा",
+    quoteFooter: "उन्नती — पारदर्शक महिला बचत गट ऑर्डर मंच",
+    payoutTitle: "उन्नती सदस्य मोबदला पावती",
+    member: "सदस्य",
+    task: "काम",
+    accepted: "मंजूर नग",
+    grossEarnings: "एकूण मजुरी",
+    bonus: "बोनस",
+    deductions: "कपात",
+    reworkPending: "दुरुस्ती बाकी",
+    netPayout: "निव्वळ मोबदला",
+    status: "स्थिती",
+    explanation: "स्पष्टीकरण",
+    memberUpiId: "सदस्य UPI आयडी",
+    utrRef: "UTR / पेमेंट संदर्भ",
+    qualityPassed: "गुणवत्ता पास",
+    qualityPending: "गुणवत्ता प्रलंबित",
+    buyerPaid: "खरेदीदार पेमेंट झाले",
+    awaitingBuyer: "खरेदीदार पेमेंट बाकी",
+    groupApproved: "गट मंजूर",
+    awaitingGroup: "गट मंजुरी बाकी",
+    payoutFooter: "उन्नती — प्रत्येक आर्थिक निर्णयावर मानवी संमती",
+  },
+  hi: {
+    quoteCodePrefix: "उन्नति खरीदार कोटेशन",
+    quoteTitle: "उन्नति उचित-लागत कोटेशन",
+    order: "ऑर्डर",
+    buyer: "खरीदार",
+    group: "समूह",
+    defaultShg: "उन्नति महिला स्वयं सहायता समूह",
+    qty: "मात्रा",
+    due: "लक्ष्य तिथि",
+    breakdown: "विवरण:",
+    quotedTotal: "कुल कोट की गई कीमत",
+    perUnit: "इकाई",
+    note: "नोट",
+    upiId: "UPI आईडी",
+    payRef: "भुगतान संदर्भ",
+    payViaUpi: "UPI से भुगतान करें",
+    quoteFooter: "उन्नति — पारदर्शी महिला समूह थोक ऑर्डर मंच",
+    payoutTitle: "उन्नति सदस्य भुगतान स्लिप",
+    member: "सदस्य",
+    task: "कार्य",
+    accepted: "स्वीकृत",
+    grossEarnings: "कुल कार्य आय",
+    bonus: "बोनस",
+    deductions: "कटौती",
+    reworkPending: "सुधार बाकी",
+    netPayout: "शुद्ध भुगतान",
+    status: "स्थिति",
+    explanation: "स्पष्टीकरण",
+    memberUpiId: "सदस्य UPI आईडी",
+    utrRef: "UTR / भुगतान संदर्भ",
+    qualityPassed: "गुणवत्ता पास",
+    qualityPending: "गुणवत्ता लंबित",
+    buyerPaid: "खरीदार भुगतान प्राप्त",
+    awaitingBuyer: "खरीदार भुगतान बाकी",
+    groupApproved: "समूह स्वीकृत",
+    awaitingGroup: "समूह मंजूरी बाकी",
+    payoutFooter: "उन्नति — हर पैसे के फैसले पर मानवीय मंजूरी",
+  },
+};
+
 export function buildWhatsAppSummaryText(
   slip: ShareSlipData,
   options?: { upiId?: string; paymentRef?: string; locale?: Locale }
 ): string {
   const upiId = options?.upiId?.trim();
   const paymentRef = options?.paymentRef?.trim();
+  const l = WHATSAPP_LABELS[options?.locale ?? "en"];
 
   if (slip.kind === "quote") {
     const header = slip.orderCode
-      ? `*UNNATI Buyer Quote · ${slip.orderCode}*`
-      : `*UNNATI Fair-Cost Buyer Quote*`;
+      ? `*${l.quoteCodePrefix} · ${slip.orderCode}*`
+      : `*${l.quoteTitle}*`;
     const rows = [
       header,
-      `Order: ${slip.title}`,
-      slip.buyerName ? `Buyer: ${slip.buyerName}` : "",
-      slip.shgName ? `Group: ${slip.shgName}` : "Group: UNNATI Women's SHG",
-      `Quantity: ${slip.quantitySummary}`,
-      slip.dueDate ? `Target Due: ${slip.dueDate}` : "",
+      `${l.order}: ${slip.title}`,
+      slip.buyerName ? `${l.buyer}: ${slip.buyerName}` : "",
+      `${l.group}: ${slip.shgName || l.defaultShg}`,
+      `${l.qty}: ${slip.quantitySummary}`,
+      slip.dueDate ? `${l.due}: ${slip.dueDate}` : "",
       "",
-      "*Breakdown:*",
-      ...slip.lines.map((l) => `• ${l.label}: ${l.value}`),
+      `*${l.breakdown}*`,
+      ...slip.lines.map((line) => `• ${line.label}: ${line.value}`),
       "",
-      `*Quoted Total: ${slip.totalAmountInr}*${
-        slip.perUnitInr ? ` (${slip.perUnitInr} / unit)` : ""
+      `*${l.quotedTotal}: ${slip.totalAmountInr}*${
+        slip.perUnitInr ? ` (${slip.perUnitInr} / ${l.perUnit})` : ""
       }`,
-      slip.footerNote ? `Note: ${slip.footerNote}` : "",
-      upiId ? `UPI ID: ${upiId}` : "",
-      paymentRef ? `Payment Ref: ${paymentRef}` : "",
+      slip.footerNote ? `${l.note}: ${slip.footerNote}` : "",
+      upiId ? `${l.upiId}: ${upiId}` : "",
+      paymentRef ? `${l.payRef}: ${paymentRef}` : "",
       upiId
-        ? `Pay via UPI: ${buildUpiUri({
+        ? `${l.payViaUpi}: ${buildUpiUri({
             upiId,
             payeeName: slip.shgName || "UNNATI SHG",
             amount: slip.totalAmountInr.replace(/[^\d.]/g, ""),
@@ -111,36 +269,36 @@ export function buildWhatsAppSummaryText(
           })}`
         : "",
       "",
-      "Generated with UNNATI — Transparent SHG Bulk Orders",
+      l.quoteFooter,
     ].filter((line, idx, arr) => !(line === "" && arr[idx - 1] === ""));
     return rows.join("\n").trim();
   }
 
   const statusTags = [
-    slip.qualityPassed ? "Quality Passed" : "Quality Pending",
-    slip.buyerPaid ? "Buyer Paid" : "Awaiting Buyer Payment",
-    slip.quorumApproved ? "Group Approved" : "Awaiting Group Approval",
+    slip.qualityPassed ? l.qualityPassed : l.qualityPending,
+    slip.buyerPaid ? l.buyerPaid : l.awaitingBuyer,
+    slip.quorumApproved ? l.groupApproved : l.awaitingGroup,
   ].join(" · ");
 
   const rows = [
-    `*UNNATI Member Payout Slip*`,
-    `Order: ${slip.orderTitle}${slip.orderCode ? ` (${slip.orderCode})` : ""}`,
-    `Member: ${slip.memberName}`,
-    `Task: ${slip.taskName}`,
+    `*${l.payoutTitle}*`,
+    `${l.order}: ${slip.orderTitle}${slip.orderCode ? ` (${slip.orderCode})` : ""}`,
+    `${l.member}: ${slip.memberName}`,
+    `${l.task}: ${slip.taskName}`,
     "",
-    `• Accepted: ${slip.acceptedUnits} ${slip.unitLabel} × ${slip.pieceRateInr}`,
-    `• Gross Piece Earnings: ${slip.grossAmountInr}`,
-    slip.bonusInr && slip.bonusInr !== "₹0.00" ? `• Bonus: ${slip.bonusInr}` : "",
-    `• Deductions: ${slip.deductionsInr}`,
-    slip.reworkUnits > 0 ? `• Rework Pending: ${slip.reworkUnits} ${slip.unitLabel}` : "",
-    `*Net Payout: ${slip.netPayoutInr}*`,
+    `• ${l.accepted}: ${slip.acceptedUnits} ${slip.unitLabel} × ${slip.pieceRateInr}`,
+    `• ${l.grossEarnings}: ${slip.grossAmountInr}`,
+    slip.bonusInr && slip.bonusInr !== "₹0.00" ? `• ${l.bonus}: ${slip.bonusInr}` : "",
+    `• ${l.deductions}: ${slip.deductionsInr}`,
+    slip.reworkUnits > 0 ? `• ${l.reworkPending}: ${slip.reworkUnits} ${slip.unitLabel}` : "",
+    `*${l.netPayout}: ${slip.netPayoutInr}*`,
     "",
-    `Status: ${statusTags}`,
-    `Explanation: ${slip.explanation}`,
-    upiId ? `Member UPI ID: ${upiId}` : "",
-    paymentRef ? `UTR / Payment Ref: ${paymentRef}` : "",
+    `${l.status}: ${statusTags}`,
+    `${l.explanation}: ${slip.explanation}`,
+    upiId ? `${l.memberUpiId}: ${upiId}` : "",
+    paymentRef ? `${l.utrRef}: ${paymentRef}` : "",
     "",
-    "Generated with UNNATI — Human Approval at Every Money Decision",
+    l.payoutFooter,
   ].filter((line, idx, arr) => !(line === "" && arr[idx - 1] === ""));
 
   return rows.join("\n").trim();

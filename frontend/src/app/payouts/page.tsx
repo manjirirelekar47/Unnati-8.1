@@ -34,26 +34,12 @@ import { apiClient } from "@/lib/api";
 import { formatInrAmount } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useRole } from "@/lib/role-context";
+import {
+  localizePayoutExplanation,
+  localizeUnitLabel,
+  PAYOUTS_PAGE_COPY,
+} from "@/lib/workspace-pages-i18n";
 import type { Order, OrderPayoutSummary, PayoutStage } from "@/types/api";
-
-const PAYOUT_STEPS: Array<{
-  key: PayoutStage;
-  title: string;
-  subtitle: string;
-}> = [
-  { key: "work_done", title: "1. Work Done", subtitle: "Units logged by members" },
-  {
-    key: "quality_passed",
-    title: "2. Quality Passed",
-    subtitle: "Order checklist verified",
-  },
-  { key: "buyer_paid", title: "3. Buyer Paid", subtitle: "Group payment received" },
-  {
-    key: "payout_approved",
-    title: "4. Group Approved",
-    subtitle: "Ready for release",
-  },
-];
 
 const STAGE_INDEX: Record<PayoutStage, number> = {
   work_done: 0,
@@ -65,6 +51,7 @@ const STAGE_INDEX: Record<PayoutStage, number> = {
 export default function PayoutsPage() {
   const { locale } = useI18n();
   const { role } = useRole();
+  const copy = PAYOUTS_PAGE_COPY[locale];
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [selectedOrderId, setSelectedOrderId] = useState<string>("");
@@ -105,15 +92,13 @@ export default function PayoutsPage() {
         setSummary(payoutData);
       } catch (err) {
         setError(
-          err instanceof Error
-            ? err.message
-            : "Could not load payout details right now."
+          err instanceof Error ? err.message : copy.loadError
         );
       } finally {
         setLoading(false);
       }
     },
-    [fetchPayoutBundle, selectedOrderId]
+    [copy.loadError, fetchPayoutBundle, selectedOrderId]
   );
 
   useEffect(() => {
@@ -129,9 +114,7 @@ export default function PayoutsPage() {
       } catch (err) {
         if (!active) return;
         setError(
-          err instanceof Error
-            ? err.message
-            : "Could not load payout details right now."
+          err instanceof Error ? err.message : copy.loadError
         );
       } finally {
         if (active) setLoading(false);
@@ -144,7 +127,7 @@ export default function PayoutsPage() {
         window.speechSynthesis.cancel();
       }
     };
-  }, [fetchPayoutBundle]);
+  }, [copy.loadError, fetchPayoutBundle]);
 
   const handleOrderSelect = async (orderId: string) => {
     setSelectedOrderId(orderId);
@@ -158,7 +141,7 @@ export default function PayoutsPage() {
       setSummary(payoutData);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Could not load order payouts."
+        err instanceof Error ? err.message : copy.loadOrderError
       );
     } finally {
       setLoading(false);
@@ -177,7 +160,7 @@ export default function PayoutsPage() {
       setSummary(updated);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Could not approve payout release."
+        err instanceof Error ? err.message : copy.approveError
       );
     } finally {
       setApproving(false);
@@ -187,7 +170,7 @@ export default function PayoutsPage() {
   const handleReadAloud = (memberId: string, text: string) => {
     setSpeechNote(null);
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      setSpeechNote("Voice read-aloud is not supported in this browser.");
+      setSpeechNote(copy.speechUnsupported);
       return;
     }
 
@@ -209,16 +192,17 @@ export default function PayoutsPage() {
   };
 
   const currentStageIdx = summary ? STAGE_INDEX[summary.stage] : 0;
+  const selectedOrderRecord = orders.find((o) => o.id === selectedOrderId);
 
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-sans text-2xl font-bold tracking-tight text-ink-plum sm:text-3xl">
-            Payout Ledger & Stepper
+            {copy.pageTitle}
           </h1>
           <p className="mt-1 text-sm text-ink-body">
-            Transparent member-level calculations with plain-language explanations and group approval.
+            {copy.pageSubtitle}
           </p>
         </div>
 
@@ -231,10 +215,14 @@ export default function PayoutsPage() {
               }}
             >
               <SelectTrigger
-                aria-label="Select order"
+                aria-label={copy.selectOrderLabel}
                 className="h-11 min-w-[240px] rounded-full border-border-warm bg-surface-ivory px-4 text-ink-plum"
               >
-                <SelectValue placeholder="Choose an order" />
+                <SelectValue placeholder={copy.chooseOrderPlaceholder}>
+                  {selectedOrderRecord
+                    ? `${selectedOrderRecord.code} — ${selectedOrderRecord.title}`
+                    : copy.chooseOrderPlaceholder}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent className="border-border-warm bg-surface-ivory">
                 {orders.map((order) => (
@@ -252,7 +240,7 @@ export default function PayoutsPage() {
             className="h-11 rounded-full border-border-warm bg-surface-ivory px-4 text-ink-plum hover:bg-surface-ivory/80"
           >
             <RefreshCw className="size-4" />
-            Refresh
+            {copy.refresh}
           </Button>
         </div>
       </div>
@@ -272,7 +260,7 @@ export default function PayoutsPage() {
             onClick={() => void loadData(selectedOrderId)}
             className="rounded-full"
           >
-            Try again
+            {copy.tryAgain}
           </Button>
         </div>
       )}
@@ -293,10 +281,10 @@ export default function PayoutsPage() {
           <CardContent className="space-y-3 py-12">
             <Wallet className="mx-auto size-10 text-accent-terracotta" />
             <h2 className="font-sans text-xl font-semibold text-ink-plum">
-              No payout ledger available yet
+              {copy.emptyTitle}
             </h2>
             <p className="text-sm text-ink-body">
-              Once work is logged on an order, member earnings and approval steps appear here.
+              {copy.emptyDescription}
             </p>
           </CardContent>
         </Card>
@@ -308,14 +296,14 @@ export default function PayoutsPage() {
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <CardTitle className="font-sans text-xl font-bold text-ink-plum">
-                    4-Stage Payout Stepper
+                    {copy.stepperTitle}
                   </CardTitle>
                   <CardDescription className="mt-1 text-ink-body">
-                    Payouts are released only after quality passes, buyer pays, and the group approves.
+                    {copy.stepperSubtitle}
                   </CardDescription>
                 </div>
                 <div className="rounded-2xl bg-[#F7EAE1]/60 px-5 py-3 text-right">
-                  <p className="text-xs text-muted-foreground">Total Net Payout</p>
+                  <p className="text-xs text-muted-foreground">{copy.totalNetPayout}</p>
                   <p className="mt-0.5 font-sans text-2xl font-bold text-ink-plum tabular-nums">
                     {formatInrAmount(summary.total_net_payout)}
                   </p>
@@ -324,7 +312,7 @@ export default function PayoutsPage() {
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {PAYOUT_STEPS.map((step, idx) => {
+                {copy.steps.map((step, idx) => {
                   const done = idx <= currentStageIdx;
                   return (
                     <div
@@ -342,12 +330,12 @@ export default function PayoutsPage() {
                         {done ? (
                           <CheckCircle2
                             className="size-4 text-accent-terracotta"
-                            aria-label="Completed"
+                            aria-label={copy.completedAria}
                           />
                         ) : (
                           <Lock
                             className="size-4 text-muted-foreground"
-                            aria-label="Waiting"
+                            aria-label={copy.waitingAria}
                           />
                         )}
                       </div>
@@ -361,13 +349,13 @@ export default function PayoutsPage() {
                 <div className="text-sm text-ink-body">
                   {summary.release_allowed ? (
                     <span className="font-semibold text-ink-plum">
-                      All checks passed and group approved. Payouts are cleared for release.
+                      {copy.gates.released}
                     </span>
                   ) : !summary.quality_passed ? (
-                    <span>Waiting for quality inspection to pass before payout release.</span>
+                    <span>{copy.gates.waitingQuality}</span>
                   ) : !summary.buyer_paid ? (
                     <div className="flex flex-wrap items-center gap-3">
-                      <span>Quality passed. Waiting for buyer payment confirmation.</span>
+                      <span>{copy.gates.waitingBuyer}</span>
                       {selectedOrderId && (
                         <Button
                           variant="outline"
@@ -377,13 +365,13 @@ export default function PayoutsPage() {
                           render={<Link href={`/buyer/${selectedOrderId}`} />}
                         >
                           <ExternalLink className="size-3.5" />
-                          Open Buyer Payment Link
+                          {copy.gates.openBuyerLink}
                         </Button>
                       )}
                     </div>
                   ) : (
                     <span>
-                      Quality passed and buyer paid. Ready for final group approval.
+                      {copy.gates.readyForQuorum}
                     </span>
                   )}
                 </div>
@@ -396,7 +384,7 @@ export default function PayoutsPage() {
                     onClick={() => void handleApproveRelease()}
                     className="h-11 rounded-full bg-accent-terracotta px-5 text-white hover:opacity-95 disabled:opacity-50"
                   >
-                    {approving ? "Approving…" : "Approve Group Payout"}
+                    {approving ? copy.approving : copy.approveReleaseBtn}
                   </Button>
                 )}
               </div>
@@ -406,24 +394,25 @@ export default function PayoutsPage() {
           {/* Member Earnings Breakdown + "Why you got this amount" + Read Aloud */}
           <div className="space-y-4">
             <h2 className="font-sans text-xl font-bold text-ink-plum sm:text-2xl">
-              Member Payout Breakdown
+              {copy.breakdownTitle}
             </h2>
 
             {summary.items.length === 0 ? (
               <Card className="border-border-warm bg-surface-ivory shadow-none">
                 <CardContent className="py-8 text-center text-sm text-ink-body">
-                  No verified work logs recorded for this order yet.
+                  {copy.noVerifiedLogs}
                 </CardContent>
               </Card>
             ) : (
               <div className="grid gap-6 md:grid-cols-2">
                 {summary.items.map((item) => {
-                  const unitLabel = item.unit_label || summary.unit_label || "units";
-                  const explanation =
-                    item.plain_explanation ||
-                    `You completed ${item.accepted_quantity} accepted ${unitLabel} at ${formatInrAmount(
-                      item.piece_rate
-                    )} each, for a net payout of ${formatInrAmount(item.net_payout)}.`;
+                  const rawUnitLabel = item.unit_label || summary.unit_label || "units";
+                  const unitLabel = localizeUnitLabel(rawUnitLabel, locale);
+                  const explanation = localizePayoutExplanation(
+                    item,
+                    unitLabel,
+                    locale
+                  );
 
                   return (
                     <Card
@@ -441,7 +430,7 @@ export default function PayoutsPage() {
                             </CardDescription>
                           </div>
                           <div className="text-right">
-                            <p className="text-xs text-muted-foreground">Net Payout</p>
+                            <p className="text-xs text-muted-foreground">{copy.netPayoutLabel}</p>
                             <p className="font-sans text-2xl font-bold text-ink-plum tabular-nums">
                               {formatInrAmount(item.net_payout)}
                             </p>
@@ -452,19 +441,19 @@ export default function PayoutsPage() {
                       <CardContent className="space-y-5">
                         <div className="grid grid-cols-3 gap-3 rounded-2xl bg-[#F7EAE1]/50 p-4 text-center text-xs">
                           <div>
-                            <p className="text-muted-foreground">Accepted</p>
+                            <p className="text-muted-foreground">{copy.acceptedLabel}</p>
                             <p className="mt-1 font-semibold text-ink-plum tabular-nums">
                               {item.accepted_quantity} {unitLabel}
                             </p>
                           </div>
                           <div>
-                            <p className="text-muted-foreground">Rate / unit</p>
+                            <p className="text-muted-foreground">{copy.ratePerUnitLabel}</p>
                             <p className="mt-1 font-semibold text-ink-plum tabular-nums">
                               {formatInrAmount(item.piece_rate)}
                             </p>
                           </div>
                           <div>
-                            <p className="text-muted-foreground">Rework</p>
+                            <p className="text-muted-foreground">{copy.reworkLabel}</p>
                             <p className="mt-1 font-semibold text-ink-plum tabular-nums">
                               {item.rework_quantity} {unitLabel}
                             </p>
@@ -474,7 +463,7 @@ export default function PayoutsPage() {
                         <div className="space-y-2.5 border-t border-border-warm/60 pt-4">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="text-xs font-semibold tracking-wide text-ink-plum uppercase">
-                              Why you got this amount
+                              {copy.whyHeading}
                             </span>
                             <div className="flex flex-wrap items-center gap-2">
                               <Button
@@ -486,7 +475,7 @@ export default function PayoutsPage() {
                                   const selectedOrder = orders.find(
                                     (o) => o.id === selectedOrderId
                                   );
-                                  const stageStep = PAYOUT_STEPS.find(
+                                  const stageStep = copy.steps.find(
                                     (s) => s.key === summary.stage
                                   );
                                   setActiveSlip({
@@ -518,7 +507,7 @@ export default function PayoutsPage() {
                                 className="h-9 rounded-full border-border-warm bg-surface-ivory px-3.5 text-ink-plum hover:bg-canvas-peach"
                               >
                                 <Share2 className="size-4" />
-                                Share Slip / PDF
+                                {copy.shareSlipBtn}
                               </Button>
                               <Button
                                 type="button"
@@ -532,12 +521,12 @@ export default function PayoutsPage() {
                                 {speakingId === item.member_id ? (
                                   <>
                                     <VolumeX className="size-4" />
-                                    Stop
+                                    {copy.stopSpeechBtn}
                                   </>
                                 ) : (
                                   <>
                                     <Volume2 className="size-4" />
-                                    Read Aloud
+                                    {copy.readAloudBtn}
                                   </>
                                 )}
                               </Button>

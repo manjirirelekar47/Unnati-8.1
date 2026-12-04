@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useMemo } from "react";
+import React, { createContext, useContext, useEffect, useMemo } from "react";
 import { usePersistedSetting } from "@/lib/persisted-store";
 
 export type Locale = "en" | "mr" | "hi";
@@ -28,6 +28,7 @@ const dictionaries = {
     menuButtonLabel: "Menu",
     moreLabel: "More",
     closeLabel: "Close",
+    buyerViewBadge: "Buyer Milestone View",
     roles: {
       leader: "Leader",
       member: "Member",
@@ -166,6 +167,7 @@ const dictionaries = {
     menuButtonLabel: "मेनू",
     moreLabel: "इतर",
     closeLabel: "बंद करा",
+    buyerViewBadge: "खरेदीदार टप्पा दृश्य",
     roles: {
       leader: "प्रमुख",
       member: "सदस्य",
@@ -301,6 +303,7 @@ const dictionaries = {
     menuButtonLabel: "मेनू",
     moreLabel: "अन्य",
     closeLabel: "बंद करें",
+    buyerViewBadge: "खरीदार चरण दृश्य",
     roles: {
       leader: "प्रमुख",
       member: "सदस्य",
@@ -450,6 +453,12 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     "en",
     isValidLocale
   );
+
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = locale;
+    }
+  }, [locale]);
 
   const value = useMemo<I18nContextValue>(
     () => ({

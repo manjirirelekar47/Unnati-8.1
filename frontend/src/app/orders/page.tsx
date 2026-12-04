@@ -39,6 +39,12 @@ import {
   STANDARD_UNIT_OPTIONS,
 } from "@/lib/mock-data";
 import { useRole } from "@/lib/role-context";
+import {
+  localizeBlockReason,
+  localizeCategoryLabel,
+  localizeUnitLabel,
+  ORDERS_PAGE_COPY,
+} from "@/lib/workspace-pages-i18n";
 import type {
   EnterpriseCategoryConfig,
   Order,
@@ -47,18 +53,10 @@ import type {
   UnitOption,
 } from "@/types/api";
 
-const STATUS_LABELS: Record<Order["status"], string> = {
-  enquiry: "New Enquiry",
-  proposed: "Waiting for Group Approval",
-  in_progress: "Work in Progress",
-  quality_review: "Quality Check",
-  ready_for_dispatch: "Ready to Dispatch",
-  completed: "Completed",
-};
-
 export default function OrdersPage() {
   const { locale } = useI18n();
   const { role } = useRole();
+  const copy = ORDERS_PAGE_COPY[locale];
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [readinessByOrder, setReadinessByOrder] = useState<
@@ -134,14 +132,12 @@ export default function OrdersPage() {
       setReadinessByOrder(map);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Could not load orders right now. Please try again."
+        err instanceof Error ? err.message : copy.loadError
       );
     } finally {
       setLoading(false);
     }
-  }, [fetchOrdersData]);
+  }, [copy.loadError, fetchOrdersData]);
 
   useEffect(() => {
     let active = true;
@@ -166,9 +162,7 @@ export default function OrdersPage() {
       } catch (err) {
         if (!active) return;
         setError(
-          err instanceof Error
-            ? err.message
-            : "Could not load orders right now. Please try again."
+          err instanceof Error ? err.message : copy.loadError
         );
       } finally {
         if (active) setLoading(false);
@@ -178,7 +172,7 @@ export default function OrdersPage() {
     return () => {
       active = false;
     };
-  }, [fetchOrdersData]);
+  }, [copy.loadError, fetchOrdersData]);
 
   const handleCategoryChange = (nextId: string) => {
     setCategoryId(nextId);
@@ -190,7 +184,7 @@ export default function OrdersPage() {
       setChecklist([
         {
           id: createIdempotencyKey(),
-          label: "Visual quality & quantity count verified",
+          label: copy.form.defaultCheckLabel,
           required: true,
         },
       ]);
@@ -217,15 +211,15 @@ export default function OrdersPage() {
       const catMatch = categories.find((c) => c.id === categoryId);
       const resolvedCategoryLabel =
         categoryId === "other"
-          ? customCategoryLabel.trim() || "Other SHG Goods"
+          ? customCategoryLabel.trim() || copy.form.otherGoodsDefault
           : catMatch?.title ?? categoryId;
 
       const selectedUnit: UnitOption =
         unitId === "custom"
           ? {
               id: (customUnitLabel.trim() || "units").toLowerCase(),
-              label: customUnitLabel.trim() || "units",
-              abbreviation: customUnitLabel.trim() || "units",
+              label: customUnitLabel.trim() || copy.form.customUnitDefault,
+              abbreviation: customUnitLabel.trim() || copy.form.customUnitDefault,
             }
           : STANDARD_UNIT_OPTIONS.find((u) => u.id === unitId) ??
             STANDARD_UNIT_OPTIONS[0];
@@ -259,7 +253,7 @@ export default function OrdersPage() {
       setShowForm(false);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Could not save order. Please try again."
+        err instanceof Error ? err.message : copy.saveError
       );
     } finally {
       setSubmitting(false);
@@ -277,10 +271,10 @@ export default function OrdersPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-sans text-2xl font-bold tracking-tight text-ink-plum sm:text-3xl">
-            Orders
+            {copy.pageTitle}
           </h1>
           <p className="mt-1 text-sm text-ink-body">
-            Record bulk orders in any product unit with custom quality checklists.
+            {copy.pageSubtitle}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -291,7 +285,7 @@ export default function OrdersPage() {
             className="h-11 rounded-full border-border-warm bg-surface-ivory px-4 text-ink-plum hover:bg-surface-ivory/80"
           >
             <RefreshCw className="size-4" />
-            Refresh
+            {copy.refresh}
           </Button>
           <Button
             size="lg"
@@ -299,7 +293,7 @@ export default function OrdersPage() {
             className="h-11 rounded-full bg-accent-terracotta px-5 text-white hover:opacity-95"
           >
             <Plus className="size-4" />
-            {showForm ? "Close Form" : "Record New Order"}
+            {showForm ? copy.closeForm : copy.recordNewOrder}
           </Button>
         </div>
       </div>
@@ -319,7 +313,7 @@ export default function OrdersPage() {
             onClick={() => void loadOrders()}
             className="rounded-full"
           >
-            Try again
+            {copy.tryAgain}
           </Button>
         </div>
       )}
@@ -328,32 +322,32 @@ export default function OrdersPage() {
         <Card className="border-border-warm bg-surface-ivory shadow-none">
           <CardHeader className="space-y-1">
             <CardTitle className="font-sans text-xl font-semibold text-ink-plum">
-              Record a Bulk Order
+              {copy.form.title}
             </CardTitle>
             <CardDescription className="text-ink-body">
-              Works for garments, food products, handmade crafts, or any other enterprise.
+              {copy.form.subtitle}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleCreateOrder} className="space-y-6">
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="space-y-1.5 text-sm font-medium text-ink-plum">
-                  <span>Buyer / Partner Name</span>
+                  <span>{copy.form.buyerLabel}</span>
                   <input
                     required
                     value={buyerName}
                     onChange={(e) => setBuyerName(e.target.value)}
-                    placeholder="e.g. Janseva Co-op Store"
+                    placeholder={copy.form.buyerPlaceholder}
                     className="h-11 w-full rounded-xl border border-input bg-white px-3 text-sm text-ink-body focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
                   />
                 </label>
                 <label className="space-y-1.5 text-sm font-medium text-ink-plum">
-                  <span>Order Title</span>
+                  <span>{copy.form.orderTitleLabel}</span>
                   <input
                     required
                     value={orderTitle}
                     onChange={(e) => setOrderTitle(e.target.value)}
-                    placeholder="e.g. Millet Laddoo & Spice Gift Boxes"
+                    placeholder={copy.form.orderTitlePlaceholder}
                     className="h-11 w-full rounded-xl border border-input bg-white px-3 text-sm text-ink-body focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
                   />
                 </label>
@@ -361,7 +355,7 @@ export default function OrdersPage() {
 
               <div className="grid gap-4 sm:grid-cols-3">
                 <div className="space-y-1.5 text-sm font-medium text-ink-plum">
-                  <span>Enterprise Type</span>
+                  <span>{copy.form.enterpriseTypeLabel}</span>
                   <Select
                     value={categoryId}
                     onValueChange={(val) => {
@@ -369,44 +363,51 @@ export default function OrdersPage() {
                     }}
                   >
                     <SelectTrigger className="h-11 w-full rounded-xl border-input bg-white">
-                      <SelectValue />
+                      <SelectValue>
+                        {categoryId === "other"
+                          ? copy.form.otherGoodsOption
+                          : localizeCategoryLabel(
+                              categories.find((c) => c.id === categoryId)?.title ?? categoryId,
+                              locale
+                            )}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent className="border-border-warm bg-surface-ivory">
                       {categories.map((cat) => (
                         <SelectItem key={cat.id} value={cat.id}>
-                          {cat.title}
+                          {localizeCategoryLabel(cat.title, locale)}
                         </SelectItem>
                       ))}
-                      <SelectItem value="other">Other local goods</SelectItem>
+                      <SelectItem value="other">{copy.form.otherGoodsOption}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
 
                 {categoryId === "other" && (
                   <label className="space-y-1.5 text-sm font-medium text-ink-plum">
-                    <span>Custom Enterprise Label</span>
+                    <span>{copy.form.customCategoryLabel}</span>
                     <input
                       value={customCategoryLabel}
                       onChange={(e) => setCustomCategoryLabel(e.target.value)}
-                      placeholder="e.g. Herbal Soaps"
+                      placeholder={copy.form.customCategoryPlaceholder}
                       className="h-11 w-full rounded-xl border border-input bg-white px-3 text-sm text-ink-body"
                     />
                   </label>
                 )}
 
                 <label className="space-y-1.5 text-sm font-medium text-ink-plum">
-                  <span>Product / Batch Item</span>
+                  <span>{copy.form.productLabel}</span>
                   <input
                     required
                     value={productName}
                     onChange={(e) => setProductName(e.target.value)}
-                    placeholder="e.g. 250g Spice Jars"
+                    placeholder={copy.form.productPlaceholder}
                     className="h-11 w-full rounded-xl border border-input bg-white px-3 text-sm text-ink-body"
                   />
                 </label>
 
                 <label className="space-y-1.5 text-sm font-medium text-ink-plum">
-                  <span>Target Delivery Date</span>
+                  <span>{copy.form.dueDateLabel}</span>
                   <input
                     type="date"
                     required
@@ -419,7 +420,7 @@ export default function OrdersPage() {
 
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="space-y-1.5 text-sm font-medium text-ink-plum">
-                  <span>Quantity</span>
+                  <span>{copy.form.quantityLabel}</span>
                   <input
                     type="number"
                     min={1}
@@ -431,7 +432,7 @@ export default function OrdersPage() {
                 </label>
 
                 <div className="space-y-1.5 text-sm font-medium text-ink-plum">
-                  <span>Unit</span>
+                  <span>{copy.form.unitLabel}</span>
                   <Select
                     value={unitId}
                     onValueChange={(val) => {
@@ -439,32 +440,39 @@ export default function OrdersPage() {
                     }}
                   >
                     <SelectTrigger className="h-11 w-full rounded-xl border-input bg-white">
-                      <SelectValue />
+                      <SelectValue>
+                        {unitId === "custom"
+                          ? copy.form.customUnitOption
+                          : localizeUnitLabel(
+                              STANDARD_UNIT_OPTIONS.find((u) => u.id === unitId)?.label ?? unitId,
+                              locale
+                            )}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent className="border-border-warm bg-surface-ivory">
                       {STANDARD_UNIT_OPTIONS.map((u) => (
                         <SelectItem key={u.id} value={u.id}>
-                          {u.label} ({u.abbreviation})
+                          {localizeUnitLabel(u.label, locale)} ({localizeUnitLabel(u.abbreviation, locale)})
                         </SelectItem>
                       ))}
-                      <SelectItem value="custom">Custom unit…</SelectItem>
+                      <SelectItem value="custom">{copy.form.customUnitOption}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
 
                 {unitId === "custom" ? (
                   <label className="space-y-1.5 text-sm font-medium text-ink-plum">
-                    <span>Custom Unit Name</span>
+                    <span>{copy.form.customUnitLabel}</span>
                     <input
                       value={customUnitLabel}
                       onChange={(e) => setCustomUnitLabel(e.target.value)}
-                      placeholder="e.g. bundles, trays"
+                      placeholder={copy.form.customUnitPlaceholder}
                       className="h-11 w-full rounded-xl border border-input bg-white px-3 text-sm text-ink-body"
                     />
                   </label>
                 ) : (
                   <label className="space-y-1.5 text-sm font-medium text-ink-plum">
-                    <span>Quoted Order Value (₹ INR)</span>
+                    <span>{copy.form.quotedValueLabel}</span>
                     <input
                       type="number"
                       min={0}
@@ -480,7 +488,7 @@ export default function OrdersPage() {
 
               <div className="space-y-3 rounded-2xl bg-[#F7EAE1]/55 p-4">
                 <p className="text-sm font-semibold text-ink-plum">
-                  Order-Specific Quality Checklist
+                  {copy.form.checklistTitle}
                 </p>
                 <div className="space-y-2">
                   {checklist.map((chk) => (
@@ -491,7 +499,7 @@ export default function OrdersPage() {
                       <span className="text-ink-body">{chk.label}</span>
                       <button
                         type="button"
-                        aria-label={`Remove ${chk.label}`}
+                        aria-label={`${copy.form.removeCheckPrefix} ${chk.label}`}
                         onClick={() =>
                           setChecklist((prev) => prev.filter((item) => item.id !== chk.id))
                         }
@@ -506,7 +514,7 @@ export default function OrdersPage() {
                   <input
                     value={newCheckText}
                     onChange={(e) => setNewCheckText(e.target.value)}
-                    placeholder="Add a custom quality check for this product…"
+                    placeholder={copy.form.addCheckPlaceholder}
                     className="h-11 flex-1 rounded-xl border border-input bg-white px-3 text-sm text-ink-body"
                   />
                   <Button
@@ -515,7 +523,7 @@ export default function OrdersPage() {
                     onClick={handleAddCheck}
                     className="h-11 rounded-xl border-border-warm bg-surface-ivory px-4 text-ink-plum"
                   >
-                    Add Check
+                    {copy.form.addCheckBtn}
                   </Button>
                 </div>
               </div>
@@ -527,14 +535,14 @@ export default function OrdersPage() {
                   onClick={() => setShowForm(false)}
                   className="h-11 rounded-full border-border-warm px-5"
                 >
-                  Cancel
+                  {copy.form.cancel}
                 </Button>
                 <Button
                   type="submit"
                   disabled={submitting}
                   className="h-11 rounded-full bg-accent-terracotta px-6 text-white hover:opacity-95"
                 >
-                  {submitting ? "Saving…" : "Save Order"}
+                  {submitting ? copy.form.saving : copy.form.saveOrder}
                 </Button>
               </div>
             </form>
@@ -553,17 +561,17 @@ export default function OrdersPage() {
             <ShoppingBag className="mx-auto size-10 text-accent-terracotta" />
             <div className="space-y-1">
               <h2 className="font-sans text-xl font-semibold text-ink-plum">
-                No orders recorded yet
+                {copy.empty.title}
               </h2>
               <p className="text-sm text-ink-body">
-                Record your group’s first bulk order to plan pricing, work split, and payouts.
+                {copy.empty.description}
               </p>
             </div>
             <Button
               onClick={() => setShowForm(true)}
               className="h-11 rounded-full bg-accent-terracotta px-6 text-white"
             >
-              Record First Order
+              {copy.empty.cta}
             </Button>
           </CardContent>
         </Card>
@@ -587,7 +595,7 @@ export default function OrdersPage() {
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="font-sans text-xs font-medium text-muted-foreground">
-                        {order.code} · {order.categoryLabel}
+                        {order.code} · {localizeCategoryLabel(order.categoryLabel, locale)}
                       </p>
                       <h2 className="mt-1.5 font-sans text-base font-semibold text-ink-plum">
                         {order.title}
@@ -602,13 +610,13 @@ export default function OrdersPage() {
                           : "border-border-warm bg-canvas-peach text-ink-plum"
                       }
                     >
-                      {STATUS_LABELS[order.status]}
+                      {copy.statusLabels[order.status]}
                     </Badge>
                   </div>
                   <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-border-warm/60 pt-3.5 text-xs text-ink-body">
                     <span className="tabular-nums font-medium">
                       {order.items
-                        .map((item) => `${item.quantity} ${item.unit.label}`)
+                        .map((item) => `${item.quantity} ${localizeUnitLabel(item.unit.label, locale)}`)
                         .join(" + ")}
                     </span>
                     <span className="font-sans text-sm tabular-nums font-bold text-ink-plum">
@@ -627,18 +635,19 @@ export default function OrdersPage() {
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="space-y-1">
                     <p className="font-sans text-xs font-medium text-muted-foreground">
-                      {selectedOrder.code} · Due{" "}
+                      {selectedOrder.code} · {copy.details.duePrefix}{" "}
                       {formatShortDate(selectedOrder.dueDate, locale)}
                     </p>
                     <CardTitle className="font-sans text-xl font-bold text-ink-plum sm:text-2xl">
                       {selectedOrder.title}
                     </CardTitle>
                     <CardDescription className="text-ink-body">
-                      Buyer: {selectedOrder.buyerName} · {selectedOrder.categoryLabel}
+                      {copy.details.buyerPrefix}: {selectedOrder.buyerName} ·{" "}
+                      {localizeCategoryLabel(selectedOrder.categoryLabel, locale)}
                     </CardDescription>
                   </div>
                   <div className="rounded-2xl bg-[#F7EAE1]/60 px-4 py-3 text-right">
-                    <p className="text-xs text-muted-foreground">Order Value</p>
+                    <p className="text-xs text-muted-foreground">{copy.details.orderValue}</p>
                     <p className="mt-0.5 font-sans text-xl font-bold text-ink-plum tabular-nums sm:text-2xl">
                       {formatInrAmount(selectedOrder.totalAmount)}
                     </p>
@@ -650,7 +659,7 @@ export default function OrdersPage() {
                 {selectedReadiness && (
                   <div className="space-y-4 rounded-2xl bg-[#F7EAE1]/50 p-5 sm:p-6">
                     <ProgressMetric
-                      label="Work Logged"
+                      label={copy.details.workLogged}
                       percent={
                         selectedReadiness.ordered_quantity > 0
                           ? (selectedReadiness.logged_quantity /
@@ -661,7 +670,7 @@ export default function OrdersPage() {
                       tone="terra"
                     />
                     <ProgressMetric
-                      label="Quality Accepted"
+                      label={copy.details.qualityAccepted}
                       percent={
                         selectedReadiness.ordered_quantity > 0
                           ? (selectedReadiness.accepted_quantity /
@@ -674,7 +683,7 @@ export default function OrdersPage() {
                     {selectedReadiness.block_reasons.length > 0 && (
                       <ul className="space-y-1 text-xs text-ink-body">
                         {selectedReadiness.block_reasons.map((reason) => (
-                          <li key={reason}>• {reason}</li>
+                          <li key={reason}>• {localizeBlockReason(reason, locale)}</li>
                         ))}
                       </ul>
                     )}
@@ -683,54 +692,57 @@ export default function OrdersPage() {
 
                 <div className="space-y-4">
                   <h3 className="font-sans text-base font-semibold text-ink-plum">
-                    Items & Supplied Quality Checks
+                    {copy.details.itemsTitle}
                   </h3>
-                  {selectedOrder.items.map((item) => (
-                    <section
-                      key={item.id}
-                      className="space-y-3 rounded-2xl bg-[#F7EAE1]/45 p-5"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <h4 className="font-sans font-semibold text-ink-plum">
-                            {item.productName}
-                          </h4>
-                          <p className="text-xs text-muted-foreground">
-                            {item.categoryLabel}
-                          </p>
-                        </div>
-                        <Badge
-                          variant="outline"
-                          className="border-border-warm bg-surface-ivory text-ink-plum tabular-nums"
-                        >
-                          {item.quantity} {item.unit.label}
-                        </Badge>
-                      </div>
-
-                      <div className="space-y-2">
-                        {item.qualityChecklist.map((check) => (
-                          <div
-                            key={check.id}
-                            className="flex items-center gap-2.5 text-sm text-ink-body"
-                          >
-                            <CheckSquare
-                              className={`size-4 shrink-0 ${
-                                check.passed
-                                  ? "text-accent-terracotta"
-                                  : "text-muted-foreground"
-                              }`}
-                            />
-                            <span>{check.label}</span>
-                            {check.required && (
-                              <span className="text-[11px] font-medium text-muted-foreground">
-                                (Required)
-                              </span>
-                            )}
+                  {selectedOrder.items.map((item) => {
+                    const unitLabel = localizeUnitLabel(item.unit.label, locale);
+                    return (
+                      <section
+                        key={item.id}
+                        className="space-y-3 rounded-2xl bg-[#F7EAE1]/45 p-5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <h4 className="font-sans font-semibold text-ink-plum">
+                              {item.productName}
+                            </h4>
+                            <p className="text-xs text-muted-foreground">
+                              {localizeCategoryLabel(item.categoryLabel, locale)}
+                            </p>
                           </div>
-                        ))}
-                      </div>
-                    </section>
-                  ))}
+                          <Badge
+                            variant="outline"
+                            className="border-border-warm bg-surface-ivory text-ink-plum tabular-nums"
+                          >
+                            {item.quantity} {unitLabel}
+                          </Badge>
+                        </div>
+
+                        <div className="space-y-2">
+                          {item.qualityChecklist.map((check) => (
+                            <div
+                              key={check.id}
+                              className="flex items-center gap-2.5 text-sm text-ink-body"
+                            >
+                              <CheckSquare
+                                className={`size-4 shrink-0 ${
+                                  check.passed
+                                    ? "text-accent-terracotta"
+                                    : "text-muted-foreground"
+                                }`}
+                              />
+                              <span>{check.label}</span>
+                              {check.required && (
+                                <span className="text-[11px] font-medium text-muted-foreground">
+                                  {copy.details.requiredTag}
+                                </span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </section>
+                    );
+                  })}
                 </div>
 
                 <div className="flex flex-wrap gap-3 pt-1">
@@ -740,7 +752,7 @@ export default function OrdersPage() {
                     nativeButton={false}
                     render={<Link href="/costing" />}
                   >
-                    Open Cost Calculator
+                    {copy.details.openCostCalc}
                   </Button>
                   <Button
                     type="button"
@@ -752,23 +764,23 @@ export default function OrdersPage() {
                         orderCode: selectedOrder.code,
                         title: selectedOrder.title,
                         buyerName: selectedOrder.buyerName,
-                        categoryLabel: selectedOrder.categoryLabel,
+                        categoryLabel: localizeCategoryLabel(selectedOrder.categoryLabel, locale),
                         dueDate: formatShortDate(selectedOrder.dueDate, locale),
                         quantitySummary: selectedOrder.items
-                          .map((it) => `${it.quantity} ${it.unit.label}`)
+                          .map((it) => `${it.quantity} ${localizeUnitLabel(it.unit.label, locale)}`)
                           .join(" + "),
                         totalAmountInr: formatInrAmount(selectedOrder.totalAmount),
                         lines: selectedOrder.items.map((it) => ({
                           label: it.productName,
-                          value: `${it.quantity} ${it.unit.label}`,
+                          value: `${it.quantity} ${localizeUnitLabel(it.unit.label, locale)}`,
                         })),
-                        footerNote: `Status: ${STATUS_LABELS[selectedOrder.status]}.`,
+                        footerNote: `${copy.details.statusPrefix}: ${copy.statusLabels[selectedOrder.status]}.`,
                       })
                     }
                     className="h-11 rounded-full border-border-warm px-5 text-ink-plum hover:bg-canvas-peach"
                   >
                     <Share2 className="size-4" />
-                    Share Quote (WhatsApp / PDF)
+                    {copy.details.shareQuote}
                   </Button>
                   <Button
                     variant="outline"
@@ -778,14 +790,14 @@ export default function OrdersPage() {
                     render={<Link href={`/buyer/${selectedOrder.id}`} />}
                   >
                     <ExternalLink className="size-4" />
-                    Buyer Milestone Link
+                    {copy.details.buyerMilestoneLink}
                   </Button>
                   <Button
                     className="h-11 rounded-full bg-accent-terracotta px-5 text-white"
                     nativeButton={false}
                     render={<Link href="/payouts" />}
                   >
-                    View Payout Status
+                    {copy.details.viewPayoutStatus}
                   </Button>
                 </div>
               </CardContent>

@@ -316,7 +316,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             {isBuyerPage && (
               <span className="inline-flex h-9 items-center rounded-full border border-border-warm bg-canvas-peach/65 px-3 text-xs font-semibold text-ink-plum">
-                Buyer Milestone View
+                {t.buyerViewBadge}
               </span>
             )}
 

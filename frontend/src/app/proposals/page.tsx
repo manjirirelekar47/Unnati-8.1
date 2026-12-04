@@ -25,6 +25,12 @@ import { apiClient } from "@/lib/api";
 import { formatInrAmount, formatShortDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useRole } from "@/lib/role-context";
+import {
+  localizeCategoryLabel,
+  localizeProposalContent,
+  localizeUnitLabel,
+  PROPOSALS_PAGE_COPY,
+} from "@/lib/workspace-pages-i18n";
 import type { Proposal, ProposalStatus } from "@/types/api";
 
 const STATUS_BADGE: Record<ProposalStatus, string> = {
@@ -34,16 +40,10 @@ const STATUS_BADGE: Record<ProposalStatus, string> = {
   expired: "border-border-warm bg-muted text-muted-foreground",
 };
 
-const STATUS_TEXT: Record<ProposalStatus, string> = {
-  pending: "Waiting for group approval",
-  approved: "Approved by group",
-  rejected: "Changes requested",
-  expired: "Approval window closed",
-};
-
 export default function ProposalsPage() {
   const { locale } = useI18n();
   const { role } = useRole();
+  const copy = PROPOSALS_PAGE_COPY[locale];
 
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [filter, setFilter] = useState<"all" | ProposalStatus>("all");
@@ -59,14 +59,12 @@ export default function ProposalsPage() {
       setProposals(data);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Could not load proposals right now."
+        err instanceof Error ? err.message : copy.loadError
       );
     } finally {
       setLoading(false);
     }
-  }, [locale, role]);
+  }, [copy.loadError, locale, role]);
 
   useEffect(() => {
     let active = true;
@@ -79,9 +77,7 @@ export default function ProposalsPage() {
       } catch (err) {
         if (!active) return;
         setError(
-          err instanceof Error
-            ? err.message
-            : "Could not load proposals right now."
+          err instanceof Error ? err.message : copy.loadError
         );
       } finally {
         if (active) setLoading(false);
@@ -91,7 +87,7 @@ export default function ProposalsPage() {
     return () => {
       active = false;
     };
-  }, [locale, role]);
+  }, [copy.loadError, locale, role]);
 
   const handleDecision = async (
     proposalId: string,
@@ -111,9 +107,7 @@ export default function ProposalsPage() {
       );
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Could not record your response. Please try again."
+        err instanceof Error ? err.message : copy.decisionError
       );
     } finally {
       setBusyId(null);
@@ -130,10 +124,10 @@ export default function ProposalsPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-sans text-2xl font-bold tracking-tight text-ink-plum sm:text-3xl">
-            Proposals Inbox
+            {copy.pageTitle}
           </h1>
           <p className="mt-1 text-sm text-ink-body">
-            Suggested prices, work plans, and payout requests waiting for your group’s decision.
+            {copy.pageSubtitle}
           </p>
         </div>
         <Button
@@ -143,7 +137,7 @@ export default function ProposalsPage() {
           className="h-11 rounded-full border-border-warm bg-surface-ivory px-4 text-ink-plum hover:bg-surface-ivory/80"
         >
           <RefreshCw className="size-4" />
-          Refresh
+          {copy.refresh}
         </Button>
       </div>
 
@@ -156,25 +150,25 @@ export default function ProposalsPage() {
             value="all"
             className="h-9 rounded-full px-4 text-sm font-medium text-ink-body data-active:bg-accent-terracotta data-active:text-white data-active:shadow-none"
           >
-            All ({proposals.length})
+            {copy.tabs.all} ({proposals.length})
           </TabsTrigger>
           <TabsTrigger
             value="pending"
             className="h-9 rounded-full px-4 text-sm font-medium text-ink-body data-active:bg-accent-terracotta data-active:text-white data-active:shadow-none"
           >
-            Waiting ({proposals.filter((p) => p.status === "pending").length})
+            {copy.tabs.pending} ({proposals.filter((p) => p.status === "pending").length})
           </TabsTrigger>
           <TabsTrigger
             value="approved"
             className="h-9 rounded-full px-4 text-sm font-medium text-ink-body data-active:bg-accent-terracotta data-active:text-white data-active:shadow-none"
           >
-            Approved ({proposals.filter((p) => p.status === "approved").length})
+            {copy.tabs.approved} ({proposals.filter((p) => p.status === "approved").length})
           </TabsTrigger>
           <TabsTrigger
             value="rejected"
             className="h-9 rounded-full px-4 text-sm font-medium text-ink-body data-active:bg-accent-terracotta data-active:text-white data-active:shadow-none"
           >
-            Returned ({proposals.filter((p) => p.status === "rejected").length})
+            {copy.tabs.rejected} ({proposals.filter((p) => p.status === "rejected").length})
           </TabsTrigger>
         </TabsList>
       </Tabs>
@@ -194,7 +188,7 @@ export default function ProposalsPage() {
             onClick={() => void loadProposals()}
             className="rounded-full"
           >
-            Try again
+            {copy.tryAgain}
           </Button>
         </div>
       )}
@@ -209,16 +203,17 @@ export default function ProposalsPage() {
           <CardContent className="space-y-3 py-12">
             <Inbox className="mx-auto size-10 text-accent-terracotta" />
             <h2 className="font-sans text-xl font-semibold text-ink-plum">
-              Nothing waiting in this view
+              {copy.emptyTitle}
             </h2>
             <p className="text-sm text-ink-body">
-              New suggested quotes and payout requests will appear here for group review.
+              {copy.emptyDescription}
             </p>
           </CardContent>
         </Card>
       ) : (
         <div className="space-y-6">
-          {visibleProposals.map((proposal) => {
+          {visibleProposals.map((rawProposal) => {
+            const proposal = localizeProposalContent(rawProposal, locale);
             const quorumPct =
               proposal.approvalsRequired > 0
                 ? Math.min(
@@ -238,14 +233,14 @@ export default function ProposalsPage() {
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                        <span>{proposal.categoryLabel}</span>
+                        <span>{localizeCategoryLabel(proposal.categoryLabel, locale)}</span>
                         <span>·</span>
                         <span>{proposal.orderName}</span>
                         {proposal.quantity && proposal.unitLabel && (
                           <>
                             <span>·</span>
                             <span className="tabular-nums font-medium text-ink-plum">
-                              {proposal.quantity} {proposal.unitLabel}
+                              {proposal.quantity} {localizeUnitLabel(proposal.unitLabel, locale)}
                             </span>
                           </>
                         )}
@@ -261,7 +256,7 @@ export default function ProposalsPage() {
                       variant="outline"
                       className={STATUS_BADGE[proposal.status]}
                     >
-                      {STATUS_TEXT[proposal.status]}
+                      {copy.statusLabels[proposal.status]}
                     </Badge>
                   </div>
                 </CardHeader>
@@ -275,7 +270,7 @@ export default function ProposalsPage() {
                     <div className="grid gap-5 rounded-2xl bg-[#F7EAE1]/40 p-5 sm:grid-cols-3">
                       {proposal.totalCost && (
                         <div>
-                          <p className="text-xs text-muted-foreground">Estimated Cost</p>
+                          <p className="text-xs text-muted-foreground">{copy.estimatedCost}</p>
                           <p className="mt-1 font-sans text-lg font-bold text-ink-plum tabular-nums">
                             {formatInrAmount(proposal.totalCost)}
                           </p>
@@ -283,7 +278,7 @@ export default function ProposalsPage() {
                       )}
                       {proposal.recommendedPrice && (
                         <div>
-                          <p className="text-xs text-muted-foreground">Suggested Price</p>
+                          <p className="text-xs text-muted-foreground">{copy.suggestedPrice}</p>
                           <p className="mt-1 font-sans text-lg font-bold text-ink-plum tabular-nums">
                             {formatInrAmount(proposal.recommendedPrice)}
                           </p>
@@ -291,7 +286,7 @@ export default function ProposalsPage() {
                       )}
                       {proposal.buyerOffer && (
                         <div>
-                          <p className="text-xs text-muted-foreground">Buyer’s Offer</p>
+                          <p className="text-xs text-muted-foreground">{copy.buyerOffer}</p>
                           <p className="mt-1 font-sans text-lg font-bold text-accent-terracotta tabular-nums">
                             {formatInrAmount(proposal.buyerOffer)}
                           </p>
@@ -314,14 +309,17 @@ export default function ProposalsPage() {
                   <div className="grid items-center gap-5 pt-2 md:grid-cols-12">
                     <div className="md:col-span-7">
                       <ProgressMetric
-                        label={`Group replies (${proposal.approvalsReceived} of ${proposal.approvalsRequired} needed)`}
+                        label={copy.repliesProgress(
+                          proposal.approvalsReceived,
+                          proposal.approvalsRequired
+                        )}
                         percent={quorumPct}
                         tone="plum"
                       />
                       <p className="mt-2.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                         <Clock className="size-3.5" />
                         <span>
-                          Open until {formatShortDate(proposal.expiresAt, locale)} · Silence never counts as approval
+                          {copy.openUntil(formatShortDate(proposal.expiresAt, locale))}
                         </span>
                       </p>
                     </div>
@@ -339,7 +337,7 @@ export default function ProposalsPage() {
                             className="h-11 rounded-full border-border-warm px-4 text-ink-plum hover:bg-canvas-peach"
                           >
                             <XCircle className="size-4" />
-                            Request Changes
+                            {copy.requestChanges}
                           </Button>
                           <Button
                             size="lg"
@@ -350,7 +348,7 @@ export default function ProposalsPage() {
                             className="h-11 rounded-full bg-accent-terracotta px-5 text-white hover:opacity-95"
                           >
                             <CheckCircle2 className="size-4" />
-                            {busyId === proposal.id ? "Saving…" : "Approve"}
+                            {busyId === proposal.id ? copy.saving : copy.approve}
                           </Button>
                         </>
                       )}
