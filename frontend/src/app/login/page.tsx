@@ -1,28 +1,21 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { MotionConfig, motion, useReducedMotion } from "framer-motion";
 import {
-  ArrowLeft,
   ArrowRight,
-  CheckCircle2,
-  ClipboardList,
+  ClipboardCheck,
+  Coins,
+  Loader2,
+  Package,
+  Phone,
   ShieldCheck,
-  Sparkles,
-  UserCheck,
+  UserRound,
   Users,
 } from "lucide-react";
-import { UnnatiMark } from "@/components/brand/UnnatiMark";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { cn } from "cn";
 import { apiClient } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import {
@@ -32,7 +25,6 @@ import {
   normalizeRoleKey,
 } from "@/lib/role-access";
 import { useRole } from "@/lib/role-context";
-import { cn } from "cn";
 
 interface DemoAccountSummary {
   memberId: string;
@@ -47,42 +39,59 @@ const FALLBACK_ACCOUNTS: DemoAccountSummary[] = [
     memberId: "22222222-2222-4222-8222-000000000001",
     groupId: "11111111-1111-4111-8111-000000000001",
     role: "leader",
-    displayName: "Sunita Deshmukh (Demo Leader)",
+    displayName: "Group Coordinator (Demo)",
     demoOnly: true,
   },
   {
     memberId: "22222222-2222-4222-8222-000000000002",
     groupId: "11111111-1111-4111-8111-000000000001",
     role: "member",
-    displayName: "Kavita Shinde (Demo Member)",
+    displayName: "SHG Member (Demo)",
     demoOnly: true,
   },
   {
     memberId: "22222222-2222-4222-8222-000000000003",
     groupId: "11111111-1111-4111-8111-000000000001",
     role: "checker",
-    displayName: "Meena Kulkarni (Demo Checker)",
+    displayName: "Quality Checker (Demo)",
     demoOnly: true,
   },
 ];
 
 const ROLE_ORDER: CanonicalRole[] = ["leader", "member", "checker"];
 
-const ROLE_ICONS: Record<CanonicalRole, React.ComponentType<{ className?: string }>> = {
-  leader: UserCheck,
-  member: ClipboardList,
-  checker: ShieldCheck,
+const ROLE_ICONS: Record<
+  CanonicalRole,
+  React.ComponentType<{ className?: string }>
+> = {
+  leader: Users,
+  member: UserRound,
+  checker: ClipboardCheck,
 };
+
+const PILLAR_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
+  orders: Package,
+  distribution: Users,
+  quality: ShieldCheck,
+  payouts: Coins,
+};
+
+const EASE_EDITORIAL = [0.22, 1, 0.36, 1] as const;
 
 export default function DemoLoginPage() {
   const router = useRouter();
+  const prefersReducedMotion = useReducedMotion();
   const { locale } = useI18n();
-  const { role, demoSessionActive, loginWithRole } = useRole();
+  const { role, loginWithRole } = useRole();
   const copy = useMemo(() => getLoginPageCopy(locale), [locale]);
-  const activeRoleKey = normalizeRoleKey(role);
 
-  const [accounts, setAccounts] = useState<DemoAccountSummary[]>(FALLBACK_ACCOUNTS);
-  const [usingFallback, setUsingFallback] = useState(false);
+  const [pickedRole, setPickedRole] = useState<CanonicalRole | null>(null);
+  const selectedRole = pickedRole ?? normalizeRoleKey(role);
+  const [mobileNumber, setMobileNumber] = useState("");
+  const [accounts, setAccounts] =
+    useState<DemoAccountSummary[]>(FALLBACK_ACCOUNTS);
+  const [isRedirecting, setIsRedirecting] = useState(false);
+  const [showLeaderHelp, setShowLeaderHelp] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -98,13 +107,9 @@ export default function DemoLoginPage() {
           demoOnly: acc.demoOnly,
         }));
         setAccounts(normalized);
-        setUsingFallback(false);
       })
       .catch(() => {
-        if (active) {
-          setAccounts(FALLBACK_ACCOUNTS);
-          setUsingFallback(true);
-        }
+        // Keep built-in offline demo accounts cleanly
       });
     return () => {
       active = false;
@@ -121,139 +126,433 @@ export default function DemoLoginPage() {
     return map;
   }, [accounts]);
 
-  const handleSelectRole = (targetRole: CanonicalRole, displayName?: string) => {
-    loginWithRole(targetRole, displayName);
-    const { defaultHome } = getRoleNavigation(targetRole);
+  const handleContinue = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (isRedirecting) return;
+    setIsRedirecting(true);
+
+    const matchedAccount = accountByRole.get(selectedRole);
+    loginWithRole(selectedRole, matchedAccount?.displayName);
+
+    if (typeof window !== "undefined" && mobileNumber.trim()) {
+      try {
+        window.localStorage.setItem("unnati_demo_mobile", mobileNumber.trim());
+      } catch {
+        // Ignore restricted storage errors
+      }
+    }
+
+    const { defaultHome } = getRoleNavigation(selectedRole);
     router.push(defaultHome);
   };
 
+  const fadeUp = (delay = 0) =>
+    prefersReducedMotion
+      ? {}
+      : {
+          initial: { opacity: 0, y: 14 },
+          animate: { opacity: 1, y: 0 },
+          transition: { duration: 0.45, delay, ease: EASE_EDITORIAL },
+        };
+
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
-      <div className="mx-auto max-w-2xl text-center">
-        <div className="inline-flex items-center gap-2 rounded-full border border-border-warm bg-surface-ivory px-3.5 py-1.5 text-xs font-semibold text-ink-plum">
-          <UnnatiMark size={18} />
-          <span>{copy.eyebrow}</span>
-        </div>
+    <MotionConfig reducedMotion="user">
+      <section className="relative flex min-h-[calc(100vh-4.25rem)] flex-col justify-between overflow-x-clip bg-gradient-to-br from-[#FBF4EE] via-[#F7EAE1] to-[#F3DDD0]">
+        {/* Layered warm diagonal/wave backdrop matching editorial reference */}
+        <svg
+          viewBox="0 0 1440 340"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-44 w-full sm:h-60"
+        >
+          <path
+            d="M0,190 C280,105 560,255 920,185 C1150,140 1320,165 1440,195 L1440,340 L0,340 Z"
+            fill="#F3DED1"
+          />
+          <path
+            d="M0,290 C360,248 760,318 1180,275 C1310,262 1390,268 1440,278 L1440,340 L0,340 Z"
+            fill="#FFFBF8"
+            fillOpacity="0.68"
+          />
+        </svg>
 
-        <h1 className="mt-4 font-serif text-3xl font-bold tracking-tight text-ink-plum sm:text-4xl">
-          {copy.pageTitle}
-        </h1>
-        <p className="mt-3 text-base leading-relaxed text-ink-body">
-          {copy.pageSubtitle}
-        </p>
+        {/* Subtle botanical linework stem + corner leaves on bottom-left */}
+        <svg
+          viewBox="0 0 160 220"
+          aria-hidden="true"
+          className="unnati-ambient-float pointer-events-none absolute bottom-10 left-1 hidden h-40 w-28 text-[#BA8C7D]/50 xl:block"
+          fill="none"
+        >
+          <path
+            d="M42,210 C48,155 58,95 96,24"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+          />
+          <path
+            d="M54,158 C34,148 22,130 22,114 C40,118 54,132 54,158 Z"
+            stroke="currentColor"
+            strokeWidth="1.4"
+          />
+          <path
+            d="M66,118 C88,108 106,96 112,76 C92,80 74,94 66,118 Z"
+            stroke="currentColor"
+            strokeWidth="1.4"
+          />
+          <path
+            d="M78,76 C58,64 48,46 50,28 C66,34 78,52 78,76 Z"
+            stroke="currentColor"
+            strokeWidth="1.4"
+          />
+          <path
+            d="M94,34 C112,28 128,18 134,6 C116,6 102,16 94,34 Z"
+            stroke="currentColor"
+            strokeWidth="1.4"
+          />
+        </svg>
 
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-          <Badge
-            variant="outline"
-            className="border-accent-blush bg-accent-blush/20 px-3 py-1 text-xs font-semibold text-ink-plum"
+        <svg
+          viewBox="0 0 110 110"
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-0 left-0 hidden h-20 w-20 text-[#7E9258]/55 sm:block"
+          fill="currentColor"
+        >
+          <path d="M-8,112 C6,80 28,58 58,48 C48,80 24,102 -8,112 Z" />
+          <path
+            d="M14,114 C32,94 56,82 86,82 C66,104 42,114 14,114 Z"
+            fillOpacity="0.65"
+          />
+        </svg>
+
+        <div className="relative z-10 mx-auto grid w-full max-w-7xl flex-1 items-center gap-6 px-4 pt-3 pb-4 sm:px-6 lg:grid-cols-[1.15fr_0.85fr] lg:items-stretch lg:gap-8 lg:px-8 lg:pt-5 lg:pb-0">
+          {/* LEFT EDITORIAL COLUMN */}
+          <div className="flex flex-col justify-between lg:pt-2">
+            <div className="relative z-20 max-w-[540px]">
+              <motion.div {...fadeUp(0)} className="space-y-3">
+                <h1 className="font-serif text-[2.1rem] leading-[1.06] font-bold tracking-tight text-ink-plum sm:text-5xl lg:text-[3.3rem]">
+                  <span className="block">{copy.heroLine1}</span>
+                  <span className="block">{copy.heroLine2}</span>
+                  <span className="block">
+                    <span>{copy.heroLine3Prefix}</span>
+                    <span className="relative inline-block whitespace-nowrap">
+                      {copy.heroHighlight}
+                      <svg
+                        viewBox="0 0 210 18"
+                        fill="none"
+                        aria-hidden="true"
+                        className="pointer-events-none absolute -bottom-1 left-0 h-2.5 w-full text-accent-terracotta sm:-bottom-1.5 sm:h-3"
+                      >
+                        <path
+                          d="M3,11 C55,4 135,3 207,10"
+                          stroke="currentColor"
+                          strokeWidth="4.2"
+                          strokeLinecap="round"
+                          className="unnati-underline-stroke"
+                        />
+                      </svg>
+                    </span>
+                  </span>
+                </h1>
+
+                <p className="max-w-lg text-[15px] leading-relaxed text-ink-body sm:text-base">
+                  {copy.heroSubtitle}
+                </p>
+              </motion.div>
+
+              {/* Four Compact Feature Pillars with Vertical Dividers */}
+              <motion.div
+                {...fadeUp(0.08)}
+                className="mt-5 grid max-w-[405px] grid-cols-4 items-start divide-x divide-border-warm/80"
+              >
+                {copy.pillars.map((pillar) => {
+                  const Icon = PILLAR_ICONS[pillar.id] ?? Package;
+                  return (
+                    <div
+                      key={pillar.id}
+                      className="group flex flex-col items-center px-1.5 text-center transition-transform duration-200 first:pl-0 last:pr-0 hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:px-2.5"
+                    >
+                      <Icon className="size-6 text-accent-terracotta stroke-[1.6] transition-transform duration-200 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100" />
+                      <span className="mt-1.5 text-[11px] leading-tight font-semibold text-ink-plum sm:text-xs">
+                        {pillar.label}
+                      </span>
+                    </div>
+                  );
+                })}
+              </motion.div>
+            </div>
+
+            {/* Grounded Editorial Group Composition (Overlapping gently upward beside pillars) */}
+            <motion.div
+              {...fadeUp(0.14)}
+              className="relative mx-auto mt-4 w-full max-w-[660px] self-end lg:mx-0 lg:-mt-16 xl:-mt-20"
+            >
+              {/* Soft peach organic backdrop arch behind the three women */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute right-2 bottom-2 left-10 top-6 rounded-[58%_42%_46%_54%/64%_46%_54%_36%] bg-[#ECC8B7]/65 sm:top-10 sm:right-6"
+              />
+
+              {/* Hand-drawn cottage + sprout sketch floating behind right shoulder */}
+              <svg
+                viewBox="0 0 210 150"
+                fill="none"
+                aria-hidden="true"
+                className="unnati-ambient-float pointer-events-none absolute -top-2 right-4 hidden h-28 w-40 text-[#A87A6D]/55 sm:block"
+              >
+                <path
+                  d="M20,96 L88,48 L158,92"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M36,86 L36,126 L142,126 L142,84"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M78,126 L78,98 L100,98 L100,126"
+                  stroke="currentColor"
+                  strokeWidth="1.3"
+                />
+                <path
+                  d="M50,104 L66,104 L66,116 L50,116 Z"
+                  stroke="currentColor"
+                  strokeWidth="1.2"
+                />
+                <path
+                  d="M114,104 L128,104 L128,116 L114,116 Z"
+                  stroke="currentColor"
+                  strokeWidth="1.2"
+                />
+                {/* Sprouting stem above cottage */}
+                <path
+                  d="M138,68 C142,46 154,28 172,14"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M148,44 C132,38 124,26 128,14 C140,18 148,30 148,44 Z"
+                  stroke="currentColor"
+                  strokeWidth="1.3"
+                />
+                <path
+                  d="M162,24 C178,20 192,12 198,2 C182,2 168,10 162,24 Z"
+                  stroke="currentColor"
+                  strokeWidth="1.3"
+                />
+              </svg>
+
+              <Image
+                src="/images/shg-login-hero.png"
+                alt={copy.illustrationAlt}
+                width={1376}
+                height={598}
+                priority
+                sizes="(max-width: 1024px) 100vw, 660px"
+                className="relative z-10 h-auto w-full object-contain object-bottom"
+              />
+            </motion.div>
+          </div>
+
+          {/* RIGHT LOGIN CARD */}
+          <motion.div
+            {...fadeUp(0.1)}
+            className="mx-auto w-full max-w-[445px] lg:my-auto lg:pb-4"
           >
-            <Sparkles className="mr-1.5 size-3.5 text-accent-terracotta" />
-            {copy.demoDisclaimerBadge}
-          </Badge>
-          {usingFallback && (
-            <Badge
-              variant="outline"
-              className="border-border-warm bg-surface-ivory px-3 py-1 text-xs text-ink-body"
-            >
-              {copy.offlineFallbackNote}
-            </Badge>
-          )}
-        </div>
-      </div>
-
-      <div className="mt-8 grid gap-5 md:grid-cols-3">
-        {ROLE_ORDER.map((roleKey) => {
-          const cardCopy = copy.roleCards[roleKey];
-          const Icon = ROLE_ICONS[roleKey];
-          const liveAccount = accountByRole.get(roleKey);
-          const isCurrent = demoSessionActive && activeRoleKey === roleKey;
-
-          return (
-            <Card
-              key={roleKey}
-              className={cn(
-                "flex flex-col justify-between rounded-2xl border bg-surface-ivory shadow-none transition-colors",
-                isCurrent
-                  ? "border-accent-terracotta ring-1 ring-accent-terracotta/40"
-                  : "border-border-warm hover:border-accent-terracotta/70"
-              )}
-            >
-              <CardHeader className="space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex size-11 items-center justify-center rounded-2xl border border-border-warm bg-canvas-peach/80 text-accent-terracotta">
-                    <Icon className="size-5" />
-                  </div>
-                  <Badge
-                    variant="outline"
-                    className={cn(
-                      "px-2.5 py-0.5 text-[11px] font-semibold",
-                      isCurrent
-                        ? "border-accent-terracotta/40 bg-accent-blush/25 text-ink-plum"
-                        : "border-border-warm bg-canvas-peach/60 text-ink-body"
-                    )}
+            <div className="rounded-[24px] border border-border-warm/80 bg-surface-ivory p-5 shadow-[0_20px_50px_-18px_rgba(78,26,43,0.16)] sm:px-7 sm:py-6">
+              {/* Centered Welcome Lockup */}
+              <div className="text-center">
+                <div className="flex items-center justify-center gap-2.5 text-xs font-medium tracking-wide text-ink-body sm:text-sm">
+                  <span
+                    className="inline-flex items-center text-accent-terracotta/55"
+                    aria-hidden="true"
                   >
-                    {isCurrent ? copy.activeBadge : cardCopy.workspaceBadge}
-                  </Badge>
+                    <span className="h-px w-8 bg-border-warm" />
+                    <span className="text-[10px] leading-none">→</span>
+                  </span>
+                  <span>{copy.welcomePrefix}</span>
+                  <span
+                    className="inline-flex items-center text-accent-terracotta/55"
+                    aria-hidden="true"
+                  >
+                    <span className="text-[10px] leading-none">←</span>
+                    <span className="h-px w-8 bg-border-warm" />
+                  </span>
                 </div>
 
+                <h2 className="mt-0.5 font-serif text-[2rem] leading-tight font-bold tracking-wider text-ink-plum">
+                  {copy.welcomeBrand}
+                </h2>
+                <p className="mt-1 text-xs text-ink-body sm:text-[13px]">
+                  {copy.welcomeSubtitle}
+                </p>
+              </div>
+
+              <form onSubmit={handleContinue} className="mt-4 space-y-4">
+                {/* Role Selection Radio Group */}
                 <div>
-                  <CardTitle className="font-sans text-xl font-bold text-ink-plum">
-                    {cardCopy.title}
-                  </CardTitle>
-                  <p className="mt-0.5 text-xs font-semibold tracking-wide text-accent-terracotta uppercase">
-                    {cardCopy.subtitle}
-                  </p>
-                </div>
-
-                <CardDescription className="text-sm leading-relaxed text-ink-body">
-                  {cardCopy.description}
-                </CardDescription>
-              </CardHeader>
-
-              <CardContent className="space-y-4 pt-0">
-                {liveAccount?.displayName && (
-                  <div className="flex items-center gap-2 rounded-xl border border-border-warm/80 bg-canvas-peach/50 px-3 py-2 text-xs text-ink-body">
-                    <CheckCircle2 className="size-3.5 shrink-0 text-accent-terracotta" />
-                    <span className="truncate font-medium text-ink-plum">
-                      {liveAccount.displayName}
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span
+                      id="login-role-group-label"
+                      className="text-sm font-bold text-ink-plum"
+                    >
+                      {copy.selectRoleLabel}
+                    </span>
+                    <span className="rounded-full border border-border-warm/70 bg-canvas-peach/60 px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-ink-body">
+                      {copy.activeBadge}: {copy.roleCards[selectedRole].title}
                     </span>
                   </div>
-                )}
 
-                <Button
-                  type="button"
-                  size="lg"
-                  onClick={() =>
-                    handleSelectRole(roleKey, liveAccount?.displayName)
-                  }
-                  className="h-11 w-full rounded-full bg-accent-terracotta text-sm font-semibold text-white hover:bg-ink-plum"
+                  <div
+                    role="radiogroup"
+                    aria-labelledby="login-role-group-label"
+                    className="space-y-2"
+                  >
+                    {ROLE_ORDER.map((roleKey) => {
+                      const cardCopy = copy.roleCards[roleKey];
+                      const Icon = ROLE_ICONS[roleKey];
+                      const isSelected = selectedRole === roleKey;
+
+                      return (
+                        <button
+                          key={roleKey}
+                          type="button"
+                          role="radio"
+                          aria-checked={isSelected}
+                          onClick={() => setPickedRole(roleKey)}
+                          className={cn(
+                            "group flex w-full cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum motion-reduce:transition-none",
+                            isSelected
+                              ? "border-accent-terracotta bg-[#FDF0EA] shadow-[0_2px_10px_-4px_rgba(201,115,109,0.35)]"
+                              : "border-border-warm/80 bg-white/80 hover:border-accent-terracotta/55 hover:bg-canvas-peach/40"
+                          )}
+                        >
+                          <div
+                            className={cn(
+                              "flex size-9.5 shrink-0 items-center justify-center rounded-xl border transition-colors duration-200",
+                              isSelected
+                                ? "border-accent-terracotta/30 bg-white text-accent-terracotta"
+                                : "border-border-warm/70 bg-canvas-peach/50 text-accent-terracotta/85 group-hover:bg-white"
+                            )}
+                          >
+                            <Icon className="size-4.5" />
+                          </div>
+
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[13.5px] leading-snug font-bold text-ink-plum">
+                              {cardCopy.roleLabelFull}
+                            </p>
+                            <p className="mt-0.5 text-xs leading-snug text-ink-body">
+                              {cardCopy.description}
+                            </p>
+                          </div>
+
+                          {/* Custom Accessible Radio Indicator */}
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              "flex size-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors duration-200",
+                              isSelected
+                                ? "border-accent-terracotta"
+                                : "border-[#CBB4A9] group-hover:border-accent-terracotta/70"
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "size-2.5 rounded-full bg-accent-terracotta transition-transform duration-200 motion-reduce:transition-none",
+                                isSelected ? "scale-100" : "scale-0"
+                              )}
+                            />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Optional Mobile Number Input */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="login-mobile-input"
+                      className="text-sm font-bold text-ink-plum"
+                    >
+                      {copy.mobileLabel}
+                    </label>
+                    <span className="text-[11px] font-medium text-muted-foreground">
+                      {copy.mobileOptionalHint}
+                    </span>
+                  </div>
+
+                  <div className="flex h-10.5 items-center gap-2.5 rounded-xl border border-border-warm bg-white px-3.5 transition-all focus-within:border-accent-terracotta focus-within:ring-2 focus-within:ring-accent-terracotta/25">
+                    <Phone
+                      className="size-4 shrink-0 text-accent-terracotta"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="login-mobile-input"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      value={mobileNumber}
+                      onChange={(e) => setMobileNumber(e.target.value)}
+                      placeholder={copy.mobilePlaceholder}
+                      className="h-full w-full bg-transparent text-sm text-ink-plum placeholder:text-muted-foreground focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Full-Width Terracotta Continue CTA */}
+                <button
+                  type="submit"
+                  disabled={isRedirecting}
+                  className="inline-flex h-11.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-accent-terracotta px-6 text-[15px] font-semibold text-white shadow-sm transition-all duration-200 hover:bg-[#B8615B] active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-85 motion-reduce:transition-none motion-reduce:active:scale-100"
                 >
-                  <span>{cardCopy.cta}</span>
-                  <ArrowRight className="ml-1.5 size-4" />
-                </Button>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
+                  {isRedirecting ? (
+                    <>
+                      <Loader2
+                        className="size-4 animate-spin motion-reduce:animate-none"
+                        aria-hidden="true"
+                      />
+                      <span>{copy.continuingCta}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>{copy.continueCta}</span>
+                      <ArrowRight className="size-4" aria-hidden="true" />
+                    </>
+                  )}
+                </button>
+              </form>
 
-      <div className="mt-8 flex flex-col items-center justify-between gap-4 rounded-2xl border border-border-warm bg-surface-ivory px-5 py-4 sm:flex-row">
-        <div className="flex items-center gap-2.5 text-sm text-ink-body">
-          <Users className="size-4 shrink-0 text-accent-terracotta" />
-          <span>{copy.sharedGroupNote}</span>
+              {/* Footer Leader Contact Prompt */}
+              <div className="mt-4 text-center">
+                <p className="text-xs text-ink-body sm:text-[13px]">
+                  <span>{copy.footerPrompt} </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowLeaderHelp((prev) => !prev)}
+                    aria-expanded={showLeaderHelp}
+                    className="cursor-pointer font-semibold text-accent-terracotta underline underline-offset-4 transition-colors hover:text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
+                  >
+                    {copy.footerAction}
+                  </button>
+                </p>
+
+                {showLeaderHelp && (
+                  <p className="mt-2.5 rounded-xl border border-border-warm/80 bg-canvas-peach/65 px-3 py-2 text-xs leading-relaxed text-ink-body">
+                    {copy.footerHelpNote}
+                  </p>
+                )}
+              </div>
+            </div>
+          </motion.div>
         </div>
-
-        <Button
-          variant="outline"
-          size="sm"
-          nativeButton={false}
-          render={<Link href="/" />}
-          className="h-9 shrink-0 rounded-full border-border-warm px-4 text-xs font-semibold text-ink-plum hover:bg-canvas-peach"
-        >
-          <ArrowLeft className="mr-1.5 size-3.5" />
-          {copy.backHome}
-        </Button>
-      </div>
-    </div>
+      </section>
+    </MotionConfig>
   );
 }

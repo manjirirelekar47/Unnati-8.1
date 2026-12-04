@@ -44,6 +44,7 @@ import { LOCALE_OPTIONS, type Locale, useI18n } from "@/lib/i18n";
 import { NAV_GROUP_ORDER } from "@/lib/navigation";
 import {
   canRoleAccessPath,
+  getLoginHeaderTagline,
   getRoleNavigation,
   getRolesForPath,
   getRouteGuardCopy,
@@ -70,6 +71,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const switchCopy = getSwitchAccountCopy(locale);
   const guardCopy = getRouteGuardCopy(locale);
+  const loginHeaderTagline = getLoginHeaderTagline(locale);
   const allowedRoleLabels = getRolesForPath(pathname)
     .map((candidate) => t.roles[toDemoRole(candidate)])
     .join(" / ");
@@ -145,11 +147,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-canvas-peach text-ink-body">
-      {/* Single Sticky Solid Ivory Top Header */}
-      <header className="sticky top-0 z-40 border-b border-border-warm bg-surface-ivory">
+      {/* Single Sticky Top Header */}
+      <header
+        className={cn(
+          "sticky top-0 z-40 transition-colors",
+          isLoginPage
+            ? "border-b border-border-warm/40 bg-[#FBF2EC]/90 backdrop-blur-sm"
+            : "border-b border-border-warm bg-surface-ivory"
+        )}
+      >
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
           {/* Left: Clean Brand Lockup */}
-          <UnnatiLogo />
+          <div className="flex items-center gap-3.5">
+            <UnnatiLogo />
+            {isLoginPage && (
+              <span className="hidden border-l border-border-warm/90 pl-3.5 text-xs leading-snug font-medium text-ink-body sm:inline-block sm:max-w-[185px]">
+                {loginHeaderTagline}
+              </span>
+            )}
+          </div>
 
           {/* Center: Role-Filtered Main Links + Clean "More" Dropdown (hidden on /login) */}
           {!isLoginPage && (
@@ -282,7 +298,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     className={cn(
                       "min-h-9 rounded-full px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:px-3",
                       active
-                        ? "bg-ink-plum text-surface-ivory"
+                        ? isLoginPage
+                          ? "bg-accent-terracotta text-white"
+                          : "bg-ink-plum text-surface-ivory"
                         : "text-ink-plum hover:bg-canvas-peach/70"
                     )}
                   >
@@ -396,7 +414,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <main
         className={cn(
           "min-w-0",
-          isLoginPage ? "pb-12" : "pb-24 md:pb-12",
+          isLoginPage ? "pb-0" : "pb-24 md:pb-12",
           !isHome && !isLoginPage && "mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8"
         )}
       >

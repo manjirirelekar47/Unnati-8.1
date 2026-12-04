@@ -218,97 +218,198 @@ export function getRouteGuardCopy(locale: Locale) {
 export interface RoleLoginCardCopy {
   title: string;
   subtitle: string;
+  roleLabelFull: string;
   description: string;
   cta: string;
   workspaceBadge: string;
 }
 
+export function getLoginHeaderTagline(locale: Locale): string {
+  if (locale === "mr") {
+    return "महिला बचत गटांसाठी एकत्रित कार्यक्षेत्र";
+  }
+  if (locale === "hi") {
+    return "महिला स्वयं सहायता समूहों के लिए साझा कार्यक्षेत्र";
+  }
+  return "A Workspace for Women’s Self-Help Groups";
+}
+
 export function getLoginPageCopy(locale: Locale) {
   if (locale === "mr") {
     return {
+      workspaceHeaderTagline: "महिला बचत गटांसाठी एकत्रित कार्यक्षेत्र",
+      heroLine1: "एकत्र काम करू,",
+      heroLine2: "प्रगती साधू आणि",
+      heroLine3Prefix: "कमाऊ ",
+      heroHighlight: "योग्य मोबदला.",
+      heroSubtitle:
+        "ऑर्डर्सचे नियोजन करा, कामाचे वाटप करा, गुणवत्ता राखा आणि पारदर्शक मोबदला मिळवा — सर्व काही एकाच ठिकाणी.",
+      pillars: [
+        { id: "orders", label: "ऑर्डर्स" },
+        { id: "distribution", label: "काम वाटप" },
+        { id: "quality", label: "गुणवत्ता तपासणी" },
+        { id: "payouts", label: "मोबदला" },
+      ],
+      illustrationAlt:
+        "तीन बचत गट महिला लॅपटॉपसमोर ऑर्डर, कापड, मसाल्याच्या बरण्या आणि हस्तकलेच्या टोपलीसोबत काम करताना",
+      welcomePrefix: "स्वागत आहे",
+      welcomeBrand: "उन्नती",
+      welcomeSubtitle: "तुमच्या गट कार्यक्षेत्रात पुढे जा",
+      selectRoleLabel: "तुमची भूमिका निवडा",
+      mobileLabel: "मोबाईल नंबर",
+      mobileOptionalHint: "डेमोसाठी ऐच्छिक",
+      mobilePlaceholder: "तुमचा मोबाईल नंबर टाका",
+      continueCta: "पुढे जा",
+      continuingCta: "कार्यक्षेत्र उघडत आहे...",
+      footerPrompt: "उन्नतीवर नवीन आहात?",
+      footerAction: "तुमच्या गट प्रमुखांशी संपर्क साधा",
+      footerHelpNote:
+        "डेमो माहिती: येथे सर्व तीन भूमिका पासवर्डशिवाय तयार आहेत — वर कोणतीही भूमिका निवडा आणि 'पुढे जा' दाबा.",
       eyebrow: "सामायिक गट कार्यक्षेत्र • डेमो प्रवेश",
       pageTitle: "उन्नती डेमो लॉगिन",
       pageSubtitle:
         "एकाच थेट बचत गट ऑर्डरवर काम पाहण्यासाठी कोणतीही भूमिका निवडा. सर्व खाती काल्पनिक डेमो लॉगिन आहेत — पासवर्डची गरज नाही.",
-      demoDisclaimerBadge: "फक्त डेमो खाती • पासवर्ड लागत नाही",
-      activeBadge: "सध्या निवडलेली भूमिका",
-      sharedGroupNote: "सर्व भूमिका एकाच थेट बचत गटाचा डेटा (Sahajeevan SHG) वापरतात.",
+      demoDisclaimerBadge: "काल्पनिक डेमो लॉगिन • पासवर्ड लागत नाही",
+      activeBadge: "सध्या निवडलेली",
+      sharedGroupNote: "सर्व भूमिका एकाच थेट बचत गटाचा डेटा वापरतात.",
       backHome: "मुख्यपृष्ठावर जा",
-      offlineFallbackNote: "डेमो खात्यांची स्थानिक यादी वापरत आहे.",
+      offlineFallbackNote: "स्थानिक डेमो खाती वापरली आहेत.",
       roleCards: {
         leader: {
           title: "प्रमुख",
           subtitle: "गट समन्वयक",
+          roleLabelFull: "प्रमुख (गट समन्वयक)",
           description:
-            "थोक ऑर्डर्स, खर्च हिशोब, काम वाटप, प्रस्ताव आणि मोबदला मंजुरी सांभाळतात.",
+            "ऑर्डर्स, खर्च हिशोब, काम वाटप, प्रस्ताव आणि मोबदला सांभाळा",
           cta: "प्रमुख म्हणून पुढे जा",
-          workspaceBadge: "ऑर्डर्स कार्यक्षेत्र",
+          workspaceBadge: "ऑर्डर्स",
         },
         member: {
           title: "सदस्य",
           subtitle: "बचत गट उत्पादक",
+          roleLabelFull: "सदस्य (बचत गट उत्पादक)",
           description:
-            "आवाज किंवा बटणांद्वारे काम नोंदवतात, मोबदल्याचे टप्पे पाहतात आणि YES 1 / NO 2 उत्तर देतात.",
+            "तुमचे काम नोंदवा, प्रगती पहा आणि तुमची कमाई तपासा",
           cta: "सदस्य म्हणून पुढे जा",
-          workspaceBadge: "कामाची नोंद कार्यक्षेत्र",
+          workspaceBadge: "कामाची नोंद",
         },
         checker: {
           title: "गुणवत्ता तपासणीस",
           subtitle: "पाठवण्यापूर्वी तपासणी",
+          roleLabelFull: "गुणवत्ता तपासणीस (तपासणी प्रमुख)",
           description:
-            "तयार बॅच तपासतात, A / B / नकार ग्रेड देतात आणि माल पाठवण्याची तयारी तपासतात.",
+            "तयार वस्तू तपासा, गुणवत्ता ग्रेड द्या आणि पाठवण्याची तयारी पक्की करा",
           cta: "तपासणीस म्हणून पुढे जा",
-          workspaceBadge: "गुणवत्ता कार्यक्षेत्र",
+          workspaceBadge: "गुणवत्ता",
         },
       } as Record<CanonicalRole, RoleLoginCardCopy>,
     };
   }
   if (locale === "hi") {
     return {
+      workspaceHeaderTagline: "महिला स्वयं सहायता समूहों के लिए साझा कार्यक्षेत्र",
+      heroLine1: "साथ मिलकर काम करें,",
+      heroLine2: "आगे बढ़ें और",
+      heroLine3Prefix: "पाएं ",
+      heroHighlight: "उचित कमाई.",
+      heroSubtitle:
+        "ऑर्डर की योजना बनाएं, काम व्यवस्थित करें, गुणवत्ता सुनिश्चित करें और पारदर्शी भुगतान पाएं — सब कुछ एक ही स्थान पर।",
+      pillars: [
+        { id: "orders", label: "ऑर्डर" },
+        { id: "distribution", label: "कार्य बंटवारा" },
+        { id: "quality", label: "गुणवत्ता जांच" },
+        { id: "payouts", label: "भुगतान" },
+      ],
+      illustrationAlt:
+        "लैपटॉप के सामने फोल्ड किए कपड़े, अचार जार और बुनी हुई टोकरी के साथ काम करती तीन स्वयं सहायता समूह की महिलाएं",
+      welcomePrefix: "आपका स्वागत है",
+      welcomeBrand: "उन्नति",
+      welcomeSubtitle: "अपने समूह कार्यक्षेत्र में आगे बढ़ें",
+      selectRoleLabel: "अपनी भूमिका चुनें",
+      mobileLabel: "मोबाइल नंबर",
+      mobileOptionalHint: "डेमो में वैकल्पिक",
+      mobilePlaceholder: "अपना मोबाइल नंबर दर्ज करें",
+      continueCta: "जारी रखें",
+      continuingCta: "कार्यक्षेत्र खुल रहा है...",
+      footerPrompt: "उन्नति पर नए हैं?",
+      footerAction: "अपने समूह प्रमुख से संपर्क करें",
+      footerHelpNote:
+        "डेमो नोट: डेमो मोड में सभी तीन भूमिकाएं बिना पासवर्ड के उपलब्ध हैं — कोई भी भूमिका चुनें और जारी रखें।",
       eyebrow: "साझा समूह कार्यक्षेत्र • डेमो प्रवेश",
       pageTitle: "उन्नति डेमो लॉगिन",
       pageSubtitle:
         "एक ही लाइव स्वयं सहायता समूह ऑर्डर डेटा देखने के लिए अपनी भूमिका चुनें। सभी खाते काल्पनिक डेमो लॉगिन हैं — पासवर्ड की आवश्यकता नहीं है।",
-      demoDisclaimerBadge: "केवल डेमो खाते • पासवर्ड जरूरी नहीं",
-      activeBadge: "वर्तमान में सक्रिय भूमिका",
-      sharedGroupNote: "तीनों भूमिकाएं एक ही लाइव समूह डेटा (Sahajeevan SHG) साझा करती हैं।",
+      demoDisclaimerBadge: "काल्पनिक डेमो लॉगिन • पासवर्ड जरूरी नहीं",
+      activeBadge: "सक्रिय भूमिका",
+      sharedGroupNote: "तीनों भूमिकाएं एक ही लाइव समूह डेटा साझा करती हैं।",
       backHome: "होम पेज पर लौटें",
       offlineFallbackNote: "ऑफलाइन डेमो खातों की सूची उपयोग की जा रही है।",
       roleCards: {
         leader: {
           title: "प्रमुख",
           subtitle: "समूह समन्वयक",
+          roleLabelFull: "प्रमुख (समूह समन्वयक)",
           description:
-            "थोक ऑर्डर, लागत, कार्य बंटवारा, प्रस्ताव और भुगतान स्वीकृतियों का प्रबंधन करती हैं।",
+            "ऑर्डर, लागत, कार्य बंटवारा, प्रस्ताव और भुगतान की देखरेख करें",
           cta: "प्रमुख के रूप में जारी रखें",
-          workspaceBadge: "ऑर्डर कार्यक्षेत्र",
+          workspaceBadge: "ऑर्डर",
         },
         member: {
           title: "सदस्य",
           subtitle: "समूह उत्पादक",
+          roleLabelFull: "सदस्य (समूह उत्पादक)",
           description:
-            "आवाज़ या कीपैड से काम दर्ज करती हैं, अपना भुगतान विवरण देखती हैं और YES 1 / NO 2 जवाब देती हैं।",
+            "अपना काम दर्ज करें, प्रगति देखें और अपनी कमाई जांचें",
           cta: "सदस्य के रूप में जारी रखें",
-          workspaceBadge: "कार्य लॉग कार्यक्षेत्र",
+          workspaceBadge: "कार्य लॉग",
         },
         checker: {
           title: "गुणवत्ता निरीक्षक",
           subtitle: "डिस्पैच-पूर्व जांच",
+          roleLabelFull: "गुणवत्ता निरीक्षक (डिस्पैच जांच)",
           description:
-            "बैच की जांच करती हैं, A / B / अस्वीकृत ग्रेड देती हैं और ऑर्डर की तैयारी ट्रैक करती हैं।",
+            "तैयार उत्पादों की जांच करें, गुणवत्ता ग्रेड दें और डिस्पैच तैयारी पक्की करें",
           cta: "निरीक्षक के रूप में जारी रखें",
-          workspaceBadge: "गुणवत्ता कार्यक्षेत्र",
+          workspaceBadge: "गुणवत्ता",
         },
       } as Record<CanonicalRole, RoleLoginCardCopy>,
     };
   }
   return {
+    workspaceHeaderTagline: "A Workspace for Women’s Self-Help Groups",
+    heroLine1: "Together We",
+    heroLine2: "Work, Grow",
+    heroLine3Prefix: "and Earn ",
+    heroHighlight: "Fairly.",
+    heroSubtitle:
+      "Plan orders, organise work, ensure quality and get transparent payouts — all in one place.",
+    pillars: [
+      { id: "orders", label: "Orders" },
+      { id: "distribution", label: "Work Distribution" },
+      { id: "quality", label: "Quality Check" },
+      { id: "payouts", label: "Payouts" },
+    ],
+    illustrationAlt:
+      "Three Self-Help Group women collaborating around a laptop with folded handloom textiles, glass spice jars, and a woven basket",
+    welcomePrefix: "Welcome to",
+    welcomeBrand: "UNNATI",
+    welcomeSubtitle: "Continue to your group workspace",
+    selectRoleLabel: "Select your role",
+    mobileLabel: "Mobile Number",
+    mobileOptionalHint: "Optional in demo",
+    mobilePlaceholder: "Enter your mobile number",
+    continueCta: "Continue",
+    continuingCta: "Opening workspace...",
+    footerPrompt: "New to UNNATI?",
+    footerAction: "Contact your group leader",
+    footerHelpNote:
+      "Demo note: All three fictional demo accounts open immediately without a password — pick any role above and press Continue.",
     eyebrow: "Shared SHG Workspace • Demo Sign-In",
     pageTitle: "UNNATI Demo Login",
     pageSubtitle:
       "Choose a role in one click to explore the same live group data through that role’s focused workspace. These are fictional demo accounts — no real password required.",
     demoDisclaimerBadge: "Fictional Demo Logins • No Password Required",
-    activeBadge: "Currently Active",
+    activeBadge: "Active",
     sharedGroupNote:
       "All three roles share the same live SHG order, proposal, work-log, and payout records.",
     backHome: "Explore Home Overview",
@@ -317,26 +418,28 @@ export function getLoginPageCopy(locale: Locale) {
       leader: {
         title: "Leader",
         subtitle: "Group Coordinator",
+        roleLabelFull: "Leader (Group Coordinator)",
         description:
-          "Manages orders, costing, allocation, proposals, and payout approvals.",
+          "Oversee orders, costing, work allocation, proposals and payouts",
         cta: "Continue as Leader",
-        workspaceBadge: "Opens Orders",
+        workspaceBadge: "Orders",
       },
       member: {
         title: "Member",
         subtitle: "SHG Contributor",
-        description:
-          "Logs work by voice or keypad, checks her payout stepper, and replies YES 1 / NO 2.",
+        roleLabelFull: "Member (SHG Contributor)",
+        description: "Log your work, track progress and view your earnings",
         cta: "Continue as Member",
-        workspaceBadge: "Opens Work Log",
+        workspaceBadge: "Work Log",
       },
       checker: {
         title: "Quality Checker",
         subtitle: "Pre-Dispatch Inspector",
+        roleLabelFull: "Quality Checker (Pre-Dispatch Inspector)",
         description:
-          "Inspects batches, grades A / B / Reject, and tracks order readiness.",
+          "Inspect finished products, grade quality and confirm dispatch readiness",
         cta: "Continue as Quality Checker",
-        workspaceBadge: "Opens Quality",
+        workspaceBadge: "Quality",
       },
     } as Record<CanonicalRole, RoleLoginCardCopy>,
   };
