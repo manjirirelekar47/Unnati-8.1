@@ -2,12 +2,25 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertCircle,
   AlertTriangle,
   CheckCircle2,
+  ClipboardCheck,
+  Lock,
+  Minus,
+  Plus,
   RefreshCw,
+  Send,
+  ShieldAlert,
   ShieldCheck,
+  Tag,
+  Unlock,
+  Volume2,
+  VolumeX,
+  Wrench,
+  XCircle,
 } from "lucide-react";
+import { EditorialCard } from "@/components/design-system/EditorialCard";
+import { ProgressMetric } from "@/components/design-system/ProgressMetric";
 import { OfflineQueueBanner } from "@/components/offline/OfflineQueueBanner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,511 +38,1150 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { apiClient } from "@/lib/api";
-import { EXECUTION_COPY } from "@/lib/execution-i18n";
-import { formatTimeAgoOrClock } from "@/lib/format";
-import { useI18n } from "@/lib/i18n";
+import { Separator } from "@/components/ui/separator";
+import { apiClient, isMockModeEnabled } from "@/lib/api";
+import { LOCALE_OPTIONS, type Locale, useI18n } from "@/lib/i18n";
+import { MOCK_ORDERS, MOCK_READINESS } from "@/lib/mock-data";
 import { buildIdempotencyKey, enqueueOfflineItem } from "@/lib/offline-queue";
+import {
+  buildQualityVerdictReadback,
+  DEFECT_CATEGORY_TAGS,
+  evaluateQualityGate,
+  QUALITY_COPY,
+  type CheckpointStage,
+  type DefectSeverity,
+} from "@/lib/quality-inspection";
 import { useRole } from "@/lib/role-context";
-import type {
-  Order,
-  OrderReadiness,
-  QualityCheck,
-  QualityInspectionRecord,
-} from "@/types/api";
+import type { Order, QualityCheck } from "@/types/api";
+
+interface OrderInspectionDraft {
+  stage: CheckpointStage;
+  checklist: QualityCheck[];
+  accepted: number;
+  rework: number;
+  rejected: number;
+  defectTags: string[];
+  severity: DefectSeverity;
+  notes: string;
+}
+
+interface RecordedInspectionEntry {
+  id: string;
+  orderTitle: string;
+  stage: CheckpointStage;
+  accepted: number;
+  rework: number;
+  rejected: number;
+  gatePassed: boolean;
+  defectTags: string[];
+  queuedOffline: boolean;
+  timestamp: string;
+}
+
+const VOICE_LOCALE_MAP: Record<Locale, string> = {
+  mr: "mr-IN",
+  hi: "hi-IN",
+  en: "en-IN",
+};
+
+function getBatchInfo(order: Order): { batchQty: number; unitLabel: string } {
+  const readiness = MOCK_READINESS[order.id];
+  const itemQty = order.items.reduce((sum, it) => sum + it.quantity, 0);
+  const batchQty = readiness?.ordered_quantity ?? (itemQty > 0 ? itemQty : 100);
+  const unitLabel = order.items[0]?.unit.label ?? "units";
+  return { batchQty, unitLabel };
+}
+
+function buildInitialDraft(order: Order): OrderInspectionDraft {
+  const readiness = MOCK_READINESS[order.id];
+  const checklist = order.items.flatMap((it) => it.qualityChecklist);
+  const { batchQty } = getBatchInfo(order);
+
+  const accepted = readiness
+    ? readiness.accepted_quantity
+    : order.qualityPassed
+    ? batchQty
+    : 0;
+  const rework = readiness ? readiness.rework_quantity : 0;
+  const rejected = readiness ? readiness.rejected_quantity : 0;
+
+  return {
+    stage: "before_dispatch",
+    checklist: checklist.map((c) => ({ ...c })),
+    accepted,
+    rework,
+    rejected,
+    defectTags: rework > 0 ? ["label_missing"] : [],
+    severity: rework > 0 ? "minor" : "minor",
+    notes:
+      rework > 0
+        ? "6 jars need fresh batch-date label before dispatch."
+        : "",
+  };
+}
+
+function buildInitialDraftMap(
+  orders: Order[]
+): Record<string, OrderInspectionDraft> {
+  const map: Record<string, OrderInspectionDraft> = {};
+  for (const order of orders) {
+    map[order.id] = buildInitialDraft(order);
+  }
+  return map;
+}
 
 export default function QualityPage() {
-  const { locale } = useI18n();
+  const { locale, setLocale } = useI18n();
   const { role } = useRole();
-  const copy = EXECUTION_COPY[locale];
+  const copy = QUALITY_COPY[locale];
 
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [selectedOrderId, setSelectedOrderId] = useState<string>("");
-  const [readiness, setReadiness] = useState<OrderReadiness | null>(null);
-  const [inspections, setInspections] = useState<QualityInspectionRecord[]>([]);
-  const [checklist, setChecklist] = useState<QualityCheck[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [submitting, setSubmitting] = useState<boolean>(false);
+  const [orders, setOrders] = useState<Order[]>(MOCK_ORDERS);
+  const [selectedOrderId, setSelectedOrderId] = useState<string>(MOCK_ORDERS[0].id);
+  const [drafts, setDrafts] = useState<Record<string, OrderInspectionDraft>>(() =>
+    buildInitialDraftMap(MOCK_ORDERS)
+  );
+  const [history, setHistory] = useState<RecordedInspectionEntry[]>([]);
+
   const [simulatedOffline, setSimulatedOffline] = useState<boolean>(false);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [browserOnline, setBrowserOnline] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [submitting, setSubmitting] = useState<boolean>(false);
+  const [speaking, setSpeaking] = useState<boolean>(false);
+  const [ttsNotice, setTtsNotice] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{
+    kind: "passed" | "blocked" | "offline" | "error";
+    text: string;
+  } | null>(null);
 
-  const [inspectorName, setInspectorName] = useState<string>(
-    "Sunita Tai (Quality Checker)"
-  );
-  const [acceptedQty, setAcceptedQty] = useState<string>("20");
-  const [reworkQty, setReworkQty] = useState<string>("0");
-  const [rejectedQty, setRejectedQty] = useState<string>("0");
-  const [notes, setNotes] = useState<string>("");
-
-  const selectedOrder = useMemo(
-    () => orders.find((o) => o.id === selectedOrderId) ?? orders[0] ?? null,
-    [orders, selectedOrderId]
-  );
-
-  const syncChecklistFromOrder = (order: Order | null) => {
-    const checks =
-      order?.items.flatMap((it) => it.qualityChecklist) ?? [];
-    setChecklist(checks.map((c) => ({ ...c, passed: Boolean(c.passed) })));
-  };
-
-  const loadQualityContext = useCallback(
-    async (orderId?: string) => {
-      setLoading(true);
-      setErrorMessage(null);
-      try {
-        const orderList = await apiClient.listOrders({ role, locale });
-        setOrders(orderList);
-        const resolvedId = orderId || selectedOrderId || orderList[0]?.id || "";
-        const targetOrder =
-          orderList.find((o) => o.id === resolvedId) ?? orderList[0] ?? null;
-        syncChecklistFromOrder(targetOrder);
-        if (resolvedId) {
-          setSelectedOrderId(resolvedId);
-          const [orderReadiness, history] = await Promise.all([
-            apiClient.getOrderReadiness(resolvedId, { role, locale }),
-            apiClient.listQualityInspections(resolvedId, { role, locale }),
-          ]);
-          setReadiness(orderReadiness);
-          setInspections(history);
-        }
-      } catch (err) {
-        setErrorMessage(
-          err instanceof Error ? err.message : "Could not load quality inspections."
-        );
-      } finally {
-        setLoading(false);
+  useEffect(() => {
+    const syncOnline = () => {
+      if (typeof navigator !== "undefined") {
+        setBrowserOnline(navigator.onLine);
       }
-    },
-    [locale, role, selectedOrderId]
-  );
+    };
+    syncOnline();
+    window.addEventListener("online", syncOnline);
+    window.addEventListener("offline", syncOnline);
+    return () => {
+      window.removeEventListener("online", syncOnline);
+      window.removeEventListener("offline", syncOnline);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
-    const init = async () => {
-      try {
-        const orderList = await apiClient.listOrders({ role, locale });
-        if (!active) return;
-        setOrders(orderList);
-        const first = orderList[0] ?? null;
-        syncChecklistFromOrder(first);
-        if (first) {
-          setSelectedOrderId(first.id);
-          const [orderReadiness, history] = await Promise.all([
-            apiClient.getOrderReadiness(first.id, { role, locale }),
-            apiClient.listQualityInspections(first.id, { role, locale }),
-          ]);
-          if (!active) return;
-          setReadiness(orderReadiness);
-          setInspections(history);
-        }
-      } catch (err) {
-        if (!active) return;
-        setErrorMessage(
-          err instanceof Error ? err.message : "Could not load quality inspections."
+    apiClient
+      .listOrders({ role, locale })
+      .then((fetched) => {
+        if (!active || fetched.length === 0) return;
+        setOrders(fetched);
+        setSelectedOrderId((prev) =>
+          fetched.some((o) => o.id === prev) ? prev : fetched[0].id
         );
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-    void init();
+        setDrafts((prev) => {
+          const base = buildInitialDraftMap(fetched);
+          const merged: Record<string, OrderInspectionDraft> = {};
+          for (const ord of fetched) {
+            merged[ord.id] = prev[ord.id] ?? base[ord.id];
+          }
+          return merged;
+        });
+      })
+      .catch(() => {
+        // Keep seeded MOCK_ORDERS cleanly if backend is offline
+      });
     return () => {
       active = false;
     };
   }, [locale, role]);
 
-  const handleToggleCheck = (checkId: string) => {
-    setChecklist((prev) =>
-      prev.map((item) =>
-        item.id === checkId ? { ...item, passed: !item.passed } : item
-      )
-    );
+  const handleRefresh = useCallback(async () => {
+    setLoading(true);
+    try {
+      const fetched = await apiClient.listOrders({ role, locale });
+      if (fetched.length > 0) {
+        setOrders(fetched);
+        setSelectedOrderId((prev) =>
+          fetched.some((o) => o.id === prev) ? prev : fetched[0].id
+        );
+      }
+    } catch {
+      // Keep local orders
+    } finally {
+      setLoading(false);
+    }
+  }, [locale, role]);
+
+  const effectiveOffline = simulatedOffline || !browserOnline;
+
+  const selectedOrder = useMemo(
+    () => orders.find((o) => o.id === selectedOrderId) ?? orders[0],
+    [orders, selectedOrderId]
+  );
+
+  const activeDraft: OrderInspectionDraft = useMemo(() => {
+    if (!selectedOrder) {
+      return {
+        stage: "before_dispatch",
+        checklist: [],
+        accepted: 0,
+        rework: 0,
+        rejected: 0,
+        defectTags: [],
+        severity: "minor",
+        notes: "",
+      };
+    }
+    return drafts[selectedOrder.id] ?? buildInitialDraft(selectedOrder);
+  }, [drafts, selectedOrder]);
+
+  const { batchQty, unitLabel } = useMemo(
+    () =>
+      selectedOrder
+        ? getBatchInfo(selectedOrder)
+        : { batchQty: 100, unitLabel: "units" },
+    [selectedOrder]
+  );
+
+  const evaluation = useMemo(
+    () =>
+      evaluateQualityGate({
+        batchQuantity: batchQty,
+        accepted: activeDraft.accepted,
+        rework: activeDraft.rework,
+        rejected: activeDraft.rejected,
+        checklist: activeDraft.checklist,
+        locale,
+      }),
+    [activeDraft, batchQty, locale]
+  );
+
+  const verdictSentence = useMemo(
+    () =>
+      buildQualityVerdictReadback({
+        orderTitle: selectedOrder?.title ?? "SHG Order",
+        unitLabel,
+        evaluation,
+        locale,
+      }),
+    [evaluation, locale, selectedOrder?.title, unitLabel]
+  );
+
+  const updateDraft = (patch: Partial<OrderInspectionDraft>) => {
+    if (!selectedOrder) return;
+    setFeedback(null);
+    setDrafts((prev) => ({
+      ...prev,
+      [selectedOrder.id]: {
+        ...(prev[selectedOrder.id] ?? activeDraft),
+        ...patch,
+      },
+    }));
   };
 
-  const allRequiredPassed = checklist
-    .filter((c) => c.required)
-    .every((c) => Boolean(c.passed));
+  const adjustCounter = (
+    field: "accepted" | "rework" | "rejected",
+    delta: number
+  ) => {
+    const nextVal = Math.max(0, activeDraft[field] + delta);
+    updateDraft({ [field]: nextVal });
+  };
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setErrorMessage(null);
-    setStatusMessage(null);
-    if (!selectedOrder) return;
+  const handleToggleChecklistItem = (checkId: string, passed: boolean) => {
+    updateDraft({
+      checklist: activeDraft.checklist.map((item) =>
+        item.id === checkId ? { ...item, passed } : item
+      ),
+    });
+  };
 
-    const accepted = Number.parseInt(acceptedQty, 10) || 0;
-    const rework = Number.parseInt(reworkQty, 10) || 0;
-    const rejected = Number.parseInt(rejectedQty, 10) || 0;
-    if (accepted < 0 || rework < 0 || rejected < 0 || accepted + rework + rejected <= 0) {
-      setErrorMessage(copy.quality.validationError);
+  const handleMarkAllRequiredPassed = () => {
+    updateDraft({
+      checklist: activeDraft.checklist.map((item) =>
+        item.required ? { ...item, passed: true } : item
+      ),
+    });
+  };
+
+  const handleFillRemainingAccepted = () => {
+    const usedNonAccepted = activeDraft.rework + activeDraft.rejected;
+    const nextAccepted = Math.max(0, batchQty - usedNonAccepted);
+    updateDraft({ accepted: nextAccepted });
+  };
+
+  const toggleDefectTag = (tagId: string, defaultSeverity: DefectSeverity) => {
+    const exists = activeDraft.defectTags.includes(tagId);
+    const nextTags = exists
+      ? activeDraft.defectTags.filter((id) => id !== tagId)
+      : [...activeDraft.defectTags, tagId];
+    updateDraft({
+      defectTags: nextTags,
+      severity: !exists ? defaultSeverity : activeDraft.severity,
+    });
+  };
+
+  const handleSpeakVerdict = () => {
+    setTtsNotice(null);
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      setTtsNotice(copy.ttsUnavailable);
       return;
     }
 
-    const passed = allRequiredPassed && rework === 0 && rejected === 0;
+    const synth = window.speechSynthesis;
+    if (speaking) {
+      synth.cancel();
+      setSpeaking(false);
+      return;
+    }
+
+    try {
+      synth.cancel();
+      const utterance = new SpeechSynthesisUtterance(verdictSentence);
+      const targetLang = VOICE_LOCALE_MAP[locale];
+      utterance.lang = targetLang;
+      utterance.rate = 0.95;
+
+      const voices = synth.getVoices();
+      const match =
+        voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase()) ??
+        voices.find((v) => v.lang.toLowerCase().startsWith(locale));
+      if (match) {
+        utterance.voice = match;
+      }
+
+      utterance.onstart = () => setSpeaking(true);
+      utterance.onend = () => setSpeaking(false);
+      utterance.onerror = () => {
+        setSpeaking(false);
+        setTtsNotice(copy.ttsUnavailable);
+      };
+
+      setSpeaking(true);
+      synth.speak(utterance);
+    } catch {
+      setSpeaking(false);
+      setTtsNotice(copy.ttsUnavailable);
+    }
+  };
+
+  const handleSubmitInspection = async () => {
+    if (!selectedOrder) return;
+    setFeedback(null);
+
+    if (!evaluation.reconciliation.isValid) {
+      setFeedback({ kind: "error", text: copy.invalidBatchMsg });
+      return;
+    }
+
+    const defectLabel =
+      activeDraft.defectTags.length > 0
+        ? activeDraft.defectTags.join(", ")
+        : activeDraft.rework > 0 || activeDraft.rejected > 0
+        ? "quality_issue"
+        : undefined;
+
     const payload = {
-      orderId: selectedOrder.id,
-      inspectorName: inspectorName.trim() || "Quality Checker",
-      acceptedQuantity: accepted,
-      reworkQuantity: rework,
-      rejectedQuantity: rejected,
-      checklist,
-      notes: notes.trim() || undefined,
-      passed,
+      checkpointStage: activeDraft.stage,
+      checklistItemId: activeDraft.checklist[0]?.id,
+      label: `${selectedOrder.title} (${copy.stages[activeDraft.stage]})`,
+      acceptedQuantity: activeDraft.accepted,
+      reworkQuantity: activeDraft.rework,
+      rejectedQuantity: activeDraft.rejected,
+      defectType: defectLabel,
+      severity: activeDraft.severity,
+      notes: activeDraft.notes.trim() || undefined,
     };
 
-    const isOffline =
-      simulatedOffline ||
-      (typeof navigator !== "undefined" && !navigator.onLine);
+    const endpoint = `/api/orders/${selectedOrder.id}/quality-checks`;
+    const idempotencyKey = buildIdempotencyKey(
+      "work_log",
+      selectedOrder.id,
+      { ...payload, slot: new Date().toISOString().slice(0, 16) }
+    );
+
+    const recordEntry = (queuedOffline: boolean) => {
+      setHistory((prev) => [
+        {
+          id: `${idempotencyKey}-${Date.now()}`,
+          orderTitle: selectedOrder.title,
+          stage: activeDraft.stage,
+          accepted: activeDraft.accepted,
+          rework: activeDraft.rework,
+          rejected: activeDraft.rejected,
+          gatePassed: evaluation.dispatchReady,
+          defectTags: activeDraft.defectTags,
+          queuedOffline,
+          timestamp: new Date().toLocaleTimeString(),
+        },
+        ...prev,
+      ]);
+    };
 
     setSubmitting(true);
     try {
-      if (isOffline) {
-        const key = buildIdempotencyKey("quality_inspection", selectedOrder.id, {
-          ...payload,
-          bucket: Math.floor(Date.now() / 1000),
-        });
+      if (effectiveOffline) {
         await enqueueOfflineItem({
-          actionType: "quality_inspection",
-          endpoint: "/api/quality/inspections",
+          actionType: "work_log",
+          endpoint,
+          method: "POST",
           payload,
-          idempotencyKey: key,
+          idempotencyKey,
         });
-        setStatusMessage(copy.quality.queuedOffline);
-        setNotes("");
+        recordEntry(true);
+        setFeedback({ kind: "offline", text: copy.savedOfflineMsg });
         return;
       }
 
-      await apiClient.submitQualityInspection(payload, { role, locale });
-      setStatusMessage(copy.quality.recordedSuccess);
-      setNotes("");
-      await loadQualityContext(selectedOrder.id);
-    } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : "Could not save inspection."
-      );
+      if (!isMockModeEnabled()) {
+        try {
+          await apiClient.post(endpoint, payload, {
+            role,
+            locale,
+            idempotencyKey,
+            timeoutMs: 8000,
+          });
+          recordEntry(false);
+          setFeedback({
+            kind: evaluation.dispatchReady ? "passed" : "blocked",
+            text: copy.savedOnlineMsg,
+          });
+          return;
+        } catch {
+          // Queue offline seamlessly if live request fails
+          await enqueueOfflineItem({
+            actionType: "work_log",
+            endpoint,
+            method: "POST",
+            payload,
+            idempotencyKey,
+          });
+          recordEntry(true);
+          setFeedback({ kind: "offline", text: copy.savedOfflineMsg });
+          return;
+        }
+      }
+
+      recordEntry(false);
+      setFeedback({
+        kind: evaluation.dispatchReady ? "passed" : "blocked",
+        text: copy.savedOnlineMsg,
+      });
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-border-warm bg-surface-ivory text-accent-terracotta">
-            <ShieldCheck className="size-6" />
-          </div>
-          <div>
-            <h1 className="font-sans text-2xl font-bold tracking-tight text-ink-plum sm:text-3xl">
-              {copy.quality.title}
-            </h1>
-            <p className="mt-1 max-w-2xl text-sm text-ink-body">
-              {copy.quality.subtitle}
-            </p>
-          </div>
+    <div className="space-y-6">
+      {/* Header + Language Switcher */}
+      <section className="flex flex-col gap-4 rounded-2xl border border-border-warm bg-surface-ivory p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
+        <div className="space-y-1.5">
+          <Badge
+            variant="outline"
+            className="border-accent-blush bg-accent-blush/20 text-xs font-semibold text-ink-plum"
+          >
+            <ShieldCheck className="mr-1.5 size-3.5 text-accent-terracotta" />
+            {copy.eyebrow}
+          </Badge>
+          <h1 className="text-2xl font-bold tracking-tight text-ink-plum sm:text-3xl">
+            {copy.title}
+          </h1>
+          <p className="max-w-2xl text-sm leading-relaxed text-ink-body">
+            {copy.subtitle}
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          {orders.length > 0 && (
-            <Select
-              value={selectedOrderId}
-              onValueChange={(val) => {
-                if (val) void loadQualityContext(val);
-              }}
-            >
-              <SelectTrigger
-                aria-label={copy.common.selectOrder}
-                className="h-11 min-w-[240px] rounded-full border-border-warm bg-surface-ivory px-4 text-ink-plum"
-              >
-                <SelectValue placeholder={copy.common.selectOrder} />
-              </SelectTrigger>
-              <SelectContent className="border-border-warm bg-surface-ivory">
-                {orders.map((order) => (
-                  <SelectItem key={order.id} value={order.id}>
-                    {order.code} — {order.title}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label="Language"
+            className="inline-flex items-center gap-1 rounded-full border border-border-warm bg-canvas-peach/70 p-1"
+          >
+            {LOCALE_OPTIONS.map((option) => {
+              const active = locale === option.code;
+              return (
+                <button
+                  key={option.code}
+                  type="button"
+                  onClick={() => setLocale(option.code)}
+                  aria-pressed={active}
+                  className={`min-h-9 rounded-full px-3.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum ${
+                    active
+                      ? "bg-accent-terracotta text-white"
+                      : "text-ink-plum hover:bg-surface-ivory"
+                  }`}
+                >
+                  {option.nativeLabel}
+                </button>
+              );
+            })}
+          </div>
+
           <Button
             type="button"
             variant="outline"
-            size="lg"
-            onClick={() => void loadQualityContext(selectedOrderId)}
-            className="h-11 rounded-full border-border-warm bg-surface-ivory px-4 text-ink-plum hover:bg-surface-ivory/80"
+            onClick={() => void handleRefresh()}
+            disabled={loading}
+            className="h-11 rounded-full border-border-warm bg-surface-ivory px-4 text-ink-plum hover:bg-canvas-peach"
           >
-            <RefreshCw className="size-4" />
-            {copy.common.refresh}
+            <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} />
+            <span>Refresh</span>
           </Button>
         </div>
+      </section>
+
+      {/* Dispatch & Payout Gate Status Banner */}
+      <div
+        role="status"
+        data-testid="dispatch-gate-banner"
+        className={`flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between ${
+          evaluation.dispatchReady
+            ? "border-[#BDD3B9] bg-[#E6EFE4]"
+            : evaluation.gateStatus === "blocked"
+            ? "border-destructive/35 bg-[#F9EBEC]"
+            : "border-[#E2C98A] bg-[#FBF2DB]"
+        }`}
+      >
+        <div className="flex items-start gap-3">
+          {evaluation.dispatchReady ? (
+            <Unlock className="mt-0.5 size-6 shrink-0 text-[#244D32]" />
+          ) : (
+            <Lock
+              className={`mt-0.5 size-6 shrink-0 ${
+                evaluation.gateStatus === "blocked"
+                  ? "text-destructive"
+                  : "text-[#7D510D]"
+              }`}
+            />
+          )}
+          <div className="space-y-1">
+            <p
+              className={`text-sm font-bold ${
+                evaluation.dispatchReady
+                  ? "text-[#244D32]"
+                  : evaluation.gateStatus === "blocked"
+                  ? "text-ink-plum"
+                  : "text-[#7D510D]"
+              }`}
+            >
+              {evaluation.dispatchReady
+                ? copy.gateBannerPassedTitle
+                : copy.gateBannerBlockedTitle}
+            </p>
+            {evaluation.blockReasons.length > 0 && (
+              <ul className="list-disc space-y-0.5 pl-4 text-xs text-ink-body">
+                {evaluation.blockReasons.map((reason, idx) => (
+                  <li key={idx}>{reason}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+
+        <Badge
+          data-testid="dispatch-gate-badge"
+          className={`w-fit shrink-0 rounded-full px-3.5 py-1 text-xs font-semibold ${
+            evaluation.dispatchReady
+              ? "bg-[#244D32] text-white"
+              : evaluation.gateStatus === "blocked"
+              ? "bg-destructive text-white"
+              : "bg-[#C9861F] text-white"
+          }`}
+        >
+          {evaluation.dispatchReady
+            ? copy.gatePassedBadge
+            : evaluation.gateStatus === "blocked"
+            ? copy.gateBlockedBadge
+            : copy.gateIncompleteBadge}
+        </Badge>
       </div>
 
+      {/* Editorial Quality Rules (Manjiri's Design System) */}
+      <div className="grid gap-4 md:grid-cols-3">
+        <EditorialCard
+          title={copy.rules[0].title}
+          subtitle={copy.rules[0].subtitle}
+          icon={<ClipboardCheck className="size-7" />}
+          active
+        />
+        <EditorialCard
+          title={copy.rules[1].title}
+          subtitle={copy.rules[1].subtitle}
+          icon={<Wrench className="size-7" />}
+        />
+        <EditorialCard
+          title={copy.rules[2].title}
+          subtitle={copy.rules[2].subtitle}
+          icon={<ShieldCheck className="size-7" />}
+        />
+      </div>
+
+      {/* Offline Queue Banner */}
       <OfflineQueueBanner
         simulatedOffline={simulatedOffline}
         onToggleSimulatedOffline={setSimulatedOffline}
       />
 
-      {statusMessage && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex items-center gap-2 rounded-2xl border border-border-warm bg-surface-ivory px-4 py-3 text-sm font-medium text-ink-plum"
-        >
-          <CheckCircle2 className="size-4 shrink-0 text-accent-terracotta" />
-          <span>{statusMessage}</span>
-        </div>
-      )}
-
-      {errorMessage && (
-        <div
-          role="alert"
-          className="flex items-center gap-2 rounded-2xl border border-destructive/40 bg-surface-ivory px-4 py-3 text-sm font-medium text-destructive"
-        >
-          <AlertCircle className="size-4 shrink-0" />
-          <span>{errorMessage}</span>
-        </div>
-      )}
-
-      {readiness && (
-        <div
-          className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm ${
-            readiness.dispatch_ready
-              ? "border-border-warm bg-surface-ivory text-ink-plum"
-              : "border-accent-terracotta/50 bg-[#F9EBEC] text-ink-plum"
-          }`}
-        >
-          <div className="flex items-center gap-2 font-medium">
-            {readiness.dispatch_ready ? (
-              <CheckCircle2 className="size-4 text-accent-terracotta" />
-            ) : (
-              <AlertTriangle className="size-4 text-accent-terracotta" />
-            )}
-            <span>
-              {readiness.dispatch_ready
-                ? copy.quality.dispatchReady
-                : copy.quality.dispatchBlocked}
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-2 text-xs tabular-nums">
-            <Badge variant="outline" className="bg-surface-ivory">
-              Accepted: {readiness.accepted_quantity}/{readiness.ordered_quantity}
-            </Badge>
-            <Badge variant="outline" className="bg-surface-ivory">
-              Rework: {readiness.rework_quantity}
-            </Badge>
-            <Badge variant="outline" className="bg-surface-ivory">
-              Pending Check: {readiness.pending_inspection_quantity}
-            </Badge>
-          </div>
-        </div>
-      )}
-
-      <div className="grid gap-6 lg:grid-cols-12">
-        <Card className="border-border-warm bg-surface-ivory shadow-none lg:col-span-6">
-          <CardHeader>
-            <CardTitle className="font-sans text-lg font-semibold text-ink-plum">
-              {copy.quality.formTitle}
-            </CardTitle>
-            <CardDescription className="text-xs text-ink-body">
-              {copy.quality.checklistHelp}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-5">
-              <fieldset className="space-y-2 rounded-2xl border border-border-warm/80 bg-canvas-peach/35 p-4">
-                <legend className="px-1 text-sm font-semibold text-ink-plum">
-                  {copy.quality.checklistTitle}
-                </legend>
-                {checklist.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    {copy.common.noOrders}
-                  </p>
-                ) : (
-                  checklist.map((chk) => (
-                    <label
-                      key={chk.id}
-                      htmlFor={`chk-${chk.id}`}
-                      className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-xl px-2 py-1.5 hover:bg-surface-ivory/70"
-                    >
-                      <span className="flex items-center gap-3 text-sm text-ink-plum">
-                        <input
-                          id={`chk-${chk.id}`}
-                          name={`chk-${chk.id}`}
-                          type="checkbox"
-                          checked={Boolean(chk.passed)}
-                          onChange={() => handleToggleCheck(chk.id)}
-                          className="size-5 accent-[#C9736D]"
-                        />
-                        <span>{chk.label}</span>
-                      </span>
-                      <Badge
-                        variant="outline"
-                        className="border-border-warm bg-surface-ivory text-[11px] text-ink-body"
-                      >
-                        {chk.required
-                          ? copy.quality.requiredTag
-                          : copy.quality.optionalTag}
-                      </Badge>
-                    </label>
-                  ))
-                )}
-              </fieldset>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="qc-inspector"
-                  className="block text-sm font-medium text-ink-plum"
-                >
-                  {copy.quality.inspectorLabel}
-                </label>
-                <input
-                  id="qc-inspector"
-                  name="inspectorName"
-                  type="text"
-                  required
-                  value={inspectorName}
-                  onChange={(e) => setInspectorName(e.target.value)}
-                  className="min-h-12 w-full rounded-xl border border-border-warm bg-canvas-peach/40 px-3.5 text-base text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
-                />
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="qc-accepted"
-                    className="block text-xs font-semibold text-ink-plum"
-                  >
-                    {copy.quality.acceptedLabel}
-                  </label>
-                  <input
-                    id="qc-accepted"
-                    name="acceptedQuantity"
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    value={acceptedQty}
-                    onChange={(e) => setAcceptedQty(e.target.value)}
-                    className="min-h-12 w-full rounded-xl border border-border-warm bg-canvas-peach/40 px-3 text-base text-ink-plum tabular-nums"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="qc-rework"
-                    className="block text-xs font-semibold text-ink-plum"
-                  >
-                    {copy.quality.reworkLabel}
-                  </label>
-                  <input
-                    id="qc-rework"
-                    name="reworkQuantity"
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    value={reworkQty}
-                    onChange={(e) => setReworkQty(e.target.value)}
-                    className="min-h-12 w-full rounded-xl border border-border-warm bg-canvas-peach/40 px-3 text-base text-ink-plum tabular-nums"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="qc-rejected"
-                    className="block text-xs font-semibold text-ink-plum"
-                  >
-                    {copy.quality.rejectedLabel}
-                  </label>
-                  <input
-                    id="qc-rejected"
-                    name="rejectedQuantity"
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    value={rejectedQty}
-                    onChange={(e) => setRejectedQty(e.target.value)}
-                    className="min-h-12 w-full rounded-xl border border-border-warm bg-canvas-peach/40 px-3 text-base text-ink-plum tabular-nums"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="qc-notes"
-                  className="block text-sm font-medium text-ink-plum"
-                >
-                  {copy.quality.notesLabel}
-                </label>
-                <textarea
-                  id="qc-notes"
-                  name="notes"
-                  rows={2}
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder={copy.quality.notesPlaceholder}
-                  className="w-full rounded-xl border border-border-warm bg-canvas-peach/40 p-3 text-base text-ink-plum"
-                />
-              </div>
-
-              <Button
-                type="submit"
-                disabled={submitting || !selectedOrder}
-                className="min-h-12 w-full rounded-full bg-accent-terracotta px-6 text-base font-semibold text-white hover:opacity-95"
+      {/* Order & Stage Selector */}
+      <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
+        <CardContent className="grid gap-4 pt-1 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+              {copy.orderPickerLabel}
+            </label>
+            <Select
+              value={selectedOrderId}
+              onValueChange={(value) => {
+                if (value) {
+                  setSelectedOrderId(value);
+                  setFeedback(null);
+                  setTtsNotice(null);
+                }
+              }}
+            >
+              <SelectTrigger
+                aria-label={copy.orderPickerLabel}
+                className="h-11 w-full rounded-xl border-border-warm bg-canvas-peach/50 px-3.5 text-sm font-semibold text-ink-plum"
               >
-                {submitting ? copy.quality.submittingBtn : copy.quality.submitBtn}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
+                <SelectValue>{selectedOrder?.title ?? "Select Order"}</SelectValue>
+              </SelectTrigger>
+              <SelectContent className="border-border-warm bg-surface-ivory">
+                {orders.map((ord) => (
+                  <SelectItem key={ord.id} value={ord.id} className="min-h-10">
+                    {ord.code} — {ord.title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
 
-        <Card className="border-border-warm bg-surface-ivory shadow-none lg:col-span-6">
-          <CardHeader>
-            <CardTitle className="font-sans text-lg font-semibold text-ink-plum">
-              {copy.quality.historyTitle}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {loading ? (
-              <p className="text-sm text-ink-body">{copy.common.loading}</p>
-            ) : inspections.length === 0 ? (
-              <p className="rounded-2xl bg-canvas-peach/45 p-4 text-sm text-ink-body">
-                {copy.quality.emptyHistory}
-              </p>
-            ) : (
-              inspections.map((item) => (
-                <div
-                  key={item.id}
-                  className="space-y-2 rounded-2xl border border-border-warm/70 bg-canvas-peach/35 p-4"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-ink-plum">
-                      {item.inspectorName}
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+              {copy.stageLabel}
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  "before_production",
+                  "during_production",
+                  "before_dispatch",
+                ] as CheckpointStage[]
+              ).map((stage) => {
+                const active = activeDraft.stage === stage;
+                return (
+                  <button
+                    key={stage}
+                    type="button"
+                    onClick={() => updateDraft({ stage })}
+                    aria-pressed={active}
+                    className={`min-h-11 rounded-xl border px-2.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum ${
+                      active
+                        ? "border-accent-terracotta bg-accent-terracotta text-white"
+                        : "border-border-warm bg-canvas-peach/50 text-ink-plum hover:bg-canvas-peach"
+                    }`}
+                  >
+                    {copy.stages[stage]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Main Two-Column Inspection Workspace */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Left: Per-Order Checklist & Unit Counters */}
+        <div className="space-y-5 lg:col-span-7">
+          {/* Per-Order Checklist */}
+          <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+              <div>
+                <CardTitle className="text-lg font-bold text-ink-plum">
+                  {copy.checklistTitle}
+                </CardTitle>
+                <CardDescription className="text-xs text-ink-body">
+                  {copy.checklistSubtitle} ({evaluation.requiredPassed}/
+                  {evaluation.requiredTotal} {copy.requiredLabel})
+                </CardDescription>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleMarkAllRequiredPassed}
+                data-testid="mark-all-required-btn"
+                className="h-9 rounded-full border-border-warm bg-canvas-peach/60 text-xs font-semibold text-ink-plum hover:bg-canvas-peach"
+              >
+                <CheckCircle2 className="size-3.5 text-[#244D32]" />
+                <span>{copy.markAllRequired}</span>
+              </Button>
+            </CardHeader>
+
+            <CardContent className="space-y-3">
+              {activeDraft.checklist.map((item) => {
+                const isPassed = item.passed === true;
+                const isFailed = item.passed === false;
+                return (
+                  <div
+                    key={item.id}
+                    className="flex flex-col gap-3 rounded-2xl border border-border-warm bg-canvas-peach/45 p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <Badge
+                          variant="outline"
+                          className="border-border-warm bg-surface-ivory text-[10px] font-semibold text-ink-plum"
+                        >
+                          {item.required ? copy.requiredLabel : copy.optionalLabel}
+                        </Badge>
+                      </div>
+                      <p className="text-sm font-semibold text-ink-plum">
+                        {item.label}
+                      </p>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={isPassed ? "default" : "outline"}
+                        onClick={() => handleToggleChecklistItem(item.id, true)}
+                        data-testid={`check-pass-${item.id}`}
+                        className={`h-10 rounded-xl px-3.5 text-xs font-semibold ${
+                          isPassed
+                            ? "bg-[#244D32] text-white hover:bg-[#1a3824]"
+                            : "border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
+                        }`}
+                      >
+                        <CheckCircle2 className="size-3.5" />
+                        <span>{copy.passedLabel}</span>
+                      </Button>
+
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={isFailed ? "destructive" : "outline"}
+                        onClick={() => handleToggleChecklistItem(item.id, false)}
+                        data-testid={`check-fail-${item.id}`}
+                        className={`h-10 rounded-xl px-3.5 text-xs font-semibold ${
+                          isFailed
+                            ? ""
+                            : "border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
+                        }`}
+                      >
+                        <XCircle className="size-3.5" />
+                        <span>{copy.needsFixLabel}</span>
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </CardContent>
+          </Card>
+
+          {/* Interactive Unit Counters */}
+          <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+              <div>
+                <CardTitle className="text-lg font-bold text-ink-plum">
+                  {copy.countersTitle}
+                </CardTitle>
+                <CardDescription className="text-xs text-ink-body">
+                  {copy.countersSubtitle}
+                </CardDescription>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleFillRemainingAccepted}
+                data-testid="fill-remaining-btn"
+                className="h-9 rounded-full border-border-warm bg-canvas-peach/60 text-xs font-semibold text-ink-plum hover:bg-canvas-peach"
+              >
+                {copy.fillRemainingAccepted}
+              </Button>
+            </CardHeader>
+
+            <CardContent className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-3">
+                {(
+                  [
+                    {
+                      field: "accepted" as const,
+                      label: copy.acceptedLabel,
+                      value: activeDraft.accepted,
+                      boxClass: "border-[#BDD3B9] bg-[#E6EFE4]/65",
+                      textClass: "text-[#244D32]",
+                    },
+                    {
+                      field: "rework" as const,
+                      label: copy.reworkLabel,
+                      value: activeDraft.rework,
+                      boxClass: "border-[#E2C98A] bg-[#FBF2DB]/75",
+                      textClass: "text-[#7D510D]",
+                    },
+                    {
+                      field: "rejected" as const,
+                      label: copy.rejectedLabel,
+                      value: activeDraft.rejected,
+                      boxClass: "border-destructive/35 bg-destructive/5",
+                      textClass: "text-destructive",
+                    },
+                  ] as const
+                ).map((counter) => (
+                  <div
+                    key={counter.field}
+                    className={`space-y-3 rounded-2xl border p-3.5 ${counter.boxClass}`}
+                  >
+                    <p className={`text-xs font-bold ${counter.textClass}`}>
+                      {counter.label}
+                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <input
+                        type="number"
+                        min={0}
+                        max={batchQty * 2}
+                        aria-label={counter.label}
+                        data-testid={`counter-input-${counter.field}`}
+                        value={counter.value}
+                        onChange={(e) => {
+                          const parsed = Number.parseInt(e.target.value, 10);
+                          updateDraft({
+                            [counter.field]: Number.isFinite(parsed)
+                              ? Math.max(0, parsed)
+                              : 0,
+                          });
+                        }}
+                        className={`w-20 rounded-xl border border-border-warm bg-surface-ivory px-2.5 py-1.5 text-center font-mono text-xl font-bold tabular-nums ${counter.textClass}`}
+                      />
+                      <span className="text-xs font-medium text-muted-foreground">
+                        {unitLabel}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-4 gap-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => adjustCounter(counter.field, -10)}
+                        className="h-9 rounded-lg border-border-warm bg-surface-ivory px-1 text-xs font-semibold text-ink-plum"
+                      >
+                        -10
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => adjustCounter(counter.field, -1)}
+                        aria-label={`Decrease ${counter.field}`}
+                        className="h-9 rounded-lg border-border-warm bg-surface-ivory px-1 text-ink-plum"
+                      >
+                        <Minus className="size-3.5" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => adjustCounter(counter.field, 1)}
+                        aria-label={`Increase ${counter.field}`}
+                        data-testid={`counter-inc-${counter.field}`}
+                        className="h-9 rounded-lg border-border-warm bg-surface-ivory px-1 text-ink-plum"
+                      >
+                        <Plus className="size-3.5" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => adjustCounter(counter.field, 10)}
+                        className="h-9 rounded-lg border-border-warm bg-surface-ivory px-1 text-xs font-semibold text-ink-plum"
+                      >
+                        +10
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Reconciliation Validation Bar */}
+              <div
+                data-testid="reconciliation-summary"
+                className={`rounded-xl border p-3.5 text-xs ${
+                  evaluation.reconciliation.isOverAllocated
+                    ? "border-destructive/40 bg-destructive/10 text-destructive"
+                    : "border-border-warm bg-canvas-peach/50 text-ink-plum"
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
+                  <span>
+                    {copy.reconciledLabel}:{" "}
+                    <span className="font-mono">
+                      {evaluation.reconciliation.inspected} / {batchQty} {unitLabel}
                     </span>
-                    <Badge
-                      className={`rounded-full text-xs font-semibold ${
-                        item.passed
-                          ? "bg-canvas-peach text-ink-plum"
-                          : "bg-[#F9EBEC] text-accent-terracotta"
+                  </span>
+                  <span>
+                    Rework Rate:{" "}
+                    <span className="font-mono">
+                      {evaluation.reconciliation.reworkRatePct}%
+                    </span>
+                  </span>
+                </div>
+                {evaluation.reconciliation.isOverAllocated && (
+                  <p className="mt-1.5 font-semibold">
+                    {copy.overAllocatedError}
+                  </p>
+                )}
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <ProgressMetric
+                  label={`Accepted (${evaluation.reconciliation.accepted}/${batchQty})`}
+                  percent={evaluation.reconciliation.acceptedPct}
+                  tone="plum"
+                />
+                <ProgressMetric
+                  label={`Batch Inspected (${evaluation.reconciliation.inspected}/${batchQty})`}
+                  percent={evaluation.reconciliation.inspectedPct}
+                  tone="terra"
+                />
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Right: Defect Category Tags, Plain Notes, TTS & Save */}
+        <div className="space-y-5 lg:col-span-5">
+          <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base font-bold text-ink-plum">
+                <Tag className="size-4 text-accent-terracotta" />
+                <span>{copy.defectsTitle}</span>
+              </CardTitle>
+              <CardDescription className="text-xs text-ink-body">
+                {copy.defectsSubtitle}
+              </CardDescription>
+            </CardHeader>
+
+            <CardContent className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                {DEFECT_CATEGORY_TAGS.map((tag) => {
+                  const selected = activeDraft.defectTags.includes(tag.id);
+                  return (
+                    <button
+                      key={tag.id}
+                      type="button"
+                      onClick={() => toggleDefectTag(tag.id, tag.defaultSeverity)}
+                      aria-pressed={selected}
+                      data-testid={`defect-tag-${tag.id}`}
+                      className={`min-h-10 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum ${
+                        selected
+                          ? "border-accent-terracotta bg-accent-terracotta text-white"
+                          : "border-border-warm bg-canvas-peach/55 text-ink-plum hover:bg-canvas-peach"
                       }`}
                     >
-                      {item.passed
-                        ? copy.quality.passedBadge
-                        : copy.quality.reworkBadge}
-                    </Badge>
-                  </div>
-                  <div className="flex flex-wrap gap-3 text-xs text-ink-body tabular-nums">
-                    <span>Accepted: {item.acceptedQuantity}</span>
-                    <span>Rework: {item.reworkQuantity}</span>
-                    <span>Rejected: {item.rejectedQuantity}</span>
-                  </div>
-                  {item.notes && (
-                    <p className="text-xs text-muted-foreground">{item.notes}</p>
+                      {tag.labels[locale]}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="block text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                  {copy.severityLabel}
+                </span>
+                <div className="grid grid-cols-3 gap-2">
+                  {(["minor", "major", "critical"] as DefectSeverity[]).map(
+                    (sev) => {
+                      const active = activeDraft.severity === sev;
+                      return (
+                        <button
+                          key={sev}
+                          type="button"
+                          onClick={() => updateDraft({ severity: sev })}
+                          aria-pressed={active}
+                          className={`min-h-10 rounded-xl border px-3 text-xs font-semibold transition-colors ${
+                            active
+                              ? "border-ink-plum bg-ink-plum text-white"
+                              : "border-border-warm bg-canvas-peach/50 text-ink-plum hover:bg-canvas-peach"
+                          }`}
+                        >
+                          {copy.severities[sev]}
+                        </button>
+                      );
+                    }
                   )}
-                  <p className="text-[11px] text-muted-foreground">
-                    {formatTimeAgoOrClock(item.createdAt)}
-                  </p>
                 </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="quality-defect-notes"
+                  className="block text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+                >
+                  {copy.notesLabel}
+                </label>
+                <textarea
+                  id="quality-defect-notes"
+                  rows={3}
+                  value={activeDraft.notes}
+                  onChange={(e) => updateDraft({ notes: e.target.value })}
+                  placeholder={copy.notesPlaceholder}
+                  className="w-full rounded-xl border border-border-warm bg-canvas-peach/40 px-3.5 py-2.5 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none focus:ring-2 focus:ring-ink-plum/20"
+                />
+              </div>
+
+              <Separator className="bg-border-warm" />
+
+              {/* Browser TTS Read-Back */}
+              <div className="space-y-3 rounded-2xl border border-border-warm bg-canvas-peach/65 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold tracking-wide text-ink-plum uppercase">
+                    {copy.verdictReadbackTitle}
+                  </p>
+                  <Badge
+                    variant="outline"
+                    className="border-border-warm bg-surface-ivory font-mono text-[11px] text-ink-plum"
+                  >
+                    {VOICE_LOCALE_MAP[locale]}
+                  </Badge>
+                </div>
+
+                <p
+                  data-testid="quality-verdict-sentence"
+                  className="text-sm leading-relaxed font-medium text-ink-plum"
+                >
+                  “{verdictSentence}”
+                </p>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleSpeakVerdict}
+                  data-testid="quality-listen-btn"
+                  className="h-11 w-full rounded-full border-border-warm bg-surface-ivory font-semibold text-ink-plum hover:bg-canvas-peach"
+                >
+                  {speaking ? (
+                    <>
+                      <VolumeX className="size-4 text-accent-terracotta" />
+                      <span>{copy.stopListeningButton}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 className="size-4 text-accent-terracotta" />
+                      <span>{copy.listenButton}</span>
+                    </>
+                  )}
+                </Button>
+
+                {ttsNotice && (
+                  <p className="text-xs text-muted-foreground">{ttsNotice}</p>
+                )}
+              </div>
+
+              {/* Save / Submit Inspection */}
+              <Button
+                type="button"
+                size="lg"
+                disabled={submitting || !evaluation.reconciliation.isValid}
+                onClick={() => void handleSubmitInspection()}
+                data-testid="submit-quality-btn"
+                className="h-12 w-full rounded-full bg-accent-terracotta text-sm font-semibold text-white hover:bg-ink-plum"
+              >
+                <Send className="size-4" />
+                <span>
+                  {submitting
+                    ? copy.submittingLabel
+                    : effectiveOffline
+                    ? copy.submitOffline
+                    : copy.submitOnline}
+                </span>
+              </Button>
+
+              {feedback && (
+                <div
+                  role="status"
+                  data-testid="quality-submit-feedback"
+                  className={`flex items-start gap-2 rounded-xl border p-3 text-xs font-medium ${
+                    feedback.kind === "passed"
+                      ? "border-[#BDD3B9] bg-[#E6EFE4] text-[#244D32]"
+                      : feedback.kind === "offline" || feedback.kind === "blocked"
+                      ? "border-[#E2C98A] bg-[#FBF2DB] text-[#7D510D]"
+                      : "border-destructive/40 bg-destructive/10 text-destructive"
+                  }`}
+                >
+                  {feedback.kind === "passed" ? (
+                    <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
+                  ) : feedback.kind === "error" ? (
+                    <ShieldAlert className="mt-0.5 size-4 shrink-0" />
+                  ) : (
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                  )}
+                  <span>{feedback.text}</span>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Inspection History */}
+          <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
+            <CardHeader>
+              <CardTitle className="text-base font-bold text-ink-plum">
+                {copy.historyTitle}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {history.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{copy.emptyHistory}</p>
+              ) : (
+                <div className="space-y-2">
+                  {history.map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-warm bg-canvas-peach/45 px-3.5 py-2.5 text-xs"
+                    >
+                      <div>
+                        <p className="font-semibold text-ink-plum">
+                          {entry.orderTitle} ({copy.stages[entry.stage]})
+                        </p>
+                        <p className="text-muted-foreground">
+                          Accepted {entry.accepted} • Rework {entry.rework} •
+                          Rejected {entry.rejected} • {entry.timestamp}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {entry.queuedOffline && (
+                          <Badge className="bg-[#C9861F] text-[11px] text-white">
+                            Queued Offline
+                          </Badge>
+                        )}
+                        <Badge
+                          variant="outline"
+                          className={
+                            entry.gatePassed
+                              ? "border-[#BDD3B9] bg-[#E6EFE4] text-[#244D32]"
+                              : "border-[#E2C98A] bg-[#FBF2DB] text-[#7D510D]"
+                          }
+                        >
+                          {entry.gatePassed ? "PASSED" : "BLOCKED"}
+                        </Badge>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
       </div>
     </div>
   );

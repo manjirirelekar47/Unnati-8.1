@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
   Calculator,
@@ -27,7 +27,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { apiClient } from "@/lib/api";
+import { apiRequest, isMockModeEnabled } from "@/lib/api";
 import { COSTING_ALLOCATION_COPY } from "@/lib/costing-allocation-i18n";
 import {
   calculateCostEstimate,
@@ -101,23 +101,6 @@ export default function CostingPage() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [activeSlip, setActiveSlip] = useState<QuoteSlipData | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    apiClient
-      .listCostSnapshots({ role, locale })
-      .then((loaded) => {
-        if (active && loaded.length > 0) {
-          setSnapshots(loaded);
-        }
-      })
-      .catch(() => {
-        // Keep seeded snapshot if backend unavailable
-      });
-    return () => {
-      active = false;
-    };
-  }, [locale, role]);
-
   const result = useMemo(() => calculateCostEstimate(form), [form]);
 
   const updateMaterial = (id: string, patch: Partial<MaterialItemInput>) => {
@@ -178,10 +161,14 @@ export default function CostingPage() {
       return;
     }
 
-    await apiClient.saveCostSnapshot(
-      { ...snapshot, breakdown: result },
-      { role, locale }
-    );
+    if (!isMockModeEnabled()) {
+      await apiRequest("/api/costing/snapshots", {
+        method: "POST",
+        body: { ...snapshot, breakdown: result },
+        role,
+        locale,
+      });
+    }
     setStatusMessage(`Saved cost snapshot v${nextVersion} (₹${formatInr(result.totalCost)}).`);
   };
 
@@ -216,7 +203,14 @@ export default function CostingPage() {
       return;
     }
 
-    await apiClient.createProposal(payload, { role, locale });
+    if (!isMockModeEnabled()) {
+      await apiRequest("/api/proposals", {
+        method: "POST",
+        body: payload,
+        role,
+        locale,
+      });
+    }
     setStatusMessage(
       `Pricing proposal created for ${form.orderName} (Quote ₹${formatInr(result.recommendedPrice)}).`
     );

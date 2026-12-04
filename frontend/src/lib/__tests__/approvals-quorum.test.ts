@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import {
+  APPROVALS_COPY,
+  buildApprovalListenSentence,
+  calculateRequiredApprovals,
+  evaluateQuorumLocally,
+  parseApprovalSmsLocally,
+} from "../approvals-quorum";
+import type { Proposal } from "../../types/api";
+
+describe("Approvals Quorum & SMS Reply Helpers", () => {
+  it("parses valid YES/NO replies and rejects empty or ambiguous text", () => {
+    expect(parseApprovalSmsLocally("YES 1").decision).toBe("approved");
+    expect(parseApprovalSmsLocally("  yes ").decision).toBe("approved");
+    expect(parseApprovalSmsLocally("1").decision).toBe("approved");
+
+    expect(parseApprovalSmsLocally("NO 2").decision).toBe("rejected");
+    expect(parseApprovalSmsLocally(" no ").decision).toBe("rejected");
+    expect(parseApprovalSmsLocally("2").decision).toBe("rejected");
+
+    expect(parseApprovalSmsLocally("").decision).toBe("invalid");
+    expect(parseApprovalSmsLocally("maybe").decision).toBe("invalid");
+    expect(parseApprovalSmsLocally("YES 2").decision).toBe("invalid");
+  });
+
+  it("enforces >50% quorum and silence-is-never-consent rules", () => {
+    expect(calculateRequiredApprovals(12, 50)).toBe(7);
+
+    const pending = evaluateQuorumLocally({
+      totalEligibleMembers: 12,
+      yesCount: 6,
+      noCount: 0,
+      expiresAt: "2099-01-01T00:00:00Z",
+    });
+    expect(pending.status).toBe("pending");
+    expect(pending.isApproved).toBe(false);
+    expect(pending.nonReplyCount).toBe(6);
+
+    const approved = evaluateQuorumLocally({
+      totalEligibleMembers: 12,
+      yesCount: 7,
+      noCount: 0,
+      expiresAt: "2099-01-01T00:00:00Z",
+    });
+    expect(approved.status).toBe("approved");
+    expect(approved.quorumReached).toBe(true);
+
+    const expired = evaluateQuorumLocally({
+      totalEligibleMembers: 12,
+      yesCount: 10,
+      noCount: 0,
+      expiresAt: "2020-01-01T00:00:00Z",
+    });
+    expect(expired.status).toBe("expired");
+    expect(expired.isApproved).toBe(false);
+  });
+
+  it("builds bilingual TTS read-back sentences and localized copy", () => {
+    const sampleProposal: Proposal = {
+      id: "p-1",
+      type: "payout_release",
+      title: "Release payout for Cotton Tote Sets",
+      orderName: "Hand-Printed Cotton Tote Sets",
+      categoryLabel: "Garments",
+      summary: "Summary",
+      plainExplanation: "Plain explanation",
+      recommendedPrice: "20400.00",
+      warnings: [],
+      status: "pending",
+      approvalsReceived: 5,
+      approvalsRequired: 7,
+      expiresAt: "2099-01-01T00:00:00Z",
+      createdAt: "2026-12-01T00:00:00Z",
+    };
+    const quorum = evaluateQuorumLocally({
+      totalEligibleMembers: 12,
+      yesCount: 5,
+      noCount: 0,
+      expiresAt: sampleProposal.expiresAt,
+    });
+
+    for (const locale of ["en", "mr", "hi"] as const) {
+      const sentence = buildApprovalListenSentence(sampleProposal, quorum, locale);
+      expect(sentence.length).toBeGreaterThan(20);
+      expect(APPROVALS_COPY[locale].guardrailBannerTitle.length).toBeGreaterThan(0);
+    }
+  });
+});

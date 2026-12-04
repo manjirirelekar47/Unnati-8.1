@@ -1,13 +1,26 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import {
-  AlertCircle,
+  AlertTriangle,
+  Award,
   Camera,
   CheckCircle2,
+  FileCheck2,
+  ImagePlus,
+  Languages,
   RefreshCw,
+  Send,
+  Sparkles,
+  Upload,
+  Volume2,
+  VolumeX,
+  WifiOff,
 } from "lucide-react";
+import { AsymmetricPhotoFrame } from "@/components/design-system/AsymmetricPhotoFrame";
+import { EditorialCard } from "@/components/design-system/EditorialCard";
+import { ProgressMetric } from "@/components/design-system/ProgressMetric";
 import { OfflineQueueBanner } from "@/components/offline/OfflineQueueBanner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,527 +38,1029 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { apiClient } from "@/lib/api";
-import { EXECUTION_COPY } from "@/lib/execution-i18n";
-import { formatTimeAgoOrClock } from "@/lib/format";
-import { useI18n } from "@/lib/i18n";
+import { Separator } from "@/components/ui/separator";
+import { apiClient, isMockModeEnabled } from "@/lib/api";
+import {
+  buildEvidenceReadbackSentence,
+  compressImageOnCanvas,
+  createDemoCompressedPhoto,
+  EVIDENCE_COPY,
+  VOICE_EVAL_REPORT_SNAPSHOT,
+  type CompressedPhotoResult,
+  type EvidenceProofCategory,
+  type VoiceEvalReportSnapshot,
+} from "@/lib/evidence-scorecard";
+import { LOCALE_OPTIONS, type Locale, useI18n } from "@/lib/i18n";
+import { MOCK_ORDERS, MOCK_READINESS } from "@/lib/mock-data";
 import { buildIdempotencyKey, enqueueOfflineItem } from "@/lib/offline-queue";
 import { useRole } from "@/lib/role-context";
-import type { EvidenceCategory, EvidenceRecord, Order } from "@/types/api";
+import type { Order } from "@/types/api";
 
-const EVIDENCE_CATEGORIES: EvidenceCategory[] = [
-  "production",
-  "quality",
-  "packaging",
-  "dispatch",
-];
-
-async function compressImageToDataUrl(file: File): Promise<string> {
-  const bitmap = await createImageBitmap(file);
-  const maxWidth = 960;
-  const scale = bitmap.width > maxWidth ? maxWidth / bitmap.width : 1;
-  const width = Math.max(1, Math.round(bitmap.width * scale));
-  const height = Math.max(1, Math.round(bitmap.height * scale));
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) {
-    bitmap.close();
-    throw new Error("Canvas unavailable");
-  }
-  ctx.drawImage(bitmap, 0, 0, width, height);
-  bitmap.close();
-  return canvas.toDataURL("image/jpeg", 0.72);
+interface SavedEvidenceItem {
+  id: string;
+  orderId: string;
+  orderTitle: string;
+  proofType: EvidenceProofCategory;
+  caption: string;
+  photo: CompressedPhotoResult;
+  queuedOffline: boolean;
+  timestamp: string;
 }
 
+const VOICE_LOCALE_MAP: Record<Locale, string> = {
+  mr: "mr-IN",
+  hi: "hi-IN",
+  en: "en-IN",
+};
+
+const SEEDED_PROOF_GALLERY: Array<{
+  id: string;
+  proofType: EvidenceProofCategory;
+  orderTitle: string;
+  caption: string;
+  imageSrc: string;
+  kb: number;
+}> = [
+  {
+    id: "seed-proof-1",
+    proofType: "batch_completion",
+    orderTitle: "Hand-Printed Cotton Tote Sets",
+    caption: "100 stitched & block-printed tote sets inspected and bundled",
+    imageSrc: "/images/shg-garments.jpg",
+    kb: 84,
+  },
+  {
+    id: "seed-proof-2",
+    proofType: "packaging",
+    orderTitle: "Mango Pickle & Roasted Masala Jars",
+    caption: "Sealed 500g glass jars with tamper-evident lids & batch labels",
+    imageSrc: "/images/shg-food.jpg",
+    kb: 79,
+  },
+  {
+    id: "seed-proof-3",
+    proofType: "dispatch_receipt",
+    orderTitle: "Hand-Painted Terracotta Festival Planters",
+    caption: "Cushioned bamboo & terracotta crates ready for courier pickup",
+    imageSrc: "/images/shg-crafts.jpg",
+    kb: 91,
+  },
+];
+
 export default function EvidencePage() {
-  const { locale } = useI18n();
+  const { locale, setLocale } = useI18n();
   const { role } = useRole();
-  const copy = EXECUTION_COPY[locale];
+  const copy = EVIDENCE_COPY[locale];
 
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [selectedOrderId, setSelectedOrderId] = useState<string>("all");
-  const [filterCategory, setFilterCategory] = useState<"all" | EvidenceCategory>(
-    "all"
+  const [orders, setOrders] = useState<Order[]>(MOCK_ORDERS);
+  const [selectedOrderId, setSelectedOrderId] = useState<string>(MOCK_ORDERS[1].id);
+  const [proofType, setProofType] =
+    useState<EvidenceProofCategory>("batch_completion");
+  const [caption, setCaption] = useState<string>("");
+  const [compressedPhoto, setCompressedPhoto] =
+    useState<CompressedPhotoResult | null>(null);
+  const [savedProofs, setSavedProofs] = useState<SavedEvidenceItem[]>([]);
+  const [report, setReport] = useState<VoiceEvalReportSnapshot>(
+    VOICE_EVAL_REPORT_SNAPSHOT
   );
-  const [evidenceList, setEvidenceList] = useState<EvidenceRecord[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [submitting, setSubmitting] = useState<boolean>(false);
+
   const [simulatedOffline, setSimulatedOffline] = useState<boolean>(false);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [browserOnline, setBrowserOnline] = useState<boolean>(true);
+  const [compressing, setCompressing] = useState<boolean>(false);
+  const [submitting, setSubmitting] = useState<boolean>(false);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [speaking, setSpeaking] = useState<boolean>(false);
+  const [ttsNotice, setTtsNotice] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{
+    kind: "success" | "offline" | "error";
+    text: string;
+  } | null>(null);
 
-  // Upload form state
-  const [formOrderId, setFormOrderId] = useState<string>("");
-  const [title, setTitle] = useState<string>("");
-  const [category, setCategory] = useState<EvidenceCategory>("packaging");
-  const [capturedBy, setCapturedBy] = useState<string>("Sunita Tai");
-  const [notes, setNotes] = useState<string>("");
-  const [previewDataUrl, setPreviewDataUrl] = useState<string>("");
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const loadEvidenceData = useCallback(
-    async (orderFilter?: string) => {
-      setLoading(true);
-      setErrorMessage(null);
-      try {
-        const targetFilter = orderFilter ?? selectedOrderId;
-        const [orderList, items] = await Promise.all([
-          apiClient.listOrders({ role, locale }),
-          apiClient.listEvidence(
-            targetFilter && targetFilter !== "all" ? targetFilter : undefined,
-            { role, locale }
-          ),
-        ]);
-        setOrders(orderList);
-        if (orderList.length > 0 && !formOrderId) {
-          setFormOrderId(orderList[0].id);
-        }
-        setEvidenceList(items);
-      } catch (err) {
-        setErrorMessage(
-          err instanceof Error ? err.message : "Could not load evidence items."
-        );
-      } finally {
-        setLoading(false);
+  useEffect(() => {
+    const syncOnline = () => {
+      if (typeof navigator !== "undefined") {
+        setBrowserOnline(navigator.onLine);
+      }
+    };
+    syncOnline();
+    window.addEventListener("online", syncOnline);
+    window.addEventListener("offline", syncOnline);
+    return () => {
+      window.removeEventListener("online", syncOnline);
+      window.removeEventListener("offline", syncOnline);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  const mergeBackendEvidence = useCallback(
+    (payload: Record<string, unknown>) => {
+      const voiceSummary = payload.voiceLlmEval as
+        | Partial<VoiceEvalReportSnapshot["summary"]>
+        | undefined;
+      if (
+        voiceSummary &&
+        typeof voiceSummary.total === "number" &&
+        voiceSummary.total > 0
+      ) {
+        setReport((prev) => ({
+          ...prev,
+          summary: {
+            ...prev.summary,
+            ...voiceSummary,
+          },
+        }));
       }
     },
-    [formOrderId, locale, role, selectedOrderId]
+    []
   );
 
   useEffect(() => {
     let active = true;
-    const init = async () => {
-      try {
-        const [orderList, items] = await Promise.all([
-          apiClient.listOrders({ role, locale }),
-          apiClient.listEvidence(undefined, { role, locale }),
-        ]);
+    Promise.all([
+      apiClient.listOrders({ role, locale }),
+      apiClient.getEvidence({ role, locale }),
+    ])
+      .then(([fetchedOrders, evidencePayload]) => {
         if (!active) return;
-        setOrders(orderList);
-        if (orderList.length > 0) {
-          setFormOrderId(orderList[0].id);
+        if (fetchedOrders.length > 0) {
+          setOrders(fetchedOrders);
+          setSelectedOrderId((prev) =>
+            fetchedOrders.some((o) => o.id === prev) ? prev : fetchedOrders[0].id
+          );
         }
-        setEvidenceList(items);
-      } catch (err) {
-        if (!active) return;
-        setErrorMessage(
-          err instanceof Error ? err.message : "Could not load evidence items."
-        );
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-    void init();
+        if (evidencePayload) {
+          mergeBackendEvidence(evidencePayload);
+        }
+      })
+      .catch(() => {
+        // Keep seeded snapshot smoothly
+      });
     return () => {
       active = false;
     };
-  }, [locale, role]);
+  }, [locale, mergeBackendEvidence, role]);
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setErrorMessage(null);
+  const handleRefresh = async () => {
+    setLoading(true);
     try {
-      const compressed = await compressImageToDataUrl(file);
-      setPreviewDataUrl(compressed);
+      const evidencePayload = await apiClient.getEvidence({ role, locale });
+      if (evidencePayload) {
+        mergeBackendEvidence(evidencePayload);
+      }
     } catch {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === "string") {
-          setPreviewDataUrl(reader.result);
-        }
-      };
-      reader.readAsDataURL(file);
+      // Keep local snapshot
+    } finally {
+      setLoading(false);
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setErrorMessage(null);
-    setStatusMessage(null);
+  const effectiveOffline = simulatedOffline || !browserOnline;
 
-    const targetOrderId = formOrderId || orders[0]?.id;
-    if (!targetOrderId || !title.trim() || !capturedBy.trim()) {
-      setErrorMessage(copy.evidence.validationError);
+  const selectedOrder = useMemo(
+    () => orders.find((o) => o.id === selectedOrderId) ?? orders[0],
+    [orders, selectedOrderId]
+  );
+
+  const selectedReadiness = useMemo(() => {
+    if (!selectedOrder) return { accepted: 100, ordered: 100 };
+    const r = MOCK_READINESS[selectedOrder.id];
+    if (r) {
+      return {
+        accepted: r.accepted_quantity,
+        ordered: r.ordered_quantity,
+      };
+    }
+    const qty = selectedOrder.items.reduce((acc, it) => acc + it.quantity, 0);
+    return {
+      accepted: selectedOrder.qualityPassed ? qty : 0,
+      ordered: Math.max(1, qty),
+    };
+  }, [selectedOrder]);
+
+  const totalProofCount = SEEDED_PROOF_GALLERY.length + savedProofs.length;
+
+  const readbackSentence = useMemo(
+    () =>
+      buildEvidenceReadbackSentence({
+        orderTitle: selectedOrder?.title ?? "SHG Order",
+        acceptedQty: selectedReadiness.accepted,
+        orderedQty: selectedReadiness.ordered,
+        proofCount: totalProofCount,
+        report,
+        locale,
+      }),
+    [
+      locale,
+      report,
+      selectedOrder?.title,
+      selectedReadiness.accepted,
+      selectedReadiness.ordered,
+      totalProofCount,
+    ]
+  );
+
+  const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setFeedback(null);
+    setCompressing(true);
+    try {
+      const result = await compressImageOnCanvas(file, {
+        maxDimension: 1024,
+        quality: 0.72,
+      });
+      setCompressedPhoto(result);
+    } catch (err) {
+      setFeedback({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Failed to compress photo.",
+      });
+    } finally {
+      setCompressing(false);
+    }
+  };
+
+  const handleGenerateSamplePhoto = () => {
+    setFeedback(null);
+    const sample = createDemoCompressedPhoto({
+      orderCode: selectedOrder?.code ?? "ORD-2026-042",
+      categoryLabel: selectedOrder?.categoryLabel ?? "Garments",
+      proofType,
+    });
+    setCompressedPhoto(sample);
+  };
+
+  const handleSavePhotoProof = async () => {
+    setFeedback(null);
+    if (!compressedPhoto) {
+      setFeedback({ kind: "error", text: copy.needPhotoWarning });
       return;
     }
 
+    const orderId = selectedOrder?.id ?? MOCK_ORDERS[0].id;
+    const finalCaption =
+      caption.trim() ||
+      `${copy.proofTypes[proofType]} — ${selectedOrder?.title ?? "SHG Batch"}`;
+
     const payload = {
-      orderId: targetOrderId,
-      title: title.trim(),
-      category,
-      capturedBy: capturedBy.trim(),
-      notes: notes.trim() || undefined,
-      imageDataUrl: previewDataUrl || "/images/shg-food.jpg",
+      orderId,
+      proofType,
+      caption: finalCaption,
+      fileName: compressedPhoto.fileName,
+      mimeType: compressedPhoto.mimeType,
+      originalBytes: compressedPhoto.originalBytes,
+      compressedBytes: compressedPhoto.compressedBytes,
+      imageDataUrl: compressedPhoto.dataUrl,
     };
 
-    const isOffline =
-      simulatedOffline ||
-      (typeof navigator !== "undefined" && !navigator.onLine);
+    const idempotencyKey = buildIdempotencyKey("work_log", orderId, {
+      fileName: compressedPhoto.fileName,
+      proofType,
+      compressedBytes: compressedPhoto.compressedBytes,
+      slot: new Date().toISOString().slice(0, 16),
+    });
+
+    const addSavedItem = (queuedOffline: boolean) => {
+      setSavedProofs((prev) => [
+        {
+          id: `${idempotencyKey}-${Date.now()}`,
+          orderId,
+          orderTitle: selectedOrder?.title ?? "SHG Order",
+          proofType,
+          caption: finalCaption,
+          photo: compressedPhoto,
+          queuedOffline,
+          timestamp: new Date().toLocaleTimeString(),
+        },
+        ...prev,
+      ]);
+      setCompressedPhoto(null);
+      setCaption("");
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    };
 
     setSubmitting(true);
     try {
-      if (isOffline) {
-        const key = buildIdempotencyKey("evidence_proof", targetOrderId, {
-          title: payload.title,
-          category: payload.category,
-          bucket: Math.floor(Date.now() / 1000),
-        });
+      if (effectiveOffline) {
         await enqueueOfflineItem({
-          actionType: "evidence_proof",
+          actionType: "work_log",
           endpoint: "/api/evidence",
+          method: "POST",
           payload,
-          idempotencyKey: key,
+          idempotencyKey,
         });
-        setStatusMessage(copy.evidence.queuedOffline);
-        setTitle("");
-        setNotes("");
-        setPreviewDataUrl("");
+        addSavedItem(true);
+        setFeedback({ kind: "offline", text: copy.savedOfflineMsg });
         return;
       }
 
-      await apiClient.submitEvidence(payload, { role, locale });
-      setStatusMessage(copy.evidence.uploadedSuccess);
-      setTitle("");
-      setNotes("");
-      setPreviewDataUrl("");
-      await loadEvidenceData(selectedOrderId);
-    } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : "Could not save photo proof."
-      );
+      if (!isMockModeEnabled()) {
+        try {
+          await apiClient.post("/api/evidence", payload, {
+            role,
+            locale,
+            idempotencyKey,
+            timeoutMs: 8000,
+          });
+          addSavedItem(false);
+          setFeedback({ kind: "success", text: copy.savedOnlineMsg });
+          return;
+        } catch {
+          await enqueueOfflineItem({
+            actionType: "work_log",
+            endpoint: "/api/evidence",
+            method: "POST",
+            payload,
+            idempotencyKey,
+          });
+          addSavedItem(true);
+          setFeedback({ kind: "offline", text: copy.savedOfflineMsg });
+          return;
+        }
+      }
+
+      addSavedItem(false);
+      setFeedback({ kind: "success", text: copy.savedOnlineMsg });
     } finally {
       setSubmitting(false);
     }
   };
 
-  const visibleItems = useMemo(() => {
-    if (filterCategory === "all") return evidenceList;
-    return evidenceList.filter((item) => item.category === filterCategory);
-  }, [evidenceList, filterCategory]);
+  const handleSpeakSummary = () => {
+    setTtsNotice(null);
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      setTtsNotice(copy.ttsUnavailable);
+      return;
+    }
+
+    const synth = window.speechSynthesis;
+    if (speaking) {
+      synth.cancel();
+      setSpeaking(false);
+      return;
+    }
+
+    try {
+      synth.cancel();
+      const utterance = new SpeechSynthesisUtterance(readbackSentence);
+      const targetLang = VOICE_LOCALE_MAP[locale];
+      utterance.lang = targetLang;
+      utterance.rate = 0.95;
+
+      const voices = synth.getVoices();
+      const match =
+        voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase()) ??
+        voices.find((v) => v.lang.toLowerCase().startsWith(locale));
+      if (match) {
+        utterance.voice = match;
+      }
+
+      utterance.onstart = () => setSpeaking(true);
+      utterance.onend = () => setSpeaking(false);
+      utterance.onerror = () => {
+        setSpeaking(false);
+        setTtsNotice(copy.ttsUnavailable);
+      };
+
+      setSpeaking(true);
+      synth.speak(utterance);
+    } catch {
+      setSpeaking(false);
+      setTtsNotice(copy.ttsUnavailable);
+    }
+  };
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-border-warm bg-surface-ivory text-accent-terracotta">
-            <Camera className="size-6" />
-          </div>
-          <div>
-            <h1 className="font-sans text-2xl font-bold tracking-tight text-ink-plum sm:text-3xl">
-              {copy.evidence.title}
-            </h1>
-            <p className="mt-1 max-w-2xl text-sm text-ink-body">
-              {copy.evidence.subtitle}
-            </p>
-          </div>
+    <div className="space-y-6">
+      {/* Header + Language Switcher */}
+      <section className="flex flex-col gap-4 rounded-2xl border border-border-warm bg-surface-ivory p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
+        <div className="space-y-1.5">
+          <Badge
+            variant="outline"
+            className="border-accent-blush bg-accent-blush/20 text-xs font-semibold text-ink-plum"
+          >
+            <Camera className="mr-1.5 size-3.5 text-accent-terracotta" />
+            {copy.eyebrow}
+          </Badge>
+          <h1 className="text-2xl font-bold tracking-tight text-ink-plum sm:text-3xl">
+            {copy.title}
+          </h1>
+          <p className="max-w-2xl text-sm leading-relaxed text-ink-body">
+            {copy.subtitle}
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <Select
-            value={selectedOrderId}
-            onValueChange={(val) => {
-              if (val) {
-                setSelectedOrderId(val);
-                void loadEvidenceData(val);
-              }
-            }}
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label="Language"
+            className="inline-flex items-center gap-1 rounded-full border border-border-warm bg-canvas-peach/70 p-1"
           >
-            <SelectTrigger
-              aria-label={copy.common.selectOrder}
-              className="h-11 min-w-[220px] rounded-full border-border-warm bg-surface-ivory px-4 text-ink-plum"
-            >
-              <SelectValue placeholder={copy.common.selectOrder} />
-            </SelectTrigger>
-            <SelectContent className="border-border-warm bg-surface-ivory">
-              <SelectItem value="all">All Orders</SelectItem>
-              {orders.map((order) => (
-                <SelectItem key={order.id} value={order.id}>
-                  {order.code} — {order.title}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            {LOCALE_OPTIONS.map((option) => {
+              const active = locale === option.code;
+              return (
+                <button
+                  key={option.code}
+                  type="button"
+                  onClick={() => setLocale(option.code)}
+                  aria-pressed={active}
+                  className={`min-h-9 rounded-full px-3.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum ${
+                    active
+                      ? "bg-accent-terracotta text-white"
+                      : "text-ink-plum hover:bg-surface-ivory"
+                  }`}
+                >
+                  {option.nativeLabel}
+                </button>
+              );
+            })}
+          </div>
+
           <Button
             type="button"
             variant="outline"
-            size="lg"
-            onClick={() => void loadEvidenceData(selectedOrderId)}
-            className="h-11 rounded-full border-border-warm bg-surface-ivory px-4 text-ink-plum hover:bg-surface-ivory/80"
+            onClick={() => void handleRefresh()}
+            disabled={loading}
+            className="h-11 rounded-full border-border-warm bg-surface-ivory px-4 text-ink-plum hover:bg-canvas-peach"
           >
-            <RefreshCw className="size-4" />
-            {copy.common.refresh}
+            <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} />
+            <span>Refresh</span>
           </Button>
         </div>
+      </section>
+
+      {/* 3 Editorial Guardrail & Benchmark Cards */}
+      <div className="grid gap-4 md:grid-cols-3">
+        <EditorialCard
+          title={copy.rules[0].title}
+          subtitle={copy.rules[0].subtitle}
+          icon={<Camera className="size-7" />}
+          active
+        />
+        <EditorialCard
+          title={copy.rules[1].title}
+          subtitle={copy.rules[1].subtitle}
+          icon={<WifiOff className="size-7" />}
+        />
+        <EditorialCard
+          title={copy.rules[2].title}
+          subtitle={copy.rules[2].subtitle}
+          icon={<Award className="size-7" />}
+        />
       </div>
 
+      {/* Offline Queue Banner */}
       <OfflineQueueBanner
         simulatedOffline={simulatedOffline}
         onToggleSimulatedOffline={setSimulatedOffline}
       />
 
-      {statusMessage && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex items-center gap-2 rounded-2xl border border-border-warm bg-surface-ivory px-4 py-3 text-sm font-medium text-ink-plum"
-        >
-          <CheckCircle2 className="size-4 shrink-0 text-accent-terracotta" />
-          <span>{statusMessage}</span>
-        </div>
-      )}
-
-      {errorMessage && (
-        <div
-          role="alert"
-          className="flex items-center gap-2 rounded-2xl border border-destructive/40 bg-surface-ivory px-4 py-3 text-sm font-medium text-destructive"
-        >
-          <AlertCircle className="size-4 shrink-0" />
-          <span>{errorMessage}</span>
-        </div>
-      )}
-
-      <div className="grid gap-6 lg:grid-cols-12">
-        <Card className="border-border-warm bg-surface-ivory shadow-none lg:col-span-5">
-          <CardHeader>
-            <CardTitle className="font-sans text-lg font-semibold text-ink-plum">
-              {copy.evidence.formTitle}
-            </CardTitle>
-            <CardDescription className="text-xs text-ink-body">
-              {copy.evidence.photoHelp}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {orders.length > 0 && (
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="ev-order"
-                    className="block text-sm font-medium text-ink-plum"
-                  >
-                    {copy.common.selectOrder}
-                  </label>
-                  <select
-                    id="ev-order"
-                    name="orderId"
-                    value={formOrderId}
-                    onChange={(e) => setFormOrderId(e.target.value)}
-                    className="min-h-12 w-full rounded-xl border border-border-warm bg-canvas-peach/40 px-3.5 text-base text-ink-plum"
-                  >
-                    {orders.map((order) => (
-                      <option key={order.id} value={order.id}>
-                        {order.code} — {order.title}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="ev-title"
-                  className="block text-sm font-medium text-ink-plum"
-                >
-                  {copy.evidence.titleLabel}
-                </label>
-                <input
-                  id="ev-title"
-                  name="title"
-                  type="text"
-                  required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder={copy.evidence.titlePlaceholder}
-                  className="min-h-12 w-full rounded-xl border border-border-warm bg-canvas-peach/40 px-3.5 text-base text-ink-plum"
-                />
-              </div>
-
-              <fieldset className="space-y-2">
-                <legend className="text-sm font-medium text-ink-plum">
-                  {copy.evidence.categoryLabel}
-                </legend>
-                <div className="grid grid-cols-2 gap-2">
-                  {EVIDENCE_CATEGORIES.map((cat) => (
-                    <label
-                      key={cat}
-                      htmlFor={`ev-cat-${cat}`}
-                      className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-border-warm bg-canvas-peach/35 px-3 text-sm text-ink-plum"
-                    >
-                      <input
-                        id={`ev-cat-${cat}`}
-                        name="category"
-                        type="radio"
-                        value={cat}
-                        checked={category === cat}
-                        onChange={() => setCategory(cat)}
-                        className="size-4 accent-[#C9736D]"
-                      />
-                      <span>{copy.evidence.categories[cat]}</span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="ev-captured-by"
-                  className="block text-sm font-medium text-ink-plum"
-                >
-                  {copy.evidence.capturedByLabel}
-                </label>
-                <input
-                  id="ev-captured-by"
-                  name="capturedBy"
-                  type="text"
-                  required
-                  value={capturedBy}
-                  onChange={(e) => setCapturedBy(e.target.value)}
-                  className="min-h-12 w-full rounded-xl border border-border-warm bg-canvas-peach/40 px-3.5 text-base text-ink-plum"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="ev-photo"
-                  className="block text-sm font-medium text-ink-plum"
-                >
-                  {copy.evidence.photoLabel}
-                </label>
-                <input
-                  id="ev-photo"
-                  name="photo"
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  aria-describedby="ev-photo-help"
-                  onChange={handleFileChange}
-                  className="block min-h-12 w-full rounded-xl border border-border-warm bg-canvas-peach/40 p-2.5 text-sm text-ink-plum file:mr-3 file:rounded-full file:border-0 file:bg-accent-terracotta file:px-4 file:py-1.5 file:text-xs file:font-semibold file:text-white"
-                />
-                <p id="ev-photo-help" className="text-xs text-muted-foreground">
-                  {copy.evidence.photoHelp}
-                </p>
-                {previewDataUrl && (
-                  <div className="relative mt-2 h-40 w-full overflow-hidden rounded-2xl border border-border-warm">
-                    <Image
-                      src={previewDataUrl}
-                      alt={title || "Uploaded batch preview"}
-                      fill
-                      unoptimized
-                      className="object-cover"
-                    />
-                  </div>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="ev-notes"
-                  className="block text-sm font-medium text-ink-plum"
-                >
-                  {copy.evidence.notesLabel}
-                </label>
-                <textarea
-                  id="ev-notes"
-                  name="notes"
-                  rows={2}
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder={copy.evidence.notesPlaceholder}
-                  className="w-full rounded-xl border border-border-warm bg-canvas-peach/40 p-3 text-base text-ink-plum"
-                />
-              </div>
-
-              <Button
-                type="submit"
-                disabled={submitting || orders.length === 0}
-                className="min-h-12 w-full rounded-full bg-accent-terracotta px-6 text-base font-semibold text-white hover:opacity-95"
-              >
-                {submitting ? copy.evidence.submittingBtn : copy.evidence.submitBtn}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-
-        <div className="space-y-4 lg:col-span-7">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-sans text-lg font-semibold text-ink-plum">
-              {copy.evidence.galleryTitle} ({visibleItems.length})
+      {/* Showcase Strip with Manjiri's AsymmetricPhotoFrame */}
+      <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
+        <CardContent className="grid items-center gap-6 pt-2 lg:grid-cols-12">
+          <div className="space-y-3 lg:col-span-5">
+            <Badge
+              variant="outline"
+              className="border-border-warm bg-canvas-peach/70 text-xs font-semibold text-ink-plum"
+            >
+              <Sparkles className="mr-1.5 size-3.5 text-accent-terracotta" />
+              {totalProofCount} Verified Visual Records
+            </Badge>
+            <h2 className="text-xl font-bold text-ink-plum">
+              {copy.showcaseTitle}
             </h2>
-            <div className="flex flex-wrap gap-1.5">
-              {(["all", ...EVIDENCE_CATEGORIES] as const).map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setFilterCategory(cat)}
-                  className={`min-h-9 rounded-full px-3.5 text-xs font-semibold transition-colors ${
-                    filterCategory === cat
-                      ? "bg-accent-terracotta text-white"
-                      : "border border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
-                  }`}
+            <p className="text-sm leading-relaxed text-ink-body">
+              {copy.showcaseSubtitle}
+            </p>
+
+            {/* Browser TTS Summary Read-Back */}
+            <div className="space-y-2.5 rounded-2xl border border-border-warm bg-canvas-peach/65 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold tracking-wide text-ink-plum uppercase">
+                  {copy.readbackTitle}
+                </p>
+                <Badge
+                  variant="outline"
+                  className="border-border-warm bg-surface-ivory font-mono text-[11px] text-ink-plum"
                 >
-                  {copy.evidence.categories[cat]}
-                </button>
-              ))}
+                  {VOICE_LOCALE_MAP[locale]}
+                </Badge>
+              </div>
+              <p
+                data-testid="evidence-readback-sentence"
+                className="text-xs leading-relaxed font-medium text-ink-plum"
+              >
+                “{readbackSentence}”
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleSpeakSummary}
+                data-testid="evidence-listen-btn"
+                className="h-11 w-full rounded-full border-border-warm bg-surface-ivory font-semibold text-ink-plum hover:bg-canvas-peach"
+              >
+                {speaking ? (
+                  <>
+                    <VolumeX className="size-4 text-accent-terracotta" />
+                    <span>{copy.stopListeningButton}</span>
+                  </>
+                ) : (
+                  <>
+                    <Volume2 className="size-4 text-accent-terracotta" />
+                    <span>{copy.listenButton}</span>
+                  </>
+                )}
+              </Button>
+              {ttsNotice && (
+                <p className="text-xs text-muted-foreground">{ttsNotice}</p>
+              )}
             </div>
           </div>
 
-          {loading ? (
-            <p className="text-sm text-ink-body">{copy.common.loading}</p>
-          ) : visibleItems.length === 0 ? (
-            <Card className="border-border-warm bg-surface-ivory shadow-none">
-              <CardContent className="p-6 text-sm text-ink-body">
-                {copy.evidence.emptyGallery}
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
-              {visibleItems.map((item) => (
-                <Card
-                  key={item.id}
-                  className="overflow-hidden border-border-warm bg-surface-ivory shadow-none"
+          <div className="lg:col-span-7">
+            <AsymmetricPhotoFrame
+              panels={[
+                {
+                  src: "/images/shg-garments.jpg",
+                  alt: "Garments batch completion proof",
+                },
+                {
+                  src: "/images/shg-food.jpg",
+                  alt: "Food packaging seal proof",
+                },
+                {
+                  src: "/images/shg-crafts.jpg",
+                  alt: "Handmade crafts dispatch proof",
+                },
+              ]}
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Main Two-Column Grid: Left Uploader, Right Evals Scorecard */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Left: Client-Compressed Photo Evidence Uploader */}
+        <div className="space-y-5 lg:col-span-6">
+          <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-lg font-bold text-ink-plum">
+                <ImagePlus className="size-5 text-accent-terracotta" />
+                <span>{copy.uploaderTitle}</span>
+              </CardTitle>
+              <CardDescription className="text-xs text-ink-body">
+                {copy.uploaderSubtitle}
+              </CardDescription>
+            </CardHeader>
+
+            <CardContent className="space-y-4">
+              {/* Linked Order Picker */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                  {copy.orderLabel}
+                </label>
+                <Select
+                  value={selectedOrderId}
+                  onValueChange={(value) => {
+                    if (value) setSelectedOrderId(value);
+                  }}
                 >
-                  {item.imageDataUrl && (
-                    <div className="relative h-44 w-full bg-canvas-peach">
+                  <SelectTrigger
+                    aria-label={copy.orderLabel}
+                    className="h-11 w-full rounded-xl border-border-warm bg-canvas-peach/50 px-3.5 text-sm font-semibold text-ink-plum"
+                  >
+                    <SelectValue>
+                      {selectedOrder?.title ?? "Select Order"}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent className="border-border-warm bg-surface-ivory">
+                    {orders.map((ord) => (
+                      <SelectItem
+                        key={ord.id}
+                        value={ord.id}
+                        className="min-h-10"
+                      >
+                        {ord.code} — {ord.title}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Proof Type Pills */}
+              <div className="space-y-1.5">
+                <span className="block text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                  {copy.proofTypeLabel}
+                </span>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      "batch_completion",
+                      "packaging",
+                      "dispatch_receipt",
+                    ] as EvidenceProofCategory[]
+                  ).map((cat) => {
+                    const active = proofType === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setProofType(cat)}
+                        aria-pressed={active}
+                        data-testid={`proof-type-${cat}`}
+                        className={`min-h-11 rounded-xl border px-2.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum ${
+                          active
+                            ? "border-accent-terracotta bg-accent-terracotta text-white"
+                            : "border-border-warm bg-canvas-peach/50 text-ink-plum hover:bg-canvas-peach"
+                        }`}
+                      >
+                        {copy.proofTypes[cat]}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* File Picker + Demo Sample Generator */}
+              <div className="flex flex-col gap-2.5 sm:flex-row">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={(e) => void handleFileChange(e)}
+                  className="hidden"
+                  data-testid="evidence-file-input"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={compressing}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="h-11 flex-1 rounded-xl border-border-warm bg-canvas-peach/55 font-semibold text-ink-plum hover:bg-canvas-peach"
+                >
+                  <Upload className="size-4 text-accent-terracotta" />
+                  <span>{copy.pickPhotoBtn}</span>
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={compressing}
+                  onClick={handleGenerateSamplePhoto}
+                  data-testid="generate-sample-photo-btn"
+                  className="h-11 flex-1 rounded-xl font-semibold text-ink-plum"
+                >
+                  <Camera className="size-4 text-accent-terracotta" />
+                  <span>{copy.demoSampleBtn}</span>
+                </Button>
+              </div>
+
+              {/* Compression Preview & Metrics */}
+              {compressedPhoto && (
+                <div
+                  data-testid="compressed-photo-preview"
+                  className="space-y-3 rounded-2xl border border-border-warm bg-canvas-peach/50 p-3.5"
+                >
+                  {compressedPhoto.dataUrl && (
+                    <div className="relative aspect-[3/2] w-full overflow-hidden rounded-xl border border-border-warm bg-surface-ivory">
                       <Image
-                        src={item.imageDataUrl}
-                        alt={item.title}
+                        src={compressedPhoto.dataUrl}
+                        alt={compressedPhoto.fileName}
                         fill
                         unoptimized
                         className="object-cover"
                       />
                     </div>
                   )}
-                  <CardContent className="space-y-2 p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="font-sans text-base font-semibold text-ink-plum">
-                        {item.title}
-                      </h3>
+                  <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                    <div className="rounded-lg border border-border-warm bg-surface-ivory p-2">
+                      <p className="text-[11px] text-muted-foreground">
+                        {copy.originalSizeLabel}
+                      </p>
+                      <p className="mt-0.5 font-mono font-bold text-ink-plum">
+                        {compressedPhoto.originalKb} KB
+                      </p>
+                    </div>
+                    <div className="rounded-lg border border-[#BDD3B9] bg-[#E6EFE4] p-2">
+                      <p className="text-[11px] text-[#244D32]">
+                        {copy.compressedSizeLabel}
+                      </p>
+                      <p className="mt-0.5 font-mono font-bold text-[#244D32]">
+                        {compressedPhoto.compressedKb} KB
+                      </p>
+                    </div>
+                    <div className="rounded-lg border border-border-warm bg-surface-ivory p-2">
+                      <p className="text-[11px] text-muted-foreground">
+                        {copy.savingsLabel}
+                      </p>
+                      <p className="mt-0.5 font-mono font-bold text-accent-terracotta">
+                        -{compressedPhoto.savingsPercent}%
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Caption Input */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="evidence-caption-input"
+                  className="block text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+                >
+                  {copy.captionLabel}
+                </label>
+                <input
+                  id="evidence-caption-input"
+                  type="text"
+                  value={caption}
+                  onChange={(e) => setCaption(e.target.value)}
+                  placeholder={copy.captionPlaceholder}
+                  className="h-11 w-full rounded-xl border border-border-warm bg-canvas-peach/40 px-3.5 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none focus:ring-2 focus:ring-ink-plum/20"
+                />
+              </div>
+
+              <Button
+                type="button"
+                size="lg"
+                disabled={submitting || compressing}
+                onClick={() => void handleSavePhotoProof()}
+                data-testid="save-evidence-btn"
+                className="h-12 w-full rounded-full bg-accent-terracotta text-sm font-semibold text-white hover:bg-ink-plum"
+              >
+                <Send className="size-4" />
+                <span>
+                  {effectiveOffline ? copy.saveProofOffline : copy.saveProofOnline}
+                </span>
+              </Button>
+
+              {feedback && (
+                <div
+                  role="status"
+                  data-testid="evidence-submit-feedback"
+                  className={`flex items-start gap-2 rounded-xl border p-3 text-xs font-medium ${
+                    feedback.kind === "success"
+                      ? "border-[#BDD3B9] bg-[#E6EFE4] text-[#244D32]"
+                      : feedback.kind === "offline"
+                      ? "border-[#E2C98A] bg-[#FBF2DB] text-[#7D510D]"
+                      : "border-destructive/40 bg-destructive/10 text-destructive"
+                  }`}
+                >
+                  {feedback.kind === "error" ? (
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                  ) : (
+                    <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
+                  )}
+                  <span>{feedback.text}</span>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Saved Batch & Dispatch Proofs List */}
+          <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
+            <CardHeader>
+              <CardTitle className="text-base font-bold text-ink-plum">
+                {copy.savedProofsTitle}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {savedProofs.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-border-warm bg-canvas-peach/45 p-3 text-xs"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-bold text-ink-plum">
+                      {copy.proofTypes[item.proofType]} • {item.orderTitle}
+                    </p>
+                    <p className="truncate text-ink-body">{item.caption}</p>
+                    <p className="font-mono text-[11px] text-muted-foreground">
+                      {item.photo.originalKb} KB → {item.photo.compressedKb} KB (
+                      -{item.photo.savingsPercent}%) • {item.timestamp}
+                    </p>
+                  </div>
+                  <Badge
+                    variant="outline"
+                    className={
+                      item.queuedOffline
+                        ? "shrink-0 border-[#E2C98A] bg-[#FBF2DB] text-[#7D510D]"
+                        : "shrink-0 border-[#BDD3B9] bg-[#E6EFE4] text-[#244D32]"
+                    }
+                  >
+                    {item.queuedOffline ? "Queued Offline" : "Saved"}
+                  </Badge>
+                </div>
+              ))}
+
+              {SEEDED_PROOF_GALLERY.map((seed) => (
+                <div
+                  key={seed.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-border-warm bg-canvas-peach/30 p-3 text-xs"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="relative size-12 shrink-0 overflow-hidden rounded-lg border border-border-warm">
+                      <Image
+                        src={seed.imageSrc}
+                        alt={seed.caption}
+                        fill
+                        sizes="48px"
+                        className="object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-ink-plum">
+                        {copy.proofTypes[seed.proofType]} • {seed.orderTitle}
+                      </p>
+                      <p className="truncate text-muted-foreground">
+                        {seed.caption}
+                      </p>
+                    </div>
+                  </div>
+                  <Badge
+                    variant="outline"
+                    className="shrink-0 border-border-warm bg-surface-ivory font-mono text-[11px] text-ink-plum"
+                  >
+                    {seed.kb} KB
+                  </Badge>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Right: Live Voice & Extraction Evaluation Scorecard */}
+        <div className="space-y-5 lg:col-span-6">
+          <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
+            <CardHeader>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle className="flex items-center gap-2 text-lg font-bold text-ink-plum">
+                  <FileCheck2 className="size-5 text-accent-terracotta" />
+                  <span>{copy.scorecardTitle}</span>
+                </CardTitle>
+                <Badge className="rounded-full bg-[#244D32] px-3 py-1 text-xs font-semibold text-white">
+                  {report.summary.exact_matches}/{report.summary.total} Exact
+                </Badge>
+              </div>
+              <CardDescription className="text-xs text-ink-body">
+                {copy.scorecardSubtitle}
+              </CardDescription>
+            </CardHeader>
+
+            <CardContent className="space-y-5">
+              {/* Headline KPI Tiles */}
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-xl border border-[#BDD3B9] bg-[#E6EFE4]/70 p-3">
+                  <p className="text-[11px] font-semibold text-[#244D32]">
+                    {copy.taskAccuracyLabel}
+                  </p>
+                  <p
+                    data-testid="eval-task-accuracy"
+                    className="mt-1 text-2xl font-bold tabular-nums text-[#244D32]"
+                  >
+                    {Math.round(report.summary.task_accuracy * 100)}%
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-[#BDD3B9] bg-[#E6EFE4]/70 p-3">
+                  <p className="text-[11px] font-semibold text-[#244D32]">
+                    {copy.quantityAccuracyLabel}
+                  </p>
+                  <p
+                    data-testid="eval-quantity-accuracy"
+                    className="mt-1 text-2xl font-bold tabular-nums text-[#244D32]"
+                  >
+                    {Math.round(report.summary.quantity_accuracy * 100)}%
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-border-warm bg-canvas-peach/65 p-3">
+                  <p className="text-[11px] font-semibold text-ink-plum">
+                    {copy.exactMatchLabel}
+                  </p>
+                  <p
+                    data-testid="eval-exact-accuracy"
+                    className="mt-1 text-2xl font-bold tabular-nums text-ink-plum"
+                  >
+                    {Math.round(report.summary.exact_match_accuracy * 100)}%
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-border-warm bg-canvas-peach/65 p-3">
+                  <p className="text-[11px] font-semibold text-ink-plum">
+                    {copy.backendTestsLabel}
+                  </p>
+                  <p
+                    data-testid="eval-backend-tests"
+                    className="mt-1 text-2xl font-bold tabular-nums text-ink-plum"
+                  >
+                    {report.backend_unit_tests_passed}
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <ProgressMetric
+                  label={`${copy.taskAccuracyLabel} (${report.summary.task_correct}/${report.summary.total})`}
+                  percent={report.summary.task_accuracy * 100}
+                  tone="plum"
+                />
+                <ProgressMetric
+                  label={`${copy.quantityAccuracyLabel} (${report.summary.quantity_correct}/${report.summary.total})`}
+                  percent={report.summary.quantity_accuracy * 100}
+                  tone="terra"
+                />
+              </div>
+
+              <Separator className="bg-border-warm" />
+
+              {/* Per-Language Breakdown */}
+              <div className="space-y-3">
+                <p className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-ink-plum uppercase">
+                  <Languages className="size-4 text-accent-terracotta" />
+                  <span>{copy.byLanguageTitle}</span>
+                </p>
+
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {(
+                    [
+                      { code: "mr" as const, name: "मराठी (Marathi)" },
+                      { code: "hi" as const, name: "हिंदी (Hindi)" },
+                      { code: "en" as const, name: "English" },
+                    ] as const
+                  ).map((lang) => {
+                    const metrics = report.by_language[lang.code];
+                    return (
+                      <div
+                        key={lang.code}
+                        data-testid={`eval-lang-card-${lang.code}`}
+                        className="space-y-2 rounded-xl border border-border-warm bg-canvas-peach/50 p-3"
+                      >
+                        <div className="flex items-center justify-between text-xs font-bold text-ink-plum">
+                          <span>{lang.name}</span>
+                          <span className="font-mono">
+                            {metrics.exact_matches}/{metrics.total}
+                          </span>
+                        </div>
+                        <ProgressMetric
+                          label="Exact Match"
+                          percent={metrics.exact_match_accuracy * 100}
+                          tone={lang.code === "mr" ? "plum" : "terra"}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <Separator className="bg-border-warm" />
+
+              {/* Sample Evaluated Phrases */}
+              <div className="space-y-2.5">
+                <p className="text-xs font-bold tracking-wide text-ink-plum uppercase">
+                  {copy.samplesTitle}
+                </p>
+                <div className="space-y-2">
+                  {report.featured_samples.map((sample) => (
+                    <div
+                      key={sample.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-warm bg-canvas-peach/35 px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-ink-plum">
+                          <span className="mr-1.5 font-mono uppercase text-accent-terracotta">
+                            [{sample.language}]
+                          </span>
+                          “{sample.transcript}”
+                        </p>
+                        <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                          → {sample.predicted_task} · {sample.predicted_quantity}{" "}
+                          {sample.predicted_unit}
+                        </p>
+                      </div>
                       <Badge
                         variant="outline"
-                        className="shrink-0 border-border-warm bg-canvas-peach/50 text-[11px] text-ink-plum"
+                        className="border-[#BDD3B9] bg-[#E6EFE4] text-[11px] font-semibold text-[#244D32]"
                       >
-                        {copy.evidence.categories[item.category]}
+                        PASS
                       </Badge>
                     </div>
-                    {item.orderTitle && (
-                      <p className="text-xs font-medium text-accent-terracotta">
-                        {item.orderTitle}
-                      </p>
-                    )}
-                    {item.notes && (
-                      <p className="text-xs leading-relaxed text-ink-body">
-                        {item.notes}
-                      </p>
-                    )}
-                    <p className="text-[11px] text-muted-foreground">
-                      {item.capturedBy} · {formatTimeAgoOrClock(item.createdAt)}
-                    </p>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          )}
+                  ))}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
         </div>
       </div>
     </div>

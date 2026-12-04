@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { CloudOff, RefreshCw, Wifi, WifiOff } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { apiClient, apiRequest, isMockModeEnabled } from "@/lib/api";
+import { apiRequest, isMockModeEnabled } from "@/lib/api";
 import { COSTING_ALLOCATION_COPY } from "@/lib/costing-allocation-i18n";
 import { useI18n } from "@/lib/i18n";
 import {
@@ -45,25 +45,6 @@ export function OfflineQueueBanner({
     try {
       await flushOfflineQueue(async (item) => {
         if (isMockModeEnabled()) {
-          if (item.actionType === "work_log") {
-            await apiClient.submitWorkLog(item.payload as never, {
-              idempotencyKey: item.idempotencyKey,
-              role,
-              locale,
-            });
-          } else if (item.actionType === "cost_snapshot") {
-            if (item.endpoint === "/api/proposals") {
-              await apiClient.createProposal(item.payload, { role, locale });
-            } else {
-              await apiClient.saveCostSnapshot(item.payload as never, { role, locale });
-            }
-          } else if (item.actionType === "allocation_approval") {
-            await apiClient.approveAllocation(item.payload as never, { role, locale });
-          } else if (item.actionType === "quality_inspection") {
-            await apiClient.submitQualityInspection(item.payload as never, { role, locale });
-          } else if (item.actionType === "evidence_proof") {
-            await apiClient.submitEvidence(item.payload as never, { role, locale });
-          }
           return;
         }
         await apiRequest(item.endpoint, {

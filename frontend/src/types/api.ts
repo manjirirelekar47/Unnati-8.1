@@ -87,7 +87,9 @@ export type ProposalType =
   | "pricing_quote"
   | "allocation_plan"
   | "payout_release"
-  | "buyer_counter";
+  | "buyer_counter"
+  | "quality_rework"
+  | "rescue_plan";
 
 export type ProposalStatus = "pending" | "approved" | "rejected" | "expired";
 
@@ -171,137 +173,23 @@ export type AgentEvent = {
   orderId?: UUID;
   orderTitle?: string;
   agentName: string;
+  eventType?: string;
   stepTitle: string;
   plainExplanation: string;
   status: AgentEventStatus;
   timestamp: ISODateTimeString;
   requiresApproval?: boolean;
+  metadata?: Record<string, unknown>;
 };
 
 export type WorkLogInput = {
   orderId: UUID;
   itemId?: UUID;
   memberId: UUID;
-  memberName?: string;
   taskName: string;
   quantity: number;
-  hoursWorked?: number;
   unitLabel: string;
   notes?: string;
-};
-
-export type WorkLogRecord = {
-  id: UUID;
-  orderId: UUID;
-  orderTitle?: string;
-  memberId: UUID;
-  memberName: string;
-  taskName?: string;
-  unitsCompleted: number;
-  hoursWorked: number;
-  unitLabel?: string;
-  notes?: string | null;
-  status: "recorded" | "verified";
-  createdAt: ISODateTimeString;
-};
-
-export type QualityInspectionInput = {
-  orderId: UUID;
-  inspectorName: string;
-  acceptedQuantity: number;
-  reworkQuantity: number;
-  rejectedQuantity: number;
-  checklist: QualityCheck[];
-  notes?: string;
-  passed: boolean;
-};
-
-export type QualityInspectionRecord = QualityInspectionInput & {
-  id: UUID;
-  orderTitle?: string;
-  createdAt: ISODateTimeString;
-};
-
-export type SmsApprovalInput = {
-  proposalId: UUID;
-  memberId: UUID;
-  memberName?: string;
-  smsText: string;
-};
-
-export type SmsApprovalResult = {
-  proposalId: UUID;
-  memberId: UUID;
-  decision: "approved" | "rejected" | "invalid";
-  quorumReached: boolean;
-};
-
-export type ApprovalReplyRecord = {
-  id: UUID;
-  proposalId: UUID;
-  memberId: UUID;
-  memberName: string;
-  channel: "app" | "sms" | "voice";
-  replyText: string;
-  decision: "approved" | "rejected" | "invalid";
-  timestamp: ISODateTimeString;
-};
-
-export type EvidenceCategory = "production" | "quality" | "packaging" | "dispatch";
-
-export type EvidenceInput = {
-  orderId: UUID;
-  title: string;
-  category: EvidenceCategory;
-  capturedBy: string;
-  notes?: string;
-  imageDataUrl?: string;
-};
-
-export type EvidenceRecord = EvidenceInput & {
-  id: UUID;
-  orderTitle?: string;
-  createdAt: ISODateTimeString;
-};
-
-export type CostSnapshotRecord = {
-  id?: string;
-  version: number;
-  createdAt: string;
-  orderId?: string | null;
-  orderName: string;
-  orderQuantity: number;
-  totalCost: number;
-  recommendedPrice: number;
-  buyerOffer: number | null;
-  status: string;
-};
-
-export type AllocationPlanRecord = {
-  id?: string;
-  orderId?: string | null;
-  requiredSkill: string;
-  quantityRequired: number;
-  allocatedTotal: number;
-  shortfallQuantity: number;
-  dueDate: string;
-  assignments: Array<{
-    memberId: string;
-    memberName: string;
-    assignedQuantity: number;
-    dueDate: string;
-    status: string;
-  }>;
-  auditLog?: Array<{
-    id: string;
-    timestamp: string;
-    memberName: string;
-    previousQty: number;
-    newQty: number;
-    reason: string;
-  }>;
-  status?: string;
-  createdAt?: string;
 };
 
 export type EnterpriseCategoryConfig = {

@@ -2,14 +2,23 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertCircle,
+  AlertTriangle,
   CheckCircle2,
+  Clock,
   MessageSquare,
   RefreshCw,
+  Scale,
+  Send,
   ShieldAlert,
+  ShieldCheck,
+  Users,
+  Volume2,
+  VolumeX,
   XCircle,
 } from "lucide-react";
+import { EditorialCard } from "@/components/design-system/EditorialCard";
 import { ProgressMetric } from "@/components/design-system/ProgressMetric";
+import { OfflineQueueBanner } from "@/components/offline/OfflineQueueBanner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,439 +35,1050 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { apiClient } from "@/lib/api";
-import { SEEDED_SHG_MEMBERS } from "@/lib/engines";
-import { EXECUTION_COPY } from "@/lib/execution-i18n";
-import { formatShortDate, formatTimeAgoOrClock } from "@/lib/format";
-import { useI18n } from "@/lib/i18n";
+import { Separator } from "@/components/ui/separator";
+import { apiClient, isMockModeEnabled } from "@/lib/api";
+import {
+  APPROVALS_COPY,
+  buildApprovalListenSentence,
+  DEFAULT_ELIGIBLE_MEMBERS,
+  DEMO_SHG_MEMBERS,
+  evaluateQuorumLocally,
+  parseApprovalSmsLocally,
+  type ApprovalDecision,
+} from "@/lib/approvals-quorum";
+import { formatInrAmount, formatShortDate } from "@/lib/format";
+import { LOCALE_OPTIONS, type Locale, useI18n } from "@/lib/i18n";
+import { MOCK_PROPOSALS } from "@/lib/mock-data";
+import { buildIdempotencyKey, enqueueOfflineItem } from "@/lib/offline-queue";
 import { useRole } from "@/lib/role-context";
-import type { ApprovalReplyRecord, Proposal } from "@/types/api";
+import type { Proposal, ProposalStatus } from "@/types/api";
+
+interface ProposalVoteState {
+  yesCount: number;
+  noCount: number;
+  invalidCount: number;
+  totalEligibleMembers: number;
+  votedMemberIds: string[];
+  forceExpired: boolean;
+}
+
+interface SmsVoteLedgerEntry {
+  id: string;
+  proposalId: string;
+  proposalTitle: string;
+  memberId: string;
+  memberName: string;
+  rawReply: string;
+  decision: ApprovalDecision;
+  queuedOffline: boolean;
+  timestamp: string;
+}
+
+interface SmsApiResponse {
+  proposalId?: string;
+  approvalRequestId?: string;
+  memberId: string;
+  decision: string;
+  quorumStatus: ProposalStatus;
+  quorumReached: boolean;
+  yesCount: number;
+  noCount: number;
+  requiredApprovals: number;
+  totalEligibleMembers: number;
+  pendingCount: number;
+}
+
+const VOICE_LOCALE_MAP: Record<Locale, string> = {
+  mr: "mr-IN",
+  hi: "hi-IN",
+  en: "en-IN",
+};
+
+const STATUS_BADGE_CLASS: Record<ProposalStatus, string> = {
+  pending: "border-[#E2C98A] bg-[#FBF2DB] text-[#7D510D]",
+  approved: "border-[#BDD3B9] bg-[#E6EFE4] text-[#244D32]",
+  rejected: "border-destructive/40 bg-destructive/10 text-destructive",
+  expired: "border-border-warm bg-muted text-muted-foreground",
+};
+
+function buildInitialVoteMap(proposals: Proposal[]): Record<string, ProposalVoteState> {
+  const map: Record<string, ProposalVoteState> = {};
+  for (const prop of proposals) {
+    const total = Math.max(DEFAULT_ELIGIBLE_MEMBERS, prop.approvalsRequired * 2 - 2);
+    const yes = Math.max(0, prop.approvalsReceived);
+    const preSeededVoters = DEMO_SHG_MEMBERS.slice(0, yes).map((m) => m.id);
+    map[prop.id] = {
+      yesCount: yes,
+      noCount: prop.status === "rejected" ? Math.max(1, total - prop.approvalsRequired + 1) : 0,
+      invalidCount: 0,
+      totalEligibleMembers: total,
+      votedMemberIds: preSeededVoters,
+      forceExpired: prop.status === "expired",
+    };
+  }
+  return map;
+}
 
 export default function ApprovalsPage() {
-  const { locale } = useI18n();
+  const { locale, setLocale } = useI18n();
   const { role } = useRole();
-  const copy = EXECUTION_COPY[locale];
+  const copy = APPROVALS_COPY[locale];
 
-  const [proposals, setProposals] = useState<Proposal[]>([]);
-  const [selectedProposalId, setSelectedProposalId] = useState<string>("");
-  const [replies, setReplies] = useState<ApprovalReplyRecord[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [busy, setBusy] = useState<boolean>(false);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  // SMS simulator form
-  const [smsMemberId, setSmsMemberId] = useState<string>(
-    SEEDED_SHG_MEMBERS[4]?.memberId ?? "m-05"
+  const [proposals, setProposals] = useState<Proposal[]>(MOCK_PROPOSALS);
+  const [selectedProposalId, setSelectedProposalId] = useState<string>(
+    MOCK_PROPOSALS[0].id
   );
-  const [smsText, setSmsText] = useState<string>("HOY");
-
-  const activeProposal = useMemo(
-    () =>
-      proposals.find((p) => p.id === selectedProposalId) ?? proposals[0] ?? null,
-    [proposals, selectedProposalId]
+  const [voteStates, setVoteStates] = useState<Record<string, ProposalVoteState>>(() =>
+    buildInitialVoteMap(MOCK_PROPOSALS)
   );
+  const [selectedMemberId, setSelectedMemberId] = useState<string>(
+    DEMO_SHG_MEMBERS[4].id
+  );
+  const [smsInput, setSmsInput] = useState<string>("YES 1");
+  const [ledger, setLedger] = useState<SmsVoteLedgerEntry[]>([]);
 
-  const loadApprovalsData = useCallback(
-    async (proposalId?: string) => {
-      setLoading(true);
-      setErrorMessage(null);
-      try {
-        const list = await apiClient.listProposals({ role, locale });
-        setProposals(list);
-        const resolvedId = proposalId || selectedProposalId || list[0]?.id || "";
-        if (resolvedId) {
-          setSelectedProposalId(resolvedId);
-          const rep = await apiClient.listApprovalReplies(resolvedId);
-          setReplies(rep);
-        }
-      } catch (err) {
-        setErrorMessage(
-          err instanceof Error ? err.message : "Could not load approvals."
-        );
-      } finally {
-        setLoading(false);
+  const [simulatedOffline, setSimulatedOffline] = useState<boolean>(false);
+  const [browserOnline, setBrowserOnline] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [submittingSms, setSubmittingSms] = useState<boolean>(false);
+  const [speaking, setSpeaking] = useState<boolean>(false);
+  const [ttsNotice, setTtsNotice] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{
+    kind: "approved" | "rejected" | "invalid" | "offline" | "error";
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const syncOnline = () => {
+      if (typeof navigator !== "undefined") {
+        setBrowserOnline(navigator.onLine);
       }
-    },
-    [locale, role, selectedProposalId]
-  );
+    };
+    syncOnline();
+    window.addEventListener("online", syncOnline);
+    window.addEventListener("offline", syncOnline);
+    return () => {
+      window.removeEventListener("online", syncOnline);
+      window.removeEventListener("offline", syncOnline);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  const refreshProposals = useCallback(async () => {
+    setLoading(true);
+    try {
+      const fetched = await apiClient.listProposals({ role, locale });
+      if (fetched.length > 0) {
+        setProposals(fetched);
+        setSelectedProposalId((prev) =>
+          fetched.some((p) => p.id === prev) ? prev : fetched[0].id
+        );
+        setVoteStates((prev) => {
+          const base = buildInitialVoteMap(fetched);
+          const merged: Record<string, ProposalVoteState> = {};
+          for (const item of fetched) {
+            merged[item.id] = prev[item.id] ?? base[item.id];
+          }
+          return merged;
+        });
+      }
+    } catch {
+      // Keep local/demo proposals smoothly
+    } finally {
+      setLoading(false);
+    }
+  }, [locale, role]);
 
   useEffect(() => {
     let active = true;
-    const init = async () => {
-      try {
-        const list = await apiClient.listProposals({ role, locale });
-        if (!active) return;
-        setProposals(list);
-        const firstId = list[0]?.id ?? "";
-        if (firstId) {
-          setSelectedProposalId(firstId);
-          const rep = await apiClient.listApprovalReplies(firstId);
-          if (!active) return;
-          setReplies(rep);
-        }
-      } catch (err) {
-        if (!active) return;
-        setErrorMessage(
-          err instanceof Error ? err.message : "Could not load approvals."
+    apiClient
+      .listProposals({ role, locale })
+      .then((fetched) => {
+        if (!active || fetched.length === 0) return;
+        setProposals(fetched);
+        setSelectedProposalId((prev) =>
+          fetched.some((p) => p.id === prev) ? prev : fetched[0].id
         );
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-    void init();
+        setVoteStates((prev) => {
+          const base = buildInitialVoteMap(fetched);
+          const merged: Record<string, ProposalVoteState> = {};
+          for (const item of fetched) {
+            merged[item.id] = prev[item.id] ?? base[item.id];
+          }
+          return merged;
+        });
+      })
+      .catch(() => {
+        // Keep local/demo proposals smoothly
+      });
     return () => {
       active = false;
     };
   }, [locale, role]);
 
-  const handleProposalDecision = async (decision: "approved" | "rejected") => {
-    if (!activeProposal) return;
-    setBusy(true);
-    setStatusMessage(null);
-    setErrorMessage(null);
-    try {
-      await apiClient.decideProposal(activeProposal.id, decision, undefined, {
-        role,
-        locale,
-      });
-      await loadApprovalsData(activeProposal.id);
-      setStatusMessage(
-        decision === "approved"
-          ? copy.approvals.approvedTag
-          : copy.approvals.rejectedTag
-      );
-    } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : "Could not record decision."
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
+  const effectiveOffline = simulatedOffline || !browserOnline;
 
-  const handleSmsSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (!activeProposal || !smsText.trim()) return;
-    setBusy(true);
-    setStatusMessage(null);
-    setErrorMessage(null);
-    try {
-      const member = SEEDED_SHG_MEMBERS.find((m) => m.memberId === smsMemberId);
-      const res = await apiClient.submitSmsApproval(
-        {
-          proposalId: activeProposal.id,
-          memberId: smsMemberId,
-          memberName: member?.name ?? smsMemberId,
-          smsText: smsText.trim(),
+  const selectedProposal = useMemo(
+    () => proposals.find((p) => p.id === selectedProposalId) ?? proposals[0],
+    [proposals, selectedProposalId]
+  );
+
+  const selectedVoteState: ProposalVoteState = useMemo(() => {
+    if (!selectedProposal) {
+      return {
+        yesCount: 0,
+        noCount: 0,
+        invalidCount: 0,
+        totalEligibleMembers: DEFAULT_ELIGIBLE_MEMBERS,
+        votedMemberIds: [],
+        forceExpired: false,
+      };
+    }
+    return (
+      voteStates[selectedProposal.id] ?? {
+        yesCount: selectedProposal.approvalsReceived,
+        noCount: 0,
+        invalidCount: 0,
+        totalEligibleMembers: DEFAULT_ELIGIBLE_MEMBERS,
+        votedMemberIds: [],
+        forceExpired: selectedProposal.status === "expired",
+      }
+    );
+  }, [selectedProposal, voteStates]);
+
+  const quorum = useMemo(
+    () =>
+      evaluateQuorumLocally({
+        totalEligibleMembers: selectedVoteState.totalEligibleMembers,
+        yesCount: selectedVoteState.yesCount,
+        noCount: selectedVoteState.noCount,
+        invalidCount: selectedVoteState.invalidCount,
+        quorumPercentage: 50,
+        expiresAt: selectedProposal?.expiresAt ?? "2099-01-01T00:00:00Z",
+        forceExpired: selectedVoteState.forceExpired,
+        // Use stable evaluation reference for demo future dates so pre-seeded proposals stay live
+        now: new Date("2026-12-02T12:00:00Z"),
+      }),
+    [selectedProposal?.expiresAt, selectedVoteState]
+  );
+
+  const listenSentence = useMemo(() => {
+    if (!selectedProposal) return "";
+    return buildApprovalListenSentence(selectedProposal, quorum, locale);
+  }, [locale, quorum, selectedProposal]);
+
+  const handleToggleExpirySimulation = () => {
+    if (!selectedProposal) return;
+    setFeedback(null);
+    setVoteStates((prev) => {
+      const current = prev[selectedProposal.id] ?? selectedVoteState;
+      return {
+        ...prev,
+        [selectedProposal.id]: {
+          ...current,
+          forceExpired: !current.forceExpired,
         },
-        { role, locale }
-      );
-      await loadApprovalsData(activeProposal.id);
-      setStatusMessage(
-        res.decision === "invalid"
-          ? `${copy.approvals.invalidTag}: ${copy.approvals.noConsentNote}`
-          : `${member?.name ?? smsMemberId}: ${res.decision.toUpperCase()}`
-      );
-      setSmsText("");
-    } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : "Could not process SMS reply."
-      );
-    } finally {
-      setBusy(false);
+      };
+    });
+  };
+
+  const handleSpeakSummary = () => {
+    setTtsNotice(null);
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      setTtsNotice(copy.ttsUnavailable);
+      return;
+    }
+
+    const synth = window.speechSynthesis;
+    if (speaking) {
+      synth.cancel();
+      setSpeaking(false);
+      return;
+    }
+
+    try {
+      synth.cancel();
+      const utterance = new SpeechSynthesisUtterance(listenSentence);
+      const targetLang = VOICE_LOCALE_MAP[locale];
+      utterance.lang = targetLang;
+      utterance.rate = 0.95;
+
+      const voices = synth.getVoices();
+      const match =
+        voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase()) ??
+        voices.find((v) => v.lang.toLowerCase().startsWith(locale));
+      if (match) {
+        utterance.voice = match;
+      }
+
+      utterance.onstart = () => setSpeaking(true);
+      utterance.onend = () => setSpeaking(false);
+      utterance.onerror = () => {
+        setSpeaking(false);
+        setTtsNotice(copy.ttsUnavailable);
+      };
+
+      setSpeaking(true);
+      synth.speak(utterance);
+    } catch {
+      setSpeaking(false);
+      setTtsNotice(copy.ttsUnavailable);
     }
   };
 
-  const quorumPct =
-    activeProposal && activeProposal.approvalsRequired > 0
-      ? Math.min(
-          100,
-          Math.round(
-            (activeProposal.approvalsReceived / activeProposal.approvalsRequired) *
-              100
-          )
-        )
-      : 0;
+  const handleSendSmsReply = async (overrideText?: string) => {
+    if (!selectedProposal) return;
+    setFeedback(null);
+
+    if (quorum.isExpired) {
+      setFeedback({ kind: "error", text: copy.expiredBlockNotice });
+      return;
+    }
+
+    const rawReply = overrideText ?? smsInput;
+    const member =
+      DEMO_SHG_MEMBERS.find((m) => m.id === selectedMemberId) ?? DEMO_SHG_MEMBERS[0];
+
+    if (selectedVoteState.votedMemberIds.includes(member.id)) {
+      setFeedback({ kind: "error", text: copy.duplicateMemberError });
+      return;
+    }
+
+    const parsed = parseApprovalSmsLocally(rawReply);
+
+    if (parsed.decision === "invalid") {
+      setVoteStates((prev) => {
+        const current = prev[selectedProposal.id] ?? selectedVoteState;
+        return {
+          ...prev,
+          [selectedProposal.id]: {
+            ...current,
+            invalidCount: current.invalidCount + 1,
+          },
+        };
+      });
+      setLedger((prev) => [
+        {
+          id: `sms-${Date.now()}`,
+          proposalId: selectedProposal.id,
+          proposalTitle: selectedProposal.title,
+          memberId: member.id,
+          memberName: member.name,
+          rawReply: rawReply || "(empty)",
+          decision: "invalid",
+          queuedOffline: false,
+          timestamp: new Date().toLocaleTimeString(),
+        },
+        ...prev,
+      ]);
+      setFeedback({ kind: "invalid", text: copy.invalidSmsNotice });
+      return;
+    }
+
+    const smsPayload = {
+      proposalId: selectedProposal.id,
+      memberId: member.id,
+      smsText: rawReply.trim(),
+    };
+
+    const applyVoteToState = (next: {
+      yesCount?: number;
+      noCount?: number;
+      totalEligibleMembers?: number;
+      decision: ApprovalDecision;
+    }) => {
+      setVoteStates((prev) => {
+        const current = prev[selectedProposal.id] ?? selectedVoteState;
+        const yesCount =
+          next.yesCount ??
+          current.yesCount + (next.decision === "approved" ? 1 : 0);
+        const noCount =
+          next.noCount ??
+          current.noCount + (next.decision === "rejected" ? 1 : 0);
+        return {
+          ...prev,
+          [selectedProposal.id]: {
+            ...current,
+            yesCount,
+            noCount,
+            totalEligibleMembers:
+              next.totalEligibleMembers ?? current.totalEligibleMembers,
+            votedMemberIds: [...current.votedMemberIds, member.id],
+          },
+        };
+      });
+
+      // Advance selected member to the next silent member for smooth live demos
+      const nextSilent = DEMO_SHG_MEMBERS.find(
+        (m) =>
+          m.id !== member.id && !selectedVoteState.votedMemberIds.includes(m.id)
+      );
+      if (nextSilent) {
+        setSelectedMemberId(nextSilent.id);
+      }
+    };
+
+    setSubmittingSms(true);
+    try {
+      if (effectiveOffline) {
+        const idempotencyKey = buildIdempotencyKey(
+          "allocation_approval",
+          selectedProposal.id,
+          smsPayload
+        );
+        await enqueueOfflineItem({
+          actionType: "allocation_approval",
+          endpoint: "/api/approvals/sms",
+          method: "POST",
+          payload: smsPayload,
+          idempotencyKey,
+        });
+        applyVoteToState({ decision: parsed.decision });
+        setLedger((prev) => [
+          {
+            id: idempotencyKey,
+            proposalId: selectedProposal.id,
+            proposalTitle: selectedProposal.title,
+            memberId: member.id,
+            memberName: member.name,
+            rawReply: rawReply.trim(),
+            decision: parsed.decision,
+            queuedOffline: true,
+            timestamp: new Date().toLocaleTimeString(),
+          },
+          ...prev,
+        ]);
+        setFeedback({ kind: "offline", text: copy.offlineQueuedNotice });
+        return;
+      }
+
+      if (!isMockModeEnabled()) {
+        try {
+          const res = await apiClient.post<SmsApiResponse>(
+            "/api/approvals/sms",
+            smsPayload,
+            { role, locale, timeoutMs: 8000 }
+          );
+          applyVoteToState({
+            yesCount: res.yesCount,
+            noCount: res.noCount,
+            totalEligibleMembers: res.totalEligibleMembers,
+            decision: parsed.decision,
+          });
+          setLedger((prev) => [
+            {
+              id: `sms-${Date.now()}`,
+              proposalId: selectedProposal.id,
+              proposalTitle: selectedProposal.title,
+              memberId: member.id,
+              memberName: member.name,
+              rawReply: rawReply.trim(),
+              decision: parsed.decision,
+              queuedOffline: false,
+              timestamp: new Date().toLocaleTimeString(),
+            },
+            ...prev,
+          ]);
+          setFeedback({
+            kind: parsed.decision === "approved" ? "approved" : "rejected",
+            text: `${member.name}: "${rawReply.trim()}" → ${parsed.decision.toUpperCase()}`,
+          });
+          return;
+        } catch {
+          // Smooth local fallback if live backend is unreachable
+        }
+      }
+
+      applyVoteToState({ decision: parsed.decision });
+      setLedger((prev) => [
+        {
+          id: `sms-${Date.now()}`,
+          proposalId: selectedProposal.id,
+          proposalTitle: selectedProposal.title,
+          memberId: member.id,
+          memberName: member.name,
+          rawReply: rawReply.trim(),
+          decision: parsed.decision,
+          queuedOffline: false,
+          timestamp: new Date().toLocaleTimeString(),
+        },
+        ...prev,
+      ]);
+      setFeedback({
+        kind: parsed.decision === "approved" ? "approved" : "rejected",
+        text: `${member.name}: "${rawReply.trim()}" → ${parsed.decision.toUpperCase()}`,
+      });
+    } finally {
+      setSubmittingSms(false);
+    }
+  };
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-border-warm bg-surface-ivory text-accent-terracotta">
-            <CheckCircle2 className="size-6" />
+    <div className="space-y-6">
+      {/* Header + Language Switcher */}
+      <section className="flex flex-col gap-4 rounded-2xl border border-border-warm bg-surface-ivory p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
+        <div className="space-y-1.5">
+          <Badge
+            variant="outline"
+            className="border-accent-blush bg-accent-blush/20 text-xs font-semibold text-ink-plum"
+          >
+            <CheckCircle2 className="mr-1.5 size-3.5 text-accent-terracotta" />
+            {copy.eyebrow}
+          </Badge>
+          <h1 className="text-2xl font-bold tracking-tight text-ink-plum sm:text-3xl">
+            {copy.title}
+          </h1>
+          <p className="max-w-2xl text-sm leading-relaxed text-ink-body">
+            {copy.subtitle}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label="Language"
+            className="inline-flex items-center gap-1 rounded-full border border-border-warm bg-canvas-peach/70 p-1"
+          >
+            {LOCALE_OPTIONS.map((option) => {
+              const active = locale === option.code;
+              return (
+                <button
+                  key={option.code}
+                  type="button"
+                  onClick={() => setLocale(option.code)}
+                  aria-pressed={active}
+                  className={`min-h-9 rounded-full px-3.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum ${
+                    active
+                      ? "bg-accent-terracotta text-white"
+                      : "text-ink-plum hover:bg-surface-ivory"
+                  }`}
+                >
+                  {option.nativeLabel}
+                </button>
+              );
+            })}
           </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void refreshProposals()}
+            disabled={loading}
+            className="h-11 rounded-full border-border-warm bg-surface-ivory px-4 text-ink-plum hover:bg-canvas-peach"
+          >
+            <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} />
+            <span>Refresh</span>
+          </Button>
+        </div>
+      </section>
+
+      {/* Core Guardrail Banner */}
+      <div
+        role="note"
+        data-testid="silence-guardrail-banner"
+        className="flex flex-col gap-3 rounded-2xl border border-accent-terracotta/40 bg-[#F9EBEC] p-4 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div className="flex items-start gap-3">
+          <ShieldCheck className="mt-0.5 size-6 shrink-0 text-accent-terracotta" />
           <div>
-            <h1 className="font-sans text-2xl font-bold tracking-tight text-ink-plum sm:text-3xl">
-              {copy.approvals.title}
-            </h1>
-            <p className="mt-1 max-w-2xl text-sm text-ink-body">
-              {copy.approvals.subtitle}
+            <p className="text-sm font-bold text-ink-plum">
+              {copy.guardrailBannerTitle}
+            </p>
+            <p className="mt-0.5 text-xs leading-relaxed text-ink-body">
+              {copy.guardrailBannerBody}
             </p>
           </div>
         </div>
-
-        <Button
-          type="button"
-          variant="outline"
-          size="lg"
-          onClick={() => void loadApprovalsData(selectedProposalId)}
-          className="h-11 rounded-full border-border-warm bg-surface-ivory px-4 text-ink-plum hover:bg-surface-ivory/80"
-        >
-          <RefreshCw className="size-4" />
-          {copy.common.refresh}
-        </Button>
+        <Badge className="w-fit shrink-0 rounded-full bg-ink-plum px-3.5 py-1 text-xs font-semibold text-white">
+          {quorum.requiredApprovals} / {quorum.totalEligibleMembers} Required
+        </Badge>
       </div>
 
-      {/* Silence is Never Consent Safety Rule */}
-      <div className="flex items-start gap-3 rounded-2xl border border-accent-terracotta/50 bg-[#F9EBEC] p-4 text-sm text-ink-plum">
-        <ShieldAlert className="mt-0.5 size-5 shrink-0 text-accent-terracotta" />
-        <div>
-          <p className="font-semibold">{copy.approvals.ruleBannerTitle}</p>
-          <p className="mt-0.5 text-xs leading-relaxed text-ink-body">
-            {copy.approvals.ruleBannerBody}
-          </p>
-        </div>
+      {/* Editorial Guardrail Cards (Manjiri's Design System) */}
+      <div className="grid gap-4 md:grid-cols-3">
+        <EditorialCard
+          title={copy.rules[0].title}
+          subtitle={copy.rules[0].subtitle}
+          icon={<ShieldAlert className="size-7" />}
+          active
+        />
+        <EditorialCard
+          title={copy.rules[1].title}
+          subtitle={copy.rules[1].subtitle}
+          icon={<Scale className="size-7" />}
+        />
+        <EditorialCard
+          title={copy.rules[2].title}
+          subtitle={copy.rules[2].subtitle}
+          icon={<Clock className="size-7" />}
+        />
       </div>
 
-      {statusMessage && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex items-center gap-2 rounded-2xl border border-border-warm bg-surface-ivory px-4 py-3 text-sm font-medium text-ink-plum"
-        >
-          <CheckCircle2 className="size-4 shrink-0 text-accent-terracotta" />
-          <span>{statusMessage}</span>
-        </div>
-      )}
+      {/* Offline Queue Banner */}
+      <OfflineQueueBanner
+        simulatedOffline={simulatedOffline}
+        onToggleSimulatedOffline={setSimulatedOffline}
+      />
 
-      {errorMessage && (
-        <div
-          role="alert"
-          className="flex items-center gap-2 rounded-2xl border border-destructive/40 bg-surface-ivory px-4 py-3 text-sm font-medium text-destructive"
-        >
-          <AlertCircle className="size-4 shrink-0" />
-          <span>{errorMessage}</span>
-        </div>
-      )}
-
+      {/* Proposal List + Live Quorum & SMS Simulator */}
       <div className="grid gap-6 lg:grid-cols-12">
-        <div className="space-y-6 lg:col-span-6">
-          <Card className="border-border-warm bg-surface-ivory shadow-none">
-            <CardHeader>
-              <CardTitle className="font-sans text-lg font-semibold text-ink-plum">
-                {copy.approvals.quorumProgress}
-              </CardTitle>
-              <CardDescription className="text-xs text-ink-body">
-                {copy.approvals.selectProposal}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-5">
-              {proposals.length > 0 && (
-                <Select
-                  value={selectedProposalId}
-                  onValueChange={(val) => {
-                    if (val) void loadApprovalsData(val);
-                  }}
-                >
-                  <SelectTrigger
-                    aria-label={copy.approvals.selectProposal}
-                    className="h-11 w-full rounded-full border-border-warm bg-canvas-peach/45 px-4 text-ink-plum"
+        {/* Left: Proposals Queue */}
+        <div className="space-y-3 lg:col-span-5">
+          <h2 className="text-sm font-bold tracking-wide text-ink-plum uppercase">
+            {copy.proposalListTitle}
+          </h2>
+          {proposals.map((proposal) => {
+            const state = voteStates[proposal.id] ?? {
+              yesCount: proposal.approvalsReceived,
+              noCount: 0,
+              invalidCount: 0,
+              totalEligibleMembers: DEFAULT_ELIGIBLE_MEMBERS,
+              votedMemberIds: [],
+              forceExpired: proposal.status === "expired",
+            };
+            const evalSummary = evaluateQuorumLocally({
+              totalEligibleMembers: state.totalEligibleMembers,
+              yesCount: state.yesCount,
+              noCount: state.noCount,
+              invalidCount: state.invalidCount,
+              expiresAt: proposal.expiresAt,
+              forceExpired: state.forceExpired,
+              now: new Date("2026-12-02T12:00:00Z"),
+            });
+            const isSelected = selectedProposal?.id === proposal.id;
+            return (
+              <button
+                key={proposal.id}
+                type="button"
+                onClick={() => {
+                  setSelectedProposalId(proposal.id);
+                  setFeedback(null);
+                  setTtsNotice(null);
+                }}
+                data-testid={`proposal-card-${proposal.id}`}
+                className={`w-full rounded-2xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum ${
+                  isSelected
+                    ? "border-accent-terracotta bg-surface-ivory ring-2 ring-accent-terracotta/25"
+                    : "border-border-warm bg-surface-ivory/80 hover:bg-surface-ivory"
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Badge
+                    variant="outline"
+                    className="border-border-warm bg-canvas-peach/70 text-[11px] font-semibold text-ink-plum"
                   >
-                    <SelectValue placeholder={copy.approvals.selectProposal} />
-                  </SelectTrigger>
-                  <SelectContent className="border-border-warm bg-surface-ivory">
-                    {proposals.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.title} ({p.approvalsReceived}/{p.approvalsRequired})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
+                    {copy.typeLabels[proposal.type] ?? proposal.type}
+                  </Badge>
+                  <Badge
+                    variant="outline"
+                    className={`text-[11px] font-semibold ${STATUS_BADGE_CLASS[evalSummary.status]}`}
+                  >
+                    {copy.statusLabels[evalSummary.status]}
+                  </Badge>
+                </div>
 
-              {loading ? (
-                <p className="text-sm text-ink-body">{copy.common.loading}</p>
-              ) : activeProposal ? (
-                <div className="space-y-4">
-                  <div className="rounded-2xl bg-canvas-peach/45 p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="font-semibold text-ink-plum">
-                        {activeProposal.title}
-                      </p>
-                      <Badge
-                        variant="outline"
-                        className="border-border-warm bg-surface-ivory text-xs uppercase text-ink-plum"
-                      >
-                        {activeProposal.status}
-                      </Badge>
-                    </div>
-                    <p className="mt-1.5 text-sm text-ink-body">
-                      {activeProposal.plainExplanation}
-                    </p>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      Expires: {formatShortDate(activeProposal.expiresAt)}
-                    </p>
+                <p className="mt-2.5 text-base font-bold text-ink-plum">
+                  {proposal.title}
+                </p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {proposal.orderName} • Due {formatShortDate(proposal.expiresAt)}
+                </p>
+
+                <div className="mt-3 flex items-center justify-between text-xs font-semibold text-ink-plum">
+                  <span>
+                    {evalSummary.yesCount} / {evalSummary.requiredApprovals} YES
+                    ({evalSummary.totalEligibleMembers} members)
+                  </span>
+                  {proposal.recommendedPrice && (
+                    <span>₹{formatInrAmount(proposal.recommendedPrice)}</span>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Right: Active Quorum Tally + Plain Summary + TTS + SMS Simulator */}
+        <div className="space-y-5 lg:col-span-7">
+          {selectedProposal && (
+            <>
+              {/* Live Quorum Tally Card */}
+              <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
+                <CardHeader className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <CardTitle className="flex items-center gap-2 text-lg font-bold text-ink-plum">
+                      <Users className="size-5 text-accent-terracotta" />
+                      <span>{copy.quorumCardTitle}</span>
+                    </CardTitle>
+                    <Badge
+                      data-testid="quorum-status-badge"
+                      variant="outline"
+                      className={`px-3 py-1 text-xs font-semibold ${STATUS_BADGE_CLASS[quorum.status]}`}
+                    >
+                      {copy.statusLabels[quorum.status]}
+                    </Badge>
                   </div>
+                  <CardDescription className="text-xs text-ink-body">
+                    {copy.quorumMathLabel}:{" "}
+                    <strong className="text-ink-plum">
+                      {quorum.requiredApprovals} of {quorum.totalEligibleMembers} members required (&gt;50% majority)
+                    </strong>
+                  </CardDescription>
+                </CardHeader>
 
+                <CardContent className="space-y-4">
                   <ProgressMetric
-                    label={`${activeProposal.approvalsReceived} / ${activeProposal.approvalsRequired} approvals`}
-                    percent={quorumPct}
-                    tone="terra"
+                    label={`${copy.progressLabel} (${quorum.yesCount} / ${quorum.requiredApprovals})`}
+                    percent={quorum.progressPercent}
+                    tone={quorum.isApproved ? "plum" : "terra"}
                   />
 
-                  <div className="flex flex-wrap gap-3">
-                    <Button
-                      type="button"
-                      disabled={busy || activeProposal.status === "approved"}
-                      onClick={() => void handleProposalDecision("approved")}
-                      className="min-h-11 flex-1 rounded-full bg-accent-terracotta px-5 text-sm font-semibold text-white hover:opacity-95"
-                    >
-                      <CheckCircle2 className="size-4" />
-                      {copy.approvals.approveBtn}
-                    </Button>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <div className="rounded-xl border border-[#BDD3B9] bg-[#E6EFE4]/70 p-3">
+                      <p className="text-[11px] font-semibold text-[#244D32]">
+                        {copy.yesVotesLabel}
+                      </p>
+                      <p
+                        data-testid="quorum-yes-count"
+                        className="mt-1 text-2xl font-bold tabular-nums text-[#244D32]"
+                      >
+                        {quorum.yesCount}
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-3">
+                      <p className="text-[11px] font-semibold text-destructive">
+                        {copy.noVotesLabel}
+                      </p>
+                      <p
+                        data-testid="quorum-no-count"
+                        className="mt-1 text-2xl font-bold tabular-nums text-destructive"
+                      >
+                        {quorum.noCount}
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl border border-border-warm bg-canvas-peach/65 p-3">
+                      <p className="text-[11px] font-semibold text-ink-plum">
+                        {copy.silentMembersLabel}
+                      </p>
+                      <p
+                        data-testid="quorum-silent-count"
+                        className="mt-1 text-2xl font-bold tabular-nums text-ink-plum"
+                      >
+                        {quorum.nonReplyCount}
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl border border-[#E2C98A] bg-[#FBF2DB]/80 p-3">
+                      <p className="text-[11px] font-semibold text-[#7D510D]">
+                        {copy.invalidRepliesLabel}
+                      </p>
+                      <p
+                        data-testid="quorum-invalid-count"
+                        className="mt-1 text-2xl font-bold tabular-nums text-[#7D510D]"
+                      >
+                        {quorum.invalidCount}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-warm bg-canvas-peach/45 px-3.5 py-2.5 text-xs">
+                    <span className="font-medium text-ink-body">{quorum.reason}</span>
                     <Button
                       type="button"
                       variant="outline"
-                      disabled={busy || activeProposal.status === "rejected"}
-                      onClick={() => void handleProposalDecision("rejected")}
-                      className="min-h-11 flex-1 rounded-full border-border-warm bg-surface-ivory px-5 text-sm font-semibold text-ink-plum hover:bg-canvas-peach"
+                      size="sm"
+                      onClick={handleToggleExpirySimulation}
+                      data-testid="toggle-expiry-btn"
+                      className="h-8 rounded-full border-border-warm bg-surface-ivory text-xs font-semibold text-ink-plum hover:bg-canvas-peach"
                     >
-                      <XCircle className="size-4" />
-                      {copy.approvals.rejectBtn}
+                      <Clock className="size-3.5 text-accent-terracotta" />
+                      <span>
+                        {selectedVoteState.forceExpired
+                          ? copy.restoreExpiryLabel
+                          : copy.simulateExpiryLabel}
+                      </span>
                     </Button>
                   </div>
-                </div>
-              ) : null}
-            </CardContent>
-          </Card>
+                </CardContent>
+              </Card>
 
-          <Card className="border-border-warm bg-surface-ivory shadow-none">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 font-sans text-lg font-semibold text-ink-plum">
-                <MessageSquare className="size-5 text-accent-terracotta" />
-                {copy.approvals.smsTitle}
-              </CardTitle>
-              <CardDescription className="text-xs text-ink-body">
-                {copy.approvals.smsSubtitle}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={handleSmsSubmit} className="space-y-4">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="sms-member"
-                    className="block text-sm font-medium text-ink-plum"
-                  >
-                    {copy.approvals.memberLabel}
-                  </label>
-                  <select
-                    id="sms-member"
-                    name="memberId"
-                    value={smsMemberId}
-                    onChange={(e) => setSmsMemberId(e.target.value)}
-                    className="min-h-12 w-full rounded-xl border border-border-warm bg-canvas-peach/40 px-3.5 text-base text-ink-plum"
-                  >
-                    {SEEDED_SHG_MEMBERS.map((m) => (
-                      <option key={m.memberId} value={m.memberId}>
-                        {m.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="sms-text"
-                    className="block text-sm font-medium text-ink-plum"
-                  >
-                    {copy.approvals.smsInputLabel}
-                  </label>
-                  <input
-                    id="sms-text"
-                    name="smsText"
-                    type="text"
-                    required
-                    aria-describedby="sms-help-text"
-                    value={smsText}
-                    onChange={(e) => setSmsText(e.target.value)}
-                    className="min-h-12 w-full rounded-xl border border-border-warm bg-canvas-peach/40 px-3.5 text-base text-ink-plum"
-                  />
-                  <p id="sms-help-text" className="text-xs text-muted-foreground">
-                    {copy.approvals.smsHelp}
-                  </p>
-                </div>
-
-                <Button
-                  type="submit"
-                  disabled={busy || !activeProposal}
-                  className="min-h-12 w-full rounded-full bg-ink-plum px-6 text-sm font-semibold text-white hover:opacity-95"
-                >
-                  {copy.approvals.smsSendBtn}
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
-        </div>
-
-        <Card className="border-border-warm bg-surface-ivory shadow-none lg:col-span-6">
-          <CardHeader>
-            <CardTitle className="font-sans text-lg font-semibold text-ink-plum">
-              {copy.approvals.repliesTitle}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {replies.length === 0 ? (
-              <p className="rounded-2xl bg-canvas-peach/45 p-4 text-sm text-ink-body">
-                {copy.approvals.emptyReplies}
-              </p>
-            ) : (
-              replies.map((rep) => (
-                <div
-                  key={rep.id}
-                  className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-border-warm/70 bg-canvas-peach/35 p-4"
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-ink-plum">
-                        {rep.memberName}
-                      </span>
-                      <Badge
-                        variant="outline"
-                        className="border-border-warm bg-surface-ivory text-[11px] uppercase text-ink-body"
-                      >
-                        {rep.channel}
-                      </Badge>
-                    </div>
-                    <p className="font-mono text-xs text-ink-body">
-                      “{rep.replyText}”
+              {/* Plain-Language Summary & Browser TTS Listen Card */}
+              <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base font-bold text-ink-plum">
+                    {copy.plainSummaryTitle}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="rounded-xl border border-border-warm bg-canvas-peach/50 p-4">
+                    <p className="text-sm font-bold text-ink-plum">
+                      {selectedProposal.title}
                     </p>
+                    <p className="mt-1.5 text-sm leading-relaxed text-ink-body">
+                      {selectedProposal.plainExplanation || selectedProposal.summary}
+                    </p>
+                    {selectedProposal.warnings.length > 0 && (
+                      <div className="mt-2.5 flex items-start gap-2 rounded-lg border border-[#E2C98A] bg-[#FBF2DB] px-3 py-2 text-xs text-[#7D510D]">
+                        <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                        <span>{selectedProposal.warnings[0]}</span>
+                      </div>
+                    )}
                   </div>
-                  <div className="text-right">
-                    <Badge
-                      className={`rounded-full text-xs font-semibold ${
-                        rep.decision === "approved"
-                          ? "bg-canvas-peach text-ink-plum"
-                          : rep.decision === "rejected"
-                          ? "bg-surface-ivory text-destructive border border-destructive/40"
-                          : "bg-muted text-muted-foreground"
+
+                  <div className="flex flex-col gap-2.5 rounded-xl border border-border-warm bg-canvas-peach/70 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-xs leading-relaxed font-medium text-ink-plum">
+                      “{listenSentence}”
+                    </p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleSpeakSummary}
+                      data-testid="approvals-listen-btn"
+                      className="h-11 shrink-0 rounded-full border-border-warm bg-surface-ivory px-4 font-semibold text-ink-plum hover:bg-canvas-peach"
+                    >
+                      {speaking ? (
+                        <>
+                          <VolumeX className="size-4 text-accent-terracotta" />
+                          <span>{copy.stopListeningButton}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Volume2 className="size-4 text-accent-terracotta" />
+                          <span>{copy.listenButton}</span>
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                  {ttsNotice && (
+                    <p className="text-xs text-muted-foreground">{ttsNotice}</p>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Interactive SMS Reply Simulator */}
+              <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-base font-bold text-ink-plum">
+                    <MessageSquare className="size-4 text-accent-terracotta" />
+                    <span>{copy.simulatorTitle}</span>
+                  </CardTitle>
+                  <CardDescription className="text-xs text-ink-body">
+                    {copy.simulatorSubtitle}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {/* Member Picker */}
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                      {copy.selectMemberLabel}
+                    </label>
+                    <Select
+                      value={selectedMemberId}
+                      onValueChange={(value) => {
+                        if (value) setSelectedMemberId(value);
+                      }}
+                    >
+                      <SelectTrigger
+                        aria-label={copy.selectMemberLabel}
+                        className="h-11 w-full rounded-xl border-border-warm bg-canvas-peach/50 px-3.5 text-sm font-semibold text-ink-plum"
+                      >
+                        <SelectValue>
+                          {DEMO_SHG_MEMBERS.find((m) => m.id === selectedMemberId)
+                            ?.name ?? "Select Member"}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent className="border-border-warm bg-surface-ivory">
+                        {DEMO_SHG_MEMBERS.map((member) => {
+                          const voted = selectedVoteState.votedMemberIds.includes(
+                            member.id
+                          );
+                          return (
+                            <SelectItem
+                              key={member.id}
+                              value={member.id}
+                              className="min-h-10"
+                            >
+                              {member.name} ({member.phoneSuffix})
+                              {voted ? " — Voted" : ""}
+                            </SelectItem>
+                          );
+                        })}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {/* 1-Tap SMS Keypad Buttons */}
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                      {copy.quickButtonsLabel}
+                    </p>
+                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                      <Button
+                        type="button"
+                        disabled={submittingSms}
+                        onClick={() => void handleSendSmsReply("YES 1")}
+                        data-testid="sms-quick-yes1"
+                        className="h-12 rounded-xl bg-[#244D32] text-sm font-bold text-white hover:bg-[#1a3824]"
+                      >
+                        <CheckCircle2 className="size-4" />
+                        <span>YES 1</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={submittingSms}
+                        onClick={() => void handleSendSmsReply("1")}
+                        data-testid="sms-quick-1"
+                        className="h-12 rounded-xl border-[#BDD3B9] bg-[#E6EFE4] text-sm font-bold text-[#244D32] hover:bg-[#d6e7d3]"
+                      >
+                        <span>Keypad: 1</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        disabled={submittingSms}
+                        onClick={() => void handleSendSmsReply("NO 2")}
+                        data-testid="sms-quick-no2"
+                        className="h-12 rounded-xl bg-destructive text-sm font-bold text-white hover:bg-destructive/90"
+                      >
+                        <XCircle className="size-4" />
+                        <span>NO 2</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={submittingSms}
+                        onClick={() => void handleSendSmsReply("2")}
+                        data-testid="sms-quick-2"
+                        className="h-12 rounded-xl border-destructive/40 bg-destructive/5 text-sm font-bold text-destructive hover:bg-destructive/15"
+                      >
+                        <span>Keypad: 2</span>
+                      </Button>
+                    </div>
+                  </div>
+
+                  <Separator className="bg-border-warm" />
+
+                  {/* Free-text SMS Input */}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void handleSendSmsReply();
+                    }}
+                    className="space-y-2.5"
+                  >
+                    <label
+                      htmlFor="sms-reply-input"
+                      className="block text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+                    >
+                      {copy.smsInputLabel}
+                    </label>
+                    <div className="flex flex-col gap-2.5 sm:flex-row">
+                      <input
+                        id="sms-reply-input"
+                        type="text"
+                        value={smsInput}
+                        onChange={(e) => setSmsInput(e.target.value)}
+                        placeholder={copy.smsInputPlaceholder}
+                        className="h-11 flex-1 rounded-xl border border-border-warm bg-canvas-peach/40 px-3.5 text-sm font-medium text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none focus:ring-2 focus:ring-ink-plum/20"
+                      />
+                      <Button
+                        type="submit"
+                        disabled={submittingSms}
+                        data-testid="send-sms-btn"
+                        className="h-11 rounded-full bg-accent-terracotta px-5 text-sm font-semibold text-white hover:bg-ink-plum"
+                      >
+                        <Send className="size-4" />
+                        <span>{copy.sendSmsButton}</span>
+                      </Button>
+                    </div>
+                  </form>
+
+                  {feedback && (
+                    <div
+                      role="status"
+                      data-testid="sms-feedback-banner"
+                      className={`flex items-start gap-2 rounded-xl border p-3 text-xs font-medium ${
+                        feedback.kind === "approved"
+                          ? "border-[#BDD3B9] bg-[#E6EFE4] text-[#244D32]"
+                          : feedback.kind === "offline" || feedback.kind === "invalid"
+                          ? "border-[#E2C98A] bg-[#FBF2DB] text-[#7D510D]"
+                          : "border-destructive/40 bg-destructive/10 text-destructive"
                       }`}
                     >
-                      {rep.decision === "approved"
-                        ? copy.approvals.approvedTag
-                        : rep.decision === "rejected"
-                        ? copy.approvals.rejectedTag
-                        : copy.approvals.invalidTag}
-                    </Badge>
-                    <p className="mt-1 text-[11px] text-muted-foreground">
-                      {formatTimeAgoOrClock(rep.timestamp)}
-                    </p>
-                  </div>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
+                      {feedback.kind === "approved" ? (
+                        <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
+                      ) : (
+                        <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                      )}
+                      <span>{feedback.text}</span>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Recorded SMS Votes Ledger */}
+              <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
+                <CardHeader>
+                  <CardTitle className="text-base font-bold text-ink-plum">
+                    {copy.ledgerTitle}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {ledger.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">{copy.emptyLedger}</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {ledger.map((item) => (
+                        <div
+                          key={item.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-warm bg-canvas-peach/45 px-3.5 py-2.5 text-xs"
+                        >
+                          <div>
+                            <p className="font-semibold text-ink-plum">
+                              {item.memberName} •{" "}
+                              <span className="font-mono">“{item.rawReply}”</span>
+                            </p>
+                            <p className="text-muted-foreground">
+                              {item.proposalTitle} • {item.timestamp}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            {item.queuedOffline && (
+                              <Badge className="bg-[#C9861F] text-[11px] text-white">
+                                Queued Offline
+                              </Badge>
+                            )}
+                            <Badge
+                              variant="outline"
+                              className={
+                                item.decision === "approved"
+                                  ? "border-[#BDD3B9] bg-[#E6EFE4] text-[#244D32]"
+                                  : item.decision === "rejected"
+                                  ? "border-destructive/40 bg-destructive/10 text-destructive"
+                                  : "border-[#E2C98A] bg-[#FBF2DB] text-[#7D510D]"
+                              }
+                            >
+                              {item.decision.toUpperCase()}
+                            </Badge>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

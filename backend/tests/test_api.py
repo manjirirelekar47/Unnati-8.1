@@ -1,100 +1,310 @@
-"""Integration tests for UNNATI FastAPI endpoints and SQLite repository."""
+"""Integration tests for UNNATI FastAPI endpoints, SQLite persistence, auth, and audit trail."""
 
 from __future__ import annotations
 
+import base64
+import json
+import uuid
+
+import pytest
 from fastapi.testclient import TestClient
 
 from app.db.database import UnnatiDatabase, get_db
 from app.main import create_app
+from app.mocks.seed_data import (
+    GOLDEN_COST_ESTIMATE,
+    GROUP_1_ID,
+    GROUP_2_ID,
+    MEMBER_G2_LEADER_ID,
+    ORDER_G1_GARMENTS_ID,
+    ORDER_G2_FOOD_ID,
+    PROPOSAL_G1_GOLDEN_ID,
+    PROPOSAL_G1_PAYOUT_ID,
+)
 
 
-def _make_client() -> TestClient:
+def _make_client() -> tuple[TestClient, UnnatiDatabase]:
     db = UnnatiDatabase(db_path=":memory:")
     app = create_app()
     app.dependency_overrides[get_db] = lambda: db
-    return TestClient(app)
+    return TestClient(app), db
 
 
-def test_health_endpoint() -> None:
-    client = _make_client()
-    res = client.get("/health")
-    assert res.status_code == 200
-    body = res.json()
-    assert body["status"] == "ok"
-    assert isinstance(body["mockMode"], bool)
-    assert body["timestamp"]
+def _make_bearer_token(*, sub: str, group_id: str, role: str = "leader") -> str:
+    header = base64.urlsafe_b64encode(
+        json.dumps({"alg": "HS256", "typ": "JWT"}).encode("utf-8")
+    ).rstrip(b"=").decode("ascii")
+    payload = base64.urlsafe_b64encode(
+        json.dumps({"sub": sub, "group_id": group_id, "role": role}).encode("utf-8")
+    ).rstrip(b"=").decode("ascii")
+    return f"{header}.{payload}.demo-signature"
 
 
-def test_orders_crud_and_readiness() -> None:
-    client = _make_client()
+def test_health_and_api_health_endpoints() -> None:
+    client, _ = _make_client()
+
+    for path in ("/health", "/api/health"):
+        res = client.get(path)
+        assert res.status_code == 200
+        body = res.json()
+        assert body["status"] == "ok"
+        assert isinstance(body["mockMode"], bool)
+        assert body["dbMode"] == "memory"
+        assert body["timestamp"].endswith("Z")
+
+
+def test_orders_crud_golden_scenario_and_audit() -> None:
+    client, _ = _make_client()
     list_res = client.get("/api/orders")
     assert list_res.status_code == 200
-    assert len(list_res.json()) >= 2
+    orders = list_res.json()
+    assert len(orders) == 3
+    categories = {o["category"] for o in orders}
+    assert {"garments", "food", "crafts"} <= categories
+
+    # Golden scenario precision check (exact INR strings)
+    assert GOLDEN_COST_ESTIMATE.total_cost == "17000.00"
+    assert GOLDEN_COST_ESTIMATE.recommended_price == "20400.00"
+    assert GOLDEN_COST_ESTIMATE.expected_profit == "3400.00"
+    assert GOLDEN_COST_ESTIMATE.price_per_unit == "204.00"
 
     create_res = client.post(
         "/api/orders",
         json={
             "title": "100 Bamboo Baskets",
-            "category": "Handicrafts",
+            "category": "crafts",
+            "categoryLabel": "Handmade crafts",
             "quantity": 100,
             "unit": "baskets",
             "deadlineDays": 12,
-            "quotedRatePerUnit": 150.0,
+            "quotedRatePerUnit": "150.00",
+            "qualityChecklist": [
+                {"id": "chk-1", "label": "Rim weave tight and smooth", "required": True}
+            ],
         },
     )
     assert create_res.status_code == 201
     created = create_res.json()
+    uuid.UUID(created["id"])  # valid UUID
     assert created["status"] == "intake"
-    assert created["fairWageFloorPerUnit"] == 120.0
+    assert created["quotedRatePerUnit"] == "150.00"
+    assert created["totalAmount"] == "15000.00"
+    assert created["fairWageFloorPerUnit"] == "120.00"
+    assert created["unit"] == "baskets"
+    assert len(created["qualityChecklist"]) == 1
 
     ready_res = client.get(f"/api/orders/{created['id']}/readiness")
     assert ready_res.status_code == 200
     assert ready_res.json()["readyForProduction"] is False
 
+    # Verify audit_events captured order_created
+    audits = client.get("/api/audit-events").json()
+    assert any(
+        a["entityId"] == created["id"] and a["action"] == "order_created"
+        for a in audits
+    )
 
-def test_proposals_and_sms_approval() -> None:
-    client = _make_client()
+
+def test_proposals_sms_approval_and_audit() -> None:
+    client, _ = _make_client()
     props = client.get("/api/proposals").json()
-    pending = next(p for p in props if p["status"] == "pending")
+    golden_prop = next(p for p in props if p["id"] == PROPOSAL_G1_GOLDEN_ID)
+    assert golden_prop["status"] == "pending"
 
+    # 2/3 -> 3/3 reaches quorum via app decision
     res = client.post(
-        f"/api/proposals/{pending['id']}/decision",
-        json={"decision": "approved", "memberId": "mem-9", "channel": "app"},
+        f"/api/proposals/{golden_prop['id']}/decision",
+        json={"decision": "approved", "channel": "app"},
     )
     assert res.status_code == 200
     assert res.json()["status"] == "approved"
+    assert res.json()["approvalsCount"] == 3
+
+    # 1/3 -> 2/3 stays pending until quorum; then SMS YES 1 completes 3/3
+    second = client.post(
+        f"/api/proposals/{PROPOSAL_G1_PAYOUT_ID}/decision",
+        json={"decision": "approved", "channel": "app"},
+    )
+    assert second.status_code == 200
+    assert second.json()["status"] == "pending"
+    assert second.json()["approvalsCount"] == 2
+
+    sms_res = client.post(
+        "/api/approvals/sms",
+        json={"proposalId": PROPOSAL_G1_PAYOUT_ID, "smsText": "YES 1"},
+    )
+    assert sms_res.status_code == 200
+    assert sms_res.json()["decision"] == "approved"
+    assert sms_res.json()["quorumReached"] is True
+
+    audits = client.get("/api/audit-events").json()
+    decision_audits = [a for a in audits if a["action"] == "proposal_decided"]
+    assert len(decision_audits) >= 3
 
 
-def test_payouts_work_logs_and_agent_events() -> None:
-    client = _make_client()
-    payout_res = client.get("/api/orders/ord-101/payouts")
+def test_payouts_approval_and_audit() -> None:
+    client, _ = _make_client()
+    payout_res = client.get(f"/api/orders/{ORDER_G1_GARMENTS_ID}/payouts")
     assert payout_res.status_code == 200
-    assert payout_res.json()["totalUnits"] == 500
+    payout_body = payout_res.json()
+    assert payout_body["totalUnits"] == 100
+    assert payout_body["totalNetPayout"] == "7000.00"
 
-    approve_res = client.post("/api/orders/ord-101/payouts/approve")
+    approve_res = client.post(f"/api/orders/{ORDER_G1_GARMENTS_ID}/payouts/approve")
     assert approve_res.status_code == 200
     assert approve_res.json()["status"] == "approved"
+    assert approve_res.json()["stage"] == "payout_approved"
+    assert approve_res.json()["releaseAllowed"] is True
 
-    wl_res = client.post(
+    audits = client.get("/api/audit-events").json()
+    assert any(
+        a["entityId"] == ORDER_G1_GARMENTS_ID and a["action"] == "payout_approved"
+        for a in audits
+    )
+
+
+def test_work_log_idempotency_key_deduplication() -> None:
+    client, db = _make_client()
+    idem_key = str(uuid.uuid4())
+    payload = {
+        "orderId": ORDER_G1_GARMENTS_ID,
+        "memberName": "Member A (Demo)",
+        "unitsCompleted": 25,
+        "unit": "sets",
+        "hoursWorked": 3.5,
+    }
+
+    first = client.post(
         "/api/work-logs",
+        json=payload,
+        headers={"Idempotency-Key": idem_key},
+    )
+    assert first.status_code == 201
+    first_body = first.json()
+    assert first_body["deduplicated"] is False
+
+    # Retry with exact same Idempotency-Key must return same ID and avoid duplicate DB rows
+    retry = client.post(
+        "/api/work-logs",
+        json=payload,
+        headers={"Idempotency-Key": idem_key},
+    )
+    assert retry.status_code == 201
+    retry_body = retry.json()
+    assert retry_body["id"] == first_body["id"]
+    assert retry_body["deduplicated"] is True
+
+    count_rows = db._conn.execute(
+        "SELECT COUNT(*) FROM work_logs WHERE idempotency_key = ?", (idem_key,)
+    ).fetchone()[0]
+    assert count_rows == 1
+
+    work_log_audits = [
+        a
+        for a in client.get("/api/audit-events").json()
+        if a["entityId"] == first_body["id"] and a["action"] == "work_log_recorded"
+    ]
+    assert len(work_log_audits) == 1
+
+
+def test_demo_reset_is_idempotent() -> None:
+    client, _ = _make_client()
+
+    # Mutate state first
+    create_res = client.post(
+        "/api/orders",
         json={
-            "orderId": "ord-101",
-            "memberId": "mem-1",
-            "memberName": "Sunita Devi",
-            "unitsCompleted": 25,
-            "hoursWorked": 3.5,
+            "title": "Temporary Order",
+            "category": "food",
+            "quantity": 10,
+            "unit": "kg",
+            "quotedRatePerUnit": "100.00",
         },
     )
-    assert wl_res.status_code == 201
-    assert wl_res.json()["status"] == "recorded"
+    assert create_res.status_code == 201
+    assert len(client.get("/api/orders").json()) == 4
 
-    events_res = client.get("/api/agents/events?orderId=ord-101")
-    assert events_res.status_code == 200
-    assert len(events_res.json()) >= 1
+    # Reset twice; both should produce clean 3-order Group 1 state
+    r1 = client.post("/api/demo/reset")
+    assert r1.status_code == 200
+    assert r1.json()["seededOrders"] == 3
+
+    r2 = client.post("/api/demo/reset")
+    assert r2.status_code == 200
+    assert r2.json()["seededOrders"] == 3
+    assert len(client.get("/api/orders").json()) == 3
+
+
+def test_auth_demo_role_gate_and_cross_group_isolation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _ = _make_client()
+
+    # 1. When MOCK_MODE=false, X-Demo-Role without Bearer token MUST be rejected (401)
+    monkeypatch.setenv("MOCK_MODE", "false")
+    no_auth_res = client.get("/api/orders", headers={"X-Demo-Role": "leader"})
+    assert no_auth_res.status_code == 401
+
+    # 2. Group 2 authenticated caller only sees Group 2 records
+    group2_token = _make_bearer_token(
+        sub=MEMBER_G2_LEADER_ID, group_id=GROUP_2_ID, role="leader"
+    )
+    g2_headers = {"Authorization": f"Bearer {group2_token}"}
+
+    g2_orders = client.get("/api/orders", headers=g2_headers)
+    assert g2_orders.status_code == 200
+    assert [o["id"] for o in g2_orders.json()] == [ORDER_G2_FOOD_ID]
+    assert all(o["groupId"] == GROUP_2_ID for o in g2_orders.json())
+
+    # 3. Cross-group read/write against Group 1 resources MUST return 403 Forbidden
+    assert (
+        client.get(
+            f"/api/orders/{ORDER_G1_GARMENTS_ID}/readiness", headers=g2_headers
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get(
+            f"/api/orders/{ORDER_G1_GARMENTS_ID}/payouts", headers=g2_headers
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"/api/orders/{ORDER_G1_GARMENTS_ID}/payouts/approve", headers=g2_headers
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"/api/proposals/{PROPOSAL_G1_GOLDEN_ID}/decision",
+            json={"decision": "approved"},
+            headers=g2_headers,
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/work-logs",
+            json={"orderId": ORDER_G1_GARMENTS_ID, "unitsCompleted": 5},
+            headers=g2_headers,
+        ).status_code
+        == 403
+    )
+
+    # 4. Group 1 token succeeds on Group 1 order
+    group1_token = _make_bearer_token(
+        sub="22222222-2222-4222-8222-000000000001", group_id=GROUP_1_ID, role="leader"
+    )
+    g1_res = client.get(
+        f"/api/orders/{ORDER_G1_GARMENTS_ID}/readiness",
+        headers={"Authorization": f"Bearer {group1_token}"},
+    )
+    assert g1_res.status_code == 200
 
 
 def test_voice_and_rag_endpoints() -> None:
-    client = _make_client()
+    client, _ = _make_client()
     v_res = client.post(
         "/api/voice/intake",
         json={"transcript": "Need 300 cotton bags in 10 days", "locale": "en-IN"},
@@ -107,107 +317,543 @@ def test_voice_and_rag_endpoints() -> None:
     assert len(r_res.json()["matches"]) == 1
 
 
-def test_categories_costing_allocation_quality_and_evidence_endpoints() -> None:
-    client = _make_client()
+def test_schema_files_enforce_inr_strings_and_supabase_rls() -> None:
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    sqlite_sql = (root / "database" / "schema.sql").read_text(encoding="utf-8")
+    sqlite_ddl = "\n".join(
+        ln for ln in sqlite_sql.splitlines() if not ln.lstrip().startswith("--")
+    )
+    assert " REAL" not in sqlite_ddl.upper()
+    assert "idempotency_key TEXT UNIQUE" in sqlite_sql
+    assert "CREATE TABLE IF NOT EXISTS audit_events" in sqlite_sql
+
+    pg_sql = (root / "database" / "supabase_postgres_schema.sql").read_text(
+        encoding="utf-8"
+    )
+    pg_ddl = "\n".join(
+        ln for ln in pg_sql.splitlines() if not ln.lstrip().startswith("--")
+    )
+    assert "CREATE EXTENSION IF NOT EXISTS vector;" in pg_sql
+    assert "idx_chunks_embedding_hnsw" in pg_sql
+    assert "ENABLE ROW LEVEL SECURITY" in pg_sql
+    assert " REAL" not in pg_ddl.upper()
+
+
+def test_step3_full_golden_lifecycle_end_to_end() -> None:
+    from datetime import timedelta
+
+    client, db = _make_client()
+
+    # 1. Demo reset & categories & demo accounts
+    reset_res = client.post("/api/demo/reset")
+    assert reset_res.status_code == 200
+    assert reset_res.json()["seededOrders"] == 3
 
     cat_res = client.get("/api/categories")
     assert cat_res.status_code == 200
-    assert len(cat_res.json()) >= 3
+    cats = cat_res.json()
+    assert {c["id"] for c in cats} == {"garments", "food", "crafts"}
+    assert all("defaultUnits" in c and "suggestedChecks" in c for c in cats)
 
-    est_res = client.post(
-        "/api/costing/estimate",
+    acct_res = client.get("/api/demo/accounts")
+    assert acct_res.status_code == 200
+    acct_body = acct_res.json()
+    assert acct_body["demoOnly"] is True
+    assert {a["role"] for a in acct_body["accounts"]} == {"leader", "member", "checker"}
+
+    # Setup endpoints: groups and members
+    groups_res = client.get("/api/groups")
+    assert groups_res.status_code == 200
+    assert groups_res.json()[0]["id"] == GROUP_1_ID
+
+    new_member_res = client.post(
+        "/api/members",
         json={
-            "orderQuantity": 100,
-            "materials": [{"name": "Canvas", "quantity": 100, "rate": 80, "unit": "meters"}],
-            "labourTotal": 7000,
-            "packagingCost": 500,
-            "transportCost": 500,
-            "sharedOverheadCost": 1000,
-            "pricingMode": "markup",
-            "targetPct": 20,
-            "buyerOffer": 19000,
-            "estimatedPersonDays": 14,
-            "skillLevel": "semi_skilled",
+            "name": "Member E (Test Artisan)",
+            "role": "member",
+            "skills": ["stitching", "packaging"],
+            "availableCapacity": 120,
+            "currentAssignedLoad": 0,
+            "language": "mr",
         },
     )
-    assert est_res.status_code == 200
-    assert est_res.json()["total_cost"] == "17000.00"
-    assert est_res.json()["recommended_price"] == "20400.00"
+    assert new_member_res.status_code == 201
+    new_member = new_member_res.json()
+    assert new_member["remainingCapacity"] == 120
 
-    snap_res = client.post(
-        "/api/costing/snapshots",
+    # 2. Create order (frontend CreateOrderInput shape)
+    create_res = client.post(
+        "/api/orders",
         json={
-            "orderName": "100 Tote Bags",
-            "orderQuantity": 100,
-            "version": 1,
-            "totalCost": 17000.0,
-            "recommendedPrice": 20400.0,
-            "buyerOffer": 19000.0,
-            "status": "below_target",
-        },
-    )
-    assert snap_res.status_code == 201
-    assert len(client.get("/api/costing/snapshots").json()) == 1
-
-    alloc_res = client.post(
-        "/api/allocation/recommend",
-        json={
-            "requiredSkill": "stitching",
-            "quantityRequired": 20,
-            "members": [
+            "buyerName": "Sahyadri Eco Mart",
+            "title": "100 Handloom Tote Sets",
+            "categoryLabel": "Garments",
+            "dueDate": "2026-12-20T12:00:00Z",
+            "totalAmount": "20400.00",
+            "items": [
                 {
-                    "memberId": "m-1",
-                    "name": "Asha",
-                    "skills": ["stitching"],
-                    "availableCapacity": 30,
+                    "productCategoryId": "garments",
+                    "categoryLabel": "Garments",
+                    "productName": "Cotton Tote Set",
+                    "quantity": 100,
+                    "unit": {"id": "sets", "label": "sets", "abbreviation": "sets"},
+                    "qualityChecklist": [
+                        {"id": "chk-1", "label": "Reinforced handle stitches", "required": True}
+                    ],
                 }
             ],
         },
     )
+    assert create_res.status_code == 201
+    order = create_res.json()
+    order_id = order["id"]
+
+    # 3. Versioned Fair-Cost Estimate matching Golden Scenario (exact INR strings)
+    ce_res = client.post(
+        f"/api/orders/{order_id}/cost-estimate",
+        json={
+            "orderQuantity": 100,
+            "materials": [
+                {"name": "Handloom Cotton Fabric", "quantity": 100, "rate": "80.00", "unit": "meters"}
+            ],
+            "labourTotal": "7000.00",
+            "packagingCost": "500.00",
+            "transportCost": "500.00",
+            "sharedOverheadCost": "1000.00",
+            "pricingMode": "markup",
+            "targetPct": "20",
+            "buyerOffer": "19000.00",
+            "estimatedPersonDays": "14",
+            "skillLevel": "semi_skilled",
+        },
+    )
+    assert ce_res.status_code == 201
+    ce = ce_res.json()
+    assert ce["totalCost"] == "17000.00"
+    assert ce["recommendedPrice"] == "20400.00"
+    assert ce["expectedProfit"] == "3400.00"
+    assert ce["pricePerUnit"] == "204.00"
+    assert ce["buyerOfferAnalysis"]["is_below_target"] is True
+    assert ce["warnings"]
+
+    ce_list = client.get(f"/api/orders/{order_id}/cost-estimates").json()
+    assert len(ce_list) == 1
+    assert ce_list[0]["version"] == 1
+
+    # 4. Run Pricing Agent & decide pending proposal
+    agent_res = client.post(
+        "/api/agents/run",
+        json={"triggerEvent": "pricing_check", "orderId": order_id, "language": "en"},
+    )
+    assert agent_res.status_code == 200
+    agent_body = agent_res.json()
+    assert agent_body["criticPassed"] is True
+    assert agent_body["status"] == "waiting_human"
+    assert agent_body["proposalId"] is not None
+    assert agent_body["proposal"]["type"] == agent_body["proposal"]["proposalType"]
+
+    prop_id = agent_body["proposalId"]
+    for step in range(3):
+        dec = client.post(
+            f"/api/proposals/{prop_id}/decision",
+            json={"decision": "approved", "note": f"Quorum vote {step + 1}"},
+        )
+        assert dec.status_code == 200
+    assert dec.json()["status"] == "approved"
+    assert dec.json()["approvalsReceived"] == 3
+
+    # 5. Allocate order & patch assignment with audit trail
+    alloc_res = client.post(
+        f"/api/orders/{order_id}/allocate",
+        json={"requiredSkill": "stitching", "quantityRequired": 100},
+    )
     assert alloc_res.status_code == 200
-    assert alloc_res.json()["allocated_quantity"] == 20
+    alloc_body = alloc_res.json()
+    assert alloc_body["allocatedQuantity"] > 0
+    assert alloc_body["proposalId"] is not None
 
-    approve_alloc = client.post(
-        "/api/allocation/approve",
+    assign_list = client.get(f"/api/orders/{order_id}/assignments").json()
+    assert len(assign_list) >= 1
+    first_assign = assign_list[0]
+    patch_res = client.patch(
+        f"/api/assignments/{first_assign['id']}",
+        json={"status": "in_progress", "reason": "Confirmed by group coordinator"},
+    )
+    assert patch_res.status_code == 200
+    assert patch_res.json()["status"] == "in_progress"
+
+    # 6. Work log with Idempotency-Key & frontend fields (quantity / unitLabel)
+    idem_key = str(uuid.uuid4())
+    wl_res = client.post(
+        "/api/work-logs",
         json={
-            "requiredSkill": "stitching",
-            "quantityRequired": 20,
-            "allocatedTotal": 20,
-            "shortfallQuantity": 0,
-            "dueDate": "2026-12-12",
-            "assignments": [{"memberId": "m-1", "assignedQuantity": 20}],
+            "orderId": order_id,
+            "memberId": new_member["id"],
+            "taskName": "Cotton Tote Stitching",
+            "quantity": 100,
+            "unitLabel": "sets",
+        },
+        headers={"Idempotency-Key": idem_key},
+    )
+    assert wl_res.status_code == 201
+    assert wl_res.json()["unitsCompleted"] == 100
+
+    # 7. Quality Checks: Grade B rework MUST NOT count as accepted & blocks dispatch & payout!
+    rework_qc = client.post(
+        f"/api/orders/{order_id}/quality-checks",
+        json={
+            "label": "Handle Stitch Check",
+            "grade": "B",
+            "quantity": 10,
+            "defectType": "loose_stitch",
+            "severity": "minor",
+            "notes": "Re-stitch corner anchors",
+        },
+        headers={"X-Demo-Role": "checker"},
+    )
+    assert rework_qc.status_code == 201
+    rw_body = rework_qc.json()
+    assert rw_body["qualityCheck"]["acceptedQuantity"] == 0
+    assert rw_body["qualityCheck"]["reworkQuantity"] == 10
+    assert rw_body["rework"] is not None
+    assert rw_body["readiness"]["accepted_quantity"] == 0
+    assert rw_body["readiness"]["rework_quantity"] == 10
+    assert rw_body["readiness"]["dispatch_ready"] is False
+
+    # Payout approve before quality/buyerPaid/quorum MUST fail (409)
+    blocked_payout = client.post(f"/api/orders/{order_id}/payouts/approve")
+    assert blocked_payout.status_code == 409
+
+    # Resolve quality & buyer payment on a clean order to verify SMS quorum -> payout flow
+    # Use ORDER_G1_GARMENTS_ID where qualityPassed=True and buyerPaid=True
+    req_res = client.post(
+        "/api/approvals/requests",
+        json={
+            "orderId": ORDER_G1_GARMENTS_ID,
+            "requestType": "payout_release",
+            "title": "Release Group Payout for Tote Sets",
+            "totalEligibleMembers": 3,
+            "windowHours": 24,
         },
     )
-    assert approve_alloc.status_code == 201
-    assert len(client.get("/api/allocation/plans").json()) == 1
+    assert req_res.status_code == 201
+    req_obj = req_res.json()
+    assert req_obj["requiredApprovals"] == 2
 
-    qc_res = client.post(
-        "/api/quality/inspections",
+    # Unrecognized SMS text must NEVER count as consent
+    bad_sms = client.post(
+        "/api/approvals/sms",
+        json={"approvalRequestId": req_obj["id"], "memberId": "m-1", "smsText": "maybe later"},
+    )
+    assert bad_sms.status_code == 400
+
+    # Blocked until quorum reached
+    assert client.post(f"/api/orders/{ORDER_G1_GARMENTS_ID}/payouts/approve").status_code == 409
+
+    # Vote 1 of 2 (member deduplication checked)
+    v1 = client.post(
+        "/api/approvals/sms",
+        json={"approvalRequestId": req_obj["id"], "memberId": "m-1", "smsText": "YES 1"},
+    )
+    assert v1.status_code == 200
+    assert v1.json()["quorumReached"] is False
+
+    dup_v1 = client.post(
+        "/api/approvals/sms",
+        json={"approvalRequestId": req_obj["id"], "memberId": "m-1", "smsText": "YES 1"},
+    )
+    assert dup_v1.status_code == 400
+
+    # Vote 2 of 2 reaches quorum
+    v2 = client.post(
+        "/api/approvals/sms",
+        json={"approvalRequestId": req_obj["id"], "memberId": "m-2", "smsText": "YES 1"},
+    )
+    assert v2.status_code == 200
+    assert v2.json()["quorumReached"] is True
+    assert v2.json()["yesCount"] == 2
+
+    # Localized payout explanations (en, mr, hi) + final approval
+    mr_payout = client.get(
+        f"/api/orders/{ORDER_G1_GARMENTS_ID}/payouts",
+        headers={"Accept-Language": "mr-IN"},
+    )
+    assert mr_payout.status_code == 200
+    mr_body = mr_payout.json()
+    assert mr_body["total_net_payout"] == "7000.00"
+    assert len(mr_body["items"]) == 3
+    assert any("स्वीकारलेले" in item["plain_explanation"] for item in mr_body["items"])
+
+    hi_payout = client.get(
+        f"/api/orders/{ORDER_G1_GARMENTS_ID}/payouts?lang=hi",
+    )
+    assert hi_payout.status_code == 200
+    assert any("स्वीकृत" in item["plain_explanation"] for item in hi_payout.json()["items"])
+
+    approved_payout = client.post(f"/api/orders/{ORDER_G1_GARMENTS_ID}/payouts/approve")
+    assert approved_payout.status_code == 200
+    assert approved_payout.json()["release_allowed"] is True
+    assert approved_payout.json()["stage"] == "payout_approved"
+
+    # Member dispute logging
+    disp_res = client.post(
+        f"/api/orders/{ORDER_G1_GARMENTS_ID}/disputes",
+        json={"reason": "Verify bonus calculation on extra stitch run"},
+        headers={"X-Demo-Role": "member"},
+    )
+    assert disp_res.status_code == 201
+    assert len(client.get(f"/api/orders/{ORDER_G1_GARMENTS_ID}/disputes").json()) == 1
+
+    # 8. RAG ingest & query
+    ing_res = client.post(
+        "/api/rag/ingest",
         json={
-            "orderId": "ord-101",
-            "inspectorName": "Sunita Tai",
-            "acceptedQuantity": 45,
-            "reworkQuantity": 5,
-            "rejectedQuantity": 0,
-            "passed": True,
+            "title": "Buyer Custom Ceramic Quality Spec",
+            "docType": "buyer_spec",
+            "language": "en",
+            "content": "Terracotta glaze kiln firing temperature must hold 950 degrees Celsius for 4 hours cleanly.",
         },
     )
-    assert qc_res.status_code == 201
-    assert len(client.get("/api/quality/inspections?orderId=ord-101").json()) == 1
+    assert ing_res.status_code == 201
+    rag_res = client.post(
+        "/api/rag/query",
+        json={"query": "Terracotta glaze kiln firing temperature 950 degrees", "topK": 2},
+    )
+    assert rag_res.status_code == 200
+    assert rag_res.json()["found"] is True
+    assert rag_res.json()["matches"]
 
-    ev_res = client.post(
-        "/api/evidence",
+    # 9. Risk, Monitor run, Agent events & SSE stream
+    risk_res = client.get(f"/api/orders/{order_id}/risk")
+    assert risk_res.status_code == 200
+    assert "riskLevel" in risk_res.json()
+
+    mon_res = client.post(
+        "/api/monitor/run",
         json={
-            "orderId": "ord-101",
-            "title": "Packed Cartons",
-            "category": "packaging",
-            "capturedBy": "Kavita Patil",
-            "notes": "Batch sealed",
+            "orderId": order_id,
+            "daysRemainingOverride": 1,
+            "stalledAssignmentCountOverride": 2,
+            "buyerPaymentOverdueOverride": True,
         },
     )
-    assert ev_res.status_code == 201
-    assert len(client.get("/api/evidence?orderId=ord-101").json()) == 1
+    assert mon_res.status_code == 200
+    assert mon_res.json()["riskScore"] >= 30
+    assert mon_res.json()["proposalId"] is not None
 
-    # Verify both orderId and order_id query params work
-    assert len(client.get("/api/agents/events?order_id=ord-101").json()) >= 1
-    assert len(client.get("/api/work-logs?orderId=ord-101").json()) == 0
+    events_res = client.get("/api/agents/events")
+    assert events_res.status_code == 200
+    events = events_res.json()
+    assert len(events) >= 3
+    assert all("stepTitle" in e and "plainExplanation" in e for e in events)
+
+    stream_res = client.get("/api/agents/stream?once=true&maxEvents=3")
+    assert stream_res.status_code == 200
+    assert "text/event-stream" in stream_res.headers["content-type"]
+    assert "data:" in stream_res.text
+
+    # 10. Evidence report endpoint
+    ev_res = client.get("/api/evidence")
+    assert ev_res.status_code == 200
+    ev = ev_res.json()
+    assert ev["ragEval"]["hit_rate"] == 1.0
+    assert ev["voiceLlmEval"]["exact_match_accuracy"] == 1.0
+    assert len(ev["recentAgentRuns"]) >= 2
+    assert len(ev["testSuites"]) >= 6
+
+    # Verify DB cleanup timestamp helper import compatibility
+    _ = timedelta(hours=1)
+
+
+def test_cors_and_scheduled_monitor_pass(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.main import run_scheduled_monitor_pass
+
+    monkeypatch.setenv("CORS_ORIGINS", "https://unnati.example.com")
+    client, db = _make_client()
+
+    preflight = client.options(
+        "/api/categories",
+        headers={
+            "Origin": "https://unnati.example.com",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert preflight.status_code == 200
+    assert (
+        preflight.headers.get("access-control-allow-origin")
+        == "https://unnati.example.com"
+    )
+
+    local_preflight = client.options(
+        "/api/categories",
+        headers={
+            "Origin": "http://localhost:3000",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert local_preflight.status_code == 200
+    assert (
+        local_preflight.headers.get("access-control-allow-origin")
+        == "http://localhost:3000"
+    )
+
+    runs_before = len(db.list_agent_runs(group_id=GROUP_1_ID))
+
+    # Scheduled monitor job runs cleanly across both seeded groups
+    scanned_groups = run_scheduled_monitor_pass(db=db)
+    assert scanned_groups == 2
+
+    # Second consecutive low-risk scan is deduplicated (no duplicate spam rows)
+    runs_after_first = len(db.list_agent_runs(group_id=GROUP_1_ID))
+    events_after_first = len(db.list_agent_events(group_id=GROUP_1_ID))
+    assert runs_after_first == runs_before + 1
+    assert db.list_agent_runs(group_id=GROUP_1_ID)[0]["status"] in {
+        "completed",
+        "waiting_human",
+    }
+    # Scheduled monitor output uses English baseline (no Marathi leaking into English mode)
+    assert all(
+        "ऑर्डर तपासले" not in evt.message
+        for evt in db.list_agent_events(group_id=GROUP_1_ID)
+    )
+    # Workflow started events are settled as completed once the run finishes
+    assert all(
+        evt.status != "running"
+        for evt in db.list_timeline_events(group_id=GROUP_1_ID)
+    )
+
+    scanned_second = run_scheduled_monitor_pass(db=db)
+    assert scanned_second == 2
+    assert len(db.list_agent_runs(group_id=GROUP_1_ID)) == runs_after_first
+    assert len(db.list_agent_events(group_id=GROUP_1_ID)) == events_after_first
+
+
+def test_step3_security_negative_paths_and_live_sse() -> None:
+    import asyncio
+    from datetime import datetime, timedelta, timezone
+
+    client, db = _make_client()
+
+    # 1. Role gates: member cannot approve payouts, ingest RAG docs, or edit assignment qty
+    assert (
+        client.post(
+            f"/api/orders/{ORDER_G1_GARMENTS_ID}/payouts/approve",
+            headers={"X-Demo-Role": "member"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/rag/ingest",
+            json={
+                "title": "Unauthorized Doc",
+                "docType": "buyer_spec",
+                "language": "en",
+                "content": "Members cannot ingest official specs directly.",
+            },
+            headers={"X-Demo-Role": "member"},
+        ).status_code
+        == 403
+    )
+
+    alloc = client.post(
+        f"/api/orders/{ORDER_G1_GARMENTS_ID}/allocate",
+        json={"requiredSkill": "stitching", "quantityRequired": 20},
+    ).json()
+    aid = alloc["assignments"][0]["id"]
+    assert (
+        client.patch(
+            f"/api/assignments/{aid}",
+            json={"assignedQuantity": 10},
+            headers={"X-Demo-Role": "member"},
+        ).status_code
+        == 403
+    )
+
+    # 2. Cross-group isolation across Step 3 endpoints
+    g2_token = _make_bearer_token(
+        sub=MEMBER_G2_LEADER_ID, group_id=GROUP_2_ID, role="leader"
+    )
+    g2_headers = {"Authorization": f"Bearer {g2_token}"}
+    assert (
+        client.post(
+            f"/api/orders/{ORDER_G1_GARMENTS_ID}/cost-estimate",
+            json={"labourTotal": "1000.00"},
+            headers=g2_headers,
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get(
+            f"/api/orders/{ORDER_G1_GARMENTS_ID}/risk",
+            headers=g2_headers,
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"/api/orders/{ORDER_G1_GARMENTS_ID}/quality-checks",
+            json={"grade": "A", "quantity": 5},
+            headers=g2_headers,
+        ).status_code
+        == 403
+    )
+
+    # 3. Expired approval window MUST NEVER auto-approve on silence or late reply
+    req = client.post(
+        "/api/approvals/requests",
+        json={
+            "orderId": ORDER_G1_GARMENTS_ID,
+            "requestType": "payout_release",
+            "title": "Expired Quorum Window Check",
+            "totalEligibleMembers": 3,
+            "windowHours": 1,
+        },
+    ).json()
+    past_iso = (
+        (datetime.now(timezone.utc) - timedelta(hours=2))
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
+    db._conn.execute(
+        "UPDATE approval_requests SET expires_at = ? WHERE id = ?",
+        (past_iso, req["id"]),
+    )
+    db._conn.commit()
+
+    late_sms = client.post(
+        "/api/approvals/sms",
+        json={"approvalRequestId": req["id"], "memberId": "m-late", "smsText": "YES 1"},
+    )
+    assert late_sms.status_code == 200
+    assert late_sms.json()["quorumStatus"] == "expired"
+    assert late_sms.json()["quorumReached"] is False
+    assert (
+        client.post(f"/api/orders/{ORDER_G1_GARMENTS_ID}/payouts/approve").status_code
+        == 409
+    )
+
+    # 4. Live subscriber notification for newly emitted agent events
+    received_ids: list[str] = []
+
+    async def _probe_live_queue() -> None:
+        loop = asyncio.get_running_loop()
+        q = db.subscribe_agent_events(loop=loop, group_id=GROUP_1_ID)
+        try:
+            evt = db.record_agent_event(
+                group_id=GROUP_1_ID,
+                order_id=ORDER_G1_GARMENTS_ID,
+                agent_name="monitor",
+                event_type="live_probe",
+                message="Live SSE event check",
+            )
+            pushed = await asyncio.wait_for(q.get(), timeout=1.0)
+            received_ids.append(pushed.id)
+            assert pushed.id == evt.id
+        finally:
+            db.unsubscribe_agent_events(q)
+
+    asyncio.run(_probe_live_queue())
+    assert len(received_ids) == 1

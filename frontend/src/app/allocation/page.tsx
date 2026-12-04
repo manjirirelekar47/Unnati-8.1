@@ -22,7 +22,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { apiClient } from "@/lib/api";
+import { apiRequest, isMockModeEnabled } from "@/lib/api";
 import { COSTING_ALLOCATION_COPY } from "@/lib/costing-allocation-i18n";
 import {
   computeAllocationRecommendation,
@@ -151,7 +151,14 @@ export default function AllocationPage() {
       return;
     }
 
-    await apiClient.approveAllocation(payload, { role, locale });
+    if (!isMockModeEnabled()) {
+      await apiRequest("/api/allocation/approve", {
+        method: "POST",
+        body: payload,
+        role,
+        locale,
+      });
+    }
     setStatusMessage(
       `Published ${effectiveCards.length} task cards (${totalEffectiveAllocated}/${quantityRequired} units).`
     );
