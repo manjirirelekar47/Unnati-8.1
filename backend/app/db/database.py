@@ -53,6 +53,7 @@ from app.mocks.seed_data import (
     PROPOSAL_G1_GOLDEN_ID,
     SEED_AGENT_EVENTS,
     SEED_GROUPS,
+    SEED_MATERIAL_STOCK,
     SEED_MEMBERS,
     SEED_ORDERS,
     SEED_PAYOUT_SUMMARIES,
@@ -354,7 +355,9 @@ class UnnatiDatabase:
 
         # Seed tasks, assignments, work_logs, quality_checks, defects, rework_records
         task_id = "60000000-0000-4000-8000-000000000601"
-        assign_id = "61000000-0000-4000-8000-000000000611"
+        assign_id_1 = "61000000-0000-4000-8000-000000000611"
+        assign_id_2 = "61000000-0000-4000-8000-000000000612"
+        assign_id_3 = "61000000-0000-4000-8000-000000000613"
         cur.execute(
             """
             INSERT INTO tasks (
@@ -375,58 +378,119 @@ class UnnatiDatabase:
                 "2026-12-01T10:00:00Z",
             ),
         )
-        cur.execute(
-            """
-            INSERT INTO assignments (
-                id, group_id, order_id, task_id, member_id, assigned_quantity,
-                unit, due_date, status, skill_score, capacity_score, balance_score,
-                composite_score, reason, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
+        garments_assignments = [
             (
-                assign_id,
-                GROUP_1_ID,
-                ORDER_G1_GARMENTS_ID,
-                task_id,
+                assign_id_1,
                 MEMBER_G1_MEMBER_ID,
                 35,
-                "sets",
-                "2026-12-14T12:00:00Z",
-                "done",
-                "1.00",
-                "0.90",
-                "0.85",
                 "0.93",
-                "Skill match and balanced workload",
-                "2026-12-01T10:05:00Z",
-                "2026-12-02T17:00:00Z",
+                "Cut & panel preparation — skill match and balanced workload",
             ),
-        )
-        cur.execute(
-            """
-            INSERT INTO work_logs (
-                id, group_id, order_id, task_id, assignment_id, member_id,
-                member_name, units_completed, unit, hours_worked, notes,
-                status, idempotency_key, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
+            (
+                assign_id_2,
+                MEMBER_G1_M4_ID,
+                35,
+                "0.92",
+                "Assembly & finishing — skill match and balanced workload",
+            ),
+            (
+                assign_id_3,
+                MEMBER_G1_M5_ID,
+                30,
+                "0.90",
+                "Labeling & bundle packing — skill match and balanced workload",
+            ),
+        ]
+        for aid, mid, qty, comp_score, reason in garments_assignments:
+            cur.execute(
+                """
+                INSERT INTO assignments (
+                    id, group_id, order_id, task_id, member_id, assigned_quantity,
+                    unit, due_date, status, skill_score, capacity_score, balance_score,
+                    composite_score, reason, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    aid,
+                    GROUP_1_ID,
+                    ORDER_G1_GARMENTS_ID,
+                    task_id,
+                    mid,
+                    qty,
+                    "sets",
+                    "2026-12-14T12:00:00Z",
+                    "done",
+                    "1.00",
+                    "0.90",
+                    "0.85",
+                    comp_score,
+                    reason,
+                    "2026-12-01T10:05:00Z",
+                    "2026-12-02T17:00:00Z",
+                ),
+            )
+
+        garments_work_logs = [
             (
                 "62000000-0000-4000-8000-000000000621",
-                GROUP_1_ID,
-                ORDER_G1_GARMENTS_ID,
-                task_id,
-                assign_id,
+                assign_id_1,
                 MEMBER_G1_MEMBER_ID,
                 "Member A (Demo)",
                 35,
-                "sets",
                 "6.00",
-                "Completed assigned batch",
-                "verified",
+                "Cut & panel preparation",
                 "seed-idem-garments-1",
                 "2026-12-02T16:30:00Z",
             ),
-        )
+            (
+                "62000000-0000-4000-8000-000000000623",
+                assign_id_2,
+                MEMBER_G1_M4_ID,
+                "Member B (Demo)",
+                35,
+                "6.00",
+                "Assembly & finishing",
+                "seed-idem-garments-2",
+                "2026-12-02T16:40:00Z",
+            ),
+            (
+                "62000000-0000-4000-8000-000000000624",
+                assign_id_3,
+                MEMBER_G1_M5_ID,
+                "Member C (Demo)",
+                30,
+                "5.00",
+                "Labeling & bundle packing",
+                "seed-idem-garments-3",
+                "2026-12-02T16:50:00Z",
+            ),
+        ]
+        for wlid, aid, mid, mname, units, hrs, notes, idem, ts in garments_work_logs:
+            cur.execute(
+                """
+                INSERT INTO work_logs (
+                    id, group_id, order_id, task_id, assignment_id, member_id,
+                    member_name, units_completed, unit, hours_worked, notes,
+                    status, idempotency_key, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    wlid,
+                    GROUP_1_ID,
+                    ORDER_G1_GARMENTS_ID,
+                    task_id,
+                    aid,
+                    mid,
+                    mname,
+                    units,
+                    "sets",
+                    hrs,
+                    notes,
+                    "verified",
+                    idem,
+                    ts,
+                ),
+            )
         cur.execute(
             """
             INSERT INTO work_logs (
@@ -650,24 +714,63 @@ class UnnatiDatabase:
                 "2026-12-02T09:30:00Z",
             ),
         )
-        cur.execute(
-            """
-            INSERT INTO approvals (
-                id, group_id, approval_request_id, member_id, channel,
-                raw_reply, decision, replied_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """,
+        seeded_approvals = [
             (
                 "81000000-0000-4000-8000-000000000811",
-                GROUP_1_ID,
-                req_id,
                 MEMBER_G1_LEADER_ID,
                 "app",
                 "YES 1",
-                "approved",
                 "2026-12-02T10:00:00Z",
             ),
-        )
+            (
+                "81000000-0000-4000-8000-000000000812",
+                MEMBER_G1_M4_ID,
+                "sms",
+                "YES 1",
+                "2026-12-02T10:15:00Z",
+            ),
+        ]
+        for app_id, mid, channel, raw_reply, replied_at in seeded_approvals:
+            cur.execute(
+                """
+                INSERT INTO approvals (
+                    id, group_id, approval_request_id, member_id, channel,
+                    raw_reply, decision, replied_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    app_id,
+                    GROUP_1_ID,
+                    req_id,
+                    mid,
+                    channel,
+                    raw_reply,
+                    "approved",
+                    replied_at,
+                ),
+            )
+
+        for mat in SEED_MATERIAL_STOCK:
+            cur.execute(
+                """
+                INSERT INTO material_stock (
+                    id, group_id, order_id, material_name, unit,
+                    purchased_qty, consumed_qty, unit_cost, supplier, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    mat["id"],
+                    mat["group_id"],
+                    mat["order_id"],
+                    mat["material_name"],
+                    mat["unit"],
+                    mat["purchased_qty"],
+                    mat["consumed_qty"],
+                    mat["unit_cost"],
+                    mat["supplier"],
+                    mat["updated_at"],
+                ),
+            )
         cur.execute(
             """
             INSERT INTO notifications (

@@ -47,7 +47,7 @@ describe("Multilingual completeness across Orders, Proposals, Payouts & Agents",
   });
 
   it("localizes categories, units, proposals, and payout explanations for mr and hi", () => {
-    const sampleItem = MOCK_PAYOUTS["11111111-1111-4111-8111-111111111102"].items[0];
+    const sampleItem = MOCK_PAYOUTS["10000000-0000-4000-8000-000000000101"].items[0];
     const sampleProposal = MOCK_PROPOSALS[0];
 
     expect(localizeCategoryLabel("Food products", "mr")).toBe("खाद्यपदार्थ");
@@ -64,8 +64,8 @@ describe("Multilingual completeness across Orders, Proposals, Payouts & Agents",
     const hiExpl = localizePayoutExplanation(sampleItem, "सेट", "hi");
     expect(HAS_DEVANAGARI.test(mrExpl)).toBe(true);
     expect(HAS_DEVANAGARI.test(hiExpl)).toBe(true);
-    expect(mrExpl).toContain("30");
-    expect(hiExpl).toContain("30");
+    expect(mrExpl).toContain("35");
+    expect(hiExpl).toContain("35");
   });
 
   it("translates all seeded agent events in Marathi and Hindi without falling back to English", () => {
