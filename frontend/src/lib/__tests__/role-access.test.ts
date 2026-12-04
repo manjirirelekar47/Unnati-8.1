@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  POST_LOGIN_HOME,
   canRoleAccessPath,
   getLoginPageCopy,
   getRoleNavigation,
@@ -19,8 +20,11 @@ describe("Role-Based Access & Navigation", () => {
     expect(toDemoRole("leader")).toBe("leader");
   });
 
-  it("maps exact default homes and scoped navigation per role", () => {
+  it("routes post-login to / (Home) and keeps workspace homes + scoped navigation per role", () => {
+    expect(POST_LOGIN_HOME).toBe("/");
+
     const leaderNav = getRoleNavigation("leader");
+    expect(leaderNav.postLoginHome).toBe("/");
     expect(leaderNav.defaultHome).toBe("/orders");
     expect(leaderNav.primaryNav.map((n) => n.href)).toEqual([
       "/",
@@ -37,6 +41,7 @@ describe("Role-Based Access & Navigation", () => {
     ]);
 
     const memberNav = getRoleNavigation("member");
+    expect(memberNav.postLoginHome).toBe("/");
     expect(memberNav.defaultHome).toBe("/work-log");
     expect(memberNav.primaryNav.map((n) => n.href)).toEqual([
       "/",
@@ -47,6 +52,7 @@ describe("Role-Based Access & Navigation", () => {
     expect(memberNav.moreNav.map((n) => n.href)).toEqual(["/agents"]);
 
     const checkerNav = getRoleNavigation("quality_checker");
+    expect(checkerNav.postLoginHome).toBe("/");
     expect(checkerNav.defaultHome).toBe("/quality");
     expect(checkerNav.primaryNav.map((n) => n.href)).toEqual([
       "/",

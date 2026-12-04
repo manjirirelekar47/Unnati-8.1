@@ -18,10 +18,10 @@ import {
 import { cn } from "cn";
 import { apiClient } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { useIsClientHydrated } from "@/lib/persisted-store";
 import {
   type CanonicalRole,
   getLoginPageCopy,
-  getRoleNavigation,
   normalizeRoleKey,
 } from "@/lib/role-access";
 import { useRole } from "@/lib/role-context";
@@ -82,11 +82,14 @@ export default function DemoLoginPage() {
   const router = useRouter();
   const prefersReducedMotion = useReducedMotion();
   const { locale } = useI18n();
-  const { role, loginWithRole } = useRole();
+  const { role, isHydrated, loginWithRole } = useRole();
   const copy = useMemo(() => getLoginPageCopy(locale), [locale]);
 
+  const pageHydrated = useIsClientHydrated();
   const [pickedRole, setPickedRole] = useState<CanonicalRole | null>(null);
-  const selectedRole = pickedRole ?? normalizeRoleKey(role);
+  const selectedRole: CanonicalRole =
+    pickedRole ??
+    (isHydrated && pageHydrated ? normalizeRoleKey(role) : "leader");
   const [mobileNumber, setMobileNumber] = useState("");
   const [accounts, setAccounts] =
     useState<DemoAccountSummary[]>(FALLBACK_ACCOUNTS);
@@ -142,8 +145,7 @@ export default function DemoLoginPage() {
       }
     }
 
-    const { defaultHome } = getRoleNavigation(selectedRole);
-    router.push(defaultHome);
+    router.push("/");
   };
 
   const fadeUp = (delay = 0) =>
