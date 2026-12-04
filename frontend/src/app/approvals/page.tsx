@@ -633,7 +633,6 @@ export default function ApprovalsPage() {
           title={copy.rules[0].title}
           subtitle={copy.rules[0].subtitle}
           icon={<ShieldAlert className="size-7" />}
-          active
         />
         <EditorialCard
           title={copy.rules[1].title}
