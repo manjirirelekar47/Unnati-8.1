@@ -60,6 +60,8 @@ from app.mocks.seed_data import (
 )
 from app.schemas.api import (
     AgentEvent,
+    AllocationApproveInput,
+    AllocationApproveResponse,
     AllocationRequestInput,
     AllocationResponse,
     ApprovalRequestCreateInput,
@@ -71,13 +73,18 @@ from app.schemas.api import (
     BuyerPaymentConfirmInput,
     CostEstimateRequest,
     CostEstimateResponse,
+    CostingSnapshotCreateInput,
+    CostingSnapshotResponse,
     CreateGroupInput,
     CreateMemberInput,
     CreateOrderInput,
+    CreateProposalInput,
     DefectRecord,
     DemoResetResponse,
     DisputeCreateInput,
     DisputeRecord,
+    EvidenceCreateInput,
+    EvidenceProofRecord,
     GroupSchema,
     MaterialStockItemSchema,
     MaterialStockPatchInput,
@@ -170,6 +177,11 @@ class UnnatiDatabase:
     def reset_demo_data(self, *, group_id: str = GROUP_1_ID) -> DemoResetResponse:
         """Idempotently clear all tables and re-seed clean demo state."""
         tables_delete_order = (
+            "evidence_proofs",
+            "allocation_approvals",
+            "costing_snapshots",
+            "material_stock",
+            "buyer_payments",
             "tool_calls",
             "agent_runs",
             "agent_memory",
@@ -4335,6 +4347,523 @@ class UnnatiDatabase:
                 "SELECT * FROM material_stock WHERE id = ?", (material_id,)
             ).fetchone()
             return self._row_to_material_stock(updated)
+
+    def save_costing_snapshot(
+        self,
+        payload: CostingSnapshotCreateInput,
+        *,
+        ctx: RequestContext,
+    ) -> CostingSnapshotResponse | None:
+        with self._lock:
+            resolved_order_id: str | None = None
+            if payload.orderId:
+                order = self.get_order(payload.orderId, group_id=ctx.group_id)
+                if not order:
+                    return None
+                resolved_order_id = order.id
+
+            snap_id = str(uuid.uuid4())
+            now = _utc_now()
+            total_cost_str = str(payload.totalCost)
+            rec_price_str = str(payload.recommendedPrice)
+            buyer_offer_str = (
+                str(payload.buyerOffer) if payload.buyerOffer is not None else None
+            )
+            self._conn.execute(
+                """
+                INSERT INTO costing_snapshots (
+                    id, group_id, order_id, version, order_name, order_quantity,
+                    total_cost, recommended_price, buyer_offer, status,
+                    breakdown_json, client_created_at, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    snap_id,
+                    ctx.group_id,
+                    resolved_order_id,
+                    payload.version,
+                    payload.orderName.strip(),
+                    payload.orderQuantity,
+                    total_cost_str,
+                    rec_price_str,
+                    buyer_offer_str,
+                    payload.status,
+                    json.dumps(payload.breakdown or {}, default=str),
+                    payload.createdAt,
+                    now,
+                ),
+            )
+            self._write_audit_event(
+                group_id=ctx.group_id,
+                entity_type="costing_snapshot",
+                entity_id=snap_id,
+                action="cost_snapshot_saved",
+                actor_id=ctx.user_id,
+                actor_role=ctx.role,
+                details={
+                    "orderId": resolved_order_id,
+                    "orderName": payload.orderName.strip(),
+                    "version": payload.version,
+                    "orderQuantity": payload.orderQuantity,
+                    "totalCost": total_cost_str,
+                    "recommendedPrice": rec_price_str,
+                    "buyerOffer": buyer_offer_str,
+                    "status": payload.status,
+                },
+                timestamp=now,
+            )
+            self._conn.commit()
+            return CostingSnapshotResponse(
+                id=snap_id,
+                groupId=ctx.group_id,
+                orderId=resolved_order_id,
+                version=payload.version,
+                orderName=payload.orderName.strip(),
+                orderQuantity=payload.orderQuantity,
+                totalCost=total_cost_str,
+                recommendedPrice=rec_price_str,
+                buyerOffer=buyer_offer_str,
+                status=payload.status,
+                breakdown=dict(payload.breakdown or {}),
+                clientCreatedAt=payload.createdAt,
+                createdAt=now,
+            )
+
+    def create_proposal(
+        self,
+        payload: CreateProposalInput,
+        *,
+        ctx: RequestContext,
+    ) -> Proposal | None:
+        with self._lock:
+            order: Order | None = None
+            if payload.orderId:
+                order = self.get_order(payload.orderId, group_id=ctx.group_id)
+                if not order:
+                    return None
+            else:
+                group_orders = self.list_orders(group_id=ctx.group_id)
+                if payload.orderName:
+                    target_name = payload.orderName.strip().lower()
+                    for candidate in group_orders:
+                        if candidate.title.strip().lower() == target_name:
+                            order = candidate
+                            break
+                    if order is None:
+                        for candidate in group_orders:
+                            cand_title = candidate.title.strip().lower()
+                            if cand_title in target_name or target_name in cand_title:
+                                order = candidate
+                                break
+                if order is None and group_orders:
+                    order = group_orders[0]
+                if order is None:
+                    raise DomainValidationError(
+                        "No order found in group to attach proposal."
+                    )
+
+            qty = int(payload.resolved_quantity or order.quantity)
+            ptype = payload.resolved_proposal_type
+            rec_price_str = payload.recommendedPrice or order.totalAmount
+            rec_price_dec = round_money(rec_price_str, field_name="recommendedPrice")
+            total_cost_str = payload.totalCost
+            total_cost_dec = (
+                round_money(total_cost_str, field_name="totalCost")
+                if total_cost_str is not None
+                else None
+            )
+            proposed_rate_str = payload.proposedRatePerUnit or format_inr(
+                rec_price_dec / Decimal(qty), field_name="proposedRatePerUnit"
+            )
+            if payload.fairWageFloorPerUnit is not None:
+                floor_str = str(payload.fairWageFloorPerUnit)
+            elif total_cost_dec is not None:
+                floor_str = format_inr(
+                    total_cost_dec / Decimal(qty), field_name="fairWageFloorPerUnit"
+                )
+            else:
+                floor_str = order.fairWageFloorPerUnit or order.quotedRatePerUnit
+
+            display_order_name = (payload.orderName or "").strip() or order.title
+            title = (payload.title or "").strip() or (
+                f"Pricing Quote: {display_order_name}"
+                if ptype == "pricing_quote"
+                else f"{ptype.replace('_', ' ').title()}: {display_order_name}"
+            )
+            if payload.summary and payload.summary.strip():
+                summary = payload.summary.strip()
+            elif total_cost_dec is not None:
+                summary = (
+                    f"Quote INR {format_inr(rec_price_dec)} for {qty} units "
+                    f"(total cost INR {format_inr(total_cost_dec)})."
+                )
+            else:
+                summary = f"Quote INR {format_inr(rec_price_dec)} for {qty} units."
+
+            plain_explanation = (payload.plainExplanation or "").strip() or summary
+            if payload.warnings and not payload.plainExplanation:
+                plain_explanation = f"{summary} Warnings: {' '.join(payload.warnings)}"
+
+            merged_payload = {
+                **dict(payload.payload or {}),
+                "orderName": display_order_name,
+                "orderQuantity": qty,
+            }
+            proposal = self.create_pending_proposal(
+                group_id=ctx.group_id,
+                order_id=order.id,
+                proposal_type=ptype,
+                title=title,
+                summary=summary,
+                plain_explanation=plain_explanation,
+                proposed_rate_per_unit=proposed_rate_str,
+                fair_wage_floor_per_unit=floor_str,
+                total_cost=total_cost_str,
+                recommended_price=rec_price_str,
+                buyer_offer=payload.buyerOffer,
+                warnings=list(payload.warnings),
+                payload=merged_payload,
+                required_quorum=payload.requiredQuorum,
+                actor_id=ctx.user_id,
+                actor_role=ctx.role,
+            )
+
+        self.record_agent_event(
+            group_id=ctx.group_id,
+            order_id=order.id,
+            agent_name="costing" if ptype == "pricing_quote" else "proposal",
+            event_type="proposal_created",
+            message=f"Created {ptype} proposal '{proposal.title}' awaiting quorum approval.",
+            status="waiting_human",
+            requires_approval=True,
+            metadata={"proposal_id": proposal.id, "proposal_type": ptype},
+        )
+        return proposal
+
+    def approve_allocation(
+        self,
+        payload: AllocationApproveInput,
+        *,
+        ctx: RequestContext,
+    ) -> AllocationApproveResponse | None:
+        with self._lock:
+            if ctx.role != "leader":
+                raise RolePermissionError(
+                    "Only an SHG leader may approve and publish an allocation plan."
+                )
+
+            resolved_order_id: str | None = None
+            resolved_unit = "units"
+            if payload.orderId:
+                order = self.get_order(payload.orderId, group_id=ctx.group_id)
+                if not order:
+                    return None
+                resolved_order_id = order.id
+                resolved_unit = order.unit
+
+            for item in payload.assignments:
+                member_row = self._conn.execute(
+                    "SELECT group_id FROM members WHERE id = ?", (item.memberId,)
+                ).fetchone()
+                if member_row and member_row["group_id"] != ctx.group_id:
+                    raise CrossGroupAccessError(
+                        f"Member '{item.memberId}' belongs to another SHG group."
+                    )
+
+            allocated_total = (
+                int(payload.allocatedTotal)
+                if payload.allocatedTotal is not None
+                else sum(int(a.assignedQuantity) for a in payload.assignments)
+            )
+            shortfall = (
+                int(payload.shortfallQuantity)
+                if payload.shortfallQuantity is not None
+                else max(0, int(payload.quantityRequired) - allocated_total)
+            )
+
+            approval_id = str(uuid.uuid4())
+            now = _utc_now()
+            assignments_dump = [a.model_dump() for a in payload.assignments]
+            audit_dump = [e.model_dump() for e in payload.auditLog]
+
+            self._conn.execute(
+                """
+                INSERT INTO allocation_approvals (
+                    id, group_id, order_id, required_skill, quantity_required,
+                    due_date, weights_json, allocated_total, shortfall_quantity,
+                    assignments_json, audit_log_json, approved_by, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    approval_id,
+                    ctx.group_id,
+                    resolved_order_id,
+                    payload.requiredSkill.strip(),
+                    payload.quantityRequired,
+                    payload.dueDate,
+                    json.dumps(payload.weights or {}),
+                    allocated_total,
+                    shortfall,
+                    json.dumps(assignments_dump),
+                    json.dumps(audit_dump),
+                    ctx.user_id,
+                    now,
+                ),
+            )
+
+            if resolved_order_id:
+                group_member_ids = {
+                    str(r["id"])
+                    for r in self._conn.execute(
+                        "SELECT id FROM members WHERE group_id = ?", (ctx.group_id,)
+                    ).fetchall()
+                }
+                matching_items = [
+                    a for a in payload.assignments if a.memberId in group_member_ids
+                ]
+                if matching_items:
+                    task_id = str(uuid.uuid4())
+                    self._conn.execute(
+                        """
+                        INSERT INTO tasks (
+                            id, group_id, order_id, title, required_skill,
+                            quantity_required, unit, due_date, status, created_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'in_progress', ?)
+                        """,
+                        (
+                            task_id,
+                            ctx.group_id,
+                            resolved_order_id,
+                            f"{payload.requiredSkill.strip().title()} Allocation",
+                            payload.requiredSkill.strip(),
+                            payload.quantityRequired,
+                            resolved_unit,
+                            payload.dueDate,
+                            now,
+                        ),
+                    )
+                    for item in matching_items:
+                        self._conn.execute(
+                            """
+                            INSERT INTO assignments (
+                                id, group_id, order_id, task_id, member_id,
+                                assigned_quantity, unit, due_date, status,
+                                skill_score, capacity_score, balance_score,
+                                composite_score, reason, created_at, updated_at
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '1.00', '1.00', '1.00', '1.00', ?, ?, ?)
+                            """,
+                            (
+                                str(uuid.uuid4()),
+                                ctx.group_id,
+                                resolved_order_id,
+                                task_id,
+                                item.memberId,
+                                item.assignedQuantity,
+                                resolved_unit,
+                                item.dueDate or payload.dueDate,
+                                item.status,
+                                "Approved in allocation plan",
+                                now,
+                                now,
+                            ),
+                        )
+                self._conn.execute(
+                    """
+                    UPDATE orders
+                    SET status = CASE
+                        WHEN status IN ('intake', 'costing', 'awaiting_approval') THEN 'in_production'
+                        ELSE status
+                    END,
+                    updated_at = ?
+                    WHERE id = ? AND group_id = ?
+                    """,
+                    (now, resolved_order_id, ctx.group_id),
+                )
+
+            self._write_audit_event(
+                group_id=ctx.group_id,
+                entity_type="allocation_approval",
+                entity_id=approval_id,
+                action="allocation_approved",
+                actor_id=ctx.user_id,
+                actor_role=ctx.role,
+                details={
+                    "orderId": resolved_order_id,
+                    "requiredSkill": payload.requiredSkill.strip(),
+                    "quantityRequired": payload.quantityRequired,
+                    "allocatedTotal": allocated_total,
+                    "shortfallQuantity": shortfall,
+                    "assignmentsCount": len(payload.assignments),
+                    "auditLog": audit_dump,
+                },
+                timestamp=now,
+            )
+            self._conn.commit()
+
+        self.record_agent_event(
+            group_id=ctx.group_id,
+            order_id=resolved_order_id,
+            agent_name="allocation",
+            event_type="allocation_approved",
+            message=(
+                f"Approved allocation plan for {payload.requiredSkill.strip()}: "
+                f"{allocated_total}/{payload.quantityRequired} units across "
+                f"{len(payload.assignments)} members."
+            ),
+            status="completed",
+            requires_approval=False,
+            metadata={
+                "approval_id": approval_id,
+                "allocated_total": allocated_total,
+                "shortfall_quantity": shortfall,
+            },
+        )
+        return AllocationApproveResponse(
+            id=approval_id,
+            groupId=ctx.group_id,
+            orderId=resolved_order_id,
+            requiredSkill=payload.requiredSkill.strip(),
+            quantityRequired=payload.quantityRequired,
+            dueDate=payload.dueDate,
+            weights=dict(payload.weights or {}),
+            allocatedTotal=allocated_total,
+            shortfallQuantity=shortfall,
+            status="approved",
+            assignmentsCount=len(payload.assignments),
+            assignments=list(payload.assignments),
+            auditLogCount=len(payload.auditLog),
+            approvedBy=ctx.user_id,
+            createdAt=now,
+        )
+
+    def record_evidence_proof(
+        self,
+        payload: EvidenceCreateInput,
+        *,
+        ctx: RequestContext,
+        idempotency_key: str | None = None,
+    ) -> EvidenceProofRecord | None:
+        with self._lock:
+            if idempotency_key:
+                existing = self._conn.execute(
+                    "SELECT * FROM evidence_proofs WHERE idempotency_key = ?",
+                    (idempotency_key,),
+                ).fetchone()
+                if existing:
+                    if existing["group_id"] != ctx.group_id:
+                        raise CrossGroupAccessError(
+                            "Idempotency-Key belongs to another SHG group."
+                        )
+                    return EvidenceProofRecord(
+                        id=existing["id"],
+                        groupId=existing["group_id"],
+                        orderId=existing["order_id"],
+                        proofType=existing["proof_type"],
+                        caption=existing["caption"],
+                        fileName=existing["file_name"],
+                        mimeType=existing["mime_type"],
+                        originalBytes=int(existing["original_bytes"]),
+                        compressedBytes=int(existing["compressed_bytes"]),
+                        uploadedBy=existing["uploaded_by"],
+                        deduplicated=True,
+                        createdAt=existing["created_at"],
+                    )
+
+            order = self.get_order(payload.orderId, group_id=ctx.group_id)
+            if not order:
+                return None
+
+            proof_id = str(uuid.uuid4())
+            now = _utc_now()
+            cleaned_caption = payload.caption.strip() or (
+                f"{payload.proofType.replace('_', ' ').title()} — {order.title}"
+            )
+            self._conn.execute(
+                """
+                INSERT INTO evidence_proofs (
+                    id, group_id, order_id, proof_type, caption, file_name,
+                    mime_type, original_bytes, compressed_bytes, image_data_url,
+                    uploaded_by, idempotency_key, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    proof_id,
+                    ctx.group_id,
+                    order.id,
+                    payload.proofType,
+                    cleaned_caption,
+                    payload.fileName.strip(),
+                    payload.mimeType.strip(),
+                    payload.originalBytes,
+                    payload.compressedBytes,
+                    payload.imageDataUrl,
+                    ctx.user_id,
+                    idempotency_key,
+                    now,
+                ),
+            )
+            self._write_audit_event(
+                group_id=ctx.group_id,
+                entity_type="evidence_proof",
+                entity_id=proof_id,
+                action="evidence_uploaded",
+                actor_id=ctx.user_id,
+                actor_role=ctx.role,
+                details={
+                    "orderId": order.id,
+                    "proofType": payload.proofType,
+                    "fileName": payload.fileName.strip(),
+                    "originalBytes": payload.originalBytes,
+                    "compressedBytes": payload.compressedBytes,
+                    "idempotencyKey": idempotency_key,
+                },
+                timestamp=now,
+            )
+            self._conn.commit()
+            return EvidenceProofRecord(
+                id=proof_id,
+                groupId=ctx.group_id,
+                orderId=order.id,
+                proofType=payload.proofType,
+                caption=cleaned_caption,
+                fileName=payload.fileName.strip(),
+                mimeType=payload.mimeType.strip(),
+                originalBytes=payload.originalBytes,
+                compressedBytes=payload.compressedBytes,
+                uploadedBy=ctx.user_id,
+                deduplicated=False,
+                createdAt=now,
+            )
+
+    def list_evidence_proofs(self, *, group_id: str) -> list[EvidenceProofRecord]:
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT id, group_id, order_id, proof_type, caption, file_name,
+                       mime_type, original_bytes, compressed_bytes, uploaded_by, created_at
+                FROM evidence_proofs
+                WHERE group_id = ?
+                ORDER BY created_at DESC
+                """,
+                (group_id,),
+            ).fetchall()
+        return [
+            EvidenceProofRecord(
+                id=r["id"],
+                groupId=r["group_id"],
+                orderId=r["order_id"],
+                proofType=r["proof_type"],
+                caption=r["caption"],
+                fileName=r["file_name"],
+                mimeType=r["mime_type"],
+                originalBytes=int(r["original_bytes"]),
+                compressedBytes=int(r["compressed_bytes"]),
+                uploadedBy=r["uploaded_by"],
+                deduplicated=False,
+                createdAt=r["created_at"],
+            )
+            for r in rows
+        ]
 
 
 _DB_INSTANCE: UnnatiDatabase | None = None

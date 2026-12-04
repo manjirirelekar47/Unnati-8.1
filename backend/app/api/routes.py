@@ -48,6 +48,8 @@ from app.schemas.api import (
     AgentEvent,
     AgentRunRequest,
     AgentRunResponse,
+    AllocationApproveInput,
+    AllocationApproveResponse,
     AllocationRequestInput,
     AllocationResponse,
     ApprovalRequestCreateInput,
@@ -59,15 +61,20 @@ from app.schemas.api import (
     BuyerPaymentConfirmInput,
     CostEstimateRequest,
     CostEstimateResponse,
+    CostingSnapshotCreateInput,
+    CostingSnapshotResponse,
     CreateGroupInput,
     CreateMemberInput,
     CreateOrderInput,
+    CreateProposalInput,
     DemoAccountItem,
     DemoAccountsResponse,
     DemoResetResponse,
     DisputeCreateInput,
     DisputeRecord,
     EnterpriseCategoryConfig,
+    EvidenceCreateInput,
+    EvidenceProofRecord,
     EvidenceResponse,
     GroupSchema,
     HealthResponse,
@@ -372,6 +379,26 @@ def list_order_cost_estimates(
     return estimates
 
 
+@router.post(
+    "/costing/snapshots",
+    response_model=CostingSnapshotResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["costing"],
+)
+def create_costing_snapshot(
+    payload: CostingSnapshotCreateInput,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> CostingSnapshotResponse:
+    try:
+        snapshot = db.save_costing_snapshot(payload, ctx=ctx)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError, ValueError) as exc:
+        raise _handle_domain_error(exc) from exc
+    if not snapshot:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return snapshot
+
+
 # ---------------------------------------------------------------------------
 # Allocation & Assignment Overrides
 # ---------------------------------------------------------------------------
@@ -449,6 +476,26 @@ def patch_assignment(
     return updated
 
 
+@router.post(
+    "/allocation/approve",
+    response_model=AllocationApproveResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["allocation"],
+)
+def approve_allocation_plan(
+    payload: AllocationApproveInput,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> AllocationApproveResponse:
+    try:
+        approved = db.approve_allocation(payload, ctx=ctx)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError, ValueError) as exc:
+        raise _handle_domain_error(exc) from exc
+    if not approved:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return approved
+
+
 # ---------------------------------------------------------------------------
 # Quality Inspection, Defects & Rework
 # ---------------------------------------------------------------------------
@@ -505,6 +552,26 @@ def list_proposals(
     db: UnnatiDatabase = Depends(get_db),
 ) -> list[Proposal]:
     return db.list_proposals(group_id=ctx.group_id)
+
+
+@router.post(
+    "/proposals",
+    response_model=Proposal,
+    status_code=status.HTTP_201_CREATED,
+    tags=["approvals"],
+)
+def create_proposal(
+    payload: CreateProposalInput,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> Proposal:
+    try:
+        created = db.create_proposal(payload, ctx=ctx)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError, ValueError) as exc:
+        raise _handle_domain_error(exc) from exc
+    if not created:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return created
 
 
 @router.post("/proposals/{proposal_id}/decision", response_model=Proposal, tags=["approvals"])
@@ -1046,6 +1113,7 @@ def get_evidence(
             voice_eval = {"error": "Unable to parse voice eval report"}
 
     recent_runs = db.list_agent_runs(group_id=ctx.group_id)[:10]
+    proofs = db.list_evidence_proofs(group_id=ctx.group_id)
     return EvidenceResponse(
         generatedAt=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         ragEval=rag_eval.get("summary", rag_eval),
@@ -1060,7 +1128,31 @@ def get_evidence(
             {"name": "backend/tests/test_agents.py", "scope": "LangGraph Supervisor, 6 specialists, allow-list tools, Critic & fallback"},
             {"name": "backend/tests/test_api.py", "scope": "End-to-end REST API, idempotency, SSE stream & RBAC isolation"},
         ],
+        proofs=proofs,
     )
+
+
+@router.post(
+    "/evidence",
+    response_model=EvidenceProofRecord,
+    status_code=status.HTTP_201_CREATED,
+    tags=["evidence"],
+)
+def upload_evidence_proof(
+    payload: EvidenceCreateInput,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> EvidenceProofRecord:
+    try:
+        recorded = db.record_evidence_proof(
+            payload, ctx=ctx, idempotency_key=idempotency_key
+        )
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError, ValueError) as exc:
+        raise _handle_domain_error(exc) from exc
+    if not recorded:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return recorded
 
 
 # ---------------------------------------------------------------------------

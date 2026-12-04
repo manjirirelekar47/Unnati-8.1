@@ -262,6 +262,85 @@ class Proposal(BaseModel):
         return self
 
 
+class CreateProposalInput(BaseModel):
+    orderId: str | None = None
+    proposalType: Literal[
+        "pricing_quote",
+        "allocation_plan",
+        "payout_release",
+        "buyer_counter",
+        "quality_rework",
+        "rescue_plan",
+    ] | None = None
+    type: Literal[
+        "pricing_quote",
+        "allocation_plan",
+        "payout_release",
+        "buyer_counter",
+        "quality_rework",
+        "rescue_plan",
+    ] | None = None
+    title: str | None = None
+    orderName: str | None = None
+    orderQuantity: int | None = Field(default=None, gt=0)
+    quantity: int | None = Field(default=None, gt=0)
+    summary: str | None = None
+    plainExplanation: str | None = None
+    proposedRatePerUnit: str | int | float | None = None
+    fairWageFloorPerUnit: str | int | float | None = None
+    totalCost: str | int | float | None = None
+    recommendedPrice: str | int | float | None = None
+    buyerOffer: str | int | float | None = None
+    warnings: list[str] = Field(default_factory=list)
+    requiredQuorum: int = Field(default=3, ge=1)
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("proposedRatePerUnit")
+    @classmethod
+    def _validate_proposed_rate(cls, v: str | int | float | None) -> str | None:
+        if v is None:
+            return None
+        return _to_inr(v, field_name="proposedRatePerUnit")
+
+    @field_validator("fairWageFloorPerUnit")
+    @classmethod
+    def _validate_floor_rate(cls, v: str | int | float | None) -> str | None:
+        if v is None:
+            return None
+        return _to_inr(v, field_name="fairWageFloorPerUnit")
+
+    @field_validator("totalCost")
+    @classmethod
+    def _validate_proposal_total_cost(cls, v: str | int | float | None) -> str | None:
+        if v is None:
+            return None
+        return _to_inr(v, field_name="totalCost")
+
+    @field_validator("recommendedPrice")
+    @classmethod
+    def _validate_proposal_recommended_price(
+        cls, v: str | int | float | None
+    ) -> str | None:
+        if v is None:
+            return None
+        return _to_inr(v, field_name="recommendedPrice")
+
+    @field_validator("buyerOffer")
+    @classmethod
+    def _validate_proposal_buyer_offer(cls, v: str | int | float | None) -> str | None:
+        if v is None:
+            return None
+        return _to_inr(v, field_name="buyerOffer")
+
+    @property
+    def resolved_proposal_type(self) -> str:
+        return self.proposalType or self.type or "pricing_quote"
+
+    @property
+    def resolved_quantity(self) -> int | None:
+        return self.orderQuantity if self.orderQuantity is not None else self.quantity
+
+
 class ProposalDecisionInput(BaseModel):
     decision: Literal["approved", "rejected"]
     channel: Literal["app", "sms", "voice"] = "app"
@@ -957,12 +1036,132 @@ class MonitorRunResponse(BaseModel):
     rescueActions: list[str] = Field(default_factory=list)
 
 
+class EvidenceCreateInput(BaseModel):
+    orderId: str = Field(..., min_length=1)
+    proofType: Literal["batch_completion", "packaging", "dispatch_receipt"]
+    caption: str = ""
+    fileName: str = Field(..., min_length=1)
+    mimeType: str = Field(default="image/jpeg", min_length=1)
+    originalBytes: int = Field(..., ge=0)
+    compressedBytes: int = Field(..., ge=0)
+    imageDataUrl: str = Field(..., min_length=1)
+
+
+class EvidenceProofRecord(BaseModel):
+    id: str
+    groupId: str
+    orderId: str
+    proofType: Literal["batch_completion", "packaging", "dispatch_receipt"]
+    caption: str
+    fileName: str
+    mimeType: str
+    originalBytes: int
+    compressedBytes: int
+    uploadedBy: str
+    deduplicated: bool = False
+    createdAt: str
+
+
 class EvidenceResponse(BaseModel):
     generatedAt: str
     ragEval: dict[str, Any] = Field(default_factory=dict)
     voiceLlmEval: dict[str, Any] = Field(default_factory=dict)
     recentAgentRuns: list[dict[str, Any]] = Field(default_factory=list)
     testSuites: list[dict[str, Any]] = Field(default_factory=list)
+    proofs: list[EvidenceProofRecord] = Field(default_factory=list)
+
+
+class CostingSnapshotCreateInput(BaseModel):
+    orderId: str | None = None
+    version: int = Field(default=1, ge=1)
+    createdAt: str | None = None
+    orderName: str = Field(..., min_length=1)
+    orderQuantity: int = Field(..., gt=0)
+    totalCost: str | int | float
+    recommendedPrice: str | int | float
+    buyerOffer: str | int | float | None = None
+    status: str = "no_offer"
+    breakdown: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("totalCost")
+    @classmethod
+    def _validate_snapshot_total_cost(cls, v: str | int | float) -> str:
+        return _to_inr(v, field_name="totalCost")
+
+    @field_validator("recommendedPrice")
+    @classmethod
+    def _validate_snapshot_recommended_price(cls, v: str | int | float) -> str:
+        return _to_inr(v, field_name="recommendedPrice")
+
+    @field_validator("buyerOffer")
+    @classmethod
+    def _validate_snapshot_buyer_offer(cls, v: str | int | float | None) -> str | None:
+        if v is None:
+            return None
+        return _to_inr(v, field_name="buyerOffer")
+
+
+class CostingSnapshotResponse(BaseModel):
+    id: str
+    groupId: str
+    orderId: str | None = None
+    version: int
+    orderName: str
+    orderQuantity: int
+    totalCost: str
+    recommendedPrice: str
+    buyerOffer: str | None = None
+    status: str
+    breakdown: dict[str, Any] = Field(default_factory=dict)
+    clientCreatedAt: str | None = None
+    createdAt: str
+
+
+class AllocationApproveAssignmentInput(BaseModel):
+    memberId: str = Field(..., min_length=1)
+    memberName: str = Field(default="SHG Member", min_length=1)
+    assignedQuantity: int = Field(..., ge=0)
+    dueDate: str | None = None
+    status: Literal["not_started", "in_progress", "done", "stalled"] = "not_started"
+
+
+class AllocationAuditEntryInput(BaseModel):
+    id: str | None = None
+    timestamp: str | None = None
+    memberName: str = Field(..., min_length=1)
+    previousQty: int = Field(..., ge=0)
+    newQty: int = Field(..., ge=0)
+    reason: str = ""
+
+
+class AllocationApproveInput(BaseModel):
+    orderId: str | None = None
+    requiredSkill: str = Field(..., min_length=1)
+    quantityRequired: int = Field(..., gt=0)
+    dueDate: str = Field(..., min_length=1)
+    weights: dict[str, float] = Field(default_factory=dict)
+    allocatedTotal: int | None = Field(default=None, ge=0)
+    shortfallQuantity: int | None = Field(default=None, ge=0)
+    assignments: list[AllocationApproveAssignmentInput] = Field(..., min_length=1)
+    auditLog: list[AllocationAuditEntryInput] = Field(default_factory=list)
+
+
+class AllocationApproveResponse(BaseModel):
+    id: str
+    groupId: str
+    orderId: str | None = None
+    requiredSkill: str
+    quantityRequired: int
+    dueDate: str
+    weights: dict[str, float] = Field(default_factory=dict)
+    allocatedTotal: int
+    shortfallQuantity: int
+    status: Literal["approved"] = "approved"
+    assignmentsCount: int
+    assignments: list[AllocationApproveAssignmentInput] = Field(default_factory=list)
+    auditLogCount: int
+    approvedBy: str
+    createdAt: str
 
 
 class DemoAccountItem(BaseModel):

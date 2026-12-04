@@ -368,6 +368,54 @@ CREATE TABLE IF NOT EXISTS material_stock (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS costing_snapshots (
+    id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+    order_id TEXT REFERENCES orders (id) ON DELETE SET NULL,
+    version INTEGER NOT NULL DEFAULT 1,
+    order_name TEXT NOT NULL,
+    order_quantity INTEGER NOT NULL,
+    total_cost TEXT NOT NULL,
+    recommended_price TEXT NOT NULL,
+    buyer_offer TEXT,
+    status TEXT NOT NULL DEFAULT 'no_offer',
+    breakdown_json TEXT NOT NULL DEFAULT '{}',
+    client_created_at TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS allocation_approvals (
+    id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+    order_id TEXT REFERENCES orders (id) ON DELETE SET NULL,
+    required_skill TEXT NOT NULL,
+    quantity_required INTEGER NOT NULL,
+    due_date TEXT NOT NULL,
+    weights_json TEXT NOT NULL DEFAULT '{}',
+    allocated_total INTEGER NOT NULL,
+    shortfall_quantity INTEGER NOT NULL DEFAULT 0,
+    assignments_json TEXT NOT NULL DEFAULT '[]',
+    audit_log_json TEXT NOT NULL DEFAULT '[]',
+    approved_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS evidence_proofs (
+    id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+    order_id TEXT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+    proof_type TEXT NOT NULL,
+    caption TEXT NOT NULL DEFAULT '',
+    file_name TEXT NOT NULL,
+    mime_type TEXT NOT NULL DEFAULT 'image/jpeg',
+    original_bytes INTEGER NOT NULL DEFAULT 0,
+    compressed_bytes INTEGER NOT NULL DEFAULT 0,
+    image_data_url TEXT NOT NULL,
+    uploaded_by TEXT NOT NULL,
+    idempotency_key TEXT UNIQUE,
+    created_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_orders_group_id ON orders (group_id);
 CREATE INDEX IF NOT EXISTS idx_proposals_group_id ON proposals (group_id);
 CREATE INDEX IF NOT EXISTS idx_work_logs_group_order ON work_logs (group_id, order_id);
