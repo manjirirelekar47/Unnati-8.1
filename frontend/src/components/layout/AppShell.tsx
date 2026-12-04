@@ -16,6 +16,7 @@ import { cn } from "cn";
 import { UnnatiLogo } from "@/components/brand/UnnatiLogo";
 import { UnnatiMark } from "@/components/brand/UnnatiMark";
 import { PolicyAssistantDrawer } from "@/components/assistant/PolicyAssistantDrawer";
+import { Footer } from "@/components/layout/Footer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -173,7 +174,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-canvas-peach text-ink-body">
+    <div className="flex min-h-screen flex-col overflow-x-hidden bg-canvas-peach text-ink-body">
       {/* Single Sticky Top Header */}
       <header
         className={cn(
@@ -455,8 +456,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main Content (with login-first redirect & clean Role-Based Route Guard) */}
       <main
         className={cn(
-          "min-w-0",
-          isLoginPage ? "pb-0" : isBuyerPage ? "pb-12" : "pb-24 md:pb-12",
+          "w-full min-w-0 flex-1",
+          isLoginPage ? "pb-0" : "pb-12",
           !isHome && !isLoginPage && "mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8"
         )}
       >
@@ -545,6 +546,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
       </main>
+
+      {/* Warm Editorial Footer (hidden during initial auth check and on print/PDF) */}
+      {!showAuthPending && <Footer hasMobileBottomNav={!hideWorkspaceChrome} />}
 
       {/* Mobile Bottom Navigation (role-filtered, hidden on /login and /buyer) */}
       {!hideWorkspaceChrome && (
