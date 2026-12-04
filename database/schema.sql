@@ -361,8 +361,8 @@ CREATE TABLE IF NOT EXISTS material_stock (
     order_id TEXT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
     material_name TEXT NOT NULL,
     unit TEXT NOT NULL DEFAULT 'units',
-    purchased_qty REAL NOT NULL DEFAULT 0,
-    consumed_qty REAL NOT NULL DEFAULT 0,
+    purchased_qty TEXT NOT NULL DEFAULT '0',
+    consumed_qty TEXT NOT NULL DEFAULT '0',
     unit_cost TEXT NOT NULL DEFAULT '0.00',
     supplier TEXT,
     updated_at TEXT NOT NULL

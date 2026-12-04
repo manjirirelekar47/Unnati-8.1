@@ -4281,8 +4281,8 @@ class UnnatiDatabase:
                     order_id,
                     payload.materialName.strip(),
                     payload.unit.strip(),
-                    float(payload.purchasedQty),
-                    float(payload.consumedQty),
+                    str(float(payload.purchasedQty)),
+                    str(float(payload.consumedQty)),
                     payload.unitCost,
                     payload.supplier,
                     now,
@@ -4328,7 +4328,7 @@ class UnnatiDatabase:
                 SET purchased_qty = ?, consumed_qty = ?, updated_at = ?
                 WHERE id = ?
                 """,
-                (purchased, consumed, now, material_id),
+                (str(purchased), str(consumed), now, material_id),
             )
             self._conn.commit()
             updated = self._conn.execute(
