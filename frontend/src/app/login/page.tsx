@@ -5,12 +5,14 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { MotionConfig, motion, useReducedMotion } from "framer-motion";
 import {
+  AlertCircle,
   ArrowRight,
+  CheckCircle2,
   ClipboardCheck,
   Coins,
   Loader2,
   Package,
-  Phone,
+  RotateCcw,
   ShieldCheck,
   UserRound,
   Users,
@@ -94,6 +96,11 @@ export default function DemoLoginPage() {
   const [accounts, setAccounts] =
     useState<DemoAccountSummary[]>(FALLBACK_ACCOUNTS);
   const [isRedirecting, setIsRedirecting] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
+  const [resetStatus, setResetStatus] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
   const [showLeaderHelp, setShowLeaderHelp] = useState(false);
 
   useEffect(() => {
@@ -146,6 +153,40 @@ export default function DemoLoginPage() {
     }
 
     router.push("/");
+  };
+
+  const handleResetDemo = async () => {
+    if (isResetting || isRedirecting) return;
+    setIsResetting(true);
+    setResetStatus(null);
+    try {
+      await apiClient.resetDemoData({ role: selectedRole, locale });
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.removeItem("unnati_demo_mobile");
+        } catch {
+          // Ignore storage access errors
+        }
+      }
+      setMobileNumber("");
+      const refreshed = await apiClient.getDemoAccounts().catch(() => null);
+      if (refreshed?.accounts?.length) {
+        setAccounts(
+          refreshed.accounts.map((acc) => ({
+            memberId: acc.memberId,
+            groupId: acc.groupId,
+            role: normalizeRoleKey(acc.role),
+            displayName: acc.displayName,
+            demoOnly: acc.demoOnly,
+          }))
+        );
+      }
+      setResetStatus({ kind: "success", text: copy.resetDemoSuccess });
+    } catch {
+      setResetStatus({ kind: "error", text: copy.resetDemoError });
+    } finally {
+      setIsResetting(false);
+    }
   };
 
   const fadeUp = (delay = 0) =>
@@ -365,7 +406,7 @@ export default function DemoLoginPage() {
             {...fadeUp(0.1)}
             className="mx-auto w-full max-w-[445px] lg:my-auto lg:pb-4"
           >
-            <div className="rounded-[24px] border border-border-warm/80 bg-surface-ivory p-5 shadow-[0_20px_50px_-18px_rgba(78,26,43,0.16)] sm:px-7 sm:py-6">
+            <div className="rounded-[24px] border border-border-warm/80 bg-surface-ivory p-5 shadow-[0_20px_50px_-18px_rgba(78,26,43,0.16)] sm:px-7 sm:py-5">
               {/* Centered Welcome Lockup */}
               <div className="text-center">
                 <div className="flex items-center justify-center gap-2.5 text-xs font-medium tracking-wide text-ink-body sm:text-sm">
@@ -389,12 +430,25 @@ export default function DemoLoginPage() {
                 <h2 className="mt-0.5 font-serif text-[2rem] leading-tight font-bold tracking-wider text-ink-plum">
                   {copy.welcomeBrand}
                 </h2>
-                <p className="mt-1 text-xs text-ink-body sm:text-[13px]">
+                <p className="mt-0.5 text-xs text-ink-body sm:text-[13px]">
                   {copy.welcomeSubtitle}
                 </p>
+
+                <div className="mt-1.5 flex justify-center">
+                  <span
+                    data-testid="login-demo-mode-badge"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-border-warm/80 bg-canvas-peach/75 px-2.5 py-0.5 text-[11px] font-medium text-ink-plum"
+                  >
+                    <span
+                      className="size-1.5 rounded-full bg-accent-terracotta"
+                      aria-hidden="true"
+                    />
+                    <span>{copy.demoModeBadge}</span>
+                  </span>
+                </div>
               </div>
 
-              <form onSubmit={handleContinue} className="mt-4 space-y-4">
+              <form onSubmit={handleContinue} className="mt-3.5 space-y-3.5">
                 {/* Role Selection Radio Group */}
                 <div>
                   <div className="mb-2 flex items-center justify-between gap-2">
@@ -491,15 +545,14 @@ export default function DemoLoginPage() {
                   </div>
 
                   <div className="flex h-10.5 items-center gap-2.5 rounded-xl border border-border-warm bg-white px-3.5 transition-all focus-within:border-accent-terracotta focus-within:ring-2 focus-within:ring-accent-terracotta/25">
-                    <Phone
+                    <UserRound
                       className="size-4 shrink-0 text-accent-terracotta"
                       aria-hidden="true"
                     />
                     <input
                       id="login-mobile-input"
-                      type="tel"
-                      inputMode="tel"
-                      autoComplete="tel"
+                      type="text"
+                      inputMode="text"
                       value={mobileNumber}
                       onChange={(e) => setMobileNumber(e.target.value)}
                       placeholder={copy.mobilePlaceholder}
@@ -531,22 +584,69 @@ export default function DemoLoginPage() {
                 </button>
               </form>
 
-              {/* Footer Leader Contact Prompt */}
-              <div className="mt-4 text-center">
-                <p className="text-xs text-ink-body sm:text-[13px]">
-                  <span>{copy.footerPrompt} </span>
+              {/* Footer Leader Contact & Sample Data Reset */}
+              <div className="mt-3.5 space-y-2 text-center">
+                <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-xs text-ink-body sm:text-[12.5px]">
+                  <p>
+                    <span>{copy.footerPrompt} </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowLeaderHelp((prev) => !prev)}
+                      aria-expanded={showLeaderHelp}
+                      className="cursor-pointer font-semibold text-accent-terracotta underline underline-offset-4 transition-colors hover:text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
+                    >
+                      {copy.footerAction}
+                    </button>
+                  </p>
+                  <span
+                    className="hidden text-border-warm sm:inline"
+                    aria-hidden="true"
+                  >
+                    •
+                  </span>
                   <button
                     type="button"
-                    onClick={() => setShowLeaderHelp((prev) => !prev)}
-                    aria-expanded={showLeaderHelp}
-                    className="cursor-pointer font-semibold text-accent-terracotta underline underline-offset-4 transition-colors hover:text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
+                    onClick={() => void handleResetDemo()}
+                    disabled={isResetting || isRedirecting}
+                    data-testid="login-reset-demo-btn"
+                    className="inline-flex cursor-pointer items-center gap-1 font-medium text-ink-body underline decoration-border-warm underline-offset-4 transition-colors hover:text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum disabled:cursor-wait disabled:opacity-65"
                   >
-                    {copy.footerAction}
+                    <RotateCcw
+                      className={cn(
+                        "size-3",
+                        isResetting && "animate-spin motion-reduce:animate-none"
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {isResetting ? copy.resettingDemoCta : copy.resetDemoCta}
+                    </span>
                   </button>
-                </p>
+                </div>
+
+                {resetStatus && (
+                  <p
+                    role="status"
+                    aria-live="polite"
+                    data-testid="login-reset-status"
+                    className={cn(
+                      "inline-flex w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs leading-snug",
+                      resetStatus.kind === "success"
+                        ? "border-[#BDD3B9] bg-[#E6EFE4] text-[#244D32]"
+                        : "border-[#E5A9A6] bg-[#FDECEC] text-[#8E1E1B]"
+                    )}
+                  >
+                    {resetStatus.kind === "success" ? (
+                      <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>{resetStatus.text}</span>
+                  </p>
+                )}
 
                 {showLeaderHelp && (
-                  <p className="mt-2.5 rounded-xl border border-border-warm/80 bg-canvas-peach/65 px-3 py-2 text-xs leading-relaxed text-ink-body">
+                  <p className="rounded-xl border border-border-warm/80 bg-canvas-peach/65 px-3 py-2 text-xs leading-relaxed text-ink-body">
                     {copy.footerHelpNote}
                   </p>
                 )}

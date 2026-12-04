@@ -53,7 +53,7 @@ function readStoredAuthState(): {
   }
   try {
     const rawRole = window.localStorage.getItem(STORAGE_KEY);
-    const loggedIn = window.localStorage.getItem(LOGGED_IN_KEY) === "true";
+    const loggedIn = window.sessionStorage.getItem(LOGGED_IN_KEY) === "true";
     const accountName =
       window.localStorage.getItem(ACCOUNT_NAME_STORAGE_KEY) ?? "";
     const hasToken = Boolean(getAuthToken());
@@ -99,13 +99,20 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
     };
 
     // Defer storage hydration to next macrotask so React completes streaming/PPR hydration first
-    const timerId = window.setTimeout(syncFromStorage, 0);
+    const timerId = window.setTimeout(() => {
+      try {
+        window.localStorage.removeItem(LOGGED_IN_KEY);
+        window.localStorage.removeItem(LEGACY_SESSION_KEY);
+      } catch {
+        // Ignore storage cleanup errors in restricted browsers
+      }
+      syncFromStorage();
+    }, 0);
 
     const handleStorage = (event: StorageEvent) => {
       if (
         event.key === null ||
         event.key === STORAGE_KEY ||
-        event.key === LOGGED_IN_KEY ||
         event.key === ACCOUNT_NAME_STORAGE_KEY
       ) {
         syncFromStorage();
@@ -161,8 +168,10 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
       if (typeof window !== "undefined") {
         try {
           window.localStorage.setItem(STORAGE_KEY, normalized);
-          window.localStorage.setItem(LOGGED_IN_KEY, "true");
-          window.localStorage.setItem(LEGACY_SESSION_KEY, "active");
+          window.sessionStorage.setItem(LOGGED_IN_KEY, "true");
+          window.sessionStorage.setItem(LEGACY_SESSION_KEY, "active");
+          window.localStorage.removeItem(LOGGED_IN_KEY);
+          window.localStorage.removeItem(LEGACY_SESSION_KEY);
           if (trimmedName) {
             window.localStorage.setItem(ACCOUNT_NAME_STORAGE_KEY, trimmedName);
           } else {
@@ -182,6 +191,8 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
     setDemoAccountName("");
     if (typeof window !== "undefined") {
       try {
+        window.sessionStorage.removeItem(LOGGED_IN_KEY);
+        window.sessionStorage.removeItem(LEGACY_SESSION_KEY);
         window.localStorage.removeItem(LOGGED_IN_KEY);
         window.localStorage.removeItem(LEGACY_SESSION_KEY);
         window.localStorage.removeItem(ACCOUNT_NAME_STORAGE_KEY);
