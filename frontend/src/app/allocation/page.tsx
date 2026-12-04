@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -43,6 +43,17 @@ interface AuditEditEntry {
   reason: string;
 }
 
+interface BackendMemberItem {
+  id: string;
+  name: string;
+  role: string;
+  skills: string[];
+  availableCapacity: number;
+  currentAssignedLoad: number;
+  isAvailable: boolean;
+  language: string;
+}
+
 const AVAILABLE_SKILLS = ["stitching", "cutting", "overlock", "finishing", "packaging", "embroidery"];
 
 export default function AllocationPage() {
@@ -59,6 +70,46 @@ export default function AllocationPage() {
   const [auditLog, setAuditLog] = useState<AuditEditEntry[]>([]);
   const [simulatedOffline, setSimulatedOffline] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isMockModeEnabled()) return;
+    let active = true;
+    apiRequest<BackendMemberItem[]>("/api/members", {
+      method: "GET",
+      role,
+      locale,
+    })
+      .then((fetched) => {
+        if (!active || !Array.isArray(fetched) || fetched.length === 0) return;
+        const mapped: ShgMemberProfile[] = fetched.map((m) => ({
+          memberId: m.id,
+          name: m.name,
+          skills: Array.isArray(m.skills) ? m.skills : [],
+          availableCapacity: Number(m.availableCapacity) || 0,
+          currentAssignedLoad: Number(m.currentAssignedLoad) || 0,
+          isAvailable: Boolean(m.isAvailable),
+          language: m.language === "hi" || m.language === "en" ? m.language : "mr",
+        }));
+        setMembers(mapped);
+        setManualOverrides({});
+      })
+      .catch(() => {
+        // Keep seeded fallback members gracefully when backend is unreachable
+      });
+    return () => {
+      active = false;
+    };
+  }, [locale, role]);
+
+  const skillOptions = useMemo(() => {
+    const set = new Set<string>(AVAILABLE_SKILLS);
+    for (const m of members) {
+      for (const sk of m.skills) {
+        if (sk && sk.trim()) set.add(sk.trim().toLowerCase());
+      }
+    }
+    return Array.from(set);
+  }, [members]);
 
   const recommendation = useMemo(
     () =>
@@ -220,7 +271,7 @@ export default function AllocationPage() {
                 }}
                 className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm capitalize"
               >
-                {AVAILABLE_SKILLS.map((sk) => (
+                {skillOptions.map((sk) => (
                   <option key={sk} value={sk}>
                     {sk}
                   </option>
@@ -437,7 +488,9 @@ export default function AllocationPage() {
             </CardHeader>
             <CardContent className="space-y-2.5">
               {recommendation.excludedMembers.length === 0 ? (
-                <p className="text-xs text-muted-foreground">All 12 members are eligible.</p>
+                <p className="text-xs text-muted-foreground">
+                  All {members.length} members are eligible.
+                </p>
               ) : (
                 recommendation.excludedMembers.map((ex) => (
                   <div

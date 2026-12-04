@@ -3,6 +3,7 @@ import {
   APPROVALS_COPY,
   buildApprovalListenSentence,
   calculateRequiredApprovals,
+  DEFAULT_ELIGIBLE_MEMBERS,
   evaluateQuorumLocally,
   parseApprovalSmsLocally,
   resolveActiveMemberIdentity,
@@ -42,21 +43,23 @@ describe("Approvals Quorum & Single-Member Voting Helpers", () => {
   });
 
   it("enforces >50% quorum and silence-is-never-consent rules", () => {
+    expect(DEFAULT_ELIGIBLE_MEMBERS).toBe(6);
+    expect(calculateRequiredApprovals(DEFAULT_ELIGIBLE_MEMBERS, 50)).toBe(4);
     expect(calculateRequiredApprovals(12, 50)).toBe(7);
 
     const pending = evaluateQuorumLocally({
-      totalEligibleMembers: 12,
-      yesCount: 6,
+      totalEligibleMembers: DEFAULT_ELIGIBLE_MEMBERS,
+      yesCount: 3,
       noCount: 0,
       expiresAt: "2099-01-01T00:00:00Z",
     });
     expect(pending.status).toBe("pending");
     expect(pending.isApproved).toBe(false);
-    expect(pending.nonReplyCount).toBe(6);
+    expect(pending.nonReplyCount).toBe(3);
 
     const approved = evaluateQuorumLocally({
-      totalEligibleMembers: 12,
-      yesCount: 7,
+      totalEligibleMembers: DEFAULT_ELIGIBLE_MEMBERS,
+      yesCount: 4,
       noCount: 0,
       expiresAt: "2099-01-01T00:00:00Z",
     });
@@ -64,8 +67,8 @@ describe("Approvals Quorum & Single-Member Voting Helpers", () => {
     expect(approved.quorumReached).toBe(true);
 
     const expired = evaluateQuorumLocally({
-      totalEligibleMembers: 12,
-      yesCount: 10,
+      totalEligibleMembers: DEFAULT_ELIGIBLE_MEMBERS,
+      yesCount: 5,
       noCount: 0,
       expiresAt: "2020-01-01T00:00:00Z",
     });
@@ -85,14 +88,14 @@ describe("Approvals Quorum & Single-Member Voting Helpers", () => {
       recommendedPrice: "20400.00",
       warnings: [],
       status: "pending",
-      approvalsReceived: 5,
-      approvalsRequired: 7,
+      approvalsReceived: 2,
+      approvalsRequired: 4,
       expiresAt: "2099-01-01T00:00:00Z",
       createdAt: "2026-12-01T00:00:00Z",
     };
     const quorum = evaluateQuorumLocally({
-      totalEligibleMembers: 12,
-      yesCount: 5,
+      totalEligibleMembers: DEFAULT_ELIGIBLE_MEMBERS,
+      yesCount: 2,
       noCount: 0,
       expiresAt: sampleProposal.expiresAt,
     });

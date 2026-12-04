@@ -102,10 +102,13 @@ const STATUS_BADGE_CLASS: Record<ProposalStatus, string> = {
   expired: "border-border-warm bg-muted text-muted-foreground",
 };
 
-function buildInitialVoteMap(proposals: Proposal[]): Record<string, ProposalVoteState> {
+function buildInitialVoteMap(
+  proposals: Proposal[],
+  eligibleCount: number = DEFAULT_ELIGIBLE_MEMBERS
+): Record<string, ProposalVoteState> {
   const map: Record<string, ProposalVoteState> = {};
   for (const prop of proposals) {
-    const total = Math.max(DEFAULT_ELIGIBLE_MEMBERS, prop.approvalsRequired * 2 - 2);
+    const total = Math.max(eligibleCount, prop.approvalsRequired * 2 - 2);
     const yes = Math.max(0, prop.approvalsReceived);
     map[prop.id] = {
       yesCount: yes,
@@ -128,11 +131,14 @@ export default function ApprovalsPage() {
   const copy = APPROVALS_COPY[locale];
 
   const [proposals, setProposals] = useState<Proposal[]>(MOCK_PROPOSALS);
+  const [eligibleMembersCount, setEligibleMembersCount] = useState<number>(
+    DEFAULT_ELIGIBLE_MEMBERS
+  );
   const [selectedProposalId, setSelectedProposalId] = useState<string>(
     MOCK_PROPOSALS[0].id
   );
   const [voteStates, setVoteStates] = useState<Record<string, ProposalVoteState>>(() =>
-    buildInitialVoteMap(MOCK_PROPOSALS)
+    buildInitialVoteMap(MOCK_PROPOSALS, DEFAULT_ELIGIBLE_MEMBERS)
   );
   const [demoAccounts, setDemoAccounts] = useState<DemoAccountItem[]>([]);
   const [smsHelperOpen, setSmsHelperOpen] = useState<boolean>(false);
@@ -178,16 +184,24 @@ export default function ApprovalsPage() {
     Promise.all([
       apiClient.listProposals({ role, locale }),
       apiClient.getDemoAccounts().catch(() => null),
+      !isMockModeEnabled()
+        ? apiClient.get<Array<{ id: string }>>("/api/members", { role, locale }).catch(() => null)
+        : Promise.resolve(null),
     ])
-      .then(([fetched, accountsRes]) => {
+      .then(([fetched, accountsRes, membersRes]) => {
         if (!active) return;
+        const resolvedEligible =
+          membersRes && membersRes.length > 0
+            ? membersRes.length
+            : DEFAULT_ELIGIBLE_MEMBERS;
+        setEligibleMembersCount(resolvedEligible);
         if (fetched.length > 0) {
           setProposals(fetched);
           setSelectedProposalId((prev) =>
             fetched.some((p) => p.id === prev) ? prev : fetched[0].id
           );
           setVoteStates((prev) => {
-            const base = buildInitialVoteMap(fetched);
+            const base = buildInitialVoteMap(fetched, resolvedEligible);
             const merged: Record<string, ProposalVoteState> = {};
             for (const item of fetched) {
               merged[item.id] = prev[item.id] ?? base[item.id];
@@ -222,21 +236,21 @@ export default function ApprovalsPage() {
         setSelectedProposalId((prev) =>
           fetched.some((p) => p.id === prev) ? prev : fetched[0].id
         );
-        setVoteStates((prev) => {
-          const base = buildInitialVoteMap(fetched);
-          const merged: Record<string, ProposalVoteState> = {};
-          for (const item of fetched) {
-            merged[item.id] = prev[item.id] ?? base[item.id];
-          }
-          return merged;
-        });
+          setVoteStates((prev) => {
+            const base = buildInitialVoteMap(fetched, eligibleMembersCount);
+            const merged: Record<string, ProposalVoteState> = {};
+            for (const item of fetched) {
+              merged[item.id] = prev[item.id] ?? base[item.id];
+            }
+            return merged;
+          });
+        }
+      } catch {
+        // Keep local/demo proposals smoothly
+      } finally {
+        setLoading(false);
       }
-    } catch {
-      // Keep local/demo proposals smoothly
-    } finally {
-      setLoading(false);
-    }
-  }, [locale, role]);
+    }, [eligibleMembersCount, locale, role]);
 
   const effectiveOffline = simulatedOffline || !browserOnline;
 
@@ -262,7 +276,7 @@ export default function ApprovalsPage() {
         yesCount: 0,
         noCount: 0,
         invalidCount: 0,
-        totalEligibleMembers: DEFAULT_ELIGIBLE_MEMBERS,
+        totalEligibleMembers: eligibleMembersCount,
         votedMemberIds: [],
         forceExpired: false,
       };
@@ -272,12 +286,12 @@ export default function ApprovalsPage() {
         yesCount: selectedProposal.approvalsReceived,
         noCount: 0,
         invalidCount: 0,
-        totalEligibleMembers: DEFAULT_ELIGIBLE_MEMBERS,
+        totalEligibleMembers: eligibleMembersCount,
         votedMemberIds: [],
         forceExpired: selectedProposal.status === "expired",
       }
     );
-  }, [selectedProposal, voteStates]);
+  }, [eligibleMembersCount, selectedProposal, voteStates]);
 
   const hasCurrentMemberVoted = useMemo(
     () => selectedVoteState.votedMemberIds.includes(activeMember.memberId),
@@ -651,7 +665,7 @@ export default function ApprovalsPage() {
               yesCount: proposal.approvalsReceived,
               noCount: 0,
               invalidCount: 0,
-              totalEligibleMembers: DEFAULT_ELIGIBLE_MEMBERS,
+              totalEligibleMembers: eligibleMembersCount,
               votedMemberIds: [],
               forceExpired: proposal.status === "expired",
             };

@@ -52,7 +52,7 @@ import {
   type DefectSeverity,
 } from "@/lib/quality-inspection";
 import { useRole } from "@/lib/role-context";
-import type { Order, QualityCheck } from "@/types/api";
+import type { Order, OrderReadiness, QualityCheck } from "@/types/api";
 
 interface OrderInspectionDraft {
   stage: CheckpointStage;
@@ -84,18 +84,24 @@ const VOICE_LOCALE_MAP: Record<Locale, string> = {
   en: "en-IN",
 };
 
-function getBatchInfo(order: Order): { batchQty: number; unitLabel: string } {
-  const readiness = MOCK_READINESS[order.id];
+function getBatchInfo(
+  order: Order,
+  liveReadiness?: OrderReadiness
+): { batchQty: number; unitLabel: string } {
+  const readiness = liveReadiness ?? MOCK_READINESS[order.id];
   const itemQty = order.items.reduce((sum, it) => sum + it.quantity, 0);
   const batchQty = readiness?.ordered_quantity ?? (itemQty > 0 ? itemQty : 100);
   const unitLabel = order.items[0]?.unit.label ?? "units";
   return { batchQty, unitLabel };
 }
 
-function buildInitialDraft(order: Order): OrderInspectionDraft {
-  const readiness = MOCK_READINESS[order.id];
+function buildInitialDraft(
+  order: Order,
+  liveReadiness?: OrderReadiness
+): OrderInspectionDraft {
+  const readiness = liveReadiness ?? MOCK_READINESS[order.id];
   const checklist = order.items.flatMap((it) => it.qualityChecklist);
-  const { batchQty } = getBatchInfo(order);
+  const { batchQty } = getBatchInfo(order, readiness);
 
   const accepted = readiness
     ? readiness.accepted_quantity
@@ -121,11 +127,12 @@ function buildInitialDraft(order: Order): OrderInspectionDraft {
 }
 
 function buildInitialDraftMap(
-  orders: Order[]
+  orders: Order[],
+  readinessMap: Record<string, OrderReadiness> = MOCK_READINESS
 ): Record<string, OrderInspectionDraft> {
   const map: Record<string, OrderInspectionDraft> = {};
   for (const order of orders) {
-    map[order.id] = buildInitialDraft(order);
+    map[order.id] = buildInitialDraft(order, readinessMap[order.id]);
   }
   return map;
 }
@@ -137,8 +144,11 @@ export default function QualityPage() {
 
   const [orders, setOrders] = useState<Order[]>(MOCK_ORDERS);
   const [selectedOrderId, setSelectedOrderId] = useState<string>(MOCK_ORDERS[0].id);
+  const [readinessByOrder, setReadinessByOrder] = useState<Record<string, OrderReadiness>>(
+    MOCK_READINESS
+  );
   const [drafts, setDrafts] = useState<Record<string, OrderInspectionDraft>>(() =>
-    buildInitialDraftMap(MOCK_ORDERS)
+    buildInitialDraftMap(MOCK_ORDERS, MOCK_READINESS)
   );
   const [history, setHistory] = useState<RecordedInspectionEntry[]>([]);
 
@@ -176,49 +186,82 @@ export default function QualityPage() {
     };
   }, []);
 
+  const fetchOrdersAndReadiness = useCallback(async () => {
+    const fetched = await apiClient.listOrders({ role, locale });
+    if (fetched.length === 0) {
+      return null;
+    }
+
+    const settled = await Promise.allSettled(
+      fetched.map((ord) => apiClient.getOrderReadiness(ord.id, { role, locale }))
+    );
+    const nextReadiness: Record<string, OrderReadiness> = { ...MOCK_READINESS };
+    fetched.forEach((ord, idx) => {
+      const res = settled[idx];
+      if (res.status === "fulfilled" && res.value) {
+        nextReadiness[ord.id] = res.value;
+      }
+    });
+    return { fetched, nextReadiness };
+  }, [locale, role]);
+
   useEffect(() => {
     let active = true;
-    apiClient
-      .listOrders({ role, locale })
-      .then((fetched) => {
-        if (!active || fetched.length === 0) return;
+    fetchOrdersAndReadiness()
+      .then((result) => {
+        if (!active || !result) return;
+        const { fetched, nextReadiness } = result;
         setOrders(fetched);
+        setReadinessByOrder(nextReadiness);
         setSelectedOrderId((prev) =>
           fetched.some((o) => o.id === prev) ? prev : fetched[0].id
         );
-        setDrafts((prev) => {
-          const base = buildInitialDraftMap(fetched);
-          const merged: Record<string, OrderInspectionDraft> = {};
-          for (const ord of fetched) {
-            merged[ord.id] = prev[ord.id] ?? base[ord.id];
-          }
-          return merged;
-        });
+        setDrafts(buildInitialDraftMap(fetched, nextReadiness));
       })
       .catch(() => {
-        // Keep seeded MOCK_ORDERS cleanly if backend is offline
+        // Keep seeded MOCK_ORDERS and MOCK_READINESS cleanly if backend is offline
       });
     return () => {
       active = false;
     };
-  }, [locale, role]);
+  }, [fetchOrdersAndReadiness]);
 
   const handleRefresh = useCallback(async () => {
     setLoading(true);
     try {
-      const fetched = await apiClient.listOrders({ role, locale });
-      if (fetched.length > 0) {
-        setOrders(fetched);
-        setSelectedOrderId((prev) =>
-          fetched.some((o) => o.id === prev) ? prev : fetched[0].id
-        );
-      }
+      const result = await fetchOrdersAndReadiness();
+      if (!result) return;
+      const { fetched, nextReadiness } = result;
+      setOrders(fetched);
+      setReadinessByOrder(nextReadiness);
+      setSelectedOrderId((prev) =>
+        fetched.some((o) => o.id === prev) ? prev : fetched[0].id
+      );
+      setDrafts((prev) => {
+        const base = buildInitialDraftMap(fetched, nextReadiness);
+        const merged: Record<string, OrderInspectionDraft> = {};
+        for (const ord of fetched) {
+          merged[ord.id] = prev[ord.id]
+            ? {
+                ...prev[ord.id],
+                ...(nextReadiness[ord.id]
+                  ? {
+                      accepted: nextReadiness[ord.id].accepted_quantity,
+                      rework: nextReadiness[ord.id].rework_quantity,
+                      rejected: nextReadiness[ord.id].rejected_quantity,
+                    }
+                  : {}),
+              }
+            : base[ord.id];
+        }
+        return merged;
+      });
     } catch {
-      // Keep local orders
+      // Keep local orders & readiness
     } finally {
       setLoading(false);
     }
-  }, [locale, role]);
+  }, [fetchOrdersAndReadiness]);
 
   const effectiveOffline = simulatedOffline || !browserOnline;
 
@@ -240,15 +283,18 @@ export default function QualityPage() {
         notes: "",
       };
     }
-    return drafts[selectedOrder.id] ?? buildInitialDraft(selectedOrder);
-  }, [drafts, selectedOrder]);
+    return (
+      drafts[selectedOrder.id] ??
+      buildInitialDraft(selectedOrder, readinessByOrder[selectedOrder.id])
+    );
+  }, [drafts, readinessByOrder, selectedOrder]);
 
   const { batchQty, unitLabel } = useMemo(
     () =>
       selectedOrder
-        ? getBatchInfo(selectedOrder)
+        ? getBatchInfo(selectedOrder, readinessByOrder[selectedOrder.id])
         : { batchQty: 100, unitLabel: "units" },
-    [selectedOrder]
+    [readinessByOrder, selectedOrder]
   );
 
   const evaluation = useMemo(
@@ -442,12 +488,22 @@ export default function QualityPage() {
 
       if (!isMockModeEnabled()) {
         try {
-          await apiClient.post(endpoint, payload, {
-            role,
-            locale,
-            idempotencyKey,
-            timeoutMs: 8000,
-          });
+          const response = await apiClient.post<{ readiness?: OrderReadiness }>(
+            endpoint,
+            payload,
+            {
+              role,
+              locale,
+              idempotencyKey,
+              timeoutMs: 8000,
+            }
+          );
+          if (response?.readiness) {
+            setReadinessByOrder((prev) => ({
+              ...prev,
+              [selectedOrder.id]: response.readiness as OrderReadiness,
+            }));
+          }
           recordEntry(false);
           setFeedback({
             kind: evaluation.dispatchReady ? "passed" : "blocked",
