@@ -10,10 +10,13 @@ import {
   RotateCcw,
   Save,
   Send,
+  Share2,
   ShieldAlert,
   Trash2,
 } from "lucide-react";
 import { OfflineQueueBanner } from "@/components/offline/OfflineQueueBanner";
+import { ShareSlipModal } from "@/components/share/ShareSlipModal";
+import type { QuoteSlipData } from "@/lib/share-slip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -96,6 +99,7 @@ export default function CostingPage() {
     },
   ]);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [activeSlip, setActiveSlip] = useState<QuoteSlipData | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -847,6 +851,61 @@ export default function CostingPage() {
                   {copy.sendProposal}
                 </Button>
               </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                className="h-11 w-full rounded-xl border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
+                data-testid="share-quote-btn"
+                onClick={() =>
+                  setActiveSlip({
+                    kind: "quote",
+                    title: form.orderName,
+                    quantitySummary: `${form.orderQuantity} units`,
+                    totalAmountInr: `₹${formatInr(result.recommendedPrice)}`,
+                    perUnitInr: `₹${formatInr(result.pricePerUnit)}`,
+                    lines: [
+                      {
+                        label: "Raw Materials",
+                        value: `₹${formatInr(result.totalMaterialCost)}`,
+                      },
+                      {
+                        label: "Fair Labour",
+                        value: `₹${formatInr(result.totalLabourCost)}`,
+                      },
+                      {
+                        label: "Packaging, Transport & Overhead",
+                        value: `₹${formatInr(result.otherOrderExpenses)}`,
+                      },
+                      ...(result.wastageBufferCost > 0
+                        ? [
+                            {
+                              label: "Wastage Buffer",
+                              value: `₹${formatInr(result.wastageBufferCost)}`,
+                            },
+                          ]
+                        : []),
+                      {
+                        label: "Total Order Cost",
+                        value: `₹${formatInr(result.totalCost)}`,
+                      },
+                      {
+                        label: `Group Margin (${result.recommendedMarginPct.toFixed(1)}%)`,
+                        value: `₹${formatInr(result.expectedProfit)}`,
+                      },
+                    ],
+                    footerNote: result.wageFloorCheck
+                      ? `Wage floor verified (${result.wageFloorCheck.notificationId}): ₹${formatInr(
+                          result.wageFloorCheck.effectiveDailyWage
+                        )}/day.`
+                      : undefined,
+                  })
+                }
+              >
+                <Share2 className="size-4" />
+                Share Quote (WhatsApp / PDF)
+              </Button>
             </CardContent>
           </Card>
 
@@ -884,6 +943,8 @@ export default function CostingPage() {
           </Card>
         </div>
       </div>
+
+      <ShareSlipModal slip={activeSlip} onClose={() => setActiveSlip(null)} />
     </div>
   );
 }

@@ -115,7 +115,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen overflow-x-hidden bg-canvas-peach text-ink-body">
       {/* Single Sticky Solid Ivory Top Header */}
-      <header className="sticky top-0 z-40 border-b border-border-warm bg-surface-ivory">
+      <header className="sticky top-0 z-40 border-b border-border-warm bg-surface-ivory print:hidden">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
           {/* Left: Clean Brand Lockup */}
           <UnnatiLogo />
@@ -336,7 +336,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Primary mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-border-warm bg-surface-ivory md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-border-warm bg-surface-ivory md:hidden print:hidden"
       >
         <div className="grid grid-cols-5 gap-1 px-1.5 py-1.5">
           {mobilePrimaryNav.map((item) => {

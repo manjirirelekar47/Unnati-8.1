@@ -2,6 +2,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { apiClient } from "../api";
 import { resetMockState } from "../mock-store";
 import {
+  buildUpiUri,
+  buildWhatsAppSummaryText,
+  getWhatsAppShareUrl,
+} from "../share-slip";
+import {
   calculateCostEstimate,
   computeAllocationRecommendation,
   GOLDEN_COST_PRESET,
@@ -153,5 +158,66 @@ describe("Mock-mode State Persistence Across Pages", () => {
     await apiClient.decideProposal(props[0].id, "approved");
     const updatedProps = await apiClient.listProposals();
     expect(updatedProps[0].status).toBe("approved");
+  });
+});
+
+describe("WhatsApp & UPI Quote / Payout Slip Builders", () => {
+  it("formats buyer quotes and payout slips with optional UPI deep links", () => {
+    const upi = buildUpiUri({
+      upiId: "unnati.shg@upi",
+      payeeName: "UNNATI SHG",
+      amount: "20,400.00",
+      note: "Order ORD-2026-042",
+    });
+    expect(upi).toContain("upi://pay?");
+    expect(upi).toContain("pa=unnati.shg%40upi");
+    expect(upi).toContain("am=20400.00");
+    expect(upi).toContain("cu=INR");
+
+    const quoteMsg = buildWhatsAppSummaryText(
+      {
+        kind: "quote",
+        orderCode: "ORD-2026-042",
+        title: "Hand-Printed Cotton Tote Sets",
+        buyerName: "Vidya Kendra Book Fair",
+        quantitySummary: "100 sets",
+        totalAmountInr: "₹20,400.00",
+        perUnitInr: "₹204.00",
+        lines: [{ label: "Total Cost", value: "₹17,000.00" }],
+      },
+      { upiId: "unnati.shg@upi", paymentRef: "REF-101" }
+    );
+    expect(quoteMsg).toContain("ORD-2026-042");
+    expect(quoteMsg).toContain("₹20,400.00");
+    expect(quoteMsg).toContain("UPI ID: unnati.shg@upi");
+    expect(quoteMsg).toContain("Payment Ref: REF-101");
+
+    const waUrl = getWhatsAppShareUrl(quoteMsg);
+    expect(waUrl.startsWith("https://wa.me/?text=")).toBe(true);
+
+    const payoutMsg = buildWhatsAppSummaryText(
+      {
+        kind: "payout",
+        orderTitle: "Hand-Printed Cotton Tote Sets",
+        memberName: "Member A",
+        taskName: "Block printing",
+        acceptedUnits: 30,
+        reworkUnits: 0,
+        unitLabel: "sets",
+        pieceRateInr: "₹140.00",
+        grossAmountInr: "₹4,200.00",
+        bonusInr: "₹200.00",
+        deductionsInr: "₹0.00",
+        netPayoutInr: "₹4,400.00",
+        stageLabel: "3. Buyer Paid",
+        explanation: "30 sets at ₹140 plus ₹200 bonus.",
+        qualityPassed: true,
+        buyerPaid: true,
+        quorumApproved: false,
+      },
+      { upiId: "membera@upi", paymentRef: "UTR-9988" }
+    );
+    expect(payoutMsg).toContain("Net Payout: ₹4,400.00");
+    expect(payoutMsg).toContain("UTR / Payment Ref: UTR-9988");
   });
 });
