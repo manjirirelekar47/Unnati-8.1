@@ -13,9 +13,12 @@ export interface RoleAccessDefinition {
   allowedRoutes: string[];
 }
 
+export const POST_LOGIN_HOME = "/";
+
 export interface RoleNavigationResult {
   role: CanonicalRole;
   demoRole: DemoRole;
+  postLoginHome: string;
   defaultHome: string;
   primaryNav: NavRouteItem[];
   moreNav: NavRouteItem[];
@@ -145,6 +148,7 @@ export function getRoleNavigation(
   return {
     role: def.role,
     demoRole: def.demoRole,
+    postLoginHome: POST_LOGIN_HOME,
     defaultHome: def.defaultHome,
     primaryNav,
     moreNav,

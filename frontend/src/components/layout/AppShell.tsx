@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   ArrowRight,
@@ -43,6 +43,7 @@ import {
 } from "@/components/ui/sheet";
 import { LOCALE_OPTIONS, type Locale, useI18n } from "@/lib/i18n";
 import { NAV_GROUP_ORDER } from "@/lib/navigation";
+import { useIsClientHydrated } from "@/lib/persisted-store";
 import {
   canRoleAccessPath,
   getLoginHeaderTagline,
@@ -56,13 +57,24 @@ import { DEMO_ROLES, type DemoRole, useRole } from "@/lib/role-context";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { locale, setLocale, t } = useI18n();
-  const { role, setRole, canSwitchRole } = useRole();
+  const {
+    role,
+    setRole,
+    isAuthenticated,
+    isHydrated,
+    logout,
+    canSwitchRole,
+  } = useRole();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
 
-  const roleNav = getRoleNavigation(role);
+  const componentHydrated = useIsClientHydrated();
+  const readyForClientRole = isHydrated && componentHydrated;
+  const effectiveRole: DemoRole = readyForClientRole ? role : "leader";
+  const roleNav = getRoleNavigation(effectiveRole);
   const primaryDesktopNav = roleNav.primaryNav;
   const partnerRoutes = roleNav.moreNav;
   const mobilePrimaryNav = roleNav.mobileNav;
@@ -70,8 +82,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isLoginPage = pathname === "/login" || pathname.startsWith("/login/");
   const isBuyerPage = pathname === "/buyer" || pathname.startsWith("/buyer/");
   const hideWorkspaceChrome = isLoginPage || isBuyerPage;
+  const requiresAuth = !isLoginPage && !isBuyerPage;
+  const showAuthPending =
+    requiresAuth && (!readyForClientRole || !isAuthenticated);
   const isAllowedRoute =
-    isLoginPage || isBuyerPage || canRoleAccessPath(role, pathname);
+    isLoginPage ||
+    isBuyerPage ||
+    canRoleAccessPath(effectiveRole, pathname);
+
+  useEffect(() => {
+    if (readyForClientRole && requiresAuth && !isAuthenticated) {
+      router.replace("/login");
+    }
+  }, [isAuthenticated, readyForClientRole, requiresAuth, router]);
 
   const switchCopy = getSwitchAccountCopy(locale);
   const guardCopy = getRouteGuardCopy(locale);
@@ -272,7 +295,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <Link
                       href="/login"
                       role="menuitem"
-                      onClick={() => setMoreOpen(false)}
+                      onClick={() => {
+                        setMoreOpen(false);
+                        logout();
+                      }}
                       className="flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-ink-plum transition-colors hover:bg-canvas-peach/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
                     >
                       <LogIn className="size-4 shrink-0 text-accent-terracotta" />
@@ -322,9 +348,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             {!hideWorkspaceChrome && <PolicyAssistantDrawer />}
 
-            {!hideWorkspaceChrome && canSwitchRole && (
+            {!hideWorkspaceChrome && readyForClientRole && canSwitchRole && (
               <Select
-                value={role}
+                value={effectiveRole}
                 onValueChange={(value) => {
                   if (value) setRole(value as DemoRole);
                 }}
@@ -335,7 +361,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 >
                   <span className="flex items-center gap-1.5">
                     <UserCheck className="size-3.5 shrink-0 text-accent-terracotta" />
-                    <SelectValue>{t.roles[role]}</SelectValue>
+                    <SelectValue>{t.roles[effectiveRole]}</SelectValue>
                   </span>
                 </SelectTrigger>
                 <SelectContent
@@ -354,6 +380,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {!hideWorkspaceChrome && (
               <Link
                 href="/login"
+                onClick={() => logout()}
                 title={switchCopy.menuLabel}
                 aria-label={switchCopy.menuLabel}
                 className="hidden h-10 items-center gap-1.5 rounded-full border border-border-warm bg-surface-ivory px-3 text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum xl:inline-flex"
@@ -398,15 +425,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       <div className="space-y-3 rounded-xl bg-canvas-peach/65 p-3.5 text-xs">
                         <div>
                           <p className="font-semibold text-ink-plum">
-                            {t.roleLabel}: {t.roles[role]}
+                            {t.roleLabel}: {t.roles[effectiveRole]}
                           </p>
                           <p className="mt-1 leading-relaxed text-ink-body">
-                            {t.roleDescriptions[role]}
+                            {t.roleDescriptions[effectiveRole]}
                           </p>
                         </div>
                         <Link
                           href="/login"
-                          onClick={() => setDrawerOpen(false)}
+                          onClick={() => {
+                            setDrawerOpen(false);
+                            logout();
+                          }}
                           className="inline-flex min-h-9 w-full items-center justify-center gap-2 rounded-full border border-border-warm bg-surface-ivory px-3 py-1.5 text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
                         >
                           <LogIn className="size-3.5 text-accent-terracotta" />
@@ -422,15 +452,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      {/* Main Content (with clean Role-Based Route Guard) */}
+      {/* Main Content (with login-first redirect & clean Role-Based Route Guard) */}
       <main
         className={cn(
           "min-w-0",
-          isLoginPage ? "pb-0" : "pb-24 md:pb-12",
+          isLoginPage ? "pb-0" : isBuyerPage ? "pb-12" : "pb-24 md:pb-12",
           !isHome && !isLoginPage && "mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8"
         )}
       >
-        {isAllowedRoute ? (
+        {showAuthPending ? (
+          <div className="relative">
+            <div className="pointer-events-none max-h-[70vh] overflow-hidden opacity-0" aria-hidden="true">
+              {children}
+            </div>
+            <div className="absolute inset-0 flex min-h-[55vh] flex-col items-center justify-center gap-3 px-4 py-12 text-center">
+              <UnnatiMark size={36} />
+              <p className="text-sm font-medium text-ink-body">
+                {loginHeaderTagline}
+              </p>
+            </div>
+          </div>
+        ) : isAllowedRoute ? (
           children
         ) : (
           <div className="mx-auto max-w-2xl py-6 sm:py-10">
@@ -463,7 +505,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       {guardCopy.currentRoleLabel}
                     </p>
                     <p className="mt-1 font-semibold text-ink-plum">
-                      {t.roles[role]}
+                      {t.roles[effectiveRole]}
                     </p>
                   </div>
                   <div>
@@ -490,6 +532,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     variant="outline"
                     size="lg"
                     nativeButton={false}
+                    onClick={() => logout()}
                     render={<Link href="/login" />}
                     className="h-11 rounded-full border-border-warm px-5 text-sm font-semibold text-ink-plum hover:bg-canvas-peach"
                   >

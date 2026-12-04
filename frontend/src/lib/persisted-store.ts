@@ -1,5 +1,21 @@
 import { useCallback, useSyncExternalStore } from "react";
 
+const noopSubscribe = () => () => {};
+const getClientHydrated = () => true;
+const getServerHydrated = () => false;
+
+/**
+ * Returns false during SSR and that exact Suspense boundary's hydration pass,
+ * then true immediately once hydrated on the client.
+ */
+export function useIsClientHydrated(): boolean {
+  return useSyncExternalStore(
+    noopSubscribe,
+    getClientHydrated,
+    getServerHydrated
+  );
+}
+
 export function usePersistedSetting<T extends string>(
   storageKey: string,
   defaultValue: T,
