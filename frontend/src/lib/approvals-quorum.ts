@@ -411,8 +411,8 @@ export const APPROVALS_COPY: Record<Locale, ApprovalsConsoleCopy> = {
     decisionSubtitle:
       "You can vote once per proposal on your own behalf. No member can vote for someone else.",
     votingAsLabel: "Voting as",
-    approveButton: "Approve (YES 1)",
-    rejectButton: "Reject (NO 2)",
+    approveButton: "Approve",
+    rejectButton: "Reject",
     alreadyVotedBadge: "Your vote is recorded",
     smsHelperToggle: "SMS / Keypad Code Helper (for feature phones)",
     smsHelperHint:
@@ -484,8 +484,8 @@ export const APPROVALS_COPY: Record<Locale, ApprovalsConsoleCopy> = {
     decisionSubtitle:
       "तुम्ही फक्त तुमच्या स्वतःच्या नावाने प्रत्येक प्रस्तावावर एकदाच मत देऊ शकता.",
     votingAsLabel: "मतदार",
-    approveButton: "मंजूर करा (YES 1)",
-    rejectButton: "नकार द्या (NO 2)",
+    approveButton: "मंजूर करा",
+    rejectButton: "नकार द्या",
     alreadyVotedBadge: "तुमचे मत नोंदवले आहे",
     smsHelperToggle: "SMS / कीपॅड कोड मदत (साध्या फोनसाठी)",
     smsHelperHint:
@@ -557,8 +557,8 @@ export const APPROVALS_COPY: Record<Locale, ApprovalsConsoleCopy> = {
     decisionSubtitle:
       "आप केवल अपने नाम से हर प्रस्ताव पर एक बार वोट दे सकती हैं। किसी और की ओर से वोट नहीं दिया जा सकता।",
     votingAsLabel: "मतदाता",
-    approveButton: "मंजूर करें (YES 1)",
-    rejectButton: "अस्वीकार करें (NO 2)",
+    approveButton: "मंजूर करें",
+    rejectButton: "अस्वीकार करें",
     alreadyVotedBadge: "आपका वोट दर्ज हो चुका है",
     smsHelperToggle: "SMS / कीपैड कोड सहायता (साधारण फोन के लिए)",
     smsHelperHint:
