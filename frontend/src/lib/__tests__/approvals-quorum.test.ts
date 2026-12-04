@@ -104,6 +104,14 @@ describe("Approvals Quorum & Single-Member Voting Helpers", () => {
       const sentence = buildApprovalListenSentence(sampleProposal, quorum, locale);
       expect(sentence.length).toBeGreaterThan(20);
       expect(APPROVALS_COPY[locale].votingAsLabel.length).toBeGreaterThan(0);
+      expect(APPROVALS_COPY[locale].approveButton).not.toContain("YES 1");
+      expect(APPROVALS_COPY[locale].rejectButton).not.toContain("NO 2");
     }
+    expect(APPROVALS_COPY.en.approveButton).toBe("Approve");
+    expect(APPROVALS_COPY.en.rejectButton).toBe("Reject");
+    expect(APPROVALS_COPY.mr.approveButton).toBe("मंजूर करा");
+    expect(APPROVALS_COPY.mr.rejectButton).toBe("नकार द्या");
+    expect(APPROVALS_COPY.hi.approveButton).toBe("मंजूर करें");
+    expect(APPROVALS_COPY.hi.rejectButton).toBe("अस्वीकार करें");
   });
 });
