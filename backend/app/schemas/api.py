@@ -979,3 +979,51 @@ class DemoAccountsResponse(BaseModel):
     demoOnly: bool = True
     mockMode: bool
     accounts: list[DemoAccountItem] = Field(default_factory=list)
+
+
+class BuyerPaymentConfirmInput(BaseModel):
+    paymentRef: str = Field(default="", max_length=120)
+    payerName: str = Field(default="", max_length=120)
+    paidAmount: str | None = None
+    notes: str | None = None
+
+
+class BuyerMilestoneResponse(BaseModel):
+    order: Order
+    readiness: OrderReadiness
+    qualityPassed: bool
+    buyerPaid: bool
+    quorumApproved: bool
+    paymentRef: str | None = None
+    payerName: str | None = None
+    paidAmount: str | None = None
+    paymentConfirmedAt: str | None = None
+
+
+class MaterialStockItemSchema(BaseModel):
+    id: str
+    groupId: str
+    orderId: str
+    materialName: str
+    unit: str
+    purchasedQty: float
+    consumedQty: float
+    remainingQty: float
+    unitCost: str
+    supplier: str | None = None
+    updatedAt: str
+
+
+class MaterialStockUpsertInput(BaseModel):
+    materialName: str = Field(..., min_length=1)
+    unit: str = Field(default="units", min_length=1)
+    purchasedQty: float = Field(..., ge=0)
+    consumedQty: float = Field(default=0.0, ge=0)
+    unitCost: str = Field(default="0.00")
+    supplier: str | None = None
+
+
+class MaterialStockPatchInput(BaseModel):
+    purchasedQty: float | None = Field(default=None, ge=0)
+    consumedQty: float | None = Field(default=None, ge=0)
+    notes: str | None = None

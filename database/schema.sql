@@ -344,6 +344,30 @@ CREATE TABLE IF NOT EXISTS agent_events (
     metadata_json TEXT NOT NULL DEFAULT '{}'
 );
 
+CREATE TABLE IF NOT EXISTS buyer_payments (
+    id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+    order_id TEXT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+    payment_ref TEXT NOT NULL DEFAULT '',
+    payer_name TEXT NOT NULL DEFAULT '',
+    paid_amount TEXT NOT NULL DEFAULT '0.00',
+    notes TEXT,
+    confirmed_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS material_stock (
+    id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+    order_id TEXT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+    material_name TEXT NOT NULL,
+    unit TEXT NOT NULL DEFAULT 'units',
+    purchased_qty TEXT NOT NULL DEFAULT '0',
+    consumed_qty TEXT NOT NULL DEFAULT '0',
+    unit_cost TEXT NOT NULL DEFAULT '0.00',
+    supplier TEXT,
+    updated_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_orders_group_id ON orders (group_id);
 CREATE INDEX IF NOT EXISTS idx_proposals_group_id ON proposals (group_id);
 CREATE INDEX IF NOT EXISTS idx_work_logs_group_order ON work_logs (group_id, order_id);

@@ -12,6 +12,7 @@ import {
   Users,
 } from "lucide-react";
 import { OfflineQueueBanner } from "@/components/offline/OfflineQueueBanner";
+import { MaterialAndCapacitySection } from "@/components/allocation/MaterialAndCapacitySection";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -491,6 +492,15 @@ export default function AllocationPage() {
           </Card>
         </div>
       </div>
+
+      <MaterialAndCapacitySection
+        members={members}
+        draftAssignments={effectiveCards.map((c) => ({
+          memberId: c.memberId,
+          assignedQty: c.finalQty,
+        }))}
+        dueDate={dueDate}
+      />
     </div>
   );
 }

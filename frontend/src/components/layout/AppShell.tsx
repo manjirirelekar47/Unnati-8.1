@@ -15,6 +15,7 @@ import {
 import { cn } from "cn";
 import { UnnatiLogo } from "@/components/brand/UnnatiLogo";
 import { UnnatiMark } from "@/components/brand/UnnatiMark";
+import { PolicyAssistantDrawer } from "@/components/assistant/PolicyAssistantDrawer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -67,7 +68,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const mobilePrimaryNav = roleNav.mobileNav;
   const isHome = pathname === "/";
   const isLoginPage = pathname === "/login" || pathname.startsWith("/login/");
-  const isAllowedRoute = isLoginPage || canRoleAccessPath(role, pathname);
+  const isBuyerPage = pathname === "/buyer" || pathname.startsWith("/buyer/");
+  const hideWorkspaceChrome = isLoginPage || isBuyerPage;
+  const isAllowedRoute =
+    isLoginPage || isBuyerPage || canRoleAccessPath(role, pathname);
 
   const switchCopy = getSwitchAccountCopy(locale);
   const guardCopy = getRouteGuardCopy(locale);
@@ -150,7 +154,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Single Sticky Top Header */}
       <header
         className={cn(
-          "sticky top-0 z-40 transition-colors",
+          "sticky top-0 z-40 transition-colors print:hidden",
           isLoginPage
             ? "border-b border-border-warm/40 bg-[#FBF2EC]/90 backdrop-blur-sm"
             : "border-b border-border-warm bg-surface-ivory"
@@ -167,8 +171,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
           </div>
 
-          {/* Center: Role-Filtered Main Links + Clean "More" Dropdown (hidden on /login) */}
-          {!isLoginPage && (
+          {/* Center: Role-Filtered Main Links + Clean "More" Dropdown (hidden on /login and /buyer) */}
+          {!hideWorkspaceChrome && (
             <nav
               aria-label="Primary navigation"
               className="hidden items-center gap-1 lg:flex"
@@ -310,7 +314,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               })}
             </div>
 
-            {!isLoginPage && canSwitchRole && (
+            {isBuyerPage && (
+              <span className="inline-flex h-9 items-center rounded-full border border-border-warm bg-canvas-peach/65 px-3 text-xs font-semibold text-ink-plum">
+                Buyer Milestone View
+              </span>
+            )}
+
+            {!hideWorkspaceChrome && <PolicyAssistantDrawer />}
+
+            {!hideWorkspaceChrome && canSwitchRole && (
               <Select
                 value={role}
                 onValueChange={(value) => {
@@ -339,7 +351,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Select>
             )}
 
-            {!isLoginPage && (
+            {!hideWorkspaceChrome && (
               <Link
                 href="/login"
                 title={switchCopy.menuLabel}
@@ -351,8 +363,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             )}
 
-            {/* Mobile/Tablet Drawer Trigger (hidden on /login) */}
-            {!isLoginPage && (
+            {/* Mobile/Tablet Drawer Trigger (hidden on /login and /buyer) */}
+            {!hideWorkspaceChrome && (
               <div className="lg:hidden">
                 <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
                   <SheetTrigger
@@ -491,11 +503,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
       </main>
 
-      {/* Mobile Bottom Navigation (role-filtered, hidden on /login) */}
-      {!isLoginPage && (
+      {/* Mobile Bottom Navigation (role-filtered, hidden on /login and /buyer) */}
+      {!hideWorkspaceChrome && (
         <nav
           aria-label="Primary mobile navigation"
-          className="fixed inset-x-0 bottom-0 z-40 border-t border-border-warm bg-surface-ivory md:hidden"
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-border-warm bg-surface-ivory md:hidden print:hidden"
         >
           <div className="grid grid-cols-5 gap-1 px-1.5 py-1.5">
             {mobilePrimaryNav.map((item) => {

@@ -119,8 +119,11 @@ export function canRoleAccessPath(
   role: string | DemoRole | null | undefined,
   pathname: string
 ): boolean {
-  const key = normalizeRoleKey(role);
   const normalizedPath = normalizePathname(pathname);
+  if (normalizedPath === "/buyer" || normalizedPath.startsWith("/buyer/")) {
+    return true;
+  }
+  const key = normalizeRoleKey(role);
   const allowed = ROLE_ACCESS_MAP[key].allowedRoutes;
   return allowed.some((route) => {
     if (route === "/") {

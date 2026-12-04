@@ -1,15 +1,20 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   AlertCircle,
   CheckCircle2,
+  ExternalLink,
   Lock,
   RefreshCw,
+  Share2,
   Volume2,
   VolumeX,
   Wallet,
 } from "lucide-react";
+import { ShareSlipModal } from "@/components/share/ShareSlipModal";
+import type { PayoutSlipData } from "@/lib/share-slip";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -69,6 +74,7 @@ export default function PayoutsPage() {
   const [approving, setApproving] = useState<boolean>(false);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [speechNote, setSpeechNote] = useState<string | null>(null);
+  const [activeSlip, setActiveSlip] = useState<PayoutSlipData | null>(null);
 
   const fetchPayoutBundle = useCallback(
     async (targetOrderId?: string) => {
@@ -360,7 +366,21 @@ export default function PayoutsPage() {
                   ) : !summary.quality_passed ? (
                     <span>Waiting for quality inspection to pass before payout release.</span>
                   ) : !summary.buyer_paid ? (
-                    <span>Quality passed. Waiting for buyer payment confirmation.</span>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span>Quality passed. Waiting for buyer payment confirmation.</span>
+                      {selectedOrderId && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-9 rounded-full border-border-warm bg-surface-ivory px-3.5 text-ink-plum"
+                          nativeButton={false}
+                          render={<Link href={`/buyer/${selectedOrderId}`} />}
+                        >
+                          <ExternalLink className="size-3.5" />
+                          Open Buyer Payment Link
+                        </Button>
+                      )}
+                    </div>
                   ) : (
                     <span>
                       Quality passed and buyer paid. Ready for final group approval.
@@ -452,31 +472,76 @@ export default function PayoutsPage() {
                         </div>
 
                         <div className="space-y-2.5 border-t border-border-warm/60 pt-4">
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="text-xs font-semibold tracking-wide text-ink-plum uppercase">
                               Why you got this amount
                             </span>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() =>
-                                handleReadAloud(item.member_id, explanation)
-                              }
-                              className="h-9 rounded-full border-border-warm bg-surface-ivory px-3.5 text-ink-plum hover:bg-canvas-peach"
-                            >
-                              {speakingId === item.member_id ? (
-                                <>
-                                  <VolumeX className="size-4" />
-                                  Stop
-                                </>
-                              ) : (
-                                <>
-                                  <Volume2 className="size-4" />
-                                  Read Aloud
-                                </>
-                              )}
-                            </Button>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                data-testid={`share-payout-slip-${item.member_id}`}
+                                onClick={() => {
+                                  const selectedOrder = orders.find(
+                                    (o) => o.id === selectedOrderId
+                                  );
+                                  const stageStep = PAYOUT_STEPS.find(
+                                    (s) => s.key === summary.stage
+                                  );
+                                  setActiveSlip({
+                                    kind: "payout",
+                                    orderTitle:
+                                      summary.order_title ||
+                                      selectedOrder?.title ||
+                                      "SHG Order",
+                                    orderCode: selectedOrder?.code,
+                                    memberName: item.member_name,
+                                    taskName: item.task_name,
+                                    acceptedUnits: item.accepted_quantity,
+                                    reworkUnits: item.rework_quantity,
+                                    unitLabel,
+                                    pieceRateInr: formatInrAmount(item.piece_rate),
+                                    grossAmountInr: formatInrAmount(
+                                      item.gross_piece_earnings
+                                    ),
+                                    bonusInr: formatInrAmount(item.bonus),
+                                    deductionsInr: formatInrAmount(item.deductions),
+                                    netPayoutInr: formatInrAmount(item.net_payout),
+                                    stageLabel: stageStep?.title ?? summary.stage,
+                                    explanation,
+                                    qualityPassed: summary.quality_passed,
+                                    buyerPaid: summary.buyer_paid,
+                                    quorumApproved: summary.quorum_approved,
+                                  });
+                                }}
+                                className="h-9 rounded-full border-border-warm bg-surface-ivory px-3.5 text-ink-plum hover:bg-canvas-peach"
+                              >
+                                <Share2 className="size-4" />
+                                Share Slip / PDF
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() =>
+                                  handleReadAloud(item.member_id, explanation)
+                                }
+                                className="h-9 rounded-full border-border-warm bg-surface-ivory px-3.5 text-ink-plum hover:bg-canvas-peach"
+                              >
+                                {speakingId === item.member_id ? (
+                                  <>
+                                    <VolumeX className="size-4" />
+                                    Stop
+                                  </>
+                                ) : (
+                                  <>
+                                    <Volume2 className="size-4" />
+                                    Read Aloud
+                                  </>
+                                )}
+                              </Button>
+                            </div>
                           </div>
                           <p className="text-sm leading-relaxed text-ink-body">
                             {explanation}
@@ -491,6 +556,8 @@ export default function PayoutsPage() {
           </div>
         </>
       )}
+
+      <ShareSlipModal slip={activeSlip} onClose={() => setActiveSlip(null)} />
     </div>
   );
 }

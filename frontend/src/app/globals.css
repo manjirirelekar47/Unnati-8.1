@@ -166,3 +166,23 @@
     stroke-dashoffset: 0 !important;
   }
 }
+
+/* Clean PDF / Print styling for Buyer Quotes & Member Payout Slips */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #1f171a !important;
+  }
+
+  body.unnati-printing-slip > *:not(#unnati-print-portal) {
+    display: none !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}

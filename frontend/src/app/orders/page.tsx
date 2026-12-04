@@ -5,12 +5,16 @@ import Link from "next/link";
 import {
   AlertCircle,
   CheckSquare,
+  ExternalLink,
   Plus,
   RefreshCw,
+  Share2,
   ShoppingBag,
   Trash2,
 } from "lucide-react";
 import { ProgressMetric } from "@/components/design-system/ProgressMetric";
+import { ShareSlipModal } from "@/components/share/ShareSlipModal";
+import type { QuoteSlipData } from "@/lib/share-slip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -66,6 +70,7 @@ export default function OrdersPage() {
   const [selectedOrderId, setSelectedOrderId] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [activeSlip, setActiveSlip] = useState<QuoteSlipData | null>(null);
 
   // Create order form state
   const [showForm, setShowForm] = useState<boolean>(false);
@@ -738,6 +743,44 @@ export default function OrdersPage() {
                     Open Cost Calculator
                   </Button>
                   <Button
+                    type="button"
+                    variant="outline"
+                    data-testid="share-order-quote-btn"
+                    onClick={() =>
+                      setActiveSlip({
+                        kind: "quote",
+                        orderCode: selectedOrder.code,
+                        title: selectedOrder.title,
+                        buyerName: selectedOrder.buyerName,
+                        categoryLabel: selectedOrder.categoryLabel,
+                        dueDate: formatShortDate(selectedOrder.dueDate, locale),
+                        quantitySummary: selectedOrder.items
+                          .map((it) => `${it.quantity} ${it.unit.label}`)
+                          .join(" + "),
+                        totalAmountInr: formatInrAmount(selectedOrder.totalAmount),
+                        lines: selectedOrder.items.map((it) => ({
+                          label: it.productName,
+                          value: `${it.quantity} ${it.unit.label}`,
+                        })),
+                        footerNote: `Status: ${STATUS_LABELS[selectedOrder.status]}.`,
+                      })
+                    }
+                    className="h-11 rounded-full border-border-warm px-5 text-ink-plum hover:bg-canvas-peach"
+                  >
+                    <Share2 className="size-4" />
+                    Share Quote (WhatsApp / PDF)
+                  </Button>
+                  <Button
+                    variant="outline"
+                    data-testid="open-buyer-milestone-btn"
+                    className="h-11 rounded-full border-border-warm px-5 text-ink-plum"
+                    nativeButton={false}
+                    render={<Link href={`/buyer/${selectedOrder.id}`} />}
+                  >
+                    <ExternalLink className="size-4" />
+                    Buyer Milestone Link
+                  </Button>
+                  <Button
                     className="h-11 rounded-full bg-accent-terracotta px-5 text-white"
                     nativeButton={false}
                     render={<Link href="/payouts" />}
@@ -750,6 +793,8 @@ export default function OrdersPage() {
           )}
         </div>
       )}
+
+      <ShareSlipModal slip={activeSlip} onClose={() => setActiveSlip(null)} />
     </div>
   );
 }
