@@ -33,7 +33,7 @@ export interface ActiveMemberIdentity {
   canonicalRole: "leader" | "member" | "checker";
 }
 
-export const DEFAULT_ELIGIBLE_MEMBERS = 12;
+export const DEFAULT_ELIGIBLE_MEMBERS = 6;
 
 const FALLBACK_ACTIVE_ACCOUNTS: Record<
   "leader" | "member" | "checker",
@@ -386,7 +386,7 @@ export const APPROVALS_COPY: Record<Locale, ApprovalsConsoleCopy> = {
       },
       {
         title: "Strict >50% Majority",
-        subtitle: "For 12 eligible members, at least 7 explicit YES votes are required.",
+        subtitle: "For 6 eligible members, at least 4 explicit YES votes are required.",
       },
       {
         title: "Hard Window Expiry",
@@ -459,7 +459,7 @@ export const APPROVALS_COPY: Record<Locale, ApprovalsConsoleCopy> = {
       },
       {
         title: "स्पष्ट >५०% बहुमत",
-        subtitle: "१२ पात्र सदस्यांपैकी किमान ७ सदस्यांचा स्पष्ट होकार आवश्यक आहे.",
+        subtitle: "६ पात्र सदस्यांपैकी किमान ४ सदस्यांचा स्पष्ट होकार आवश्यक आहे.",
       },
       {
         title: "कडक अंतिम मुदत",
@@ -532,7 +532,7 @@ export const APPROVALS_COPY: Record<Locale, ApprovalsConsoleCopy> = {
       },
       {
         title: "स्पष्ट >50% बहुमत",
-        subtitle: "12 पात्र सदस्यों में से कम से कम 7 स्पष्ट हाँ वोट जरूरी हैं।",
+        subtitle: "6 पात्र सदस्यों में से कम से कम 4 स्पष्ट हाँ वोट जरूरी हैं।",
       },
       {
         title: "सख्त समय-सीमा",

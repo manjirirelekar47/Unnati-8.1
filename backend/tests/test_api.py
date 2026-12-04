@@ -905,3 +905,315 @@ def test_buyer_milestone_payment_confirmation_and_material_stock() -> None:
     mat_list = client.get(f"/api/orders/{ORDER_G1_GARMENTS_ID}/materials")
     assert mat_list.status_code == 200
     assert len(mat_list.json()) >= 1
+
+
+def test_live_costing_snapshots_proposals_allocation_and_evidence_endpoints() -> None:
+    client, db = _make_client()
+
+    # 1. POST /api/costing/snapshots (exact costing/page.tsx payload shape)
+    snap_payload = {
+        "version": 2,
+        "createdAt": "2:10:00 PM",
+        "orderName": "Sahyadri Eco Retail — 100 Cotton Tote Bags",
+        "orderQuantity": 100,
+        "totalCost": 17000,
+        "recommendedPrice": 20400,
+        "buyerOffer": 19000,
+        "status": "below_target",
+        "breakdown": {
+            "totalMaterialCost": 8000,
+            "totalLabourCost": 7000,
+            "otherOrderExpenses": 2000,
+            "wastageBufferCost": 0,
+            "totalCost": 17000,
+            "costPerUnit": 170,
+            "recommendedPrice": 20400,
+            "pricePerUnit": 204,
+            "expectedProfit": 3400,
+        },
+    }
+    snap_res = client.post("/api/costing/snapshots", json=snap_payload)
+    assert snap_res.status_code == 201
+    snap_body = snap_res.json()
+    uuid.UUID(snap_body["id"])
+    assert snap_body["groupId"] == GROUP_1_ID
+    assert snap_body["version"] == 2
+    assert snap_body["totalCost"] == "17000.00"
+    assert snap_body["recommendedPrice"] == "20400.00"
+    assert snap_body["buyerOffer"] == "19000.00"
+    assert snap_body["status"] == "below_target"
+    assert (
+        db._conn.execute(
+            "SELECT COUNT(*) FROM costing_snapshots WHERE id = ?", (snap_body["id"],)
+        ).fetchone()[0]
+        == 1
+    )
+
+    # 2. POST /api/proposals (exact costing/page.tsx payload shape without orderId)
+    prop_payload = {
+        "type": "pricing_quote",
+        "orderName": "Sahyadri Eco Retail — 100 Cotton Tote Bags",
+        "orderQuantity": 100,
+        "totalCost": "17000.00",
+        "recommendedPrice": "20400.00",
+        "buyerOffer": "19000.00",
+        "warnings": ["Buyer offer is below target profit margin."],
+    }
+    prop_res = client.post("/api/proposals", json=prop_payload)
+    assert prop_res.status_code == 201
+    prop_body = prop_res.json()
+    uuid.UUID(prop_body["id"])
+    assert prop_body["proposalType"] == "pricing_quote"
+    assert prop_body["type"] == "pricing_quote"
+    assert prop_body["status"] == "pending"
+    assert prop_body["totalCost"] == "17000.00"
+    assert prop_body["recommendedPrice"] == "20400.00"
+    assert prop_body["buyerOffer"] == "19000.00"
+    assert prop_body["proposedRatePerUnit"] == "204.00"
+    assert prop_body["fairWageFloorPerUnit"] == "170.00"
+    assert prop_body["warnings"] == ["Buyer offer is below target profit margin."]
+    assert any(p["id"] == prop_body["id"] for p in client.get("/api/proposals").json())
+
+    # 3. POST /api/allocation/approve (exact allocation/page.tsx payload shape)
+    alloc_payload = {
+        "requiredSkill": "stitching",
+        "quantityRequired": 100,
+        "dueDate": "2026-12-12",
+        "weights": {"skillWeight": 0.4, "capacityWeight": 0.35, "balanceWeight": 0.25},
+        "allocatedTotal": 30,
+        "shortfallQuantity": 70,
+        "assignments": [
+            {
+                "memberId": "m-01",
+                "memberName": "Mangalatai Shinde",
+                "assignedQuantity": 16,
+                "dueDate": "2026-12-12",
+                "status": "not_started",
+            },
+            {
+                "memberId": "m-02",
+                "memberName": "Sunita Jadhav",
+                "assignedQuantity": 14,
+                "dueDate": "2026-12-12",
+                "status": "not_started",
+            },
+        ],
+        "auditLog": [
+            {
+                "id": "edit-1-m-01",
+                "timestamp": "2:12:00 PM",
+                "memberName": "Mangalatai Shinde",
+                "previousQty": 14,
+                "newQty": 16,
+                "reason": "Leader adjusted quantity from 14 to 16",
+            }
+        ],
+    }
+    alloc_res = client.post("/api/allocation/approve", json=alloc_payload)
+    assert alloc_res.status_code == 201
+    alloc_body = alloc_res.json()
+    uuid.UUID(alloc_body["id"])
+    assert alloc_body["status"] == "approved"
+    assert alloc_body["allocatedTotal"] == 30
+    assert alloc_body["shortfallQuantity"] == 70
+    assert alloc_body["assignmentsCount"] == 2
+    assert alloc_body["auditLogCount"] == 1
+    assert (
+        db._conn.execute(
+            "SELECT COUNT(*) FROM allocation_approvals WHERE id = ?", (alloc_body["id"],)
+        ).fetchone()[0]
+        == 1
+    )
+
+    # Member role is blocked from approving allocations (403)
+    assert (
+        client.post(
+            "/api/allocation/approve",
+            json=alloc_payload,
+            headers={"X-Demo-Role": "member"},
+        ).status_code
+        == 403
+    )
+
+    # 4. POST /api/evidence (exact evidence/page.tsx payload + Idempotency-Key)
+    ev_idem_key = f"unnati-evidence-{uuid.uuid4().hex[:8]}"
+    ev_payload = {
+        "orderId": ORDER_G1_GARMENTS_ID,
+        "proofType": "batch_completion",
+        "caption": "100 stitched tote sets ready for dispatch",
+        "fileName": "proof-ORD-2026-101-batch_completion.jpg",
+        "mimeType": "image/jpeg",
+        "originalBytes": 420000,
+        "compressedBytes": 64000,
+        "imageDataUrl": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/",
+    }
+    ev_res = client.post(
+        "/api/evidence",
+        json=ev_payload,
+        headers={"Idempotency-Key": ev_idem_key, "X-Demo-Role": "checker"},
+    )
+    assert ev_res.status_code == 201
+    ev_body = ev_res.json()
+    uuid.UUID(ev_body["id"])
+    assert ev_body["orderId"] == ORDER_G1_GARMENTS_ID
+    assert ev_body["proofType"] == "batch_completion"
+    assert ev_body["compressedBytes"] == 64000
+    assert ev_body["deduplicated"] is False
+
+    # Retry with same Idempotency-Key deduplicates safely
+    ev_retry = client.post(
+        "/api/evidence",
+        json=ev_payload,
+        headers={"Idempotency-Key": ev_idem_key, "X-Demo-Role": "checker"},
+    )
+    assert ev_retry.status_code == 201
+    assert ev_retry.json()["id"] == ev_body["id"]
+    assert ev_retry.json()["deduplicated"] is True
+    assert (
+        db._conn.execute(
+            "SELECT COUNT(*) FROM evidence_proofs WHERE idempotency_key = ?",
+            (ev_idem_key,),
+        ).fetchone()[0]
+        == 1
+    )
+
+    # Persisted proof shows up in GET /api/evidence
+    ev_list = client.get("/api/evidence").json()
+    assert any(p["id"] == ev_body["id"] for p in ev_list["proofs"])
+
+    # Audit trail records all 4 actions
+    audit_actions = {a["action"] for a in client.get("/api/audit-events").json()}
+    assert {
+        "cost_snapshot_saved",
+        "pending_proposal_created",
+        "allocation_approved",
+        "evidence_uploaded",
+    } <= audit_actions
+
+    # Cross-group isolation and 404 checks
+    g2_token = _make_bearer_token(
+        sub=MEMBER_G2_LEADER_ID, group_id=GROUP_2_ID, role="leader"
+    )
+    g2_headers = {"Authorization": f"Bearer {g2_token}"}
+    assert (
+        client.post(
+            "/api/costing/snapshots",
+            json={**snap_payload, "orderId": ORDER_G1_GARMENTS_ID},
+            headers=g2_headers,
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/proposals",
+            json={**prop_payload, "orderId": ORDER_G1_GARMENTS_ID},
+            headers=g2_headers,
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/allocation/approve",
+            json={**alloc_payload, "orderId": ORDER_G1_GARMENTS_ID},
+            headers=g2_headers,
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/evidence",
+            json=ev_payload,
+            headers=g2_headers,
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/evidence",
+            json={**ev_payload, "orderId": ORDER_G2_FOOD_ID},
+            headers={**g2_headers, "Idempotency-Key": ev_idem_key},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/evidence",
+            json={**ev_payload, "orderId": "non-existent-order"},
+        ).status_code
+        == 404
+    )
+
+    # Demo reset clears new tables cleanly
+    reset_res = client.post("/api/demo/reset")
+    assert reset_res.status_code == 200
+    assert (
+        db._conn.execute("SELECT COUNT(*) FROM costing_snapshots").fetchone()[0] == 0
+    )
+    assert (
+        db._conn.execute("SELECT COUNT(*) FROM allocation_approvals").fetchone()[0] == 0
+    )
+    assert db._conn.execute("SELECT COUNT(*) FROM evidence_proofs").fetchone()[0] == 0
+
+
+def test_seeded_demo_data_parity_reconciliation() -> None:
+    from app.mocks.seed_data import ORDER_G1_CRAFTS_ID, ORDER_G1_FOOD_ID
+
+    client, db = _make_client()
+
+    # 1. ORD-2026-101 has 3 assignments (35 + 35 + 30 = 100), 3 matching work_logs, 100 accepted, and ₹7000 payout
+    assignments = client.get(f"/api/orders/{ORDER_G1_GARMENTS_ID}/assignments").json()
+    assert len(assignments) == 3
+    assert sorted(a["assignedQuantity"] for a in assignments) == [30, 35, 35]
+    assert sum(a["assignedQuantity"] for a in assignments) == 100
+
+    readiness = client.get(f"/api/orders/{ORDER_G1_GARMENTS_ID}/readiness").json()
+    assert readiness["orderedQuantity"] == 100
+    assert readiness["loggedQuantity"] == 100
+    assert readiness["inspectedQuantity"] == 100
+    assert readiness["acceptedQuantity"] == 100
+    assert readiness["pendingProductionQuantity"] == 0
+    assert readiness["dispatchReady"] is True
+
+    payouts = client.get(f"/api/orders/{ORDER_G1_GARMENTS_ID}/payouts").json()
+    assert payouts["totalNetPayout"] == "7000.00"
+    assert len(payouts["members"]) == 3
+
+    # 2. PROPOSAL_G1_GOLDEN_ID approvalsCount matches actual rows in approvals table
+    golden_prop = next(
+        p for p in client.get("/api/proposals").json() if p["id"] == PROPOSAL_G1_GOLDEN_ID
+    )
+    approval_rows_count = db._conn.execute(
+        """
+        SELECT COUNT(*)
+        FROM approvals a
+        JOIN approval_requests ar ON a.approval_request_id = ar.id
+        WHERE ar.proposal_id = ? AND a.decision = 'approved'
+        """,
+        (PROPOSAL_G1_GOLDEN_ID,),
+    ).fetchone()[0]
+    assert golden_prop["approvalsCount"] == approval_rows_count == 2
+
+    # 3. SEED_AGENT_EVENTS[1] matches quality_checks for ORD-2026-102 (90 accepted, 6 rework)
+    food_qc = client.get(f"/api/orders/{ORDER_G1_FOOD_ID}/quality-checks").json()
+    assert food_qc["readiness"]["acceptedQuantity"] == 90
+    assert food_qc["readiness"]["reworkQuantity"] == 6
+    assert food_qc["readiness"]["pendingInspectionQuantity"] == 8
+
+    events = client.get("/api/agents/events").json()
+    rework_evt = next(
+        e for e in events if e["id"] == "50000000-0000-4000-8000-000000000502"
+    )
+    assert rework_evt["metadata"]["accepted_quantity"] == 90
+    assert rework_evt["metadata"]["rework_quantity"] == 6
+    assert rework_evt["metadata"]["pending_inspection"] == 8
+
+    # 4. Initial material_stock lots are seeded across all 3 Group 1 orders
+    assert len(client.get(f"/api/orders/{ORDER_G1_GARMENTS_ID}/materials").json()) == 2
+    assert len(client.get(f"/api/orders/{ORDER_G1_FOOD_ID}/materials").json()) == 3
+    assert len(client.get(f"/api/orders/{ORDER_G1_CRAFTS_ID}/materials").json()) == 2
+
+    # Demo reset restores seeded material lots cleanly
+    assert client.post("/api/demo/reset").status_code == 200
+    assert len(client.get(f"/api/orders/{ORDER_G1_GARMENTS_ID}/materials").json()) == 2
+    assert len(client.get(f"/api/orders/{ORDER_G1_FOOD_ID}/materials").json()) == 3
+    assert len(client.get(f"/api/orders/{ORDER_G1_CRAFTS_ID}/materials").json()) == 2

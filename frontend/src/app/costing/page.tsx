@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Calculator,
@@ -27,7 +27,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { apiRequest, isMockModeEnabled } from "@/lib/api";
+import { apiClient, apiRequest, isMockModeEnabled } from "@/lib/api";
 import { COSTING_ALLOCATION_COPY } from "@/lib/costing-allocation-i18n";
 import {
   calculateCostEstimate,
@@ -44,6 +44,7 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { enqueueOfflineItem } from "@/lib/offline-queue";
 import { useRole } from "@/lib/role-context";
+import type { Order } from "@/types/api";
 
 interface SavedCostSnapshot {
   version: number;
@@ -54,6 +55,31 @@ interface SavedCostSnapshot {
   recommendedPrice: number;
   buyerOffer: number | null;
   status: string;
+}
+
+interface CostEstimateApiRecord {
+  id: string;
+  orderId: string;
+  version: number;
+  orderQuantity: number;
+  pricingMode: PricingMode;
+  targetPct: string;
+  totalMaterialCost: string;
+  totalLabourCost: string;
+  packagingCost: string;
+  transportCost: string;
+  utilitiesCost: string;
+  sharedOverheadCost: string;
+  wastageBufferCost: string;
+  totalCost: string;
+  costPerUnit: string;
+  minimumViablePrice: string;
+  recommendedPrice: string;
+  pricePerUnit: string;
+  expectedProfit: string;
+  buyerOffer: string | null;
+  buyerOfferAnalysis?: { status?: string } | null;
+  createdAt: string;
 }
 
 const EMPTY_PRESET: CostCalculatorInput = {
@@ -86,6 +112,8 @@ export default function CostingPage() {
 
   const [form, setForm] = useState<CostCalculatorInput>(GOLDEN_COST_PRESET);
   const [simulatedOffline, setSimulatedOffline] = useState(false);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [selectedOrderId, setSelectedOrderId] = useState<string>("");
   const [snapshots, setSnapshots] = useState<SavedCostSnapshot[]>([
     {
       version: 1,
@@ -100,6 +128,59 @@ export default function CostingPage() {
   ]);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [activeSlip, setActiveSlip] = useState<QuoteSlipData | null>(null);
+
+  useEffect(() => {
+    if (isMockModeEnabled()) return;
+    let active = true;
+    apiClient
+      .listOrders({ role, locale })
+      .then((fetchedOrders) => {
+        if (!active || fetchedOrders.length === 0) return;
+        setOrders(fetchedOrders);
+        setSelectedOrderId((prev) =>
+          prev && fetchedOrders.some((o) => o.id === prev) ? prev : fetchedOrders[0].id
+        );
+      })
+      .catch(() => {
+        // Keep seeded golden preset gracefully when backend is unreachable
+      });
+    return () => {
+      active = false;
+    };
+  }, [locale, role]);
+
+  useEffect(() => {
+    if (isMockModeEnabled() || !selectedOrderId) return;
+    let active = true;
+    const matchedOrder = orders.find((o) => o.id === selectedOrderId);
+    apiRequest<CostEstimateApiRecord[]>(
+      `/api/orders/${selectedOrderId}/cost-estimates`,
+      { method: "GET", role, locale }
+    )
+      .then((estimates) => {
+        if (!active || !Array.isArray(estimates) || estimates.length === 0) return;
+        const mapped: SavedCostSnapshot[] = estimates.map((est) => ({
+          version: est.version,
+          createdAt: new Date(est.createdAt).toLocaleTimeString(),
+          orderName: matchedOrder?.title ?? form.orderName,
+          orderQuantity: est.orderQuantity,
+          totalCost: Number(est.totalCost),
+          recommendedPrice: Number(est.recommendedPrice),
+          buyerOffer: est.buyerOffer !== null ? Number(est.buyerOffer) : null,
+          status:
+            typeof est.buyerOfferAnalysis?.status === "string"
+              ? est.buyerOfferAnalysis.status
+              : "no_offer",
+        }));
+        setSnapshots(mapped);
+      })
+      .catch(() => {
+        // Keep seeded/local snapshot history when backend is unreachable
+      });
+    return () => {
+      active = false;
+    };
+  }, [form.orderName, locale, orders, role, selectedOrderId]);
 
   const result = useMemo(() => calculateCostEstimate(form), [form]);
 
@@ -155,7 +236,11 @@ export default function CostingPage() {
       await enqueueOfflineItem({
         actionType: "cost_snapshot",
         endpoint: "/api/costing/snapshots",
-        payload: { ...snapshot, breakdown: result },
+        payload: {
+          ...(selectedOrderId ? { orderId: selectedOrderId } : {}),
+          ...snapshot,
+          breakdown: result,
+        },
       });
       setStatusMessage(`Snapshot v${nextVersion} saved offline — queued for sync.`);
       return;
@@ -164,7 +249,11 @@ export default function CostingPage() {
     if (!isMockModeEnabled()) {
       await apiRequest("/api/costing/snapshots", {
         method: "POST",
-        body: { ...snapshot, breakdown: result },
+        body: {
+          ...(selectedOrderId ? { orderId: selectedOrderId } : {}),
+          ...snapshot,
+          breakdown: result,
+        },
         role,
         locale,
       });
@@ -174,6 +263,7 @@ export default function CostingPage() {
 
   const handleCreateProposal = async () => {
     const payload = {
+      ...(selectedOrderId ? { orderId: selectedOrderId } : {}),
       type: "pricing_quote",
       orderName: form.orderName,
       orderQuantity: form.orderQuantity,
