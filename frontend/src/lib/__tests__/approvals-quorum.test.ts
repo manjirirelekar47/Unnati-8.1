@@ -5,10 +5,28 @@ import {
   calculateRequiredApprovals,
   evaluateQuorumLocally,
   parseApprovalSmsLocally,
+  resolveActiveMemberIdentity,
 } from "../approvals-quorum";
 import type { Proposal } from "../../types/api";
 
-describe("Approvals Quorum & SMS Reply Helpers", () => {
+describe("Approvals Quorum & Single-Member Voting Helpers", () => {
+  it("resolves only the active signed-in member identity without switching", () => {
+    const member = resolveActiveMemberIdentity({
+      role: "member",
+      demoAccountName: "Kavita Shinde (Demo Member)",
+    });
+    expect(member.memberId).toBe("22222222-2222-4222-8222-000000000002");
+    expect(member.displayName).toBe("Kavita Shinde (Demo Member)");
+    expect(member.canonicalRole).toBe("member");
+
+    const leaderFallback = resolveActiveMemberIdentity({
+      role: "leader",
+      demoAccountName: "",
+    });
+    expect(leaderFallback.memberId).toBe("22222222-2222-4222-8222-000000000001");
+    expect(leaderFallback.canonicalRole).toBe("leader");
+  });
+
   it("parses valid YES/NO replies and rejects empty or ambiguous text", () => {
     expect(parseApprovalSmsLocally("YES 1").decision).toBe("approved");
     expect(parseApprovalSmsLocally("  yes ").decision).toBe("approved");
@@ -82,7 +100,7 @@ describe("Approvals Quorum & SMS Reply Helpers", () => {
     for (const locale of ["en", "mr", "hi"] as const) {
       const sentence = buildApprovalListenSentence(sampleProposal, quorum, locale);
       expect(sentence.length).toBeGreaterThan(20);
-      expect(APPROVALS_COPY[locale].guardrailBannerTitle.length).toBeGreaterThan(0);
+      expect(APPROVALS_COPY[locale].votingAsLabel.length).toBeGreaterThan(0);
     }
   });
 });

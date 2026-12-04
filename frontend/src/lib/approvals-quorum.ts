@@ -27,28 +27,109 @@ export interface QuorumEvaluation {
   reason: string;
 }
 
-export interface SmsMemberOption {
-  id: string;
-  name: string;
-  phoneSuffix: string;
+export interface ActiveMemberIdentity {
+  memberId: string;
+  displayName: string;
+  canonicalRole: "leader" | "member" | "checker";
 }
 
-export const DEMO_SHG_MEMBERS: SmsMemberOption[] = [
-  { id: "member-01", name: "Sunita Jadhav", phoneSuffix: "••4101" },
-  { id: "member-02", name: "Kavita Pawar", phoneSuffix: "••4102" },
-  { id: "member-03", name: "Meena Shinde", phoneSuffix: "••4103" },
-  { id: "member-04", name: "Rekha More", phoneSuffix: "••4104" },
-  { id: "member-05", name: "Asha Kulkarni", phoneSuffix: "••4105" },
-  { id: "member-06", name: "Lata Deshmukh", phoneSuffix: "••4106" },
-  { id: "member-07", name: "Priya Patil", phoneSuffix: "••4107" },
-  { id: "member-08", name: "Savita Bhosale", phoneSuffix: "••4108" },
-  { id: "member-09", name: "Mangal Sawant", phoneSuffix: "••4109" },
-  { id: "member-10", name: "Usha Chavan", phoneSuffix: "••4110" },
-  { id: "member-11", name: "Nanda Gaikwad", phoneSuffix: "••4111" },
-  { id: "member-12", name: "Jyoti Kale", phoneSuffix: "••4112" },
-];
-
 export const DEFAULT_ELIGIBLE_MEMBERS = 12;
+
+const FALLBACK_ACTIVE_ACCOUNTS: Record<
+  "leader" | "member" | "checker",
+  ActiveMemberIdentity
+> = {
+  leader: {
+    memberId: "22222222-2222-4222-8222-000000000001",
+    displayName: "Sunita Deshmukh (Demo Leader)",
+    canonicalRole: "leader",
+  },
+  member: {
+    memberId: "22222222-2222-4222-8222-000000000002",
+    displayName: "Kavita Shinde (Demo Member)",
+    canonicalRole: "member",
+  },
+  checker: {
+    memberId: "22222222-2222-4222-8222-000000000003",
+    displayName: "Meena Kulkarni (Demo Checker)",
+    canonicalRole: "checker",
+  },
+};
+
+function normalizeRoleForIdentity(
+  rawRole: string | null | undefined
+): "leader" | "member" | "checker" {
+  const cleaned = (rawRole ?? "").trim().toLowerCase();
+  if (cleaned === "member") return "member";
+  if (cleaned === "checker" || cleaned === "quality_checker" || cleaned === "qc") {
+    return "checker";
+  }
+  return "leader";
+}
+
+function decodeJwtPayload(token: string | null | undefined): Record<string, unknown> | null {
+  if (!token || typeof token !== "string") return null;
+  const parts = token.trim().split(".");
+  if (parts.length !== 3 || !parts[1]) return null;
+  try {
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+    const json =
+      typeof atob === "function"
+        ? atob(padded)
+        : Buffer.from(padded, "base64").toString("utf-8");
+    const parsed = JSON.parse(json);
+    return typeof parsed === "object" && parsed !== null
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function resolveActiveMemberIdentity(params: {
+  role?: string | null;
+  demoAccountName?: string | null;
+  authToken?: string | null;
+  demoAccounts?: Array<{
+    memberId: string;
+    role: string;
+    displayName: string;
+  }>;
+}): ActiveMemberIdentity {
+  const canonicalRole = normalizeRoleForIdentity(params.role);
+
+  const claims = decodeJwtPayload(params.authToken);
+  if (claims && typeof claims.sub === "string" && claims.sub.trim()) {
+    const claimName =
+      (typeof claims.name === "string" && claims.name.trim()) ||
+      (typeof claims.displayName === "string" && claims.displayName.trim()) ||
+      params.demoAccountName?.trim() ||
+      FALLBACK_ACTIVE_ACCOUNTS[canonicalRole].displayName;
+    return {
+      memberId: claims.sub.trim(),
+      displayName: claimName,
+      canonicalRole: normalizeRoleForIdentity(
+        typeof claims.role === "string" ? claims.role : canonicalRole
+      ),
+    };
+  }
+
+  const matchedDemo = params.demoAccounts?.find(
+    (acc) => normalizeRoleForIdentity(acc.role) === canonicalRole
+  );
+  const fallback = FALLBACK_ACTIVE_ACCOUNTS[canonicalRole];
+  const resolvedName =
+    (params.demoAccountName && params.demoAccountName.trim()) ||
+    matchedDemo?.displayName ||
+    fallback.displayName;
+
+  return {
+    memberId: matchedDemo?.memberId || fallback.memberId,
+    displayName: resolvedName,
+    canonicalRole,
+  };
+}
 
 export function parseApprovalSmsLocally(
   replyText: string | null | undefined,
@@ -243,7 +324,7 @@ export function buildApprovalListenSentence(
     ? "This approval window has expired, and silence never counts as consent."
     : quorum.isApproved
     ? `Quorum is complete with ${quorum.yesCount} of ${quorum.requiredApprovals} approvals.`
-    : `${quorum.requiredApprovals} of ${quorum.totalEligibleMembers} members are needed for majority approval. ${quorum.yesCount} have replied YES so far. Reply YES 1 to approve or NO 2 to reject.`;
+    : `${quorum.requiredApprovals} of ${quorum.totalEligibleMembers} members are needed for majority approval. ${quorum.yesCount} have replied YES so far. Tap Approve (YES 1) or Reject (NO 2).`;
   return `Proposal: ${proposal.title} for ${proposal.orderName}.${amountPart} ${statusPart}`;
 }
 
@@ -268,15 +349,19 @@ export interface ApprovalsConsoleCopy {
   listenButton: string;
   stopListeningButton: string;
   ttsUnavailable: string;
-  simulatorTitle: string;
-  simulatorSubtitle: string;
-  selectMemberLabel: string;
-  quickButtonsLabel: string;
+  decisionTitle: string;
+  decisionSubtitle: string;
+  votingAsLabel: string;
+  approveButton: string;
+  rejectButton: string;
+  alreadyVotedBadge: string;
+  smsHelperToggle: string;
+  smsHelperHint: string;
   smsInputLabel: string;
   smsInputPlaceholder: string;
   sendSmsButton: string;
-  ledgerTitle: string;
-  emptyLedger: string;
+  myVoteStatusTitle: string;
+  notVotedYet: string;
   statusLabels: Record<ProposalStatus, string>;
   typeLabels: Record<string, string>;
   duplicateMemberError: string;
@@ -287,17 +372,17 @@ export interface ApprovalsConsoleCopy {
 
 export const APPROVALS_COPY: Record<Locale, ApprovalsConsoleCopy> = {
   en: {
-    eyebrow: "Group Consent & SMS Voting • Screen 2",
+    eyebrow: "Group Consent & Member Voting • Screen 2",
     title: "Group Approvals Console",
     subtitle:
-      "Every quote, work plan, and payout needs explicit majority consent. Members without smartphones can vote by simple SMS replies.",
+      "Every quote, work plan, and payout needs explicit majority consent. Review the plain-language summary and cast your own vote.",
     guardrailBannerTitle: "Core Guardrail: Silence Never Counts as Consent",
     guardrailBannerBody:
-      "Non-replies, unclear text, and expired windows never auto-approve. Explicit YES 1 / 1 replies must reach the majority threshold before the deadline.",
+      "Non-replies, unclear text, and expired windows never auto-approve. Explicit approvals must reach the majority threshold before the deadline.",
     rules: [
       {
         title: "Silence Is Never Consent",
-        subtitle: "Unanswered messages stay pending and never count toward approval.",
+        subtitle: "Unanswered requests stay pending and never count toward approval.",
       },
       {
         title: "Strict >50% Majority",
@@ -322,16 +407,21 @@ export const APPROVALS_COPY: Record<Locale, ApprovalsConsoleCopy> = {
     listenButton: "Listen (Read Proposal Aloud)",
     stopListeningButton: "Stop Reading",
     ttsUnavailable: "Browser speech synthesis is unavailable here — read the summary above.",
-    simulatorTitle: "Interactive SMS Reply Simulator",
-    simulatorSubtitle:
-      "Test how feature-phone members reply YES 1, NO 2, or 1 / 2 without needing the app.",
-    selectMemberLabel: "Replying SHG Member",
-    quickButtonsLabel: "1-Tap SMS Keypad Replies",
-    smsInputLabel: "Or Type Any SMS Reply (try 'yes', 'NO 2', or 'maybe')",
-    smsInputPlaceholder: "e.g. YES 1, yes, 1, NO 2, no, 2…",
-    sendSmsButton: "Send Simulated SMS",
-    ledgerTitle: "Recorded SMS & App Votes",
-    emptyLedger: "No simulated replies sent in this session yet. Send a reply above to see live quorum updates.",
+    decisionTitle: "Your Decision",
+    decisionSubtitle:
+      "You can vote once per proposal on your own behalf. No member can vote for someone else.",
+    votingAsLabel: "Voting as",
+    approveButton: "Approve (YES 1)",
+    rejectButton: "Reject (NO 2)",
+    alreadyVotedBadge: "Your vote is recorded",
+    smsHelperToggle: "SMS / Keypad Code Helper (for feature phones)",
+    smsHelperHint:
+      "Members on basic phones can reply YES 1, yes, or 1 to approve, or NO 2, no, or 2 to reject.",
+    smsInputLabel: "Enter SMS / Keypad Reply",
+    smsInputPlaceholder: "e.g. YES 1, 1, NO 2, 2…",
+    sendSmsButton: "Submit SMS Code",
+    myVoteStatusTitle: "Your Recorded Vote Status",
+    notVotedYet: "You have not voted on this proposal yet — silence does not count as approval.",
     statusLabels: {
       pending: "Pending Quorum",
       approved: "Approved by Quorum",
@@ -346,22 +436,22 @@ export const APPROVALS_COPY: Record<Locale, ApprovalsConsoleCopy> = {
       quality_rework: "Quality Rework",
       rescue_plan: "Rescue Plan",
     },
-    duplicateMemberError: "This member has already voted on the selected proposal.",
+    duplicateMemberError: "Your vote has already been recorded for this proposal.",
     expiredBlockNotice:
       "This approval window has expired. Expired requests never auto-approve or accept late votes.",
     invalidSmsNotice:
-      "Unrecognized or empty reply — it was recorded as invalid and did NOT count as approval.",
+      "Unrecognized or empty reply — it was ignored and did NOT count as approval.",
     offlineQueuedNotice:
-      "Offline mode active: SMS vote saved to OfflineQueueBanner and will sync via Idempotency-Key.",
+      "Offline mode active: your vote was saved to OfflineQueueBanner and will sync via Idempotency-Key.",
   },
   mr: {
-    eyebrow: "गट संमती आणि SMS मतदान • स्क्रीन २",
+    eyebrow: "गट संमती आणि सदस्य मतदान • स्क्रीन २",
     title: "गट मंजुरी केंद्र",
     subtitle:
-      "प्रत्येक दर, काम वाटप आणि मोबदल्यासाठी स्पष्ट बहुमत आवश्यक आहे. साधा फोन असलेल्या सदस्यांनाही SMS द्वारे मत देता येते.",
+      "प्रत्येक दर, काम वाटप आणि मोबदल्यासाठी स्पष्ट बहुमत आवश्यक आहे. सोपा सारांश वाचून किंवा ऐकून स्वतःचे मत नोंदवा.",
     guardrailBannerTitle: "मुख्य नियम: शांत राहणे म्हणजे संमती नाही",
     guardrailBannerBody:
-      "उत्तर न देणे, अस्पष्ट मजकूर किंवा मुदत संपलेला प्रस्ताव कधीही आपोआप मंजूर होत नाही. मुदतीपूर्वी स्पष्ट YES 1 / 1 मते बहुमतापर्यंत पोहोचणे आवश्यक आहे.",
+      "उत्तर न देणे, अस्पष्ट मजकूर किंवा मुदत संपलेला प्रस्ताव कधीही आपोआप मंजूर होत नाही. मुदतीपूर्वी स्पष्ट होकार बहुमतापर्यंत पोहोचणे आवश्यक आहे.",
     rules: [
       {
         title: "शांतता म्हणजे होकार नाही",
@@ -390,16 +480,21 @@ export const APPROVALS_COPY: Record<Locale, ApprovalsConsoleCopy> = {
     listenButton: "ऐका (प्रस्ताव वाचून दाखवा)",
     stopListeningButton: "वाचणे थांबवा",
     ttsUnavailable: "या ब्राउझरमध्ये आवाज वाचन उपलब्ध नाही — कृपया वरील सारांश वाचा.",
-    simulatorTitle: "SMS उत्तर सिम्युलेटर",
-    simulatorSubtitle:
-      "स्मार्टफोन नसलेले सदस्य YES 1, NO 2 किंवा 1 / 2 पाठवून कसे मत देतात ते पहा.",
-    selectMemberLabel: "उत्तर देणारी सदस्य",
-    quickButtonsLabel: "१-टॅप SMS कीपॅड उत्तरे",
-    smsInputLabel: "किंवा कोणताही SMS मजकूर लिहा (उदा. 'yes', 'NO 2', 'maybe')",
-    smsInputPlaceholder: "उदा. YES 1, yes, 1, NO 2…",
-    sendSmsButton: "SMS उत्तर पाठवा",
-    ledgerTitle: "नोंदवलेली SMS व अॅप मते",
-    emptyLedger: "या सत्रात अद्याप SMS उत्तर पाठवलेले नाही. थेट प्रगती पाहण्यासाठी वर मत पाठवा.",
+    decisionTitle: "तुमचा निर्णय",
+    decisionSubtitle:
+      "तुम्ही फक्त तुमच्या स्वतःच्या नावाने प्रत्येक प्रस्तावावर एकदाच मत देऊ शकता.",
+    votingAsLabel: "मतदार",
+    approveButton: "मंजूर करा (YES 1)",
+    rejectButton: "नकार द्या (NO 2)",
+    alreadyVotedBadge: "तुमचे मत नोंदवले आहे",
+    smsHelperToggle: "SMS / कीपॅड कोड मदत (साध्या फोनसाठी)",
+    smsHelperHint:
+      "साध्या फोनवरून मंजुरीसाठी YES 1, yes किंवा 1, आणि नकारासाठी NO 2, no किंवा 2 पाठवता येते.",
+    smsInputLabel: "SMS / कीपॅड उत्तर लिहा",
+    smsInputPlaceholder: "उदा. YES 1, 1, NO 2, 2…",
+    sendSmsButton: "SMS कोड पाठवा",
+    myVoteStatusTitle: "तुमची नोंदवलेली मत स्थिती",
+    notVotedYet: "तुम्ही अद्याप या प्रस्तावावर मत दिलेले नाही — शांतता म्हणजे संमती नाही.",
     statusLabels: {
       pending: "मंजुरी प्रतीक्षेत",
       approved: "बहुमताने मंजूर",
@@ -414,22 +509,22 @@ export const APPROVALS_COPY: Record<Locale, ApprovalsConsoleCopy> = {
       quality_rework: "दुरुस्ती योजना",
       rescue_plan: "मदत योजना",
     },
-    duplicateMemberError: "या सदस्याने या प्रस्तावावर आधीच मत दिले आहे.",
+    duplicateMemberError: "तुमचे मत या प्रस्तावावर आधीच नोंदवले गेले आहे.",
     expiredBlockNotice:
       "या प्रस्तावाची मुदत संपली आहे. मुदत संपलेले प्रस्ताव कधीही आपोआप मंजूर होत नाहीत.",
     invalidSmsNotice:
-      "अस्पष्ट किंवा रिकामा मजकूर — हा अमान्य म्हणून नोंदवला गेला आणि संमती मानला नाही.",
+      "अस्पष्ट किंवा रिकामा मजकूर — हा अमान्य म्हणून वगळला गेला आणि संमती मानला नाही.",
     offlineQueuedNotice:
-      "ऑफलाइन मोड सुरू आहे: SMS मत रांगेत जतन झाले असून इंटरनेट आल्यावर सिंक होईल.",
+      "ऑफलाइन मोड सुरू आहे: तुमचे मत रांगेत जतन झाले असून इंटरनेट आल्यावर सिंक होईल.",
   },
   hi: {
-    eyebrow: "समूह सहमति और SMS मतदान • स्क्रीन 2",
+    eyebrow: "समूह सहमति और सदस्य मतदान • स्क्रीन 2",
     title: "समूह स्वीकृति कंसोल",
     subtitle:
-      "हर कीमत, कार्य बंटवारे और भुगतान के लिए स्पष्ट बहुमत जरूरी है। बिना स्मार्टफोन वाले सदस्य भी SMS भेजकर वोट दे सकते हैं।",
+      "हर कीमत, कार्य बंटवारे और भुगतान के लिए स्पष्ट बहुमत जरूरी है। सरल सारांश पढ़कर या सुनकर अपना वोट दें।",
     guardrailBannerTitle: "मुख्य नियम: चुप्पी को कभी सहमति नहीं माना जाता",
     guardrailBannerBody:
-      "जवाब न देना, अस्पष्ट संदेश या समय-सीमा समाप्त होना कभी अपने आप मंजूरी नहीं बनता। समय से पहले स्पष्ट YES 1 / 1 वोट बहुमत तक पहुंचना जरूरी है।",
+      "जवाब न देना, अस्पष्ट संदेश या समय-सीमा समाप्त होना कभी अपने आप मंजूरी नहीं बनता। समय से पहले स्पष्ट हाँ वोट बहुमत तक पहुंचना जरूरी है।",
     rules: [
       {
         title: "चुप्पी सहमति नहीं है",
@@ -458,16 +553,21 @@ export const APPROVALS_COPY: Record<Locale, ApprovalsConsoleCopy> = {
     listenButton: "सुनें (प्रस्ताव पढ़कर सुनाएं)",
     stopListeningButton: "पढ़ना रोकें",
     ttsUnavailable: "इस ब्राउज़र में स्पीच सिंथेसिस उपलब्ध नहीं है — ऊपर लिखा सारांश पढ़ें।",
-    simulatorTitle: "इंटरैक्टिव SMS उत्तर सिम्युलेटर",
-    simulatorSubtitle:
-      "देखें कि बिना स्मार्टफोन वाले सदस्य YES 1, NO 2 या 1 / 2 भेजकर कैसे वोट देते हैं।",
-    selectMemberLabel: "उत्तर देने वाली सदस्य",
-    quickButtonsLabel: "1-टैप SMS कीपैड उत्तर",
-    smsInputLabel: "या कोई भी SMS संदेश लिखें (जैसे 'yes', 'NO 2', 'maybe')",
-    smsInputPlaceholder: "जैसे YES 1, yes, 1, NO 2…",
-    sendSmsButton: "सिम्युलेटेड SMS भेजें",
-    ledgerTitle: "दर्ज किए गए SMS और ऐप वोट",
-    emptyLedger: "इस सत्र में अभी कोई SMS उत्तर नहीं भेजा गया है। लाइव प्रगति देखने के लिए ऊपर वोट भेजें।",
+    decisionTitle: "आपका निर्णय",
+    decisionSubtitle:
+      "आप केवल अपने नाम से हर प्रस्ताव पर एक बार वोट दे सकती हैं। किसी और की ओर से वोट नहीं दिया जा सकता।",
+    votingAsLabel: "मतदाता",
+    approveButton: "मंजूर करें (YES 1)",
+    rejectButton: "अस्वीकार करें (NO 2)",
+    alreadyVotedBadge: "आपका वोट दर्ज हो चुका है",
+    smsHelperToggle: "SMS / कीपैड कोड सहायता (साधारण फोन के लिए)",
+    smsHelperHint:
+      "साधारण फोन से मंजूरी के लिए YES 1, yes या 1 और अस्वीकृति के लिए NO 2, no या 2 भेजा जा सकता है।",
+    smsInputLabel: "SMS / कीपैड उत्तर लिखें",
+    smsInputPlaceholder: "जैसे YES 1, 1, NO 2, 2…",
+    sendSmsButton: "SMS कोड भेजें",
+    myVoteStatusTitle: "आपके दर्ज वोट की स्थिति",
+    notVotedYet: "आपने अभी इस प्रस्ताव पर वोट नहीं दिया है — चुप्पी को सहमति नहीं माना जाता।",
     statusLabels: {
       pending: "बहुमत प्रतीक्षारत",
       approved: "बहुमत से मंजूर",
@@ -482,12 +582,12 @@ export const APPROVALS_COPY: Record<Locale, ApprovalsConsoleCopy> = {
       quality_rework: "गुणवत्ता सुधार",
       rescue_plan: "बचाव योजना",
     },
-    duplicateMemberError: "इस सदस्य ने इस प्रस्ताव पर पहले ही वोट दे दिया है।",
+    duplicateMemberError: "इस प्रस्ताव पर आपका वोट पहले ही दर्ज हो चुका है।",
     expiredBlockNotice:
       "इस प्रस्ताव की समय-सीमा समाप्त हो गई है। समाप्त प्रस्ताव कभी अपने आप मंजूर नहीं होते।",
     invalidSmsNotice:
-      "अस्पष्ट या खाली संदेश — इसे अमान्य दर्ज किया गया और मंजूरी नहीं माना गया।",
+      "अस्पष्ट या खाली संदेश — इसे अमान्य मानकर अनदेखा किया गया और मंजूरी नहीं गिना गया।",
     offlineQueuedNotice:
-      "ऑफ़लाइन मोड सक्रिय: SMS वोट कतार में सहेजा गया है और ऑनलाइन होने पर सिंक होगा।",
+      "ऑफ़लाइन मोड सक्रिय: आपका वोट कतार में सहेजा गया है और ऑनलाइन होने पर सिंक होगा।",
   },
 };
