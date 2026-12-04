@@ -1217,3 +1217,58 @@ def test_seeded_demo_data_parity_reconciliation() -> None:
     assert len(client.get(f"/api/orders/{ORDER_G1_GARMENTS_ID}/materials").json()) == 2
     assert len(client.get(f"/api/orders/{ORDER_G1_FOOD_ID}/materials").json()) == 3
     assert len(client.get(f"/api/orders/{ORDER_G1_CRAFTS_ID}/materials").json()) == 2
+
+
+def test_neural_tts_endpoint_uses_edge_tts_and_sanitizes_marathi_codes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import sys
+    import types
+
+    calls: list[tuple[str, str]] = []
+
+    class FakeCommunicate:
+        def __init__(self, text: str, voice: str) -> None:
+            calls.append((text, voice))
+
+        async def stream(self):
+            yield {"type": "WordBoundary", "offset": 0}
+            yield {"type": "audio", "data": b"ID3-MP3-"}
+            yield {"type": "audio", "data": b"AUDIO-BYTES"}
+
+    fake_edge_tts = types.SimpleNamespace(Communicate=FakeCommunicate)
+    monkeypatch.setitem(sys.modules, "edge_tts", fake_edge_tts)
+
+    client, _ = _make_client()
+
+    mr_res = client.post(
+        "/api/tts",
+        json={
+            "text": "ORD-2026-101 साठी २५ कापडी पिशव्या नोंदवल्या आहेत.",
+            "lang": "mr-IN",
+        },
+    )
+    assert mr_res.status_code == 200
+    assert mr_res.headers["content-type"].startswith("audio/mpeg")
+    assert mr_res.content == b"ID3-MP3-AUDIO-BYTES"
+    assert calls[-1] == (
+        "ऑर्डर १०१ साठी २५ कापडी पिशव्या नोंदवल्या आहेत.",
+        "mr-IN-AarohiNeural",
+    )
+
+    hi_res = client.post(
+        "/api/tts",
+        json={"text": "ORD-2026-102 के लिए 15 जार दर्ज किए गए।", "lang": "hi-IN"},
+    )
+    assert hi_res.status_code == 200
+    assert calls[-1][1] == "hi-IN-SwaraNeural"
+
+    en_res = client.post(
+        "/api/tts",
+        json={"text": "Recorded 20 cotton bags.", "lang": "en-IN"},
+    )
+    assert en_res.status_code == 200
+    assert calls[-1][1] == "en-IN-NeerjaNeural"
+
+    empty_res = client.post("/api/tts", json={"text": "   ", "lang": "mr-IN"})
+    assert empty_res.status_code == 400

@@ -42,10 +42,11 @@ import {
   type ApprovalDecision,
 } from "@/lib/approvals-quorum";
 import { formatInrAmount, formatShortDate } from "@/lib/format";
-import { LOCALE_OPTIONS, type Locale, useI18n } from "@/lib/i18n";
+import { LOCALE_OPTIONS, useI18n } from "@/lib/i18n";
 import { MOCK_PROPOSALS } from "@/lib/mock-data";
 import { buildIdempotencyKey, enqueueOfflineItem } from "@/lib/offline-queue";
 import { useRole } from "@/lib/role-context";
+import { playTtsReadback, stopTtsPlayback } from "@/lib/tts";
 import type { Proposal, ProposalStatus } from "@/types/api";
 
 interface ProposalVoteState {
@@ -88,12 +89,6 @@ interface DemoAccountItem {
   role: string;
   displayName: string;
 }
-
-const VOICE_LOCALE_MAP: Record<Locale, string> = {
-  mr: "mr-IN",
-  hi: "hi-IN",
-  en: "en-IN",
-};
 
 const STATUS_BADGE_CLASS: Record<ProposalStatus, string> = {
   pending: "border-[#E2C98A] bg-[#FBF2DB] text-[#7D510D]",
@@ -173,9 +168,7 @@ export default function ApprovalsPage() {
 
   useEffect(() => {
     return () => {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
+      stopTtsPlayback();
     };
   }, []);
 
@@ -347,46 +340,23 @@ export default function ApprovalsPage() {
 
   const handleSpeakSummary = () => {
     setTtsNotice(null);
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      setTtsNotice(copy.ttsUnavailable);
-      return;
-    }
-
-    const synth = window.speechSynthesis;
     if (speaking) {
-      synth.cancel();
+      stopTtsPlayback();
       setSpeaking(false);
       return;
     }
 
-    try {
-      synth.cancel();
-      const utterance = new SpeechSynthesisUtterance(listenSentence);
-      const targetLang = VOICE_LOCALE_MAP[locale];
-      utterance.lang = targetLang;
-      utterance.rate = 0.95;
-
-      const voices = synth.getVoices();
-      const match =
-        voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase()) ??
-        voices.find((v) => v.lang.toLowerCase().startsWith(locale));
-      if (match) {
-        utterance.voice = match;
-      }
-
-      utterance.onstart = () => setSpeaking(true);
-      utterance.onend = () => setSpeaking(false);
-      utterance.onerror = () => {
+    void playTtsReadback({
+      text: listenSentence,
+      locale,
+      offline: effectiveOffline,
+      onStart: () => setSpeaking(true),
+      onEnd: () => setSpeaking(false),
+      onUnsupported: () => {
         setSpeaking(false);
         setTtsNotice(copy.ttsUnavailable);
-      };
-
-      setSpeaking(true);
-      synth.speak(utterance);
-    } catch {
-      setSpeaking(false);
-      setTtsNotice(copy.ttsUnavailable);
-    }
+      },
+    });
   };
 
   const handleCastOwnVote = async (rawReply: string) => {
