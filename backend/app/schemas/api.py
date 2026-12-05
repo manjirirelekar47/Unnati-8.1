@@ -1216,6 +1216,35 @@ class AuthSessionResponse(BaseModel):
     displayName: str
 
 
+class OtpSendRequest(BaseModel):
+    mobileNumber: str = Field(..., min_length=10, max_length=24)
+    role: Literal["leader", "member", "checker", "quality_checker"] = "leader"
+    memberId: str | None = None
+
+
+class OtpSendResponse(BaseModel):
+    challengeId: str
+    maskedMobile: str
+    provider: str
+    expiresInSeconds: int = 300
+    cooldownSeconds: int = 30
+    devOtp: str | None = None
+
+
+class OtpVerifyRequest(BaseModel):
+    challengeId: str = Field(..., min_length=1)
+    mobileNumber: str = Field(..., min_length=10, max_length=24)
+    otp: str = Field(..., min_length=4, max_length=8)
+
+    @field_validator("otp", mode="before")
+    @classmethod
+    def _clean_otp(cls, v: Any) -> str:
+        digits = "".join(ch for ch in str(v or "") if ch.isdigit())
+        if len(digits) != 6:
+            raise ValueError("Please enter the 6-digit OTP sent to your mobile.")
+        return digits
+
+
 class BuyerPaymentConfirmInput(BaseModel):
     paymentRef: str = Field(default="", max_length=120)
     payerName: str = Field(default="", max_length=120)

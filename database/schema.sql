@@ -416,9 +416,24 @@ CREATE TABLE IF NOT EXISTS evidence_proofs (
     created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS otp_challenges (
+    id TEXT PRIMARY KEY,
+    mobile_e164 TEXT NOT NULL,
+    otp_hash TEXT NOT NULL,
+    role TEXT NOT NULL,
+    member_id TEXT,
+    provider TEXT NOT NULL DEFAULT 'mock',
+    external_sid TEXT,
+    expires_at TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    consumed INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_orders_group_id ON orders (group_id);
 CREATE INDEX IF NOT EXISTS idx_proposals_group_id ON proposals (group_id);
 CREATE INDEX IF NOT EXISTS idx_work_logs_group_order ON work_logs (group_id, order_id);
 CREATE INDEX IF NOT EXISTS idx_payout_items_group_order ON payout_items (group_id, order_id);
 CREATE INDEX IF NOT EXISTS idx_audit_events_group_id ON audit_events (group_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_agent_events_group_id ON agent_events (group_id, timestamp);
+CREATE INDEX IF NOT EXISTS idx_otp_challenges_mobile ON otp_challenges (mobile_e164, created_at);

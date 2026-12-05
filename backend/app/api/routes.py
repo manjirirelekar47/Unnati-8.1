@@ -37,6 +37,7 @@ from app.core.auth import (
     verify_buyer_payment_token,
 )
 from app.core.config import get_settings
+from app.core.sms import SmsDeliveryError
 from app.db.database import (
     CrossGroupAccessError,
     DomainValidationError,
@@ -98,6 +99,9 @@ from app.schemas.api import (
     OrderPayoutSummary,
     OrderReadiness,
     OrderRiskResponse,
+    OtpSendRequest,
+    OtpSendResponse,
+    OtpVerifyRequest,
     Proposal,
     ProposalDecisionInput,
     QualityCheckCreateInput,
@@ -253,16 +257,17 @@ def list_demo_accounts() -> DemoAccountsResponse:
     )
 
 
-@router.post("/auth/session", response_model=AuthSessionResponse, tags=["auth"])
-def create_auth_session(
-    payload: AuthSessionInput,
-    db: UnnatiDatabase = Depends(get_db),
+def _issue_auth_session(
+    *,
+    role: str,
+    member_id_override: str | None,
+    db: UnnatiDatabase,
 ) -> AuthSessionResponse:
-    role_norm = normalize_role(payload.role)
+    role_norm = normalize_role(role)
     member_id, display_name = DEMO_ACCOUNTS[role_norm]
 
-    if payload.memberId and payload.memberId.strip():
-        requested_id = payload.memberId.strip()
+    if member_id_override and member_id_override.strip():
+        requested_id = member_id_override.strip()
         demo_match = next(
             ((mid, dname) for mid, dname in DEMO_ACCOUNTS.values() if mid == requested_id),
             None,
@@ -294,6 +299,65 @@ def create_auth_session(
         groupId=DEMO_GROUP_ID,
         role=role_norm,
         displayName=display_name,
+    )
+
+
+@router.post("/auth/session", response_model=AuthSessionResponse, tags=["auth"])
+def create_auth_session(
+    payload: AuthSessionInput,
+    db: UnnatiDatabase = Depends(get_db),
+) -> AuthSessionResponse:
+    return _issue_auth_session(
+        role=payload.role,
+        member_id_override=payload.memberId,
+        db=db,
+    )
+
+
+@router.post("/auth/otp/send", response_model=OtpSendResponse, tags=["auth"])
+def send_login_otp(
+    payload: OtpSendRequest,
+    db: UnnatiDatabase = Depends(get_db),
+) -> OtpSendResponse:
+    try:
+        res = db.create_otp_challenge(
+            mobile_number=payload.mobileNumber,
+            role=payload.role,
+            member_id=payload.memberId,
+        )
+        return OtpSendResponse(**res)
+    except (DomainValidationError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    except SmsDeliveryError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(exc),
+        ) from exc
+
+
+@router.post("/auth/otp/verify", response_model=AuthSessionResponse, tags=["auth"])
+def verify_login_otp(
+    payload: OtpVerifyRequest,
+    db: UnnatiDatabase = Depends(get_db),
+) -> AuthSessionResponse:
+    try:
+        role_val, member_id_val = db.verify_otp_challenge(
+            challenge_id=payload.challengeId,
+            mobile_number=payload.mobileNumber,
+            otp_code=payload.otp,
+        )
+    except (DomainValidationError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    return _issue_auth_session(
+        role=role_val,
+        member_id_override=member_id_val,
+        db=db,
     )
 
 

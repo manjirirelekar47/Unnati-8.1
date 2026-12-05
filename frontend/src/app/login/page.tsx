@@ -96,6 +96,12 @@ export default function DemoLoginPage() {
     (isHydrated && pageHydrated ? normalizeRoleKey(role) : "leader");
   const mobileInputRef = useRef<HTMLInputElement>(null);
   const [mobileNumber, setMobileNumber] = useState("");
+  const [otpChallengeId, setOtpChallengeId] = useState<string | null>(null);
+  const [otpMaskedMobile, setOtpMaskedMobile] = useState<string>("");
+  const [otpCode, setOtpCode] = useState("");
+  const [otpDevHint, setOtpDevHint] = useState<string | null>(null);
+  const [otpCooldown, setOtpCooldown] = useState(0);
+  const [isSendingOtp, setIsSendingOtp] = useState(false);
   const [accounts, setAccounts] =
     useState<DemoAccountSummary[]>(FALLBACK_ACCOUNTS);
   const [isRedirecting, setIsRedirecting] = useState(false);
@@ -140,27 +146,83 @@ export default function DemoLoginPage() {
     return map;
   }, [accounts]);
 
-  const handleContinue = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    if (isRedirecting) return;
-    setLoginError(null);
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setOtpCooldown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [otpCooldown]);
 
+  const handleSendOtp = async () => {
     const trimmedMobile = mobileNumber.trim();
+    if (!trimmedMobile || isSendingOtp || isRedirecting) return;
+    setLoginError(null);
     if (!isValidOptionalIndianMobile(trimmedMobile)) {
       setLoginError(copy.invalidMobileError);
       mobileInputRef.current?.focus();
       return;
     }
-
-    setIsRedirecting(true);
-
+    setIsSendingOtp(true);
     const matchedAccount = accountByRole.get(selectedRole);
     try {
-      const session = await apiClient.createAuthSession({
+      const res = await apiClient.sendLoginOtp({
+        mobileNumber: trimmedMobile,
         role: selectedRole,
         memberId: matchedAccount?.memberId,
-        mobileNumber: trimmedMobile || undefined,
       });
+      setOtpChallengeId(res.challengeId);
+      setOtpMaskedMobile(res.maskedMobile);
+      setOtpDevHint(res.devOtp ?? null);
+      setOtpCooldown(res.cooldownSeconds || 30);
+      setOtpCode("");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      if (/10-digit|mobile/i.test(msg)) {
+        setLoginError(copy.invalidMobileError);
+        mobileInputRef.current?.focus();
+      } else {
+        setLoginError(
+          msg ||
+            (locale === "mr"
+              ? "SMS OTP पाठवता आला नाही. कृपया मोबाईल नंबर तपासा."
+              : locale === "hi"
+              ? "SMS OTP भेजा नहीं जा सका। कृपया मोबाइल नंबर जांचें।"
+              : "Could not send SMS OTP. Please check your mobile number.")
+        );
+      }
+    } finally {
+      setIsSendingOtp(false);
+    }
+  };
+
+  const handleContinue = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (isRedirecting || isSendingOtp) return;
+    setLoginError(null);
+
+    const trimmedMobile = mobileNumber.trim();
+    if (trimmedMobile && !otpChallengeId) {
+      await handleSendOtp();
+      return;
+    }
+
+    setIsRedirecting(true);
+    const matchedAccount = accountByRole.get(selectedRole);
+    try {
+      const session =
+        trimmedMobile && otpChallengeId
+          ? await apiClient.verifyLoginOtp({
+              challengeId: otpChallengeId,
+              mobileNumber: trimmedMobile,
+              otp: otpCode,
+              role: selectedRole,
+              memberId: matchedAccount?.memberId,
+            })
+          : await apiClient.createAuthSession({
+              role: selectedRole,
+              memberId: matchedAccount?.memberId,
+            });
       loginWithRole(session.role, session.displayName);
 
       if (typeof window !== "undefined" && trimmedMobile) {
@@ -199,6 +261,10 @@ export default function DemoLoginPage() {
     try {
       await apiClient.resetDemoData({ role: selectedRole, locale });
       setMobileNumber("");
+      setOtpChallengeId(null);
+      setOtpCode("");
+      setOtpDevHint(null);
+      setOtpCooldown(0);
       const refreshed = await apiClient.getDemoAccounts().catch(() => null);
       if (refreshed?.accounts?.length) {
         setAccounts(
@@ -560,8 +626,8 @@ export default function DemoLoginPage() {
                   </div>
                 </div>
 
-                {/* Optional Mobile Number Input */}
-                <div className="space-y-1">
+                {/* Mobile Number Input & SMS OTP Verification */}
+                <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="login-mobile-input"
@@ -592,6 +658,7 @@ export default function DemoLoginPage() {
                       type="tel"
                       inputMode="tel"
                       autoComplete="tel"
+                      disabled={Boolean(otpChallengeId)}
                       aria-invalid={Boolean(loginError)}
                       aria-describedby={loginError ? "login-mobile-error" : undefined}
                       value={mobileNumber}
@@ -600,9 +667,76 @@ export default function DemoLoginPage() {
                         if (loginError) setLoginError(null);
                       }}
                       placeholder={copy.mobilePlaceholder}
-                      className="h-full w-full bg-transparent text-sm text-ink-plum placeholder:text-muted-foreground focus:outline-none"
+                      className="h-full w-full bg-transparent text-sm text-ink-plum placeholder:text-muted-foreground focus:outline-none disabled:opacity-70"
                     />
                   </div>
+
+                  {otpChallengeId && (
+                    <div className="space-y-2 rounded-xl border border-border-warm bg-canvas-peach/45 p-3">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-medium text-ink-plum">
+                          {copy.otpSentNote(otpMaskedMobile)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOtpChallengeId(null);
+                            setOtpCode("");
+                            setOtpDevHint(null);
+                            setLoginError(null);
+                          }}
+                          className="cursor-pointer font-semibold text-accent-terracotta underline underline-offset-2"
+                        >
+                          {copy.changeNumberCta}
+                        </button>
+                      </div>
+
+                      {otpDevHint && (
+                        <p
+                          data-testid="login-dev-otp-hint"
+                          className="rounded-lg bg-white/85 px-2.5 py-1.5 text-[11px] font-medium text-ink-plum"
+                        >
+                          {copy.otpMockNote(otpDevHint)}
+                        </p>
+                      )}
+
+                      <div>
+                        <label
+                          htmlFor="login-otp-input"
+                          className="text-xs font-semibold text-ink-plum"
+                        >
+                          {copy.otpLabel}
+                        </label>
+                        <div className="mt-1 flex items-center gap-2">
+                          <input
+                            id="login-otp-input"
+                            data-testid="login-otp-input"
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            maxLength={6}
+                            value={otpCode}
+                            onChange={(e) => {
+                              setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6));
+                              if (loginError) setLoginError(null);
+                            }}
+                            placeholder={copy.otpPlaceholder}
+                            className="h-10 flex-1 rounded-xl border border-border-warm bg-white px-3 font-mono text-sm tracking-widest text-ink-plum placeholder:tracking-normal focus:border-accent-terracotta focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            disabled={otpCooldown > 0 || isSendingOtp}
+                            onClick={() => void handleSendOtp()}
+                            className="h-10 shrink-0 cursor-pointer rounded-xl border border-border-warm bg-white px-3 text-xs font-semibold text-ink-plum hover:bg-canvas-peach disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            {otpCooldown > 0
+                              ? `${copy.resendOtpCta} (${otpCooldown}s)`
+                              : copy.resendOtpCta}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {loginError && (
@@ -615,23 +749,39 @@ export default function DemoLoginPage() {
                   </p>
                 )}
 
-                {/* Full-Width Terracotta Continue CTA */}
+                {/* Full-Width Terracotta Continue / Send OTP / Verify OTP CTA */}
                 <button
                   type="submit"
-                  disabled={isRedirecting}
+                  disabled={isRedirecting || isSendingOtp}
                   className="inline-flex h-11.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-accent-terracotta px-6 text-[15px] font-semibold text-white shadow-sm transition-all duration-200 hover:bg-[#B8615B] active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-85 motion-reduce:transition-none motion-reduce:active:scale-100"
                 >
-                  {isRedirecting ? (
+                  {isSendingOtp ? (
                     <>
                       <Loader2
                         className="size-4 animate-spin motion-reduce:animate-none"
                         aria-hidden="true"
                       />
-                      <span>{copy.continuingCta}</span>
+                      <span>{copy.sendingOtpCta}</span>
+                    </>
+                  ) : isRedirecting ? (
+                    <>
+                      <Loader2
+                        className="size-4 animate-spin motion-reduce:animate-none"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {otpChallengeId ? copy.verifyingOtpCta : copy.continuingCta}
+                      </span>
                     </>
                   ) : (
                     <>
-                      <span>{copy.roleCards[selectedRole].cta}</span>
+                      <span>
+                        {otpChallengeId
+                          ? copy.verifyOtpCta
+                          : mobileNumber.trim()
+                          ? copy.sendOtpCta
+                          : copy.roleCards[selectedRole].cta}
+                      </span>
                       <ArrowRight className="size-4" aria-hidden="true" />
                     </>
                   )}
