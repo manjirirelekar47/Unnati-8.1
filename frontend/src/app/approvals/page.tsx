@@ -31,7 +31,12 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { apiClient, getAuthToken, isMockModeEnabled } from "@/lib/api";
+import {
+  apiClient,
+  getAuthToken,
+  isMockModeEnabled,
+  isOfflineOrTransientError,
+} from "@/lib/api";
 import {
   APPROVALS_COPY,
   buildApprovalListenSentence,
@@ -498,8 +503,15 @@ export default function ApprovalsPage() {
             text: `${activeMember.displayName}: "${rawReply.trim()}" → ${parsed.decision.toUpperCase()}`,
           });
           return;
-        } catch {
-          // Smooth local fallback if live backend is unreachable
+        } catch (err) {
+          if (!isOfflineOrTransientError(err)) {
+            setFeedback({
+              kind: "error",
+              text: err instanceof Error ? err.message : copy.invalidSmsNotice,
+            });
+            return;
+          }
+          // Smooth local fallback only if live backend is unreachable
         }
       }
 

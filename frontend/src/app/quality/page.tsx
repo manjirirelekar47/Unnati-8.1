@@ -39,7 +39,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { apiClient, isMockModeEnabled } from "@/lib/api";
+import {
+  apiClient,
+  isMockModeEnabled,
+  isOfflineOrTransientError,
+} from "@/lib/api";
 import { LOCALE_OPTIONS, type Locale, useI18n } from "@/lib/i18n";
 import { MOCK_ORDERS, MOCK_READINESS } from "@/lib/mock-data";
 import { buildIdempotencyKey, enqueueOfflineItem } from "@/lib/offline-queue";
@@ -486,8 +490,15 @@ export default function QualityPage() {
             text: copy.savedOnlineMsg,
           });
           return;
-        } catch {
-          // Queue offline seamlessly if live request fails
+        } catch (err) {
+          if (!isOfflineOrTransientError(err)) {
+            setFeedback({
+              kind: "error",
+              text: err instanceof Error ? err.message : copy.overAllocatedError,
+            });
+            return;
+          }
+          // Queue offline seamlessly only if live request fails due to network/5xx
           await enqueueOfflineItem({
             actionType: "work_log",
             endpoint,

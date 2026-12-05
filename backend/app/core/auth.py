@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Literal
 
-from fastapi import Header, HTTPException, status
+from fastapi import Header, HTTPException, Query, status
 
 from app.core.config import get_settings
 
@@ -32,6 +34,24 @@ class RequestContext:
     is_mock_mode: bool
 
 
+def _b64url_encode(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _b64url_decode(raw: str) -> bytes:
+    padded = raw + "=" * (-len(raw) % 4)
+    return base64.urlsafe_b64decode(padded.encode("ascii"))
+
+
+def _sign_hmac(message: str, secret: str) -> str:
+    digest = hmac.new(
+        secret.encode("utf-8"),
+        message.encode("utf-8"),
+        hashlib.sha256,
+    ).digest()
+    return _b64url_encode(digest)
+
+
 def normalize_role(raw_role: str | None) -> RoleName:
     """Normalize supported role labels including frontend 'quality_checker'."""
     if not raw_role:
@@ -49,6 +69,105 @@ def normalize_role(raw_role: str | None) -> RoleName:
     )
 
 
+def create_session_token(
+    *,
+    user_id: str,
+    group_id: str,
+    role: RoleName,
+    display_name: str = "",
+    ttl_seconds: int = 86400,
+) -> str:
+    """Issue a signed HS256 JWT session token for API authentication."""
+    settings = get_settings()
+    now_ts = int(datetime.now(timezone.utc).timestamp())
+    header_b64 = _b64url_encode(
+        json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode("utf-8")
+    )
+    payload_b64 = _b64url_encode(
+        json.dumps(
+            {
+                "sub": user_id,
+                "group_id": group_id,
+                "role": role,
+                "name": display_name,
+                "iat": now_ts,
+                "exp": now_ts + max(60, ttl_seconds),
+            },
+            separators=(",", ":"),
+        ).encode("utf-8")
+    )
+    signing_input = f"{header_b64}.{payload_b64}"
+    signature = _sign_hmac(signing_input, settings.auth_secret)
+    return f"{signing_input}.{signature}"
+
+
+def create_buyer_payment_token(
+    *,
+    order_id: str,
+    group_id: str,
+    ttl_seconds: int = 30 * 86400,
+) -> str:
+    """Mint an HMAC-signed capability token scoped to one order's buyer portal."""
+    settings = get_settings()
+    now_ts = int(datetime.now(timezone.utc).timestamp())
+    payload_b64 = _b64url_encode(
+        json.dumps(
+            {
+                "scope": "buyer_payment",
+                "order_id": order_id,
+                "group_id": group_id,
+                "exp": now_ts + max(300, ttl_seconds),
+            },
+            separators=(",", ":"),
+        ).encode("utf-8")
+    )
+    sig = _sign_hmac(payload_b64, settings.auth_secret)
+    return f"{payload_b64}.{sig}"
+
+
+def verify_buyer_payment_token(token: str, order_id: str) -> dict[str, object]:
+    """Verify HMAC signature, expiry, scope, and order binding for buyer confirmation."""
+    settings = get_settings()
+    parts = token.strip().split(".")
+    if len(parts) != 2 or not all(parts):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid buyer payment token format.",
+        )
+    payload_b64, provided_sig = parts
+    expected_sig = _sign_hmac(payload_b64, settings.auth_secret)
+    if not hmac.compare_digest(provided_sig, expected_sig):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid buyer payment token signature.",
+        )
+    try:
+        claims = json.loads(_b64url_decode(payload_b64).decode("utf-8"))
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Malformed buyer payment token.",
+        ) from exc
+
+    if not isinstance(claims, dict) or claims.get("scope") != "buyer_payment":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid buyer payment token scope.",
+        )
+    if str(claims.get("order_id") or "") != order_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Buyer payment token does not match this order.",
+        )
+    exp = claims.get("exp")
+    if isinstance(exp, (int, float)) and exp < datetime.now(timezone.utc).timestamp():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Buyer payment link has expired.",
+        )
+    return claims
+
+
 def _decode_jwt_claims(token: str) -> dict[str, object]:
     """Decode JWT payload claims and enforce basic structural/expiry checks."""
     parts = token.strip().split(".")
@@ -58,10 +177,8 @@ def _decode_jwt_claims(token: str) -> dict[str, object]:
             detail="Invalid bearer token format.",
         )
     payload_b64 = parts[1]
-    padded = payload_b64 + "=" * (-len(payload_b64) % 4)
     try:
-        raw_bytes = base64.urlsafe_b64decode(padded.encode("ascii"))
-        claims = json.loads(raw_bytes.decode("utf-8"))
+        claims = json.loads(_b64url_decode(payload_b64).decode("utf-8"))
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -136,3 +253,15 @@ def get_request_context(
         role=role,
         is_mock_mode=True,
     )
+
+
+def get_stream_request_context(
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    demo_role: str | None = Header(default=None, alias="X-Demo-Role"),
+    token: str | None = Query(default=None),
+) -> RequestContext:
+    """Resolve auth context for SSE EventSource requests (supports ?token= when headers aren't available)."""
+    resolved_auth = authorization
+    if not resolved_auth and token and token.strip():
+        resolved_auth = f"Bearer {token.strip()}"
+    return get_request_context(authorization=resolved_auth, demo_role=demo_role)

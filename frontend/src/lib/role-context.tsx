@@ -8,7 +8,12 @@ import React, {
   useMemo,
   useState,
 } from "react";
-import { apiClient, getAuthToken, isMockModeEnabled } from "@/lib/api";
+import {
+  apiClient,
+  getAuthToken,
+  isMockModeEnabled,
+  setAuthToken,
+} from "@/lib/api";
 import { toDemoRole } from "@/lib/role-access";
 
 export type DemoRole = "leader" | "member" | "quality_checker";
@@ -164,6 +169,7 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
       setRoleState(normalized);
       setIsAuthenticated(true);
       setDemoAccountName(trimmedName);
+      setHasAuthToken(Boolean(getAuthToken()));
 
       if (typeof window !== "undefined") {
         try {
@@ -189,6 +195,8 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(() => {
     setIsAuthenticated(false);
     setDemoAccountName("");
+    setHasAuthToken(false);
+    setAuthToken(null);
     if (typeof window !== "undefined") {
       try {
         window.sessionStorage.removeItem(LOGGED_IN_KEY);

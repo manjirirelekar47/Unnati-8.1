@@ -35,7 +35,14 @@ import {
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { apiClient, createIdempotencyKey, isMockModeEnabled } from "@/lib/api";
+import {
+  apiClient,
+  createIdempotencyKey,
+  getAuthToken,
+  isMockModeEnabled,
+  isOfflineOrTransientError,
+} from "@/lib/api";
+import { resolveActiveMemberIdentity } from "@/lib/approvals-quorum";
 import { LOCALE_OPTIONS, type Locale, useI18n } from "@/lib/i18n";
 import { MOCK_ORDERS } from "@/lib/mock-data";
 import { buildIdempotencyKey, enqueueOfflineItem } from "@/lib/offline-queue";
@@ -96,8 +103,6 @@ interface RecordedWorkLogItem {
   timestamp: string;
 }
 
-const DEFAULT_DEMO_MEMBER_ID = "22222222-2222-4222-8222-000000000002";
-
 function getSpeechRecognitionCtor(): SpeechRecognitionConstructor | null {
   if (typeof window === "undefined") return null;
   const win = window as unknown as {
@@ -109,9 +114,12 @@ function getSpeechRecognitionCtor(): SpeechRecognitionConstructor | null {
 
 export default function WorkLogPage() {
   const { locale, setLocale } = useI18n();
-  const { role } = useRole();
+  const { role, demoAccountName, isHydrated } = useRole();
   const copy = WORK_LOG_COPY[locale];
 
+  const [demoAccounts, setDemoAccounts] = useState<
+    Array<{ memberId: string; role: string; displayName: string }>
+  >([]);
   const [orders, setOrders] = useState<Order[]>(MOCK_ORDERS);
   const [selectedOrderId, setSelectedOrderId] = useState<string>(MOCK_ORDERS[0].id);
   const [simulatedOffline, setSimulatedOffline] = useState<boolean>(false);
@@ -151,14 +159,27 @@ export default function WorkLogPage() {
 
   useEffect(() => {
     let active = true;
-    apiClient
-      .listOrders({ role, locale })
-      .then((fetched) => {
-        if (!active || fetched.length === 0) return;
-        setOrders(fetched);
-        setSelectedOrderId((prev) =>
-          fetched.some((order) => order.id === prev) ? prev : fetched[0].id
-        );
+    Promise.all([
+      apiClient.listOrders({ role, locale }),
+      apiClient.getDemoAccounts().catch(() => null),
+    ])
+      .then(([fetched, accountsRes]) => {
+        if (!active) return;
+        if (fetched.length > 0) {
+          setOrders(fetched);
+          setSelectedOrderId((prev) =>
+            fetched.some((order) => order.id === prev) ? prev : fetched[0].id
+          );
+        }
+        if (accountsRes?.accounts?.length) {
+          setDemoAccounts(
+            accountsRes.accounts.map((acc) => ({
+              memberId: acc.memberId,
+              role: acc.role,
+              displayName: acc.displayName,
+            }))
+          );
+        }
       })
       .catch(() => {
         // Keep seeded MOCK_ORDERS smoothly if backend is unreachable
@@ -167,6 +188,17 @@ export default function WorkLogPage() {
       active = false;
     };
   }, [locale, role]);
+
+  const activeMember = useMemo(
+    () =>
+      resolveActiveMemberIdentity({
+        role,
+        demoAccountName,
+        authToken: isHydrated ? getAuthToken() : null,
+        demoAccounts,
+      }),
+    [demoAccountName, demoAccounts, isHydrated, role]
+  );
 
   useEffect(() => {
     const syncStatus = () => {
@@ -495,7 +527,7 @@ export default function WorkLogPage() {
     const payload: WorkLogInput = {
       orderId: targetOrderId,
       itemId: selectedOrder?.items[0]?.id,
-      memberId: DEFAULT_DEMO_MEMBER_ID,
+      memberId: activeMember.memberId,
       taskName: extracted.task_name,
       quantity,
       unitLabel: extracted.unit,
@@ -554,8 +586,15 @@ export default function WorkLogPage() {
           ...prev,
         ]);
         setSubmitFeedback({ kind: "success", text: copy.savedOnlineMessage });
-      } catch {
-        // Automatic offline resilience if live backend rejects/times out
+      } catch (err) {
+        if (!isOfflineOrTransientError(err)) {
+          setSubmitFeedback({
+            kind: "error",
+            text: err instanceof Error ? err.message : copy.clarificationWarning,
+          });
+          return;
+        }
+        // Automatic offline resilience only if live backend is unreachable or transiently failed
         await enqueueOfflineItem({
           actionType: "work_log",
           endpoint: "/api/work-logs",

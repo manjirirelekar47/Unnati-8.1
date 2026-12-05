@@ -31,7 +31,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { apiClient, createIdempotencyKey } from "@/lib/api";
+import {
+  apiClient,
+  createIdempotencyKey,
+  isMockModeEnabled,
+} from "@/lib/api";
 import { formatInrAmount, formatShortDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import {
@@ -69,6 +73,7 @@ export default function OrdersPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [activeSlip, setActiveSlip] = useState<QuoteSlipData | null>(null);
+  const [buyerPortalPaths, setBuyerPortalPaths] = useState<Record<string, string>>({});
 
   // Create order form state
   const [showForm, setShowForm] = useState<boolean>(false);
@@ -265,6 +270,31 @@ export default function OrdersPage() {
   const selectedReadiness = selectedOrder
     ? readinessByOrder[selectedOrder.id]
     : undefined;
+  const selectedOrderBuyerPath = selectedOrder
+    ? buyerPortalPaths[selectedOrder.id] ?? `/buyer/${selectedOrder.id}`
+    : "/buyer";
+
+  useEffect(() => {
+    if (!selectedOrder || isMockModeEnabled() || buyerPortalPaths[selectedOrder.id]) {
+      return;
+    }
+    let active = true;
+    apiClient
+      .getBuyerPaymentLink(selectedOrder.id, { role, locale })
+      .then((res) => {
+        if (!active || !res?.path) return;
+        setBuyerPortalPaths((prev) => ({
+          ...prev,
+          [selectedOrder.id]: res.path,
+        }));
+      })
+      .catch(() => {
+        // Keep base /buyer/{id} path cleanly if link fetch is unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, [buyerPortalPaths, locale, role, selectedOrder]);
 
   return (
     <div className="space-y-8">
@@ -787,7 +817,7 @@ export default function OrdersPage() {
                     data-testid="open-buyer-milestone-btn"
                     className="h-11 rounded-full border-border-warm px-5 text-ink-plum"
                     nativeButton={false}
-                    render={<Link href={`/buyer/${selectedOrder.id}`} />}
+                    render={<Link href={selectedOrderBuyerPath} />}
                   >
                     <ExternalLink className="size-4" />
                     {copy.details.buyerMilestoneLink}

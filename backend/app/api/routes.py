@@ -29,7 +29,12 @@ from app.core.auth import (
     DEMO_ACCOUNTS,
     DEMO_GROUP_ID,
     RequestContext,
+    create_buyer_payment_token,
+    create_session_token,
     get_request_context,
+    get_stream_request_context,
+    normalize_role,
+    verify_buyer_payment_token,
 )
 from app.core.config import get_settings
 from app.db.database import (
@@ -59,8 +64,11 @@ from app.schemas.api import (
     AssignmentPatchInput,
     AssignmentSchema,
     AuditEvent,
+    AuthSessionInput,
+    AuthSessionResponse,
     BuyerMilestoneResponse,
     BuyerPaymentConfirmInput,
+    BuyerPaymentLinkResponse,
     CostEstimateRequest,
     CostEstimateResponse,
     CostingSnapshotCreateInput,
@@ -242,6 +250,50 @@ def list_demo_accounts() -> DemoAccountsResponse:
         demoOnly=True,
         mockMode=settings.mock_mode,
         accounts=accounts,
+    )
+
+
+@router.post("/auth/session", response_model=AuthSessionResponse, tags=["auth"])
+def create_auth_session(
+    payload: AuthSessionInput,
+    db: UnnatiDatabase = Depends(get_db),
+) -> AuthSessionResponse:
+    role_norm = normalize_role(payload.role)
+    member_id, display_name = DEMO_ACCOUNTS[role_norm]
+
+    if payload.memberId and payload.memberId.strip():
+        requested_id = payload.memberId.strip()
+        demo_match = next(
+            ((mid, dname) for mid, dname in DEMO_ACCOUNTS.values() if mid == requested_id),
+            None,
+        )
+        if demo_match:
+            member_id, display_name = demo_match
+        else:
+            members = db.list_member_schemas(group_id=DEMO_GROUP_ID)
+            member_match = next((m for m in members if m.id == requested_id), None)
+            if not member_match:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Requested member account was not found in this SHG.",
+                )
+            member_id = member_match.id
+            display_name = member_match.name
+
+    token = create_session_token(
+        user_id=member_id,
+        group_id=DEMO_GROUP_ID,
+        role=role_norm,
+        display_name=display_name,
+    )
+    return AuthSessionResponse(
+        accessToken=token,
+        tokenType="bearer",
+        expiresIn=86400,
+        memberId=member_id,
+        groupId=DEMO_GROUP_ID,
+        role=role_norm,
+        displayName=display_name,
     )
 
 
@@ -845,7 +897,7 @@ async def stream_agent_events(
     order_id: str | None = Query(default=None),
     once: bool = Query(default=False),
     maxEvents: int | None = Query(default=None, ge=1),
-    ctx: RequestContext = Depends(get_request_context),
+    ctx: RequestContext = Depends(get_stream_request_context),
     db: UnnatiDatabase = Depends(get_db),
 ) -> StreamingResponse:
     target_order = orderId or order_id
@@ -1236,17 +1288,65 @@ def upload_evidence_proof(
 
 
 @router.get(
+    "/orders/{order_id}/buyer-link",
+    response_model=BuyerPaymentLinkResponse,
+    tags=["buyer"],
+)
+def get_buyer_payment_link(
+    order_id: str,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> BuyerPaymentLinkResponse:
+    try:
+        order = db.get_order(order_id, group_id=ctx.group_id)
+    except CrossGroupAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    if not order:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    signed_token = create_buyer_payment_token(order_id=order.id, group_id=order.groupId)
+    return BuyerPaymentLinkResponse(
+        orderId=order.id,
+        token=signed_token,
+        path=f"/buyer/{order.id}?token={signed_token}",
+    )
+
+
+@router.get(
     "/buyer/orders/{order_id}",
     response_model=BuyerMilestoneResponse,
     tags=["buyer"],
 )
 def get_buyer_order_milestone(
     order_id: str,
+    token: str | None = Query(default=None),
+    buyer_token_header: str | None = Header(default=None, alias="X-Buyer-Token"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    demo_role: str | None = Header(default=None, alias="X-Demo-Role"),
     db: UnnatiDatabase = Depends(get_db),
 ) -> BuyerMilestoneResponse:
+    settings = get_settings()
+    raw_token = (token or buyer_token_header or "").strip()
+    token_claims: dict[str, object] | None = None
+    ctx: RequestContext | None = None
+
+    if raw_token:
+        token_claims = verify_buyer_payment_token(raw_token, order_id)
+    else:
+        ctx = get_request_context(authorization=authorization, demo_role=demo_role)
+
     milestone = db.get_buyer_milestone_view(order_id)
     if not milestone:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    if token_claims and str(token_claims.get("group_id") or "") != milestone.order.groupId:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Buyer payment token group mismatch.",
+        )
+    if ctx and ctx.group_id != milestone.order.groupId:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Order belongs to another SHG group.",
+        )
     return milestone
 
 
@@ -1258,9 +1358,46 @@ def get_buyer_order_milestone(
 def confirm_buyer_order_payment(
     order_id: str,
     payload: BuyerPaymentConfirmInput,
+    token: str | None = Query(default=None),
+    buyer_token_header: str | None = Header(default=None, alias="X-Buyer-Token"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    demo_role: str | None = Header(default=None, alias="X-Demo-Role"),
     db: UnnatiDatabase = Depends(get_db),
 ) -> BuyerMilestoneResponse:
-    milestone = db.confirm_buyer_payment(order_id, payload)
+    settings = get_settings()
+    raw_token = (token or buyer_token_header or payload.paymentToken or "").strip()
+    token_claims: dict[str, object] | None = None
+    ctx: RequestContext | None = None
+
+    if raw_token:
+        token_claims = verify_buyer_payment_token(raw_token, order_id)
+    else:
+        ctx = get_request_context(authorization=authorization, demo_role=demo_role)
+        if ctx.role != "leader":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only an SHG leader or signed buyer link may confirm buyer payment.",
+            )
+
+    existing = db.get_buyer_milestone_view(order_id)
+    if not existing:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    if token_claims and str(token_claims.get("group_id") or "") != existing.order.groupId:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Buyer payment token group mismatch.",
+        )
+    if ctx and ctx.group_id != existing.order.groupId:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Order belongs to another SHG group.",
+        )
+
+    actor_role = "buyer" if token_claims else (ctx.role if ctx else "buyer")
+    try:
+        milestone = db.confirm_buyer_payment(order_id, payload, actor_role=actor_role)
+    except DomainValidationError as exc:
+        raise _handle_domain_error(exc) from exc
     if not milestone:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
     return milestone

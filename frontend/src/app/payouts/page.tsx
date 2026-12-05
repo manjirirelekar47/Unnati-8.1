@@ -30,7 +30,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { apiClient } from "@/lib/api";
+import { apiClient, isMockModeEnabled } from "@/lib/api";
 import { formatInrAmount } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useRole } from "@/lib/role-context";
@@ -63,6 +63,7 @@ export default function PayoutsPage() {
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [speechNote, setSpeechNote] = useState<string | null>(null);
   const [activeSlip, setActiveSlip] = useState<PayoutSlipData | null>(null);
+  const [buyerPortalPaths, setBuyerPortalPaths] = useState<Record<string, string>>({});
   const speechGenRef = useRef<number>(0);
   const speechFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -231,6 +232,31 @@ export default function PayoutsPage() {
 
   const currentStageIdx = summary ? STAGE_INDEX[summary.stage] : 0;
   const selectedOrderRecord = orders.find((o) => o.id === selectedOrderId);
+  const selectedBuyerPath = selectedOrderId
+    ? buyerPortalPaths[selectedOrderId] ?? `/buyer/${selectedOrderId}`
+    : "/buyer";
+
+  useEffect(() => {
+    if (!selectedOrderId || isMockModeEnabled() || buyerPortalPaths[selectedOrderId]) {
+      return;
+    }
+    let active = true;
+    apiClient
+      .getBuyerPaymentLink(selectedOrderId, { role, locale })
+      .then((res) => {
+        if (!active || !res?.path) return;
+        setBuyerPortalPaths((prev) => ({
+          ...prev,
+          [selectedOrderId]: res.path,
+        }));
+      })
+      .catch(() => {
+        // Keep base /buyer/{id} path cleanly if unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, [buyerPortalPaths, locale, role, selectedOrderId]);
 
   return (
     <div className="space-y-8">
@@ -407,7 +433,7 @@ export default function PayoutsPage() {
                           size="sm"
                           className="h-9 rounded-full border-border-warm bg-surface-ivory px-3.5 text-ink-plum"
                           nativeButton={false}
-                          render={<Link href={`/buyer/${selectedOrderId}`} />}
+                          render={<Link href={selectedBuyerPath} />}
                         >
                           <ExternalLink className="size-3.5" />
                           {copy.gates.openBuyerLink}

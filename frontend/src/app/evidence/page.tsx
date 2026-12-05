@@ -39,7 +39,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { apiClient, isMockModeEnabled } from "@/lib/api";
+import {
+  apiClient,
+  isMockModeEnabled,
+  isOfflineOrTransientError,
+} from "@/lib/api";
 import {
   buildEvidenceReadbackSentence,
   compressImageOnCanvas,
@@ -375,7 +379,14 @@ export default function EvidencePage() {
           addSavedItem(false);
           setFeedback({ kind: "success", text: copy.savedOnlineMsg });
           return;
-        } catch {
+        } catch (err) {
+          if (!isOfflineOrTransientError(err)) {
+            setFeedback({
+              kind: "error",
+              text: err instanceof Error ? err.message : copy.needPhotoWarning,
+            });
+            return;
+          }
           await enqueueOfflineItem({
             actionType: "work_log",
             endpoint: "/api/evidence",

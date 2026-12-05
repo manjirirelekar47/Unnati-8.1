@@ -226,11 +226,28 @@ export type RagQueryResponse = {
   matches: RagQueryMatch[];
 };
 
+export type AuthSessionResponse = {
+  accessToken: string;
+  tokenType: "bearer";
+  expiresIn: number;
+  memberId: string;
+  groupId: string;
+  role: "leader" | "member" | "checker";
+  displayName: string;
+};
+
 export type BuyerPaymentConfirmInput = {
   paymentRef?: string;
   payerName?: string;
   paidAmount?: string;
   notes?: string;
+  paymentToken?: string;
+};
+
+export type BuyerPaymentLinkResponse = {
+  orderId: string;
+  token: string;
+  path: string;
 };
 
 export type BuyerMilestoneResponse = {
