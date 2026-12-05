@@ -408,7 +408,7 @@ export function MaterialAndCapacitySection({
                   key={ord.orderId}
                   className="rounded-xl border border-border bg-muted/35 p-3 text-xs"
                 >
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono font-semibold text-primary">
                       {ord.orderCode}
                     </span>
@@ -446,7 +446,7 @@ export function MaterialAndCapacitySection({
                   key={row.memberId}
                   className="space-y-2 rounded-xl border border-border bg-background p-3.5 text-xs"
                 >
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-foreground">
                       {row.memberName}
                     </span>

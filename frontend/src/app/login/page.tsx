@@ -373,7 +373,7 @@ export default function DemoLoginPage() {
                   <span className="block">{copy.heroLine2}</span>
                   <span className="block">
                     <span>{copy.heroLine3Prefix}</span>
-                    <span className="relative inline-block whitespace-nowrap">
+                    <span className="relative inline-block">
                       {copy.heroHighlight}
                       <svg
                         viewBox="0 0 210 18"
@@ -398,17 +398,17 @@ export default function DemoLoginPage() {
                 </p>
               </motion.div>
 
-              {/* Four Compact Feature Pillars with Vertical Dividers */}
+              {/* Four Compact Feature Pillars with Responsive Grid & Vertical Dividers */}
               <motion.div
                 {...fadeUp(0.08)}
-                className="mt-5 grid max-w-[405px] grid-cols-4 items-start divide-x divide-border-warm/80"
+                className="mt-5 grid max-w-[440px] grid-cols-2 items-start gap-2 sm:max-w-[405px] sm:grid-cols-4 sm:gap-0 sm:divide-x sm:divide-border-warm/80"
               >
                 {copy.pillars.map((pillar) => {
                   const Icon = PILLAR_ICONS[pillar.id] ?? Package;
                   return (
                     <div
                       key={pillar.id}
-                      className="group flex flex-col items-center px-1.5 text-center transition-transform duration-200 first:pl-0 last:pr-0 hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:px-2.5"
+                      className="group flex flex-col items-center rounded-xl border border-border-warm/60 bg-surface-ivory/40 px-2 py-2 text-center transition-transform duration-200 hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:rounded-none sm:border-0 sm:bg-transparent sm:px-2.5 sm:py-0 sm:first:pl-0 sm:last:pr-0"
                     >
                       <Icon className="size-6 text-accent-terracotta stroke-[1.6] transition-transform duration-200 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100" />
                       <span className="mt-1.5 text-[11px] leading-tight font-semibold text-ink-plum sm:text-xs">
@@ -671,6 +671,10 @@ export default function DemoLoginPage() {
                     />
                   </div>
 
+                  <p className="text-[11px] leading-snug text-ink-body/90">
+                    {copy.mobileOtpHelper}
+                  </p>
+
                   {otpChallengeId && (
                     <div className="space-y-2 rounded-xl border border-border-warm bg-canvas-peach/45 p-3">
                       <div className="flex items-center justify-between gap-2 text-xs">
@@ -707,7 +711,7 @@ export default function DemoLoginPage() {
                         >
                           {copy.otpLabel}
                         </label>
-                        <div className="mt-1 flex items-center gap-2">
+                        <div className="mt-1 flex flex-col gap-2 sm:flex-row sm:items-center">
                           <input
                             id="login-otp-input"
                             data-testid="login-otp-input"
@@ -721,13 +725,13 @@ export default function DemoLoginPage() {
                               if (loginError) setLoginError(null);
                             }}
                             placeholder={copy.otpPlaceholder}
-                            className="h-10 flex-1 rounded-xl border border-border-warm bg-white px-3 font-mono text-sm tracking-widest text-ink-plum placeholder:tracking-normal focus:border-accent-terracotta focus:outline-none"
+                            className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 font-mono text-sm tracking-widest text-ink-plum placeholder:tracking-normal focus:border-accent-terracotta focus:outline-none sm:flex-1"
                           />
                           <button
                             type="button"
                             disabled={otpCooldown > 0 || isSendingOtp}
                             onClick={() => void handleSendOtp()}
-                            className="h-10 shrink-0 cursor-pointer rounded-xl border border-border-warm bg-white px-3 text-xs font-semibold text-ink-plum hover:bg-canvas-peach disabled:cursor-not-allowed disabled:opacity-60"
+                            className="h-10 w-full shrink-0 cursor-pointer rounded-xl border border-border-warm bg-white px-3 text-xs font-semibold text-ink-plum hover:bg-canvas-peach disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
                           >
                             {otpCooldown > 0
                               ? `${copy.resendOtpCta} (${otpCooldown}s)`

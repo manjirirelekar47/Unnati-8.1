@@ -184,7 +184,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             : "border-b border-border-warm bg-surface-ivory"
         )}
       >
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6 sm:py-3 lg:px-8">
           {/* Left: Clean Brand Lockup */}
           <div className="flex items-center gap-3.5">
             <UnnatiLogo />
@@ -312,7 +312,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
 
           {/* Right: Compact Language Switcher, Policy Help, Demo Role Switcher, Login Link & Tablet Drawer */}
-          <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-1.5 sm:w-auto sm:gap-2">
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 sm:gap-2">
             <div
               className="inline-flex shrink-0 items-center rounded-full border border-border-warm bg-surface-ivory p-0.5"
               role="group"
@@ -327,7 +327,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     onClick={() => setLocale(option.code as Locale)}
                     aria-pressed={active}
                     className={cn(
-                      "min-h-9 rounded-full px-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:px-3",
+                      "min-h-9 rounded-full px-2 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:px-3 sm:text-xs",
                       active
                         ? isLoginPage
                           ? "bg-accent-terracotta text-white"
@@ -358,7 +358,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 <SelectTrigger
                   aria-label={t.roleLabel}
-                  className="h-10 min-w-0 max-w-[148px] rounded-full border-border-warm bg-canvas-peach/70 px-2.5 text-xs font-semibold text-ink-plum focus-visible:ring-2 focus-visible:ring-ink-plum sm:max-w-[210px] sm:px-3 sm:text-sm"
+                  className="h-9 min-w-0 max-w-[116px] rounded-full border-border-warm bg-canvas-peach/70 px-2.5 text-xs font-semibold text-ink-plum focus-visible:ring-2 focus-visible:ring-ink-plum sm:h-10 sm:max-w-[210px] sm:px-3 sm:text-sm"
                 >
                   <span className="flex min-w-0 items-center gap-1.5">
                     <UserCheck className="size-3.5 shrink-0 text-accent-terracotta" />
@@ -558,7 +558,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           aria-label="Primary mobile navigation"
           className="fixed inset-x-0 bottom-0 z-40 border-t border-border-warm bg-surface-ivory md:hidden print:hidden"
         >
-          <div className="grid grid-cols-5 gap-1 px-1.5 py-1.5">
+          <div className="grid grid-cols-5 gap-0.5 px-1 py-1.5">
             {mobilePrimaryNav.map((item) => {
               const Icon = item.icon;
               const isActive =
@@ -570,14 +570,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    "flex min-h-13 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
+                    "flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-center text-[10px] leading-tight font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
                     isActive
                       ? "bg-accent-terracotta text-white"
                       : "text-ink-body hover:bg-canvas-peach hover:text-ink-plum"
                   )}
                 >
                   <Icon className="size-4 shrink-0" />
-                  <span className="max-w-full truncate">{t.nav[item.labelKey]}</span>
+                  <span className="line-clamp-2 max-w-full break-words">
+                    {t.nav[item.labelKey]}
+                  </span>
                 </Link>
               );
             })}
@@ -585,10 +587,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="flex min-h-13 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[11px] font-semibold text-ink-body transition-colors hover:bg-canvas-peach hover:text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
+              className="flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-center text-[10px] leading-tight font-semibold text-ink-body transition-colors hover:bg-canvas-peach hover:text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
             >
               <Menu className="size-4 shrink-0" />
-              <span>{t.menuButtonLabel}</span>
+              <span className="line-clamp-2 max-w-full break-words">
+                {t.menuButtonLabel}
+              </span>
             </button>
           </div>
         </nav>

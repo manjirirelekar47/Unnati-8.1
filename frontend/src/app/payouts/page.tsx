@@ -280,7 +280,7 @@ export default function PayoutsPage() {
             >
               <SelectTrigger
                 aria-label={copy.selectOrderLabel}
-                className="h-11 min-w-[240px] rounded-full border-border-warm bg-surface-ivory px-4 text-ink-plum"
+                className="h-11 w-full rounded-full border-border-warm bg-surface-ivory px-4 text-ink-plum sm:w-auto sm:min-w-[240px]"
               >
                 <SelectValue placeholder={copy.chooseOrderPlaceholder}>
                   {selectedOrderRecord
