@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { MotionConfig, motion, useReducedMotion } from "framer-motion";
@@ -14,16 +14,18 @@ import {
   Package,
   RotateCcw,
   ShieldCheck,
+  Smartphone,
   UserRound,
   Users,
 } from "lucide-react";
 import { cn } from "cn";
-import { apiClient } from "@/lib/api";
+import { apiClient, isValidOptionalIndianMobile } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useIsClientHydrated } from "@/lib/persisted-store";
 import {
   type CanonicalRole,
   getLoginPageCopy,
+  getRoleNavigation,
   normalizeRoleKey,
 } from "@/lib/role-access";
 import { useRole } from "@/lib/role-context";
@@ -92,6 +94,7 @@ export default function DemoLoginPage() {
   const selectedRole: CanonicalRole =
     pickedRole ??
     (isHydrated && pageHydrated ? normalizeRoleKey(role) : "leader");
+  const mobileInputRef = useRef<HTMLInputElement>(null);
   const [mobileNumber, setMobileNumber] = useState("");
   const [accounts, setAccounts] =
     useState<DemoAccountSummary[]>(FALLBACK_ACCOUNTS);
@@ -141,6 +144,14 @@ export default function DemoLoginPage() {
     e?.preventDefault();
     if (isRedirecting) return;
     setLoginError(null);
+
+    const trimmedMobile = mobileNumber.trim();
+    if (!isValidOptionalIndianMobile(trimmedMobile)) {
+      setLoginError(copy.invalidMobileError);
+      mobileInputRef.current?.focus();
+      return;
+    }
+
     setIsRedirecting(true);
 
     const matchedAccount = accountByRole.get(selectedRole);
@@ -148,25 +159,35 @@ export default function DemoLoginPage() {
       const session = await apiClient.createAuthSession({
         role: selectedRole,
         memberId: matchedAccount?.memberId,
-        mobileNumber: mobileNumber.trim() || undefined,
+        mobileNumber: trimmedMobile || undefined,
       });
       loginWithRole(session.role, session.displayName);
 
-      if (typeof window !== "undefined" && mobileNumber.trim()) {
+      if (typeof window !== "undefined" && trimmedMobile) {
         try {
-          window.localStorage.setItem("unnati_demo_mobile", mobileNumber.trim());
+          window.localStorage.setItem("unnati_demo_mobile", trimmedMobile);
         } catch {
           // Ignore restricted storage errors
         }
       }
 
-      router.push("/");
+      const targetHome = getRoleNavigation(normalizeRoleKey(session.role)).defaultHome;
+      router.push(targetHome);
     } catch (err) {
-      setLoginError(
-        err instanceof Error
-          ? err.message
-          : "Could not sign in right now. Please check your input and try again."
-      );
+      const msg = err instanceof Error ? err.message : "";
+      if (/10-digit|mobile/i.test(msg)) {
+        setLoginError(copy.invalidMobileError);
+        mobileInputRef.current?.focus();
+      } else {
+        setLoginError(
+          msg ||
+            (locale === "mr"
+              ? "सध्या लॉगिन करता आले नाही. कृपया पुन्हा प्रयत्न करा."
+              : locale === "hi"
+              ? "अभी लॉगिन नहीं हो सका। कृपया पुनः प्रयास करें।"
+              : "Could not sign in right now. Please check your input and try again.")
+        );
+      }
       setIsRedirecting(false);
     }
   };
@@ -177,13 +198,6 @@ export default function DemoLoginPage() {
     setResetStatus(null);
     try {
       await apiClient.resetDemoData({ role: selectedRole, locale });
-      if (typeof window !== "undefined") {
-        try {
-          window.localStorage.removeItem("unnati_demo_mobile");
-        } catch {
-          // Ignore storage access errors
-        }
-      }
       setMobileNumber("");
       const refreshed = await apiClient.getDemoAccounts().catch(() => null);
       if (refreshed?.accounts?.length) {
@@ -560,15 +574,26 @@ export default function DemoLoginPage() {
                     </span>
                   </div>
 
-                  <div className="flex h-10.5 items-center gap-2.5 rounded-xl border border-border-warm bg-white px-3.5 transition-all focus-within:border-accent-terracotta focus-within:ring-2 focus-within:ring-accent-terracotta/25">
-                    <UserRound
+                  <div
+                    className={cn(
+                      "flex h-10.5 items-center gap-2.5 rounded-xl border bg-white px-3.5 transition-all focus-within:ring-2",
+                      loginError
+                        ? "border-destructive focus-within:border-destructive focus-within:ring-destructive/25"
+                        : "border-border-warm focus-within:border-accent-terracotta focus-within:ring-accent-terracotta/25"
+                    )}
+                  >
+                    <Smartphone
                       className="size-4 shrink-0 text-accent-terracotta"
                       aria-hidden="true"
                     />
                     <input
+                      ref={mobileInputRef}
                       id="login-mobile-input"
-                      type="text"
-                      inputMode="text"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      aria-invalid={Boolean(loginError)}
+                      aria-describedby={loginError ? "login-mobile-error" : undefined}
                       value={mobileNumber}
                       onChange={(e) => {
                         setMobileNumber(e.target.value);
@@ -582,6 +607,7 @@ export default function DemoLoginPage() {
 
                 {loginError && (
                   <p
+                    id="login-mobile-error"
                     role="alert"
                     className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
                   >
@@ -605,7 +631,7 @@ export default function DemoLoginPage() {
                     </>
                   ) : (
                     <>
-                      <span>{copy.continueCta}</span>
+                      <span>{copy.roleCards[selectedRole].cta}</span>
                       <ArrowRight className="size-4" aria-hidden="true" />
                     </>
                   )}
