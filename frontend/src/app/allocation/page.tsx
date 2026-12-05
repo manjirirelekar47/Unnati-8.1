@@ -23,7 +23,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { apiRequest, isMockModeEnabled } from "@/lib/api";
+import { apiClient, apiRequest, isMockModeEnabled } from "@/lib/api";
 import { COSTING_ALLOCATION_COPY } from "@/lib/costing-allocation-i18n";
 import {
   computeAllocationRecommendation,
@@ -33,6 +33,7 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { enqueueOfflineItem } from "@/lib/offline-queue";
 import { useRole } from "@/lib/role-context";
+import type { Order } from "@/types/api";
 
 interface AuditEditEntry {
   id: string;
@@ -62,6 +63,8 @@ export default function AllocationPage() {
   const copy = COSTING_ALLOCATION_COPY[locale].allocation;
 
   const [members, setMembers] = useState<ShgMemberProfile[]>(SEEDED_SHG_MEMBERS);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [selectedOrderId, setSelectedOrderId] = useState<string>("");
   const [requiredSkill, setRequiredSkill] = useState<string>("stitching");
   const [quantityRequired, setQuantityRequired] = useState<number>(100);
   const [dueDate, setDueDate] = useState<string>("2026-12-12");
@@ -72,8 +75,25 @@ export default function AllocationPage() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    if (isMockModeEnabled()) return;
     let active = true;
+    apiClient
+      .listOrders({ role, locale })
+      .then((fetchedOrders) => {
+        if (!active || fetchedOrders.length === 0) return;
+        setOrders(fetchedOrders);
+        setSelectedOrderId((prev) =>
+          prev && fetchedOrders.some((o) => o.id === prev) ? prev : fetchedOrders[0].id
+        );
+      })
+      .catch(() => {
+        // Ignore order load fallback
+      });
+
+    if (isMockModeEnabled()) {
+      return () => {
+        active = false;
+      };
+    }
     apiRequest<BackendMemberItem[]>("/api/members", {
       method: "GET",
       role,
@@ -176,6 +196,7 @@ export default function AllocationPage() {
     if (hasValidationErrors) return;
 
     const payload = {
+      ...(selectedOrderId ? { orderId: selectedOrderId } : {}),
       requiredSkill,
       quantityRequired,
       dueDate,
@@ -203,14 +224,7 @@ export default function AllocationPage() {
       return;
     }
 
-    if (!isMockModeEnabled()) {
-      await apiRequest("/api/allocation/approve", {
-        method: "POST",
-        body: payload,
-        role,
-        locale,
-      });
-    }
+    await apiClient.approveAllocation(payload, { role, locale });
     setStatusMessage(
       `Published ${effectiveCards.length} task cards (${totalEffectiveAllocated}/${quantityRequired} units).`
     );
@@ -257,6 +271,34 @@ export default function AllocationPage() {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
+          {orders.length > 0 && (
+            <div>
+              <label className="text-xs font-semibold text-muted-foreground" htmlFor="alloc-order-select">
+                Linked Order
+              </label>
+              <select
+                id="alloc-order-select"
+                value={selectedOrderId}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setSelectedOrderId(nextId);
+                  const ord = orders.find((o) => o.id === nextId);
+                  if (ord) {
+                    const qty = ord.items.reduce((s, it) => s + it.quantity, 0);
+                    if (qty > 0) setQuantityRequired(qty);
+                    if (ord.dueDate) setDueDate(ord.dueDate.slice(0, 10));
+                  }
+                }}
+                className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm"
+              >
+                {orders.map((ord) => (
+                  <option key={ord.id} value={ord.id}>
+                    {ord.code} — {ord.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="grid gap-4 sm:grid-cols-3">
             <div>
               <label className="text-xs font-semibold text-muted-foreground" htmlFor="req-skill">
