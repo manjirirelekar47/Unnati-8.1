@@ -724,6 +724,25 @@ export interface PayoutsPageCopy {
   shareSlipBtn: string;
   stopSpeechBtn: string;
   readAloudBtn: string;
+  disputes: {
+    title: string;
+    subtitle: string;
+    raiseBtn: string;
+    cancelBtn: string;
+    memberLabel: string;
+    generalOrderOption: string;
+    reasonLabel: string;
+    reasonPlaceholder: string;
+    quickReasons: string[];
+    submitBtn: string;
+    submittingBtn: string;
+    emptyList: string;
+    statusOpen: string;
+    statusResolved: string;
+    minReasonError: string;
+    submitSuccess: string;
+    submitError: string;
+  };
 }
 
 export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
@@ -787,6 +806,29 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
     shareSlipBtn: "Share Slip / PDF",
     stopSpeechBtn: "Stop",
     readAloudBtn: "Read Aloud",
+    disputes: {
+      title: "Payout Questions & Disputes",
+      subtitle: "Flag any piece-count, rate, or deduction question for transparent group review.",
+      raiseBtn: "Raise Dispute",
+      cancelBtn: "Cancel",
+      memberLabel: "Member",
+      generalOrderOption: "Whole Order / Group Question",
+      reasonLabel: "Reason / Question",
+      reasonPlaceholder: "Describe the piece-count, rate, or deduction concern…",
+      quickReasons: [
+        "Accepted piece count mismatch",
+        "Piece rate needs clarification",
+        "Rework or deduction review",
+      ],
+      submitBtn: "Submit Dispute",
+      submittingBtn: "Submitting…",
+      emptyList: "No disputes raised for this order.",
+      statusOpen: "Open",
+      statusResolved: "Resolved",
+      minReasonError: "Please enter at least 3 characters describing the concern.",
+      submitSuccess: "Dispute recorded for transparent group review.",
+      submitError: "Could not record dispute right now.",
+    },
   },
   mr: {
     pageTitle: "मोबदला नोंदवही व टप्पे",
@@ -848,6 +890,29 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
     shareSlipBtn: "पावती / PDF पाठवा",
     stopSpeechBtn: "थांबवा",
     readAloudBtn: "ऐका",
+    disputes: {
+      title: "मोबदला शंका व तक्रारी",
+      subtitle: "कामाचे नग, दर किंवा वजावटीबाबत कोणतीही शंका गट तपासणीसाठी नोंदवा.",
+      raiseBtn: "तक्रार नोंदवा",
+      cancelBtn: "रद्द करा",
+      memberLabel: "सदस्य",
+      generalOrderOption: "संपूर्ण ऑर्डर / गट शंका",
+      reasonLabel: "तक्रारीचे कारण",
+      reasonPlaceholder: "नग संख्या, दर किंवा वजावटीतील तफावत स्पष्ट करा…",
+      quickReasons: [
+        "मंजूर नगांच्या संख्येत तफावत",
+        "प्रति नग दराबाबत स्पष्टीकरण हवे",
+        "दुरुस्ती / वजावट तपासणी",
+      ],
+      submitBtn: "तक्रार पाठवा",
+      submittingBtn: "नोंदवत आहे…",
+      emptyList: "या ऑर्डरसाठी अद्याप कोणतीही तक्रार नोंदवलेली नाही.",
+      statusOpen: "सुरू आहे",
+      statusResolved: "निकाली निघाले",
+      minReasonError: "कृपया तक्रारीचे वर्णन किमान ३ अक्षरांत लिहा.",
+      submitSuccess: "तक्रार गट तपासणीसाठी यशस्वीरित्या नोंदवली आहे.",
+      submitError: "सध्या तक्रार नोंदवता आली नाही.",
+    },
   },
   hi: {
     pageTitle: "भुगतान बही और चरण",
@@ -909,6 +974,29 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
     shareSlipBtn: "स्लिप / PDF साझा करें",
     stopSpeechBtn: "रोकें",
     readAloudBtn: "सुनें",
+    disputes: {
+      title: "भुगतान प्रश्न और विवाद",
+      subtitle: "इकाई गिनती, दर या कटौती से जुड़ा कोई भी प्रश्न समूह समीक्षा के लिए दर्ज करें।",
+      raiseBtn: "विवाद दर्ज करें",
+      cancelBtn: "रद्द करें",
+      memberLabel: "सदस्य",
+      generalOrderOption: "पूरा ऑर्डर / समूह प्रश्न",
+      reasonLabel: "कारण / विवरण",
+      reasonPlaceholder: "स्वीकृत इकाइयों, दर या कटौती के अंतर का विवरण लिखें…",
+      quickReasons: [
+        "स्वीकृत इकाइयों की संख्या में अंतर",
+        "प्रति इकाई दर पर स्पष्टीकरण चाहिए",
+        "रीवर्क / कटौती की समीक्षा",
+      ],
+      submitBtn: "विवाद सबमिट करें",
+      submittingBtn: "सबमिट हो रहा है…",
+      emptyList: "इस ऑर्डर के लिए अभी कोई विवाद दर्ज नहीं है।",
+      statusOpen: "खुला है",
+      statusResolved: "सुलझाया गया",
+      minReasonError: "कृपया समस्या बताने के लिए कम से कम 3 अक्षर लिखें।",
+      submitSuccess: "पारदर्शी समूह समीक्षा के लिए विवाद दर्ज कर लिया गया है।",
+      submitError: "अभी विवाद दर्ज नहीं किया जा सका।",
+    },
   },
 };
 

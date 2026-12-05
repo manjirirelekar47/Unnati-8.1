@@ -547,6 +547,13 @@ export function getAgentsPageCopy(locale: Locale) {
       pause: "थांबवा",
       resume: "सुरू करा",
       refresh: "रिफ्रेश",
+      runMonitorScan: "निरीक्षण स्कॅन चालवा",
+      runningMonitorScan: "स्कॅन सुरू…",
+      monitorSuccess: (scannedCount: number, riskLevel: string, hasProposal: boolean) =>
+        `निरीक्षकाने ${scannedCount} ऑर्डर्स तपासल्या (कमाल जोखीम: ${riskLevel.toUpperCase()}).${
+          hasProposal ? " मदतीचा नवीन प्रस्ताव तयार केला." : ""
+        }`,
+      monitorError: "सध्या निरीक्षण स्कॅन चालवता आला नाही.",
       emptyTitle: "अजून कोणतीही नोंद नाही",
       emptyDesc:
         "खर्च तपासणी, गुणवत्ता सूचना आणि मंजुरी विनंत्या येथे रिअल टाइममध्ये दिसतात.",
@@ -581,6 +588,13 @@ export function getAgentsPageCopy(locale: Locale) {
       pause: "रोकें",
       resume: "फिर शुरू करें",
       refresh: "रीफ्रेश",
+      runMonitorScan: "मॉनिटर स्कैन चलाएं",
+      runningMonitorScan: "स्कैन हो रहा है…",
+      monitorSuccess: (scannedCount: number, riskLevel: string, hasProposal: boolean) =>
+        `मॉनिटर ने ${scannedCount} ऑर्डर जांचे (अधिकतम जोखिम: ${riskLevel.toUpperCase()})।${
+          hasProposal ? " नया सहायता प्रस्ताव बनाया गया।" : ""
+        }`,
+      monitorError: "अभी मॉनिटर स्कैन नहीं चल सका।",
       emptyTitle: "अभी तक कोई गतिविधि दर्ज नहीं है",
       emptyDesc:
         "लागत जांच, गुणवत्ता अनुस्मारक और मंजूरी अनुरोध यहां रीयल टाइम में दिखाई देते हैं।",
@@ -614,6 +628,13 @@ export function getAgentsPageCopy(locale: Locale) {
     pause: "Pause",
     resume: "Resume",
     refresh: "Refresh",
+    runMonitorScan: "Run Monitor Scan",
+    runningMonitorScan: "Scanning…",
+    monitorSuccess: (scannedCount: number, riskLevel: string, hasProposal: boolean) =>
+      `Monitor scanned ${scannedCount} order(s) (highest risk: ${riskLevel.toUpperCase()}).${
+        hasProposal ? " New rescue proposal created." : ""
+      }`,
+    monitorError: "Could not run monitor scan right now.",
     emptyTitle: "No activity recorded yet",
     emptyDesc:
       "Cost checks, quality reminders, and approval requests appear here in real time.",

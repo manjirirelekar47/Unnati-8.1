@@ -10,6 +10,7 @@ import {
   Clock,
   Pause,
   Play,
+  Radar,
   RefreshCw,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -48,6 +49,11 @@ export default function AgentsActivityPage() {
   const [error, setError] = useState<string | null>(null);
   const [liveEnabled, setLiveEnabled] = useState<boolean>(true);
   const [streamWarning, setStreamWarning] = useState<string | null>(null);
+  const [scanning, setScanning] = useState<boolean>(false);
+  const [scanNotice, setScanNotice] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
 
   const loadInitialEvents = useCallback(async () => {
     setLoading(true);
@@ -106,6 +112,60 @@ export default function AgentsActivityPage() {
     );
     return unsubscribe;
   }, [copy.streamPausedWarn, liveEnabled, locale, mockMode, role]);
+
+  const handleRunMonitorScan = async () => {
+    if (scanning) return;
+    setScanning(true);
+    setScanNotice(null);
+    try {
+      const res = await apiClient.runMonitorScan(
+        { language: locale },
+        { role, locale }
+      );
+      setScanNotice({
+        kind: "success",
+        text: copy.monitorSuccess(
+          res.scannedCount,
+          res.highestRiskLevel,
+          Boolean(res.proposalId)
+        ),
+      });
+      if (mockMode) {
+        const synthetic: AgentEvent = {
+          id: `monitor-${res.runId}`,
+          agentName: "Order Monitor",
+          eventType: "monitor_scan",
+          stepTitle: `Risk scan completed (${res.highestRiskLevel})`,
+          plainExplanation:
+            res.alerts[0] ||
+            copy.monitorSuccess(
+              res.scannedCount,
+              res.highestRiskLevel,
+              Boolean(res.proposalId)
+            ),
+          status: res.requiresHumanApproval ? "waiting_human" : "completed",
+          timestamp: new Date().toISOString(),
+          requiresApproval: res.requiresHumanApproval,
+        };
+        setEvents((prev) => dedupeRoutineEvents([synthetic, ...prev]).slice(0, 40));
+      } else {
+        const fresh = await apiClient
+          .listAgentEvents(undefined, { role, locale })
+          .catch(() => null);
+        if (fresh) {
+          setEvents(dedupeRoutineEvents(fresh));
+        }
+      }
+    } catch (err) {
+      setScanNotice({
+        kind: "error",
+        text:
+          err instanceof Error && err.message ? err.message : copy.monitorError,
+      });
+    } finally {
+      setScanning(false);
+    }
+  };
 
   const presentedEvents = useMemo(
     () =>
@@ -182,6 +242,17 @@ export default function AgentsActivityPage() {
             )}
           </Button>
           <Button
+            type="button"
+            size="lg"
+            disabled={scanning}
+            onClick={() => void handleRunMonitorScan()}
+            data-testid="run-monitor-scan-btn"
+            className="h-11 rounded-full bg-accent-terracotta px-4 text-white hover:opacity-95 disabled:opacity-70"
+          >
+            <Radar className={`size-4 ${scanning ? "animate-spin" : ""}`} />
+            {scanning ? copy.runningMonitorScan : copy.runMonitorScan}
+          </Button>
+          <Button
             variant="outline"
             size="lg"
             onClick={() => void loadInitialEvents()}
@@ -192,6 +263,25 @@ export default function AgentsActivityPage() {
           </Button>
         </div>
       </div>
+
+      {scanNotice && (
+        <div
+          role={scanNotice.kind === "error" ? "alert" : "status"}
+          data-testid="monitor-scan-status"
+          className={`flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm font-medium ${
+            scanNotice.kind === "error"
+              ? "border-destructive/40 bg-surface-ivory text-destructive"
+              : "border-[#BDD3B9] bg-[#E6EFE4] text-[#244D32]"
+          }`}
+        >
+          {scanNotice.kind === "error" ? (
+            <AlertCircle className="size-4 shrink-0" />
+          ) : (
+            <CheckCircle2 className="size-4 shrink-0" />
+          )}
+          <span>{scanNotice.text}</span>
+        </div>
+      )}
 
       {!loading && events.length > 0 && (
         <div

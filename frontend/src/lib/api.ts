@@ -43,9 +43,12 @@ import type {
   BuyerPaymentConfirmInput,
   BuyerPaymentLinkResponse,
   CreateOrderInput,
+  DisputeCreateInput,
+  DisputeRecord,
   EnterpriseCategoryConfig,
   MaterialStockInput,
   MaterialStockItem,
+  MonitorRunResponse,
   Order,
   OrderPayoutSummary,
   OrderReadiness,
@@ -138,6 +141,26 @@ function adaptLiveOrder(order: Order): Order {
 }
 
 const AUTH_TOKEN_KEY = "unnati_auth_token";
+const MOCK_DISPUTES_STORAGE_KEY = "unnati_mock_disputes_v1";
+
+function readMockDisputesMap(): Record<string, DisputeRecord[]> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(MOCK_DISPUTES_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, DisputeRecord[]>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeMockDisputesMap(map: Record<string, DisputeRecord[]>): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(MOCK_DISPUTES_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage access errors
+  }
+}
 
 export function getApiUrl(): string {
   const raw = process.env.NEXT_PUBLIC_API_URL?.trim();
@@ -767,6 +790,50 @@ export const apiClient = {
     );
   },
 
+  listOrderDisputes: async (
+    orderId: string,
+    opts?: { role?: string; locale?: string }
+  ): Promise<DisputeRecord[]> => {
+    if (isMockModeEnabled()) {
+      const all = readMockDisputesMap();
+      return all[orderId] ?? [];
+    }
+    return apiRequest<DisputeRecord[]>(`/api/orders/${orderId}/disputes`, {
+      method: "GET",
+      ...opts,
+    });
+  },
+
+  createOrderDispute: async (
+    orderId: string,
+    input: DisputeCreateInput,
+    opts?: { role?: string; locale?: string }
+  ): Promise<DisputeRecord> => {
+    if (isMockModeEnabled()) {
+      const all = readMockDisputesMap();
+      const record: DisputeRecord = {
+        id: createIdempotencyKey(),
+        groupId: "11111111-1111-4111-8111-000000000001",
+        orderId,
+        memberId: input.memberId || "22222222-2222-4222-8222-000000000002",
+        payoutItemId: input.payoutItemId ?? null,
+        reason: input.reason.trim(),
+        status: "open",
+        resolutionNotes: null,
+        createdAt: new Date().toISOString(),
+        resolvedAt: null,
+      };
+      all[orderId] = [record, ...(all[orderId] ?? [])];
+      writeMockDisputesMap(all);
+      return record;
+    }
+    return apiRequest<DisputeRecord>(`/api/orders/${orderId}/disputes`, {
+      method: "POST",
+      body: input,
+      ...opts,
+    });
+  },
+
   submitWorkLog: async (
     payload: WorkLogInput,
     opts?: { idempotencyKey?: string; role?: string; locale?: string }
@@ -796,6 +863,50 @@ export const apiClient = {
     const query = orderId ? `?order_id=${encodeURIComponent(orderId)}` : "";
     return apiRequest<AgentEvent[]>(`/api/agents/events${query}`, {
       method: "GET",
+      ...opts,
+    });
+  },
+
+  runMonitorScan: async (
+    params?: { orderId?: string; language?: string },
+    opts?: { role?: string; locale?: string }
+  ): Promise<MonitorRunResponse> => {
+    if (isMockModeEnabled()) {
+      const lang =
+        params?.language === "mr" || params?.language === "hi"
+          ? params.language
+          : opts?.locale === "mr" || opts?.locale === "hi"
+          ? opts.locale
+          : "en";
+      return {
+        runId: createIdempotencyKey(),
+        scannedCount: MOCK_ORDERS.length,
+        highestRiskLevel: "medium",
+        riskScore: 42,
+        requiresHumanApproval: false,
+        proposalId: null,
+        proposal: null,
+        alerts: [
+          lang === "mr"
+            ? "सर्व सक्रिय ऑर्डर्सची प्रगती आणि खरेदीदार पेमेंट स्थिती तपासली."
+            : lang === "hi"
+            ? "सभी सक्रिय ऑर्डर की प्रगति और खरीदार भुगतान स्थिति जांची गई।"
+            : "Scanned active orders for deadline risk and payment status.",
+        ],
+        rescueActions: [],
+      };
+    }
+    return apiRequest<MonitorRunResponse>("/api/monitor/run", {
+      method: "POST",
+      body: {
+        ...(params?.orderId ? { orderId: params.orderId } : {}),
+        language:
+          params?.language === "mr" || params?.language === "hi"
+            ? params.language
+            : opts?.locale === "mr" || opts?.locale === "hi"
+            ? opts.locale
+            : "en",
+      },
       ...opts,
     });
   },

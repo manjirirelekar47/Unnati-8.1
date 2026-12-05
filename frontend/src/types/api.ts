@@ -293,3 +293,34 @@ export type MaterialStockInput = {
   unitCost?: string;
   supplier?: string;
 };
+
+export type MonitorRunResponse = {
+  runId: string;
+  scannedCount: number;
+  highestRiskLevel: string;
+  riskScore: number;
+  requiresHumanApproval: boolean;
+  proposalId?: string | null;
+  proposal?: Proposal | null;
+  alerts: string[];
+  rescueActions: string[];
+};
+
+export type DisputeCreateInput = {
+  memberId?: string;
+  payoutItemId?: string;
+  reason: string;
+};
+
+export type DisputeRecord = {
+  id: UUID;
+  groupId: UUID;
+  orderId: UUID;
+  memberId: UUID;
+  payoutItemId?: UUID | null;
+  reason: string;
+  status: "open" | "resolved";
+  resolutionNotes?: string | null;
+  createdAt: ISODateTimeString;
+  resolvedAt?: ISODateTimeString | null;
+};

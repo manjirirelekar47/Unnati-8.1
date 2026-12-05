@@ -6,6 +6,7 @@ import {
   AlertCircle,
   CheckCircle2,
   ExternalLink,
+  Flag,
   Lock,
   RefreshCw,
   Share2,
@@ -15,6 +16,7 @@ import {
 } from "lucide-react";
 import { ShareSlipModal } from "@/components/share/ShareSlipModal";
 import type { PayoutSlipData } from "@/lib/share-slip";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -31,7 +33,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { apiClient, isMockModeEnabled } from "@/lib/api";
-import { formatInrAmount } from "@/lib/format";
+import { formatInrAmount, formatTimeAgoOrClock } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useRole } from "@/lib/role-context";
 import { playTtsReadback, stopTtsPlayback } from "@/lib/tts";
@@ -40,7 +42,12 @@ import {
   localizeUnitLabel,
   PAYOUTS_PAGE_COPY,
 } from "@/lib/workspace-pages-i18n";
-import type { Order, OrderPayoutSummary, PayoutStage } from "@/types/api";
+import type {
+  DisputeRecord,
+  Order,
+  OrderPayoutSummary,
+  PayoutStage,
+} from "@/types/api";
 
 const STAGE_INDEX: Record<PayoutStage, number> = {
   work_done: 0,
@@ -64,6 +71,15 @@ export default function PayoutsPage() {
   const [speechNote, setSpeechNote] = useState<string | null>(null);
   const [activeSlip, setActiveSlip] = useState<PayoutSlipData | null>(null);
   const [buyerPortalPaths, setBuyerPortalPaths] = useState<Record<string, string>>({});
+  const [disputes, setDisputes] = useState<DisputeRecord[]>([]);
+  const [showDisputeForm, setShowDisputeForm] = useState<boolean>(false);
+  const [disputeMemberId, setDisputeMemberId] = useState<string>("");
+  const [disputeReason, setDisputeReason] = useState<string>("");
+  const [submittingDispute, setSubmittingDispute] = useState<boolean>(false);
+  const [disputeNotice, setDisputeNotice] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
   const speechGenRef = useRef<number>(0);
   const speechFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -82,10 +98,15 @@ export default function PayoutsPage() {
         orderList.find((o) => o.buyerPaid)?.id ||
         orderList[0]?.id ||
         "";
-      const payoutData = resolvedId
-        ? await apiClient.getOrderPayouts(resolvedId, { role, locale })
-        : null;
-      return { orderList, resolvedId, payoutData };
+      const [payoutData, disputeList] = resolvedId
+        ? await Promise.all([
+            apiClient.getOrderPayouts(resolvedId, { role, locale }),
+            apiClient
+              .listOrderDisputes(resolvedId, { role, locale })
+              .catch(() => [] as DisputeRecord[]),
+          ])
+        : [null, [] as DisputeRecord[]];
+      return { orderList, resolvedId, payoutData, disputeList };
     },
     [locale, role]
   );
@@ -95,12 +116,12 @@ export default function PayoutsPage() {
       setLoading(true);
       setError(null);
       try {
-        const { orderList, resolvedId, payoutData } = await fetchPayoutBundle(
-          targetOrderId || selectedOrderId
-        );
+        const { orderList, resolvedId, payoutData, disputeList } =
+          await fetchPayoutBundle(targetOrderId || selectedOrderId);
         setOrders(orderList);
         if (resolvedId) setSelectedOrderId(resolvedId);
         setSummary(payoutData);
+        setDisputes(disputeList);
       } catch (err) {
         setError(
           err instanceof Error ? err.message : copy.loadError
@@ -116,12 +137,14 @@ export default function PayoutsPage() {
     let active = true;
     const init = async () => {
       try {
-        const { orderList, resolvedId, payoutData } = await fetchPayoutBundle();
+        const { orderList, resolvedId, payoutData, disputeList } =
+          await fetchPayoutBundle();
         if (!active) return;
         setError(null);
         setOrders(orderList);
         if (resolvedId) setSelectedOrderId(resolvedId);
         setSummary(payoutData);
+        setDisputes(disputeList);
       } catch (err) {
         if (!active) return;
         setError(
@@ -143,18 +166,60 @@ export default function PayoutsPage() {
     setSelectedOrderId(orderId);
     setLoading(true);
     setError(null);
+    setDisputeNotice(null);
+    setDisputeMemberId("");
     try {
-      const payoutData = await apiClient.getOrderPayouts(orderId, {
-        role,
-        locale,
-      });
+      const [payoutData, disputeList] = await Promise.all([
+        apiClient.getOrderPayouts(orderId, { role, locale }),
+        apiClient
+          .listOrderDisputes(orderId, { role, locale })
+          .catch(() => [] as DisputeRecord[]),
+      ]);
       setSummary(payoutData);
+      setDisputes(disputeList);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : copy.loadOrderError
       );
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleCreateDispute = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!selectedOrderId || submittingDispute) return;
+    const trimmed = disputeReason.trim();
+    if (trimmed.length < 3) {
+      setDisputeNotice({ kind: "error", text: copy.disputes.minReasonError });
+      return;
+    }
+
+    setSubmittingDispute(true);
+    setDisputeNotice(null);
+    try {
+      const created = await apiClient.createOrderDispute(
+        selectedOrderId,
+        {
+          ...(disputeMemberId ? { memberId: disputeMemberId } : {}),
+          reason: trimmed,
+        },
+        { role, locale }
+      );
+      setDisputes((prev) => [created, ...prev]);
+      setDisputeReason("");
+      setShowDisputeForm(false);
+      setDisputeNotice({ kind: "success", text: copy.disputes.submitSuccess });
+    } catch (err) {
+      setDisputeNotice({
+        kind: "error",
+        text:
+          err instanceof Error && err.message
+            ? err.message
+            : copy.disputes.submitError,
+      });
+    } finally {
+      setSubmittingDispute(false);
     }
   };
 
@@ -619,6 +684,191 @@ export default function PayoutsPage() {
               </div>
             )}
           </div>
+
+          {/* Payout Questions & Disputes */}
+          <Card className="border-border-warm bg-surface-ivory shadow-none">
+            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1">
+                <CardTitle className="flex items-center gap-2 font-sans text-lg font-bold text-ink-plum">
+                  <Flag className="size-4 text-accent-terracotta" />
+                  <span>{copy.disputes.title}</span>
+                </CardTitle>
+                <CardDescription className="text-xs text-ink-body sm:text-sm">
+                  {copy.disputes.subtitle}
+                </CardDescription>
+              </div>
+              <Button
+                type="button"
+                variant={showDisputeForm ? "outline" : "default"}
+                onClick={() => {
+                  setShowDisputeForm((v) => !v);
+                  setDisputeNotice(null);
+                }}
+                data-testid="raise-dispute-toggle-btn"
+                className={
+                  showDisputeForm
+                    ? "h-10 w-full rounded-full border-border-warm px-4 text-ink-plum sm:w-auto"
+                    : "h-10 w-full rounded-full bg-ink-plum px-4 text-white hover:opacity-95 sm:w-auto"
+                }
+              >
+                <Flag className="size-4" />
+                {showDisputeForm ? copy.disputes.cancelBtn : copy.disputes.raiseBtn}
+              </Button>
+            </CardHeader>
+
+            <CardContent className="space-y-4">
+              {disputeNotice && (
+                <div
+                  role={disputeNotice.kind === "error" ? "alert" : "status"}
+                  data-testid="dispute-status-banner"
+                  className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+                    disputeNotice.kind === "error"
+                      ? "border-destructive/40 bg-destructive/5 text-destructive"
+                      : "border-[#BDD3B9] bg-[#E6EFE4] text-[#244D32]"
+                  }`}
+                >
+                  {disputeNotice.kind === "error" ? (
+                    <AlertCircle className="size-4 shrink-0" />
+                  ) : (
+                    <CheckCircle2 className="size-4 shrink-0" />
+                  )}
+                  <span>{disputeNotice.text}</span>
+                </div>
+              )}
+
+              {showDisputeForm && (
+                <form
+                  onSubmit={handleCreateDispute}
+                  data-testid="raise-dispute-form"
+                  className="space-y-4 rounded-2xl border border-border-warm bg-canvas-peach/45 p-4"
+                >
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="dispute-member-select"
+                      className="block text-xs font-semibold text-ink-plum"
+                    >
+                      {copy.disputes.memberLabel}
+                    </label>
+                    <select
+                      id="dispute-member-select"
+                      value={disputeMemberId}
+                      onChange={(e) => setDisputeMemberId(e.target.value)}
+                      className="h-10 w-full rounded-xl border border-border-warm bg-surface-ivory px-3 text-sm text-ink-plum"
+                    >
+                      <option value="">{copy.disputes.generalOrderOption}</option>
+                      {summary.items.map((member) => (
+                        <option key={member.member_id} value={member.member_id}>
+                          {member.member_name} — {member.task_name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="dispute-reason-input"
+                      className="block text-xs font-semibold text-ink-plum"
+                    >
+                      {copy.disputes.reasonLabel}
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {copy.disputes.quickReasons.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setDisputeReason(preset)}
+                          className="min-h-8 cursor-pointer rounded-full border border-border-warm bg-surface-ivory px-3 py-1 text-xs font-medium text-ink-plum transition-colors hover:bg-canvas-peach"
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                    <textarea
+                      id="dispute-reason-input"
+                      data-testid="dispute-reason-input"
+                      rows={3}
+                      required
+                      minLength={3}
+                      value={disputeReason}
+                      onChange={(e) => setDisputeReason(e.target.value)}
+                      placeholder={copy.disputes.reasonPlaceholder}
+                      className="w-full rounded-xl border border-border-warm bg-surface-ivory p-3 text-sm text-ink-plum placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setShowDisputeForm(false)}
+                      className="h-10 w-full rounded-full border-border-warm sm:w-auto"
+                    >
+                      {copy.disputes.cancelBtn}
+                    </Button>
+                    <Button
+                      type="submit"
+                      disabled={submittingDispute}
+                      data-testid="submit-dispute-btn"
+                      className="h-10 w-full rounded-full bg-accent-terracotta px-5 text-white hover:opacity-95 sm:w-auto"
+                    >
+                      {submittingDispute
+                        ? copy.disputes.submittingBtn
+                        : copy.disputes.submitBtn}
+                    </Button>
+                  </div>
+                </form>
+              )}
+
+              {disputes.length === 0 ? (
+                <p className="rounded-xl bg-canvas-peach/35 px-4 py-3 text-xs text-ink-body">
+                  {copy.disputes.emptyList}
+                </p>
+              ) : (
+                <div className="space-y-2.5" data-testid="disputes-list">
+                  {disputes.map((d) => {
+                    const matchedMember = summary.items.find(
+                      (m) => m.member_id === d.memberId
+                    );
+                    return (
+                      <div
+                        key={d.id}
+                        className="space-y-1.5 rounded-xl border border-border-warm/80 bg-canvas-peach/30 p-3.5 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-ink-plum">
+                            {matchedMember?.member_name ?? copy.disputes.generalOrderOption}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <Badge
+                              variant="outline"
+                              className={
+                                d.status === "resolved"
+                                  ? "border-[#BDD3B9] bg-[#E6EFE4] text-[#244D32]"
+                                  : "border-[#E2C98A] bg-[#FBF2DB] text-[#7D510D]"
+                              }
+                            >
+                              {d.status === "resolved"
+                                ? copy.disputes.statusResolved
+                                : copy.disputes.statusOpen}
+                            </Badge>
+                            <span className="text-[11px] text-muted-foreground">
+                              {formatTimeAgoOrClock(d.createdAt)}
+                            </span>
+                          </div>
+                        </div>
+                        <p className="text-sm leading-relaxed text-ink-body">{d.reason}</p>
+                        {d.resolutionNotes && (
+                          <p className="rounded-lg bg-surface-ivory px-2.5 py-1.5 text-xs text-ink-plum">
+                            {d.resolutionNotes}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </>
       )}
 

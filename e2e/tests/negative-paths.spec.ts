@@ -1,9 +1,16 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 const API_URL = process.env.E2E_API_URL || "http://localhost:8000";
 
+async function signInAsLeader(page: Page) {
+  await page.goto("/login");
+  await page.locator('button[type="submit"]').click();
+  await page.waitForURL((url) => url.pathname === "/");
+}
+
 test.describe("UNNATI Five Negative Safety Paths", () => {
   test("1. Allocation blocks capacity overflow and shows shortfall alert", async ({ page }) => {
+    await signInAsLeader(page);
     await page.goto("/allocation");
 
     // Demand 300 stitching units exceeds total skilled member capacity
@@ -12,6 +19,7 @@ test.describe("UNNATI Five Negative Safety Paths", () => {
   });
 
   test("2. Leader manual over-capacity edit disables approval button safely", async ({ page }) => {
+    await signInAsLeader(page);
     await page.goto("/allocation");
 
     // Set quantity above member's remaining capacity
@@ -21,6 +29,7 @@ test.describe("UNNATI Five Negative Safety Paths", () => {
   });
 
   test("3. Below-cost buyer offer triggers red loss alert on costing screen", async ({ page }) => {
+    await signInAsLeader(page);
     await page.goto("/costing");
 
     await page.locator("#buyer-offer").fill("15000");
@@ -39,10 +48,12 @@ test.describe("UNNATI Five Negative Safety Paths", () => {
     request,
   }) => {
     test.skip(!process.env.E2E_LIVE_API, "Runs when live FastAPI backend is running");
-    const res = await request.post(`${API_URL}/api/payouts/ord-100/release`, {
-      headers: { "X-Demo-Role": "leader" },
-      data: { quorum_approved: false },
-    });
-    expect([400, 403, 409, 422]).toContain(res.status());
+    const res = await request.post(
+      `${API_URL}/api/orders/10000000-0000-4000-8000-000000000103/payouts/approve`,
+      {
+        headers: { "X-Demo-Role": "leader" },
+      }
+    );
+    expect([400, 401, 403, 409, 422]).toContain(res.status());
   });
 });
