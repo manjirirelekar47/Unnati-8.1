@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
 import json
+import secrets
 import sqlite3
 import threading
 import uuid
@@ -20,6 +23,13 @@ from app.approvals import (
 )
 from app.core.auth import RequestContext
 from app.core.config import get_settings
+from app.core.sms import (
+    SmsDeliveryError,
+    mask_mobile_number,
+    normalize_indian_mobile,
+    send_otp_sms,
+    verify_twilio_service_otp,
+)
 from app.engines.allocation_engine import (
     MemberCapacityProfile,
     TaskAllocationRequest,
@@ -4998,23 +5008,149 @@ class UnnatiDatabase:
                 """,
                 (group_id,),
             ).fetchall()
-        return [
-            EvidenceProofRecord(
-                id=r["id"],
-                groupId=r["group_id"],
-                orderId=r["order_id"],
-                proofType=r["proof_type"],
-                caption=r["caption"],
-                fileName=r["file_name"],
-                mimeType=r["mime_type"],
-                originalBytes=int(r["original_bytes"]),
-                compressedBytes=int(r["compressed_bytes"]),
-                uploadedBy=r["uploaded_by"],
-                deduplicated=False,
-                createdAt=r["created_at"],
+            return [
+                EvidenceProofRecord(
+                    id=r["id"],
+                    groupId=r["group_id"],
+                    orderId=r["order_id"],
+                    proofType=r["proof_type"],
+                    caption=r["caption"],
+                    fileName=r["file_name"],
+                    mimeType=r["mime_type"],
+                    originalBytes=int(r["original_bytes"]),
+                    compressedBytes=int(r["compressed_bytes"]),
+                    uploadedBy=r["uploaded_by"],
+                    deduplicated=False,
+                    createdAt=r["created_at"],
+                )
+                for r in rows
+            ]
+
+    @staticmethod
+    def _hash_otp(challenge_id: str, mobile_e164: str, otp_code: str) -> str:
+        secret = get_settings().auth_secret.encode("utf-8")
+        msg = f"{challenge_id}:{mobile_e164}:{otp_code}".encode("utf-8")
+        return hmac.new(secret, msg, hashlib.sha256).hexdigest()
+
+    def create_otp_challenge(
+        self,
+        *,
+        mobile_number: str,
+        role: str,
+        member_id: str | None = None,
+    ) -> dict[str, object]:
+        mobile_e164, mobile_10 = normalize_indian_mobile(mobile_number)
+        now_dt = datetime.now(timezone.utc)
+        now_iso = now_dt.isoformat().replace("+00:00", "Z")
+        cooldown_cutoff = (now_dt - timedelta(seconds=30)).isoformat().replace("+00:00", "Z")
+
+        with self._lock:
+            recent = self._conn.execute(
+                """
+                SELECT created_at FROM otp_challenges
+                WHERE mobile_e164 = ? AND consumed = 0 AND created_at > ?
+                ORDER BY created_at DESC LIMIT 1
+                """,
+                (mobile_e164, cooldown_cutoff),
+            ).fetchone()
+            if recent:
+                raise DomainValidationError(
+                    "Please wait 30 seconds before requesting another OTP."
+                )
+
+            challenge_id = str(uuid.uuid4())
+            otp_code = f"{secrets.randbelow(900000) + 100000:06d}"
+            dispatch = send_otp_sms(
+                mobile_e164=mobile_e164,
+                mobile_10=mobile_10,
+                otp_code=otp_code,
             )
-            for r in rows
-        ]
+            otp_hash = (
+                "twilio_verify"
+                if dispatch.uses_provider_verify
+                else self._hash_otp(challenge_id, mobile_e164, otp_code)
+            )
+            expires_iso = (now_dt + timedelta(minutes=5)).isoformat().replace("+00:00", "Z")
+
+            self._conn.execute(
+                """
+                INSERT INTO otp_challenges (
+                    id, mobile_e164, otp_hash, role, member_id,
+                    provider, external_sid, expires_at, attempts, consumed, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?)
+                """,
+                (
+                    challenge_id,
+                    mobile_e164,
+                    otp_hash,
+                    role,
+                    member_id,
+                    dispatch.provider,
+                    dispatch.external_sid,
+                    expires_iso,
+                    now_iso,
+                ),
+            )
+            self._conn.commit()
+
+        settings = get_settings()
+        return {
+            "challengeId": challenge_id,
+            "maskedMobile": mask_mobile_number(mobile_e164),
+            "provider": dispatch.provider,
+            "expiresInSeconds": 300,
+            "cooldownSeconds": 30,
+            "devOtp": otp_code if (settings.mock_mode or dispatch.provider == "mock") else None,
+        }
+
+    def verify_otp_challenge(
+        self,
+        *,
+        challenge_id: str,
+        mobile_number: str,
+        otp_code: str,
+    ) -> tuple[str, str | None]:
+        mobile_e164, _ = normalize_indian_mobile(mobile_number)
+        now_dt = datetime.now(timezone.utc)
+
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM otp_challenges WHERE id = ?",
+                (challenge_id,),
+            ).fetchone()
+            if not row:
+                raise DomainValidationError("OTP session not found. Please request a new OTP.")
+            if row["mobile_e164"] != mobile_e164:
+                raise DomainValidationError("Mobile number does not match this OTP request.")
+            if int(row["consumed"]) == 1:
+                raise DomainValidationError("This OTP has already been used. Please request a new one.")
+            if int(row["attempts"]) >= 5:
+                raise DomainValidationError("Too many incorrect OTP attempts. Please request a new OTP.")
+
+            expires_dt = datetime.fromisoformat(str(row["expires_at"]).replace("Z", "+00:00"))
+            if now_dt >= expires_dt:
+                raise DomainValidationError("OTP has expired. Please request a new OTP.")
+
+            if str(row["otp_hash"]) == "twilio_verify":
+                ok = verify_twilio_service_otp(mobile_e164=mobile_e164, otp_code=otp_code)
+            else:
+                expected_hash = self._hash_otp(challenge_id, mobile_e164, otp_code)
+                ok = hmac.compare_digest(expected_hash, str(row["otp_hash"]))
+
+            if not ok:
+                self._conn.execute(
+                    "UPDATE otp_challenges SET attempts = attempts + 1 WHERE id = ?",
+                    (challenge_id,),
+                )
+                self._conn.commit()
+                raise DomainValidationError("Invalid OTP code. Please check your SMS and try again.")
+
+            self._conn.execute(
+                "UPDATE otp_challenges SET consumed = 1 WHERE id = ?",
+                (challenge_id,),
+            )
+            self._conn.commit()
+            return str(row["role"]), (str(row["member_id"]) if row["member_id"] else None)
 
 
 _DB_INSTANCE: UnnatiDatabase | None = None

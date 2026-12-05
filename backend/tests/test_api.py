@@ -1477,3 +1477,98 @@ def test_costing_snapshots_get_and_sse_bearer_auth(
     assert "data:" in stream_res.text
 
 
+def test_mobile_sms_otp_send_verify_and_provider_dispatch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+
+    client, _ = _make_client()
+
+    # 1. Mock mode returns devOtp and rejects wrong OTP, accepts valid OTP once, enforces cooldown
+    send_res = client.post(
+        "/api/auth/otp/send",
+        json={"mobileNumber": "+91 9823011223", "role": "member"},
+    )
+    assert send_res.status_code == 200
+    send_body = send_res.json()
+    assert send_body["maskedMobile"] == "+91******1223"
+    assert send_body["provider"] == "mock"
+    assert len(send_body["devOtp"]) == 6
+
+    # Immediate resend hits 30s cooldown
+    cooldown_res = client.post(
+        "/api/auth/otp/send",
+        json={"mobileNumber": "9823011223", "role": "member"},
+    )
+    assert cooldown_res.status_code == 400
+    assert "wait" in cooldown_res.json()["detail"].lower()
+
+    # Wrong OTP is rejected
+    bad_verify = client.post(
+        "/api/auth/otp/verify",
+        json={
+            "challengeId": send_body["challengeId"],
+            "mobileNumber": "9823011223",
+            "otp": "000000" if send_body["devOtp"] != "000000" else "111111",
+        },
+    )
+    assert bad_verify.status_code == 400
+
+    # Valid OTP issues a valid Bearer JWT and consumes the challenge
+    ok_verify = client.post(
+        "/api/auth/otp/verify",
+        json={
+            "challengeId": send_body["challengeId"],
+            "mobileNumber": "9823011223",
+            "otp": send_body["devOtp"],
+        },
+    )
+    assert ok_verify.status_code == 200
+    verify_body = ok_verify.json()
+    assert verify_body["role"] == "member"
+    assert verify_body["accessToken"].count(".") == 2
+
+    # Replay of already-consumed OTP fails
+    replay = client.post(
+        "/api/auth/otp/verify",
+        json={
+            "challengeId": send_body["challengeId"],
+            "mobileNumber": "9823011223",
+            "otp": send_body["devOtp"],
+        },
+    )
+    assert replay.status_code == 400
+
+    # 2. Live SMS provider dispatch (Fast2SMS) hides devOtp and sends real HTTP POST
+    monkeypatch.setenv("MOCK_MODE", "false")
+    monkeypatch.setenv("SMS_PROVIDER", "fast2sms")
+    monkeypatch.setenv("FAST2SMS_API_KEY", "test-fast2sms-key")
+
+    sent_requests: list[dict[str, object]] = []
+
+    class FakeResp:
+        status_code = 200
+        text = '{"return": true, "request_id": "f2s-123"}'
+
+        def json(self) -> dict[str, object]:
+            return {"return": True, "request_id": "f2s-123"}
+
+    def fake_httpx_post(url: str, **kwargs: object) -> FakeResp:
+        sent_requests.append({"url": url, **kwargs})
+        return FakeResp()
+
+    monkeypatch.setattr(httpx, "post", fake_httpx_post)
+
+    live_send = client.post(
+        "/api/auth/otp/send",
+        json={"mobileNumber": "9765011223", "role": "leader"},
+    )
+    assert live_send.status_code == 200
+    live_body = live_send.json()
+    assert live_body["provider"] == "fast2sms"
+    assert live_body["devOtp"] is None
+    assert len(sent_requests) == 1
+    assert sent_requests[0]["url"] == "https://www.fast2sms.com/dev/bulkV2"
+
+
+
