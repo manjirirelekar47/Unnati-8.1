@@ -233,7 +233,7 @@ export default function DemoLoginPage() {
         }
       }
 
-      const targetHome = getRoleNavigation(normalizeRoleKey(session.role)).defaultHome;
+      const targetHome = getRoleNavigation(normalizeRoleKey(session.role)).postLoginHome;
       router.push(targetHome);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "";
