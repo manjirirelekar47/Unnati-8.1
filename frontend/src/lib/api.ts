@@ -47,6 +47,7 @@ import type {
   Order,
   OrderPayoutSummary,
   OrderReadiness,
+  OtpSendResponse,
   Proposal,
   QualityCheck,
   RagQueryResponse,
@@ -1013,6 +1014,130 @@ export const apiClient = {
     const res = await apiRequest<AuthSessionResponse>("/api/auth/session", {
       method: "POST",
       body: input,
+    });
+    setAuthToken(res.accessToken);
+    return res;
+  },
+
+  sendLoginOtp: async (input: {
+    mobileNumber: string;
+    role: string;
+    memberId?: string;
+  }): Promise<OtpSendResponse> => {
+    const digits = input.mobileNumber.replace(/\D/g, "");
+    const normalized =
+      digits.length === 12 && digits.startsWith("91")
+        ? digits.slice(2)
+        : digits.length === 11 && digits.startsWith("0")
+        ? digits.slice(1)
+        : digits;
+    if (normalized.length !== 10 || !/^[6-9]/.test(normalized)) {
+      throw new ApiError(
+        "Please enter a valid 10-digit Indian mobile number (e.g. 9823011223).",
+        400
+      );
+    }
+
+    if (isMockModeEnabled()) {
+      const challengeId = createIdempotencyKey();
+      const otpCode = "123456";
+      if (typeof window !== "undefined") {
+        try {
+          window.sessionStorage.setItem(
+            `unnati_otp_${challengeId}`,
+            JSON.stringify({
+              mobile: normalized,
+              otp: otpCode,
+              role: input.role,
+              memberId: input.memberId,
+              expiresAt: Date.now() + 5 * 60 * 1000,
+            })
+          );
+        } catch {
+          // Ignore storage restrictions
+        }
+      }
+      return {
+        challengeId,
+        maskedMobile: `+91******${normalized.slice(-4)}`,
+        provider: "mock",
+        expiresInSeconds: 300,
+        cooldownSeconds: 30,
+        devOtp: otpCode,
+      };
+    }
+
+    return apiRequest<OtpSendResponse>("/api/auth/otp/send", {
+      method: "POST",
+      body: {
+        mobileNumber: normalized,
+        role: input.role,
+        memberId: input.memberId,
+      },
+    });
+  },
+
+  verifyLoginOtp: async (input: {
+    challengeId: string;
+    mobileNumber: string;
+    otp: string;
+    role?: string;
+    memberId?: string;
+  }): Promise<AuthSessionResponse> => {
+    const cleanOtp = input.otp.replace(/\D/g, "");
+    if (cleanOtp.length !== 6) {
+      throw new ApiError("Please enter the 6-digit OTP.", 400);
+    }
+
+    if (isMockModeEnabled()) {
+      let storedRole = input.role ?? "leader";
+      let storedMemberId = input.memberId;
+      let expectedOtp = "123456";
+      if (typeof window !== "undefined") {
+        try {
+          const raw = window.sessionStorage.getItem(`unnati_otp_${input.challengeId}`);
+          if (raw) {
+            const parsed = JSON.parse(raw) as {
+              otp: string;
+              role: string;
+              memberId?: string;
+              expiresAt: number;
+            };
+            if (Date.now() > parsed.expiresAt) {
+              throw new ApiError("OTP has expired. Please request a new OTP.", 400);
+            }
+            expectedOtp = parsed.otp;
+            storedRole = parsed.role || storedRole;
+            storedMemberId = parsed.memberId ?? storedMemberId;
+          }
+        } catch (err) {
+          if (err instanceof ApiError) throw err;
+        }
+      }
+      if (cleanOtp !== expectedOtp) {
+        throw new ApiError("Invalid OTP code. Please try again.", 400);
+      }
+      if (typeof window !== "undefined") {
+        try {
+          window.sessionStorage.removeItem(`unnati_otp_${input.challengeId}`);
+        } catch {
+          // Ignore
+        }
+      }
+      return apiClient.createAuthSession({
+        role: storedRole,
+        memberId: storedMemberId,
+        mobileNumber: input.mobileNumber,
+      });
+    }
+
+    const res = await apiRequest<AuthSessionResponse>("/api/auth/otp/verify", {
+      method: "POST",
+      body: {
+        challengeId: input.challengeId,
+        mobileNumber: input.mobileNumber,
+        otp: cleanOtp,
+      },
     });
     setAuthToken(res.accessToken);
     return res;

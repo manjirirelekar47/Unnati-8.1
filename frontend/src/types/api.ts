@@ -236,6 +236,15 @@ export type AuthSessionResponse = {
   displayName: string;
 };
 
+export type OtpSendResponse = {
+  challengeId: string;
+  maskedMobile: string;
+  provider: string;
+  expiresInSeconds: number;
+  cooldownSeconds: number;
+  devOtp?: string | null;
+};
+
 export type BuyerPaymentConfirmInput = {
   paymentRef?: string;
   payerName?: string;

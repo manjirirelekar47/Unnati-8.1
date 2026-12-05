@@ -13,7 +13,7 @@ services:
       - key: MOCK_MODE
         value: "true"
       - key: CORS_ORIGINS
-        value: "https://your-unnati-frontend.vercel.app,http://localhost:3000,http://127.0.0.1:3000"
+        value: "https://unnati-two.vercel.app,http://localhost:3000,http://127.0.0.1:3000"
       - key: ENABLE_MONITOR_SCHEDULER
         value: "true"
       - key: MONITOR_INTERVAL_SECONDS
