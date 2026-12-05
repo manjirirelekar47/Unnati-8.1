@@ -226,7 +226,7 @@ const MOCK_PROPOSAL_TRANSLATIONS: Record<
       summary:
         "सर्व १०० सेट्स गुणवत्ता तपासणीत पास झाले आहेत आणि खरेदीदाराचे पेमेंट आले आहे. मोबदला देण्यासाठी गटाच्या अंतिम मंजुरीची प्रतीक्षा आहे.",
       plainExplanation:
-        "फक्त मंजूर सेट्सनुसार ४ सदस्यांचा एकूण निव्वळ मोबदला ₹१४,२००.०० आहे.",
+        "फक्त मंजूर सेट्सनुसार ३ सदस्यांचा एकूण निव्वळ मोबदला ₹१४,२००.०० आहे.",
       warnings: [],
     },
     hi: {
@@ -234,7 +234,7 @@ const MOCK_PROPOSAL_TRANSLATIONS: Record<
       summary:
         "सभी 100 सेट गुणवत्ता जांच में पास हो चुके हैं और खरीदार का भुगतान आ गया है। भुगतान जारी करने के लिए अंतिम समूह मंजूरी की प्रतीक्षा है।",
       plainExplanation:
-        "केवल स्वीकृत सेट्स के आधार पर 4 सदस्यों का कुल शुद्ध भुगतान ₹14,200.00 है।",
+        "केवल स्वीकृत सेट्स के आधार पर 3 सदस्यों का कुल शुद्ध भुगतान ₹14,200.00 है।",
       warnings: [],
     },
   },
@@ -691,6 +691,8 @@ export interface PayoutsPageCopy {
   approveError: string;
   tryAgain: string;
   speechUnsupported: string;
+  speechReadingNow: (memberName: string) => string;
+  speechAudioFallback: (memberName: string) => string;
   emptyTitle: string;
   emptyDescription: string;
   stepperTitle: string;
@@ -736,7 +738,10 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
     loadOrderError: "Could not load order payouts.",
     approveError: "Could not approve payout release.",
     tryAgain: "Try again",
-    speechUnsupported: "Voice read-aloud is not supported in this browser.",
+    speechUnsupported: "Voice audio is unavailable in this browser — showing read-along highlight.",
+    speechReadingNow: (memberName) => `Reading payout explanation for ${memberName}…`,
+    speechAudioFallback: (memberName) =>
+      `Voice audio is unavailable on this device — read-along active for ${memberName}.`,
     emptyTitle: "No payout ledger available yet",
     emptyDescription:
       "Once work is logged on an order, member earnings and approval steps appear here.",
@@ -794,7 +799,10 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
     loadOrderError: "ऑर्डरचे पेमेंट लोड करता आले नाही.",
     approveError: "पेमेंट मंजुरी नोंदवता आली नाही.",
     tryAgain: "पुन्हा प्रयत्न करा",
-    speechUnsupported: "या ब्राउझरमध्ये आवाज वाचन उपलब्ध नाही.",
+    speechUnsupported: "या ब्राउझरमध्ये आवाज उपलब्ध नाही — वाचन पट्टी दाखवत आहे.",
+    speechReadingNow: (memberName) => `${memberName} यांचे स्पष्टीकरण वाचून दाखवत आहे…`,
+    speechAudioFallback: (memberName) =>
+      `या डिव्हाइसवर आवाज उपलब्ध नाही — ${memberName} यांचे वाचन सुरू आहे.`,
     emptyTitle: "अद्याप पेमेंट नोंदवही तयार नाही",
     emptyDescription:
       "ऑर्डरचे काम नोंदवल्यावर सदस्यांचा मोबदला आणि मंजुरी टप्पे येथे दिसतील.",
@@ -852,7 +860,10 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
     loadOrderError: "ऑर्डर का भुगतान लोड नहीं हो सका।",
     approveError: "भुगतान जारी करने की मंजूरी नहीं हो सकी।",
     tryAgain: "फिर कोशिश करें",
-    speechUnsupported: "इस ब्राउज़र में बोलकर सुनाने की सुविधा उपलब्ध नहीं है।",
+    speechUnsupported: "इस ब्राउज़र में आवाज़ उपलब्ध नहीं है — रीड-अलॉन्ग दिखाया जा रहा है।",
+    speechReadingNow: (memberName) => `${memberName} का भुगतान विवरण पढ़ा जा रहा है…`,
+    speechAudioFallback: (memberName) =>
+      `इस डिवाइस पर वॉइस ऑडियो उपलब्ध नहीं है — ${memberName} के लिए रीड-अलॉन्ग चालू है।`,
     emptyTitle: "अभी कोई भुगतान विवरण उपलब्ध नहीं है",
     emptyDescription:
       "किसी ऑर्डर पर काम दर्ज होने के बाद सदस्यों की कमाई और मंजूरी चरण यहां दिखेंगे।",

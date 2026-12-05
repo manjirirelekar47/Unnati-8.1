@@ -150,7 +150,7 @@ export function OfflineQueueBanner({
           onClick={() => onToggleSimulatedOffline(!simulatedOffline)}
           data-testid="toggle-offline-btn"
         >
-          {copy.simulateOffline}
+          {simulatedOffline ? copy.goOnline : copy.simulateOffline}
         </Button>
 
         {pendingItems.length > 0 && (

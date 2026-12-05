@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import { Suspense } from "react";
 import {
   Lora,
@@ -69,15 +70,15 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${sans.variable} ${serif.variable} ${devanagariSans.variable} ${devanagariSerif.variable} h-full`}
     >
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: LOCALE_INIT_SCRIPT }} />
-      </head>
       <body className="min-h-full bg-canvas-peach text-ink-body">
-        <Providers>
-          <Suspense fallback={null}>
+        <Script id="unnati-locale-init" strategy="beforeInteractive">
+          {LOCALE_INIT_SCRIPT}
+        </Script>
+        <Suspense fallback={null}>
+          <Providers>
             <AppShell>{children}</AppShell>
-          </Suspense>
-        </Providers>
+          </Providers>
+        </Suspense>
       </body>
     </html>
   );

@@ -31,12 +31,14 @@ interface MaterialAndCapacitySectionProps {
   members: ShgMemberProfile[];
   draftAssignments: Array<{ memberId: string; assignedQty: number }>;
   dueDate: string;
+  requiredSkill?: string;
 }
 
 export function MaterialAndCapacitySection({
   members,
   draftAssignments,
   dueDate,
+  requiredSkill,
 }: MaterialAndCapacitySectionProps) {
   const { locale } = useI18n();
   const { role } = useRole();
@@ -53,7 +55,7 @@ export function MaterialAndCapacitySection({
   const [unit, setUnit] = useState<string>("kg");
   const [purchasedQty, setPurchasedQty] = useState<string>("50");
   const [consumedQty, setConsumedQty] = useState<string>("0");
-  const [unitCost] = useState<string>("85.00");
+  const [unitCost, setUnitCost] = useState<string>("85.00");
   const [supplier, setSupplier] = useState<string>("");
 
   const capacitySummary = useMemo(
@@ -62,8 +64,9 @@ export function MaterialAndCapacitySection({
         members,
         draftAssignments,
         targetDueDate: dueDate,
+        requiredSkill,
       }),
-    [draftAssignments, dueDate, members]
+    [draftAssignments, dueDate, members, requiredSkill]
   );
 
   const visibleMemberRows = useMemo(() => {
@@ -359,9 +362,9 @@ export function MaterialAndCapacitySection({
           {showAddForm && (
             <form
               onSubmit={handleAddMaterial}
-              className="grid gap-3 rounded-xl border border-border bg-muted/35 p-4 sm:grid-cols-6"
+              className="grid gap-3 rounded-xl border border-border bg-muted/35 p-4 sm:grid-cols-2 lg:grid-cols-7"
             >
-              <div className="sm:col-span-2">
+              <div className="lg:col-span-2">
                 <label
                   htmlFor="mat-name-input"
                   className="block text-[11px] font-semibold text-muted-foreground"
@@ -427,8 +430,42 @@ export function MaterialAndCapacitySection({
                   className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-xs"
                 />
               </div>
-              <div className="flex items-end">
-                <Button type="submit" className="h-10 w-full rounded-lg text-xs">
+              <div>
+                <label
+                  htmlFor="mat-cost-input"
+                  className="block text-[11px] font-semibold text-muted-foreground"
+                >
+                  Unit Cost (₹)
+                </label>
+                <input
+                  id="mat-cost-input"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  required
+                  value={unitCost}
+                  onChange={(e) => setUnitCost(e.target.value)}
+                  className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-xs"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="mat-supplier-input"
+                  className="block text-[11px] font-semibold text-muted-foreground"
+                >
+                  Supplier
+                </label>
+                <input
+                  id="mat-supplier-input"
+                  type="text"
+                  value={supplier}
+                  onChange={(e) => setSupplier(e.target.value)}
+                  placeholder="e.g. Pune Pack Traders"
+                  className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-xs"
+                />
+              </div>
+              <div className="flex items-end sm:col-span-2 lg:col-span-7 lg:justify-end">
+                <Button type="submit" className="h-10 w-full rounded-lg px-5 text-xs lg:w-auto">
                   Save Lot
                 </Button>
               </div>

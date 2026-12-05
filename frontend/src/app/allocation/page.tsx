@@ -553,6 +553,7 @@ export default function AllocationPage() {
           assignedQty: c.finalQty,
         }))}
         dueDate={dueDate}
+        requiredSkill={requiredSkill}
       />
     </div>
   );

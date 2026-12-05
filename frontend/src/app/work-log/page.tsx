@@ -279,15 +279,21 @@ export default function WorkLogPage() {
     setLocale(nextLocale);
     setTtsNotice(null);
     setSubmitFeedback(null);
-    const matchingQuick = QUICK_TASK_OPTIONS.find(
-      (opt) => opt.samplePhrase[locale] === transcript
-    );
-    if (matchingQuick) {
-      setTranscript(matchingQuick.samplePhrase[nextLocale]);
-    } else if (entryMode === "keypad") {
-      applyKeypadState(keypadQtyText, keypadTaskName, keypadUnit, nextLocale);
-    }
   };
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const matchingQuick = QUICK_TASK_OPTIONS.find((opt) =>
+        Object.values(opt.samplePhrase).includes(transcript)
+      );
+      if (matchingQuick && transcript !== matchingQuick.samplePhrase[locale]) {
+        setTranscript(matchingQuick.samplePhrase[locale]);
+      } else if (entryMode === "keypad") {
+        applyKeypadState(keypadQtyText, keypadTaskName, keypadUnit, locale);
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [applyKeypadState, entryMode, keypadQtyText, keypadTaskName, keypadUnit, locale, transcript]);
 
   const stopActiveListening = useCallback(() => {
     if (recognitionRef.current) {

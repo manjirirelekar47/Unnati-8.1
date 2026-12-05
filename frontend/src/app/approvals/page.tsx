@@ -313,9 +313,9 @@ export default function ApprovalsPage() {
         quorumPercentage: 50,
         expiresAt: selectedProposal?.expiresAt ?? "2099-01-01T00:00:00Z",
         forceExpired: selectedVoteState.forceExpired,
-        now: new Date("2026-12-02T12:00:00Z"),
+        initialStatus: selectedProposal?.status,
       }),
-    [selectedProposal?.expiresAt, selectedVoteState]
+    [selectedProposal?.expiresAt, selectedProposal?.status, selectedVoteState]
   );
 
   const listenSentence = useMemo(() => {
@@ -645,7 +645,7 @@ export default function ApprovalsPage() {
               invalidCount: state.invalidCount,
               expiresAt: proposal.expiresAt,
               forceExpired: state.forceExpired,
-              now: new Date("2026-12-02T12:00:00Z"),
+              initialStatus: proposal.status,
             });
             const isSelected = selectedProposal?.id === proposal.id;
             return (
