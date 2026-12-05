@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  AlertCircle,
   AlertTriangle,
   CheckCircle2,
   ClipboardCheck,
@@ -41,6 +42,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import {
   apiClient,
+  isMockModeEnabled,
   isOfflineOrTransientError,
 } from "@/lib/api";
 import { type Locale, useI18n } from "@/lib/i18n";
@@ -160,6 +162,7 @@ export default function QualityPage() {
   const [simulatedOffline, setSimulatedOffline] = useState<boolean>(false);
   const [browserOnline, setBrowserOnline] = useState<boolean>(true);
   const [loading, setLoading] = useState<boolean>(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [speaking, setSpeaking] = useState<boolean>(false);
   const [ttsNotice, setTtsNotice] = useState<string | null>(null);
@@ -192,7 +195,7 @@ export default function QualityPage() {
   const fetchOrdersAndReadiness = useCallback(async () => {
     const fetched = await apiClient.listOrders({ role, locale });
     if (fetched.length === 0) {
-      return null;
+      return { fetched: [] as Order[], nextReadiness: {} as Record<string, OrderReadiness> };
     }
 
     const settled = await Promise.allSettled(
@@ -213,32 +216,45 @@ export default function QualityPage() {
     fetchOrdersAndReadiness()
       .then((result) => {
         if (!active || !result) return;
+        setLoadError(null);
         const { fetched, nextReadiness } = result;
+        if (fetched.length === 0 && isMockModeEnabled()) return;
         setOrders(fetched);
         setReadinessByOrder(nextReadiness);
         setSelectedOrderId((prev) =>
-          fetched.some((o) => o.id === prev) ? prev : fetched[0].id
+          fetched.some((o) => o.id === prev) ? prev : fetched[0]?.id ?? ""
         );
         setDrafts(buildInitialDraftMap(fetched, nextReadiness));
       })
-      .catch(() => {
-        // Keep seeded MOCK_ORDERS and MOCK_READINESS cleanly if backend is offline
+      .catch((err) => {
+        if (!active) return;
+        setLoadError(
+          err instanceof Error && err.message
+            ? err.message
+            : locale === "mr"
+            ? "बॅकएंडवरून ऑर्डर्स आणि गुणवत्ता स्थिती लोड करता आली नाही."
+            : locale === "hi"
+            ? "बैकएंड से ऑर्डर और गुणवत्ता स्थिति लोड नहीं हो सकी।"
+            : "Could not load orders and quality status from backend."
+        );
       });
     return () => {
       active = false;
     };
-  }, [fetchOrdersAndReadiness]);
+  }, [fetchOrdersAndReadiness, locale]);
 
   const handleRefresh = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const result = await fetchOrdersAndReadiness();
       if (!result) return;
       const { fetched, nextReadiness } = result;
+      if (fetched.length === 0 && isMockModeEnabled()) return;
       setOrders(fetched);
       setReadinessByOrder(nextReadiness);
       setSelectedOrderId((prev) =>
-        fetched.some((o) => o.id === prev) ? prev : fetched[0].id
+        fetched.some((o) => o.id === prev) ? prev : fetched[0]?.id ?? ""
       );
       setDrafts((prev) => {
         const base = buildInitialDraftMap(fetched, nextReadiness);
@@ -259,12 +275,20 @@ export default function QualityPage() {
         }
         return merged;
       });
-    } catch {
-      // Keep local orders & readiness
+    } catch (err) {
+      setLoadError(
+        err instanceof Error && err.message
+          ? err.message
+          : locale === "mr"
+          ? "बॅकएंडवरून ऑर्डर्स आणि गुणवत्ता स्थिती लोड करता आली नाही."
+          : locale === "hi"
+          ? "बैकएंड से ऑर्डर और गुणवत्ता स्थिति लोड नहीं हो सकी।"
+          : "Could not load orders and quality status from backend."
+      );
     } finally {
       setLoading(false);
     }
-  }, [fetchOrdersAndReadiness]);
+  }, [fetchOrdersAndReadiness, locale]);
 
   const effectiveOffline = simulatedOffline || !browserOnline;
 
@@ -661,6 +685,33 @@ export default function QualityPage() {
         onToggleSimulatedOffline={setSimulatedOffline}
       />
 
+      {loadError && (
+        <div
+          role="alert"
+          data-testid="quality-error-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/40 bg-surface-ivory p-4 text-sm text-destructive"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="size-4 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void handleRefresh()}
+            disabled={loading}
+            className="rounded-full"
+          >
+            {locale === "mr"
+              ? "पुन्हा प्रयत्न करा"
+              : locale === "hi"
+              ? "पुनः प्रयास करें"
+              : "Retry"}
+          </Button>
+        </div>
+      )}
+
       {/* Order & Stage Selector */}
       <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
         <CardContent className="grid gap-4 pt-1 sm:grid-cols-2">
@@ -705,7 +756,7 @@ export default function QualityPage() {
             <label className="block text-xs font-semibold tracking-wide text-muted-foreground uppercase">
               {copy.stageLabel}
             </label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               {(
                 [
                   "before_production",
@@ -1053,7 +1104,7 @@ export default function QualityPage() {
                 <span className="block text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                   {copy.severityLabel}
                 </span>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                   {(["minor", "major", "critical"] as DefectSeverity[]).map(
                     (sev) => {
                       const active = activeDraft.severity === sev;

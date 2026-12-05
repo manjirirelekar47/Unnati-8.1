@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  AlertCircle,
   AlertTriangle,
   Calculator,
   CheckCircle2,
@@ -96,7 +97,7 @@ export default function CostingPage() {
   const [snapshots, setSnapshots] = useState<SavedCostSnapshot[]>([
     {
       version: 1,
-      createdAt: "Seeded Golden Scenario",
+      createdAt: extra.goldenSeedTimestamp,
       orderName: GOLDEN_COST_PRESET.orderName,
       orderQuantity: 100,
       totalCost: 17000,
@@ -106,6 +107,11 @@ export default function CostingPage() {
     },
   ]);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState<number>(0);
+  const [savingSnapshot, setSavingSnapshot] = useState<boolean>(false);
+  const [creatingProposal, setCreatingProposal] = useState<boolean>(false);
   const [activeSlip, setActiveSlip] = useState<QuoteSlipData | null>(null);
 
   useEffect(() => {
@@ -113,19 +119,25 @@ export default function CostingPage() {
     apiClient
       .listOrders({ role, locale })
       .then((fetchedOrders) => {
-        if (!active || fetchedOrders.length === 0) return;
+        if (!active) return;
+        setLoadError(null);
         setOrders(fetchedOrders);
-        setSelectedOrderId((prev) =>
-          prev && fetchedOrders.some((o) => o.id === prev) ? prev : fetchedOrders[0].id
-        );
+        if (fetchedOrders.length > 0) {
+          setSelectedOrderId((prev) =>
+            prev && fetchedOrders.some((o) => o.id === prev) ? prev : fetchedOrders[0].id
+          );
+        }
       })
-      .catch(() => {
-        // Keep seeded golden preset gracefully when backend is unreachable
+      .catch((err) => {
+        if (!active) return;
+        setLoadError(
+          err instanceof Error && err.message ? err.message : extra.costingLoadError
+        );
       });
     return () => {
       active = false;
     };
-  }, [locale, role]);
+  }, [extra.costingLoadError, locale, reloadNonce, role]);
 
   useEffect(() => {
     if (!selectedOrderId) return;
@@ -141,13 +153,17 @@ export default function CostingPage() {
         }));
         setSnapshots(hydrated);
       })
-      .catch(() => {
-        // Keep seeded/local snapshot history when backend is unreachable
+      .catch((err) => {
+        if (!active) return;
+        setLoadError((prev) =>
+          prev ??
+          (err instanceof Error && err.message ? err.message : extra.costingLoadError)
+        );
       });
     return () => {
       active = false;
     };
-  }, [form.orderName, locale, orders, role, selectedOrderId]);
+  }, [extra.costingLoadError, form.orderName, locale, orders, reloadNonce, role, selectedOrderId]);
 
   const result = useMemo(() => calculateCostEstimate(form), [form]);
 
@@ -185,6 +201,10 @@ export default function CostingPage() {
   };
 
   const handleSaveSnapshot = async () => {
+    if (savingSnapshot) return;
+    setSavingSnapshot(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
     const nextVersion = snapshots.length + 1;
     const snapshot: SavedCostSnapshot = {
       version: nextVersion,
@@ -196,35 +216,48 @@ export default function CostingPage() {
       buyerOffer: form.buyerOffer,
       status: result.buyerOfferAnalysis?.status ?? "no_offer",
     };
-    setSnapshots((prev) => [snapshot, ...prev]);
 
-    const offline = simulatedOffline || (typeof navigator !== "undefined" && !navigator.onLine);
-    if (offline) {
-      await enqueueOfflineItem({
-        actionType: "cost_snapshot",
-        endpoint: "/api/costing/snapshots",
-        payload: {
+    try {
+      const offline = simulatedOffline || (typeof navigator !== "undefined" && !navigator.onLine);
+      if (offline) {
+        await enqueueOfflineItem({
+          actionType: "cost_snapshot",
+          endpoint: "/api/costing/snapshots",
+          payload: {
+            ...(selectedOrderId ? { orderId: selectedOrderId } : {}),
+            ...snapshot,
+            breakdown: result,
+          },
+        });
+        setSnapshots((prev) => [snapshot, ...prev]);
+        setStatusMessage(extra.costingSavedOfflineMsg(nextVersion));
+        return;
+      }
+
+      await apiClient.saveCostingSnapshot(
+        {
           ...(selectedOrderId ? { orderId: selectedOrderId } : {}),
           ...snapshot,
           breakdown: result,
         },
-      });
-      setStatusMessage(`Snapshot v${nextVersion} saved offline — queued for sync.`);
-      return;
+        { role, locale }
+      );
+      setSnapshots((prev) => [snapshot, ...prev]);
+      setStatusMessage(extra.costingSavedMsg(nextVersion, formatInr(result.totalCost)));
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error && err.message ? err.message : extra.costingSaveError
+      );
+    } finally {
+      setSavingSnapshot(false);
     }
-
-    await apiClient.saveCostingSnapshot(
-      {
-        ...(selectedOrderId ? { orderId: selectedOrderId } : {}),
-        ...snapshot,
-        breakdown: result,
-      },
-      { role, locale }
-    );
-    setStatusMessage(`Saved cost snapshot v${nextVersion} (₹${formatInr(result.totalCost)}).`);
   };
 
   const handleCreateProposal = async () => {
+    if (creatingProposal) return;
+    setCreatingProposal(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
     const matchedOrder = orders.find((o) => o.id === selectedOrderId);
     const warnings = [
       result.buyerOfferAnalysis?.status === "below_cost"
@@ -250,21 +283,29 @@ export default function CostingPage() {
       warnings,
     };
 
-    const offline = simulatedOffline || (typeof navigator !== "undefined" && !navigator.onLine);
-    if (offline) {
-      await enqueueOfflineItem({
-        actionType: "cost_snapshot",
-        endpoint: "/api/proposals",
-        payload,
-      });
-      setStatusMessage("Pricing proposal saved offline and will sync automatically.");
-      return;
-    }
+    try {
+      const offline = simulatedOffline || (typeof navigator !== "undefined" && !navigator.onLine);
+      if (offline) {
+        await enqueueOfflineItem({
+          actionType: "cost_snapshot",
+          endpoint: "/api/proposals",
+          payload,
+        });
+        setStatusMessage(extra.proposalSavedOfflineMsg);
+        return;
+      }
 
-    const created = await apiClient.createProposal(payload, { role, locale });
-    setStatusMessage(
-      `Pricing proposal created for ${created.orderName} (Quote ₹${formatInr(result.recommendedPrice)}) — added to Proposals & Approvals.`
-    );
+      const created = await apiClient.createProposal(payload, { role, locale });
+      setStatusMessage(
+        extra.proposalCreatedMsg(created.orderName, formatInr(result.recommendedPrice))
+      );
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error && err.message ? err.message : extra.costingProposalError
+      );
+    } finally {
+      setCreatingProposal(false);
+    }
   };
 
   return (
@@ -312,6 +353,33 @@ export default function CostingPage() {
         onToggleSimulatedOffline={setSimulatedOffline}
       />
 
+      {(loadError || errorMessage) && (
+        <div
+          role="alert"
+          data-testid="costing-error-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/40 bg-surface-ivory p-4 text-sm text-destructive"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="size-4 shrink-0" />
+            <span>{errorMessage ?? loadError}</span>
+          </div>
+          {loadError && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setLoadError(null);
+                setReloadNonce((n) => n + 1);
+              }}
+              className="rounded-full"
+            >
+              {extra.retryLabel}
+            </Button>
+          )}
+        </div>
+      )}
+
       {statusMessage && (
         <div
           data-testid="costing-status-banner"
@@ -334,7 +402,7 @@ export default function CostingPage() {
               {orders.length > 0 && (
                 <div className="sm:col-span-3">
                   <label className="text-xs font-semibold text-muted-foreground" htmlFor="costing-order-select">
-                    Linked Order
+                    {extra.linkedOrderLabel}
                   </label>
                   <select
                     id="costing-order-select"
@@ -394,7 +462,7 @@ export default function CostingPage() {
 
           {/* Raw Materials */}
           <Card className="border-border bg-card shadow-xs">
-            <CardHeader className="flex flex-row items-center justify-between">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
               <div>
                 <CardTitle>{copy.materialsTitle}</CardTitle>
                 <CardDescription>
@@ -927,22 +995,24 @@ export default function CostingPage() {
                   type="button"
                   variant="outline"
                   size="lg"
+                  disabled={savingSnapshot || creatingProposal}
                   className="h-11 rounded-xl"
                   onClick={() => void handleSaveSnapshot()}
                   data-testid="save-snapshot-btn"
                 >
                   <Save className="size-4" />
-                  {copy.saveSnapshot}
+                  {savingSnapshot ? extra.savingLabel : copy.saveSnapshot}
                 </Button>
                 <Button
                   type="button"
                   size="lg"
+                  disabled={savingSnapshot || creatingProposal}
                   className="h-11 rounded-xl"
                   onClick={() => void handleCreateProposal()}
                   data-testid="send-pricing-proposal-btn"
                 >
                   <Send className="size-4" />
-                  {copy.sendProposal}
+                  {creatingProposal ? extra.sendingLabel : copy.sendProposal}
                 </Button>
               </div>
 

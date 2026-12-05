@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  AlertCircle,
   AlertTriangle,
   CheckCircle2,
   ClipboardCheck,
@@ -24,7 +25,10 @@ import {
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { apiClient, apiRequest, isMockModeEnabled } from "@/lib/api";
-import { COSTING_ALLOCATION_COPY } from "@/lib/costing-allocation-i18n";
+import {
+  COSTING_ALLOCATION_COPY,
+  COSTING_EXTRA_COPY,
+} from "@/lib/costing-allocation-i18n";
 import {
   computeAllocationRecommendation,
   SEEDED_SHG_MEMBERS,
@@ -61,6 +65,7 @@ export default function AllocationPage() {
   const { locale } = useI18n();
   const { role } = useRole();
   const copy = COSTING_ALLOCATION_COPY[locale].allocation;
+  const extra = COSTING_EXTRA_COPY[locale];
 
   const [members, setMembers] = useState<ShgMemberProfile[]>(SEEDED_SHG_MEMBERS);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -73,20 +78,30 @@ export default function AllocationPage() {
   const [auditLog, setAuditLog] = useState<AuditEditEntry[]>([]);
   const [simulatedOffline, setSimulatedOffline] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState<number>(0);
+  const [approving, setApproving] = useState<boolean>(false);
 
   useEffect(() => {
     let active = true;
     apiClient
       .listOrders({ role, locale })
       .then((fetchedOrders) => {
-        if (!active || fetchedOrders.length === 0) return;
+        if (!active) return;
+        setLoadError(null);
         setOrders(fetchedOrders);
-        setSelectedOrderId((prev) =>
-          prev && fetchedOrders.some((o) => o.id === prev) ? prev : fetchedOrders[0].id
-        );
+        if (fetchedOrders.length > 0) {
+          setSelectedOrderId((prev) =>
+            prev && fetchedOrders.some((o) => o.id === prev) ? prev : fetchedOrders[0].id
+          );
+        }
       })
-      .catch(() => {
-        // Ignore order load fallback
+      .catch((err) => {
+        if (!active) return;
+        setLoadError(
+          err instanceof Error && err.message ? err.message : extra.allocationLoadError
+        );
       });
 
     if (isMockModeEnabled()) {
@@ -113,13 +128,17 @@ export default function AllocationPage() {
         setMembers(mapped);
         setManualOverrides({});
       })
-      .catch(() => {
-        // Keep seeded fallback members gracefully when backend is unreachable
+      .catch((err) => {
+        if (!active) return;
+        setLoadError((prev) =>
+          prev ??
+          (err instanceof Error && err.message ? err.message : extra.allocationLoadError)
+        );
       });
     return () => {
       active = false;
     };
-  }, [locale, role]);
+  }, [extra.allocationLoadError, locale, reloadNonce, role]);
 
   const skillOptions = useMemo(() => {
     const set = new Set<string>(AVAILABLE_SKILLS);
@@ -193,7 +212,10 @@ export default function AllocationPage() {
   };
 
   const handleApproveAllocation = async () => {
-    if (hasValidationErrors) return;
+    if (hasValidationErrors || approving) return;
+    setApproving(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
 
     const payload = {
       ...(selectedOrderId ? { orderId: selectedOrderId } : {}),
@@ -213,21 +235,33 @@ export default function AllocationPage() {
       auditLog,
     };
 
-    const offline = simulatedOffline || (typeof navigator !== "undefined" && !navigator.onLine);
-    if (offline) {
-      await enqueueOfflineItem({
-        actionType: "allocation_approval",
-        endpoint: "/api/allocation/approve",
-        payload,
-      });
-      setStatusMessage("Allocation saved offline and queued for sync.");
-      return;
-    }
+    try {
+      const offline = simulatedOffline || (typeof navigator !== "undefined" && !navigator.onLine);
+      if (offline) {
+        await enqueueOfflineItem({
+          actionType: "allocation_approval",
+          endpoint: "/api/allocation/approve",
+          payload,
+        });
+        setStatusMessage(extra.allocationSavedOfflineMsg);
+        return;
+      }
 
-    await apiClient.approveAllocation(payload, { role, locale });
-    setStatusMessage(
-      `Published ${effectiveCards.length} task cards (${totalEffectiveAllocated}/${quantityRequired} units).`
-    );
+      await apiClient.approveAllocation(payload, { role, locale });
+      setStatusMessage(
+        extra.allocationPublishedMsg(
+          effectiveCards.length,
+          totalEffectiveAllocated,
+          quantityRequired
+        )
+      );
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error && err.message ? err.message : extra.allocationApproveError
+      );
+    } finally {
+      setApproving(false);
+    }
   };
 
   return (
@@ -252,6 +286,33 @@ export default function AllocationPage() {
         onToggleSimulatedOffline={setSimulatedOffline}
       />
 
+      {(loadError || errorMessage) && (
+        <div
+          role="alert"
+          data-testid="allocation-error-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/40 bg-surface-ivory p-4 text-sm text-destructive"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="size-4 shrink-0" />
+            <span>{errorMessage ?? loadError}</span>
+          </div>
+          {loadError && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setLoadError(null);
+                setReloadNonce((n) => n + 1);
+              }}
+              className="rounded-full"
+            >
+              {extra.retryLabel}
+            </Button>
+          )}
+        </div>
+      )}
+
       {statusMessage && (
         <div
           data-testid="allocation-status-banner"
@@ -274,7 +335,7 @@ export default function AllocationPage() {
           {orders.length > 0 && (
             <div>
               <label className="text-xs font-semibold text-muted-foreground" htmlFor="alloc-order-select">
-                Linked Order
+                {extra.linkedOrderLabel}
               </label>
               <select
                 id="alloc-order-select"
@@ -401,8 +462,11 @@ export default function AllocationPage() {
             <AlertTriangle className="mt-0.5 size-5 shrink-0" />
             <div className="space-y-1">
               <p className="font-semibold">
-                Capacity Shortfall: {totalEffectiveAllocated}/{quantityRequired} units allocated (
-                {Math.max(0, quantityRequired - totalEffectiveAllocated)} units short)
+                {extra.shortfallTitle(
+                  totalEffectiveAllocated,
+                  quantityRequired,
+                  Math.max(0, quantityRequired - totalEffectiveAllocated)
+                )}
               </p>
               <ul className="list-disc space-y-0.5 pl-4 text-xs">
                 {recommendation.rescueOptions.map((opt) => (
@@ -426,14 +490,14 @@ export default function AllocationPage() {
               data-testid="allocated-total-badge"
               className="font-mono text-xs"
             >
-              Allocated: {totalEffectiveAllocated} / {quantityRequired} units
+              {extra.allocatedBadgeLabel(totalEffectiveAllocated, quantityRequired)}
             </Badge>
           </div>
 
           {effectiveCards.length === 0 ? (
             <Card className="border-border bg-card">
               <CardContent className="py-8 text-center text-sm text-muted-foreground">
-                No eligible available members match skill &ldquo;{requiredSkill}&rdquo;.
+                {extra.noMatchingMembersMsg(requiredSkill)}
               </CardContent>
             </Card>
           ) : (
@@ -456,8 +520,10 @@ export default function AllocationPage() {
                           {card.memberName}
                         </CardTitle>
                         <CardDescription className="text-xs">
-                          Score {(card.compositeScore * 100).toFixed(0)} · Capacity {card.remCap}{" "}
-                          units
+                          {extra.scoreCapacityLine(
+                            (card.compositeScore * 100).toFixed(0),
+                            card.remCap
+                          )}
                         </CardDescription>
                       </div>
                       <Badge variant="secondary" className="uppercase text-[10px]">
@@ -471,7 +537,7 @@ export default function AllocationPage() {
                         htmlFor={`qty-${card.memberId}`}
                         className="text-xs font-medium text-muted-foreground"
                       >
-                        Assigned Units
+                        {extra.assignedUnitsLabel}
                       </label>
                       <input
                         id={`qty-${card.memberId}`}
@@ -493,7 +559,7 @@ export default function AllocationPage() {
 
                     {card.exceedsCapacity && (
                       <p className="text-xs font-semibold text-destructive">
-                        Exceeds safe remaining capacity ({card.remCap} units)!
+                        {extra.exceedsCapacityError(card.remCap)}
                       </p>
                     )}
 
@@ -508,13 +574,13 @@ export default function AllocationPage() {
             <Button
               type="button"
               size="lg"
-              disabled={hasValidationErrors || effectiveCards.length === 0}
+              disabled={hasValidationErrors || effectiveCards.length === 0 || approving}
               onClick={() => void handleApproveAllocation()}
               className="h-12 w-full rounded-xl text-base sm:w-auto"
               data-testid="approve-allocation-btn"
             >
               <ClipboardCheck className="size-5" />
-              {copy.approveAllocation}
+              {approving ? extra.publishingLabel : copy.approveAllocation}
             </Button>
           </div>
         </div>
@@ -531,13 +597,13 @@ export default function AllocationPage() {
             <CardContent className="space-y-2.5">
               {recommendation.excludedMembers.length === 0 ? (
                 <p className="text-xs text-muted-foreground">
-                  All {members.length} members are eligible.
+                  {extra.allMembersEligibleMsg(members.length)}
                 </p>
               ) : (
                 recommendation.excludedMembers.map((ex) => (
                   <div
                     key={ex.memberId}
-                    className="flex items-start justify-between gap-2 rounded-xl border border-border bg-muted/30 p-2.5 text-xs"
+                    className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-border bg-muted/30 p-2.5 text-xs"
                   >
                     <div>
                       <p className="font-semibold text-foreground">{ex.memberName}</p>
@@ -550,7 +616,7 @@ export default function AllocationPage() {
                         size="xs"
                         onClick={() => toggleAvailability(ex.memberId)}
                       >
-                        Mark Available
+                        {extra.markAvailableBtn}
                       </Button>
                     )}
                   </div>
@@ -569,7 +635,11 @@ export default function AllocationPage() {
             <CardContent className="space-y-2">
               {auditLog.length === 0 ? (
                 <p className="text-xs text-muted-foreground">
-                  No manual overrides yet. Edit any card quantity to record an audit entry.
+                  {locale === "mr"
+                    ? "अद्याप कोणतेही बदल केलेले नाहीत. नोंद ठेवण्यासाठी कोणत्याही कार्डवरील संख्या बदला."
+                    : locale === "hi"
+                    ? "अभी कोई बदलाव नहीं किया गया है। ऑडिट लॉग के लिए किसी कार्ड की संख्या बदलें।"
+                    : "No manual overrides yet. Edit any card quantity to record an audit entry."}
                 </p>
               ) : (
                 auditLog.map((entry) => (

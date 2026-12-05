@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertCircle,
   AlertTriangle,
   CheckCircle2,
   ClipboardList,
@@ -151,6 +152,8 @@ export default function WorkLogPage() {
   } | null>(null);
 
   const [recentLogs, setRecentLogs] = useState<RecordedWorkLogItem[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState<number>(0);
 
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -165,7 +168,13 @@ export default function WorkLogPage() {
     ])
       .then(([fetched, accountsRes]) => {
         if (!active) return;
-        if (fetched.length > 0) {
+        setLoadError(null);
+        if (!isMockModeEnabled()) {
+          setOrders(fetched);
+          setSelectedOrderId((prev) =>
+            fetched.some((order) => order.id === prev) ? prev : fetched[0]?.id ?? ""
+          );
+        } else if (fetched.length > 0) {
           setOrders(fetched);
           setSelectedOrderId((prev) =>
             fetched.some((order) => order.id === prev) ? prev : fetched[0].id
@@ -181,13 +190,22 @@ export default function WorkLogPage() {
           );
         }
       })
-      .catch(() => {
-        // Keep seeded MOCK_ORDERS smoothly if backend is unreachable
+      .catch((err) => {
+        if (!active) return;
+        setLoadError(
+          err instanceof Error && err.message
+            ? err.message
+            : locale === "mr"
+            ? "बॅकएंडवरून ऑर्डर्स लोड करता आल्या नाहीत."
+            : locale === "hi"
+            ? "बैकएंड से ऑर्डर लोड नहीं हो सके।"
+            : "Could not load orders from backend."
+        );
       });
     return () => {
       active = false;
     };
-  }, [locale, role]);
+  }, [locale, reloadNonce, role]);
 
   const activeMember = useMemo(
     () =>
@@ -641,6 +659,35 @@ export default function WorkLogPage() {
         onToggleSimulatedOffline={setSimulatedOffline}
       />
 
+      {loadError && (
+        <div
+          role="alert"
+          data-testid="work-log-error-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/40 bg-surface-ivory p-4 text-sm text-destructive"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="size-4 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setLoadError(null);
+              setReloadNonce((n) => n + 1);
+            }}
+            className="rounded-full"
+          >
+            {locale === "mr"
+              ? "पुन्हा प्रयत्न करा"
+              : locale === "hi"
+              ? "पुनः प्रयास करें"
+              : "Retry"}
+          </Button>
+        </div>
+      )}
+
       {/* Order Picker */}
       <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
         <CardContent className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
@@ -662,7 +709,14 @@ export default function WorkLogPage() {
               aria-label={copy.orderLabel}
               className="h-11 w-full rounded-xl border-border-warm bg-canvas-peach/50 px-3.5 text-sm font-semibold text-ink-plum sm:w-80"
             >
-              <SelectValue>{selectedOrder?.title ?? "Select Order"}</SelectValue>
+              <SelectValue>
+                {selectedOrder?.title ??
+                  (locale === "mr"
+                    ? "ऑर्डर निवडा"
+                    : locale === "hi"
+                    ? "ऑर्डर चुनें"
+                    : "Select Order")}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent className="border-border-warm bg-surface-ivory">
               {orders.map((order) => (

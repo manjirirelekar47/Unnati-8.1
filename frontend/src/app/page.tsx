@@ -55,14 +55,16 @@ export default function LandingPage() {
   const [activeOrder, setActiveOrder] = useState<Order | null>(null);
   const [readiness, setReadiness] = useState<OrderReadiness | null>(null);
   const [loadingReadiness, setLoadingReadiness] = useState<boolean>(true);
+  const [loadFailed, setLoadFailed] = useState<boolean>(false);
+  const [reloadNonce, setReloadNonce] = useState<number>(0);
 
   useEffect(() => {
     let active = true;
     const loadLandingData = async () => {
+      setLoadingReadiness(true);
+      setLoadFailed(false);
       try {
-        const orders = await apiClient
-          .listOrders({ role, locale })
-          .catch(() => [] as Order[]);
+        const orders = await apiClient.listOrders({ role, locale });
         if (!active) return;
 
         const primaryOrder = orders[0] ?? null;
@@ -78,6 +80,11 @@ export default function LandingPage() {
         } else {
           setReadiness(null);
         }
+      } catch {
+        if (!active) return;
+        setActiveOrder(null);
+        setReadiness(null);
+        setLoadFailed(true);
       } finally {
         if (active) {
           setLoadingReadiness(false);
@@ -88,7 +95,7 @@ export default function LandingPage() {
     return () => {
       active = false;
     };
-  }, [locale, role]);
+  }, [locale, reloadNonce, role]);
 
   const productionPct =
     readiness && readiness.ordered_quantity > 0
@@ -341,8 +348,8 @@ export default function LandingPage() {
                   </span>
                 </div>
               )}
-              {mockMode && (
-                <p className="text-xs font-medium text-accent-terracotta">
+              {mockMode && !loadFailed && (
+                <p className="inline-flex w-fit items-center gap-1.5 rounded-full border border-border-warm bg-surface-ivory px-3 py-1 text-xs font-medium text-ink-plum">
                   {t.landing.readinessDemoNote}
                 </p>
               )}
@@ -354,6 +361,24 @@ export default function LandingPage() {
                   <div className="h-6 w-full animate-pulse rounded-full bg-surface-ivory" />
                   <div className="h-6 w-full animate-pulse rounded-full bg-surface-ivory" />
                   <div className="h-6 w-full animate-pulse rounded-full bg-surface-ivory" />
+                </div>
+              ) : loadFailed ? (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/40 bg-surface-ivory p-5 text-sm text-destructive"
+                >
+                  <span>{t.landing.readinessOfflineNote}</span>
+                  <button
+                    type="button"
+                    onClick={() => setReloadNonce((n) => n + 1)}
+                    className="cursor-pointer rounded-full border border-border-warm bg-canvas-peach px-4 py-1.5 text-xs font-semibold text-ink-plum hover:bg-canvas-peach/80"
+                  >
+                    {locale === "mr"
+                      ? "पुन्हा प्रयत्न करा"
+                      : locale === "hi"
+                      ? "पुनः प्रयास करें"
+                      : "Retry"}
+                  </button>
                 </div>
               ) : activeOrder && readiness ? (
                 <>

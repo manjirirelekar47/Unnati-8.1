@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import {
+  AlertCircle,
   AlertTriangle,
   Award,
   Camera,
@@ -41,6 +42,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import {
   apiClient,
+  isMockModeEnabled,
   isOfflineOrTransientError,
 } from "@/lib/api";
 import {
@@ -59,7 +61,7 @@ import { MOCK_ORDERS, MOCK_READINESS } from "@/lib/mock-data";
 import { buildIdempotencyKey, enqueueOfflineItem } from "@/lib/offline-queue";
 import { useRole } from "@/lib/role-context";
 import { playTtsReadback, stopTtsPlayback } from "@/lib/tts";
-import type { Order } from "@/types/api";
+import type { Order, OrderReadiness } from "@/types/api";
 
 interface SavedEvidenceItem {
   id: string;
@@ -149,6 +151,9 @@ export default function EvidencePage() {
 
   const [orders, setOrders] = useState<Order[]>(MOCK_ORDERS);
   const [selectedOrderId, setSelectedOrderId] = useState<string>(MOCK_ORDERS[1].id);
+  const [readinessByOrder, setReadinessByOrder] = useState<
+    Record<string, OrderReadiness>
+  >({});
   const [proofType, setProofType] =
     useState<EvidenceProofCategory>("batch_completion");
   const [caption, setCaption] = useState<string>("");
@@ -164,6 +169,8 @@ export default function EvidencePage() {
   const [compressing, setCompressing] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState<number>(0);
   const [speaking, setSpeaking] = useState<boolean>(false);
   const [ttsNotice, setTtsNotice] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
@@ -225,10 +232,11 @@ export default function EvidencePage() {
     ])
       .then(([fetchedOrders, evidencePayload, localProofs]) => {
         if (!active) return;
-        if (fetchedOrders.length > 0) {
+        setLoadError(null);
+        if (!isMockModeEnabled() || fetchedOrders.length > 0) {
           setOrders(fetchedOrders);
           setSelectedOrderId((prev) =>
-            fetchedOrders.some((o) => o.id === prev) ? prev : fetchedOrders[0].id
+            fetchedOrders.some((o) => o.id === prev) ? prev : fetchedOrders[0]?.id ?? ""
           );
         }
         if (evidencePayload) {
@@ -290,23 +298,78 @@ export default function EvidencePage() {
           );
         }
       })
-      .catch(() => {
-        // Keep seeded snapshot smoothly
+      .catch((err) => {
+        if (!active) return;
+        setLoadError(
+          err instanceof Error && err.message
+            ? err.message
+            : locale === "mr"
+            ? "बॅकएंडवरून पुरावे व ऑर्डर्स लोड करता आले नाहीत."
+            : locale === "hi"
+            ? "बैकएंड से प्रमाण और ऑर्डर लोड नहीं हो सके।"
+            : "Could not load evidence and orders from backend."
+        );
       });
     return () => {
       active = false;
     };
-  }, [locale, mergeBackendEvidence, role]);
+  }, [locale, mergeBackendEvidence, reloadNonce, role]);
+
+  useEffect(() => {
+    if (!selectedOrderId) return;
+    let active = true;
+    apiClient
+      .getOrderReadiness(selectedOrderId, { role, locale })
+      .then((res) => {
+        if (!active || !res) return;
+        setReadinessByOrder((prev) => ({
+          ...prev,
+          [selectedOrderId]: res,
+        }));
+      })
+      .catch(() => {
+        // Handled cleanly via selectedReadiness fallback if order readiness is unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, [locale, reloadNonce, role, selectedOrderId]);
 
   const handleRefresh = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
-      const evidencePayload = await apiClient.getEvidence({ role, locale });
+      const [evidencePayload, fetchedOrders] = await Promise.all([
+        apiClient.getEvidence({ role, locale }),
+        apiClient.listOrders({ role, locale }),
+      ]);
+      if (!isMockModeEnabled() || fetchedOrders.length > 0) {
+        setOrders(fetchedOrders);
+      }
       if (evidencePayload) {
         mergeBackendEvidence(evidencePayload);
       }
-    } catch {
-      // Keep local snapshot
+      if (selectedOrderId) {
+        const orderReadiness = await apiClient
+          .getOrderReadiness(selectedOrderId, { role, locale })
+          .catch(() => null);
+        if (orderReadiness) {
+          setReadinessByOrder((prev) => ({
+            ...prev,
+            [selectedOrderId]: orderReadiness,
+          }));
+        }
+      }
+    } catch (err) {
+      setLoadError(
+        err instanceof Error && err.message
+          ? err.message
+          : locale === "mr"
+          ? "बॅकएंडवरून पुरावे व ऑर्डर्स लोड करता आले नाहीत."
+          : locale === "hi"
+          ? "बैकएंड से प्रमाण और ऑर्डर लोड नहीं हो सके।"
+          : "Could not load evidence and orders from backend."
+      );
     } finally {
       setLoading(false);
     }
@@ -320,8 +383,15 @@ export default function EvidencePage() {
   );
 
   const selectedReadiness = useMemo(() => {
-    if (!selectedOrder) return { accepted: 100, ordered: 100 };
-    const r = MOCK_READINESS[selectedOrder.id];
+    if (!selectedOrder) return { accepted: 0, ordered: 0 };
+    const live = readinessByOrder[selectedOrder.id];
+    if (live) {
+      return {
+        accepted: live.accepted_quantity,
+        ordered: live.ordered_quantity,
+      };
+    }
+    const r = isMockModeEnabled() ? MOCK_READINESS[selectedOrder.id] : undefined;
     if (r) {
       return {
         accepted: r.accepted_quantity,
@@ -333,7 +403,7 @@ export default function EvidencePage() {
       accepted: selectedOrder.qualityPassed ? qty : 0,
       ordered: Math.max(1, qty),
     };
-  }, [selectedOrder]);
+  }, [readinessByOrder, selectedOrder]);
 
   const totalProofCount = SEEDED_PROOF_GALLERY.length + savedProofs.length;
 
@@ -576,6 +646,36 @@ export default function EvidencePage() {
         onToggleSimulatedOffline={setSimulatedOffline}
       />
 
+      {loadError && (
+        <div
+          role="alert"
+          data-testid="evidence-error-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/40 bg-surface-ivory p-4 text-sm text-destructive"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="size-4 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setLoadError(null);
+              setReloadNonce((n) => n + 1);
+            }}
+            disabled={loading}
+            className="rounded-full"
+          >
+            {locale === "mr"
+              ? "पुन्हा प्रयत्न करा"
+              : locale === "hi"
+              ? "पुनः प्रयास करें"
+              : "Retry"}
+          </Button>
+        </div>
+      )}
+
       {/* Showcase Strip with Manjiri's AsymmetricPhotoFrame */}
       <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
         <CardContent className="grid items-center gap-6 pt-2 lg:grid-cols-12">
@@ -722,7 +822,7 @@ export default function EvidencePage() {
                 <span className="block text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                   {copy.proofTypeLabel}
                 </span>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                   {(
                     [
                       "batch_completion",
@@ -803,7 +903,7 @@ export default function EvidencePage() {
                       />
                     </div>
                   )}
-                  <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                  <div className="grid grid-cols-2 gap-2 text-center text-xs sm:grid-cols-3">
                     <div className="rounded-lg border border-border-warm bg-surface-ivory p-2">
                       <p className="text-[11px] text-muted-foreground">
                         {copy.originalSizeLabel}
@@ -820,7 +920,7 @@ export default function EvidencePage() {
                         {compressedPhoto.compressedKb} KB
                       </p>
                     </div>
-                    <div className="rounded-lg border border-border-warm bg-surface-ivory p-2">
+                    <div className="col-span-2 rounded-lg border border-border-warm bg-surface-ivory p-2 sm:col-span-1">
                       <p className="text-[11px] text-muted-foreground">
                         {copy.savingsLabel}
                       </p>
