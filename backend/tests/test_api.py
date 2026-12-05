@@ -1433,3 +1433,47 @@ def test_buyer_payment_token_security_currency_and_duplicate_guards(
     assert dup_res.status_code == 400
     assert "already" in dup_res.json()["detail"].lower()
 
+
+def test_costing_snapshots_get_and_sse_bearer_auth(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _ = _make_client()
+
+    snap_res = client.post(
+        "/api/costing/snapshots",
+        json={
+            "orderId": ORDER_G1_GARMENTS_ID,
+            "version": 2,
+            "orderName": "Handloom Cotton Tote Sets",
+            "orderQuantity": 100,
+            "totalCost": "17500.00",
+            "recommendedPrice": "21000.00",
+            "buyerOffer": "19500.00",
+            "status": "below_target",
+        },
+    )
+    assert snap_res.status_code == 201
+
+    list_res = client.get(
+        f"/api/costing/snapshots?orderId={ORDER_G1_GARMENTS_ID}"
+    )
+    assert list_res.status_code == 200
+    snaps = list_res.json()
+    assert len(snaps) == 1
+    assert snaps[0]["version"] == 2
+    assert snaps[0]["totalCost"] == "17500.00"
+
+    monkeypatch.setenv("MOCK_MODE", "false")
+    assert client.get("/api/agents/stream?once=true").status_code == 401
+
+    token = _make_bearer_token(
+        sub="22222222-2222-4222-8222-000000000001", group_id=GROUP_1_ID, role="leader"
+    )
+    stream_res = client.get(
+        "/api/agents/stream?once=true&maxEvents=1",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert stream_res.status_code == 200
+    assert "data:" in stream_res.text
+
+

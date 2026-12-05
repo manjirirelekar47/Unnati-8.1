@@ -49,6 +49,7 @@ import {
 import { formatInrAmount, formatShortDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { MOCK_PROPOSALS } from "@/lib/mock-data";
+import { readMockProposalDecisions } from "@/lib/mock-store";
 import { buildIdempotencyKey, enqueueOfflineItem } from "@/lib/offline-queue";
 import { useRole } from "@/lib/role-context";
 import { playTtsReadback, stopTtsPlayback } from "@/lib/tts";
@@ -75,20 +76,6 @@ interface RecordedSelfVote {
   timestamp: string;
 }
 
-interface SmsApiResponse {
-  proposalId?: string;
-  approvalRequestId?: string;
-  memberId: string;
-  decision: string;
-  quorumStatus: ProposalStatus;
-  quorumReached: boolean;
-  yesCount: number;
-  noCount: number;
-  requiredApprovals: number;
-  totalEligibleMembers: number;
-  pendingCount: number;
-}
-
 interface DemoAccountItem {
   memberId: string;
   role: string;
@@ -106,19 +93,25 @@ function buildInitialVoteMap(
   proposals: Proposal[],
   eligibleCount: number = DEFAULT_ELIGIBLE_MEMBERS
 ): Record<string, ProposalVoteState> {
+  const persistedDecisions = isMockModeEnabled()
+    ? readMockProposalDecisions()
+    : {};
   const map: Record<string, ProposalVoteState> = {};
   for (const prop of proposals) {
     const total = Math.max(eligibleCount, prop.approvalsRequired * 2 - 2);
-    const yes = Math.max(0, prop.approvalsReceived);
+    const saved = persistedDecisions[prop.id];
+    const yes = Math.max(0, saved ? saved.yesCount : prop.approvalsReceived);
+    const no = saved
+      ? saved.noCount
+      : prop.status === "rejected"
+      ? Math.max(1, total - prop.approvalsRequired + 1)
+      : 0;
     map[prop.id] = {
       yesCount: yes,
-      noCount:
-        prop.status === "rejected"
-          ? Math.max(1, total - prop.approvalsRequired + 1)
-          : 0,
+      noCount: no,
       invalidCount: 0,
       totalEligibleMembers: total,
-      votedMemberIds: [],
+      votedMemberIds: saved?.votedMemberIds ?? [],
       forceExpired: prop.status === "expired",
     };
   }
@@ -484,45 +477,55 @@ export default function ApprovalsPage() {
         return;
       }
 
-      if (!isMockModeEnabled()) {
-        try {
-          const res = await apiClient.post<SmsApiResponse>(
-            "/api/approvals/sms",
-            smsPayload,
-            { role, locale, timeoutMs: 8000 }
-          );
-          recordOwnVoteState({
-            yesCount: res.yesCount,
-            noCount: res.noCount,
-            totalEligibleMembers: res.totalEligibleMembers,
-            decision: parsed.decision,
-            queuedOffline: false,
-          });
+      try {
+        const res = await apiClient.submitSmsApproval(
+          {
+            ...smsPayload,
+            eligibleMembersCount,
+          },
+          { role, locale }
+        );
+        recordOwnVoteState({
+          yesCount: res.yesCount,
+          noCount: res.noCount,
+          totalEligibleMembers: res.totalEligibleMembers,
+          decision: parsed.decision,
+          queuedOffline: false,
+        });
+        setProposals((prev) =>
+          prev.map((p) =>
+            p.id === selectedProposal.id
+              ? {
+                  ...p,
+                  status: res.quorumStatus,
+                  approvalsReceived: res.yesCount,
+                }
+              : p
+          )
+        );
+        setFeedback({
+          kind: parsed.decision === "approved" ? "approved" : "rejected",
+          text: `${activeMember.displayName}: "${rawReply.trim()}" → ${parsed.decision.toUpperCase()}`,
+        });
+        return;
+      } catch (err) {
+        if (!isOfflineOrTransientError(err)) {
           setFeedback({
-            kind: parsed.decision === "approved" ? "approved" : "rejected",
-            text: `${activeMember.displayName}: "${rawReply.trim()}" → ${parsed.decision.toUpperCase()}`,
+            kind: "error",
+            text: err instanceof Error ? err.message : copy.invalidSmsNotice,
           });
           return;
-        } catch (err) {
-          if (!isOfflineOrTransientError(err)) {
-            setFeedback({
-              kind: "error",
-              text: err instanceof Error ? err.message : copy.invalidSmsNotice,
-            });
-            return;
-          }
-          // Smooth local fallback only if live backend is unreachable
         }
+        // Smooth local fallback only if live backend is unreachable
+        recordOwnVoteState({
+          decision: parsed.decision,
+          queuedOffline: false,
+        });
+        setFeedback({
+          kind: parsed.decision === "approved" ? "approved" : "rejected",
+          text: `${activeMember.displayName}: "${rawReply.trim()}" → ${parsed.decision.toUpperCase()}`,
+        });
       }
-
-      recordOwnVoteState({
-        decision: parsed.decision,
-        queuedOffline: false,
-      });
-      setFeedback({
-        kind: parsed.decision === "approved" ? "approved" : "rejected",
-        text: `${activeMember.displayName}: "${rawReply.trim()}" → ${parsed.decision.toUpperCase()}`,
-      });
     } finally {
       setSubmittingVote(false);
     }

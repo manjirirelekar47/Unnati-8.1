@@ -434,6 +434,19 @@ def list_order_cost_estimates(
     return estimates
 
 
+@router.get(
+    "/costing/snapshots",
+    response_model=list[CostingSnapshotResponse],
+    tags=["costing"],
+)
+def list_costing_snapshots(
+    orderId: str | None = Query(default=None),
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> list[CostingSnapshotResponse]:
+    return db.list_costing_snapshots(group_id=ctx.group_id, order_id=orderId)
+
+
 @router.post(
     "/costing/snapshots",
     response_model=CostingSnapshotResponse,
