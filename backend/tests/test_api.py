@@ -16,6 +16,7 @@ from app.mocks.seed_data import (
     GROUP_1_ID,
     GROUP_2_ID,
     MEMBER_G2_LEADER_ID,
+    ORDER_G1_FOOD_ID,
     ORDER_G1_GARMENTS_ID,
     ORDER_G2_FOOD_ID,
     PROPOSAL_G1_GOLDEN_ID,
@@ -863,13 +864,13 @@ def test_buyer_milestone_payment_confirmation_and_material_stock() -> None:
     client, _ = _make_client()
 
     # 1. Read-only buyer milestone endpoint works for an order
-    milestone = client.get(f"/api/buyer/orders/{ORDER_G1_GARMENTS_ID}")
+    milestone = client.get(f"/api/buyer/orders/{ORDER_G1_FOOD_ID}")
     assert milestone.status_code == 200
-    assert milestone.json()["order"]["id"] == ORDER_G1_GARMENTS_ID
+    assert milestone.json()["order"]["id"] == ORDER_G1_FOOD_ID
 
     # 2. Confirm buyer payment flips buyerPaid=True and records payment reference
     confirm = client.post(
-        f"/api/buyer/orders/{ORDER_G1_GARMENTS_ID}/confirm-payment",
+        f"/api/buyer/orders/{ORDER_G1_FOOD_ID}/confirm-payment",
         json={
             "payerName": "Sahyadri Eco Retail",
             "paymentRef": "UTR-909090",
@@ -1272,3 +1273,163 @@ def test_neural_tts_endpoint_uses_edge_tts_and_sanitizes_marathi_codes(
 
     empty_res = client.post("/api/tts", json={"text": "   ", "lang": "mr-IN"})
     assert empty_res.status_code == 400
+
+
+def test_auth_session_token_issuance_and_live_mode_enforcement(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fastapi import HTTPException
+    from app.core import auth as core_auth
+
+    client, _ = _make_client()
+
+    bad_mobile = client.post(
+        "/api/auth/session",
+        json={"role": "leader", "mobileNumber": "12345"},
+    )
+    assert bad_mobile.status_code == 422
+
+    session_res = client.post(
+        "/api/auth/session",
+        json={"role": "leader", "mobileNumber": "+91 9823011223"},
+    )
+    assert session_res.status_code == 200
+    session_body = session_res.json()
+    assert session_body["role"] == "leader"
+    assert session_body["groupId"] == GROUP_1_ID
+    assert session_body["accessToken"].count(".") == 2
+
+    monkeypatch.setenv("MOCK_MODE", "false")
+
+    assert client.get("/api/orders").status_code == 401
+    authed_orders = client.get(
+        "/api/orders",
+        headers={"Authorization": f"Bearer {session_body['accessToken']}"},
+    )
+    assert authed_orders.status_code == 200
+    assert len(authed_orders.json()) >= 1
+
+    with pytest.raises(HTTPException) as exc_info:
+        core_auth.get_stream_request_context(authorization=None, demo_role=None, token=None)
+    assert exc_info.value.status_code == 401
+
+    token_ctx = core_auth.get_stream_request_context(
+        authorization=None, demo_role=None, token=session_body["accessToken"]
+    )
+    assert token_ctx.group_id == GROUP_1_ID
+    assert token_ctx.role == "leader"
+
+
+def test_buyer_payment_token_security_currency_and_duplicate_guards(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _ = _make_client()
+
+    # Cross-group cannot mint buyer payment links for another SHG
+    g2_token = _make_bearer_token(
+        sub=MEMBER_G2_LEADER_ID, group_id=GROUP_2_ID, role="leader"
+    )
+    assert (
+        client.get(
+            f"/api/orders/{ORDER_G1_FOOD_ID}/buyer-link",
+            headers={"Authorization": f"Bearer {g2_token}"},
+        ).status_code
+        == 403
+    )
+
+    # Non-leader member cannot directly confirm buyer payment without signed buyer token
+    assert (
+        client.post(
+            f"/api/buyer/orders/{ORDER_G1_FOOD_ID}/confirm-payment",
+            json={"paymentRef": "UTR-MEMBER", "paidAmount": "26400.00"},
+            headers={"X-Demo-Role": "member"},
+        ).status_code
+        == 403
+    )
+
+    link_res = client.get(
+        f"/api/orders/{ORDER_G1_FOOD_ID}/buyer-link",
+        headers={"X-Demo-Role": "leader"},
+    )
+    assert link_res.status_code == 200
+    link_body = link_res.json()
+    assert link_body["orderId"] == ORDER_G1_FOOD_ID
+    assert f"/buyer/{ORDER_G1_FOOD_ID}?token=" in link_body["path"]
+    payment_token = link_body["token"]
+
+    monkeypatch.setenv("MOCK_MODE", "false")
+
+    # Unauthenticated buyer portal reads/writes fail in live mode
+    assert client.get(f"/api/buyer/orders/{ORDER_G1_FOOD_ID}").status_code == 401
+    assert (
+        client.post(
+            f"/api/buyer/orders/{ORDER_G1_FOOD_ID}/confirm-payment",
+            json={"paymentRef": "UTR-UNAUTH", "paidAmount": "26400.00"},
+        ).status_code
+        == 401
+    )
+
+    # Tampered token or cross-order token fails with 403
+    assert (
+        client.post(
+            f"/api/buyer/orders/{ORDER_G1_FOOD_ID}/confirm-payment",
+            json={
+                "paymentRef": "UTR-BAD",
+                "paidAmount": "26400.00",
+                "paymentToken": f"{payment_token}tamper",
+            },
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get(
+            f"/api/buyer/orders/{ORDER_G1_GARMENTS_ID}",
+            params={"token": payment_token},
+        ).status_code
+        == 403
+    )
+
+    # Valid signed buyer link allows read
+    read_res = client.get(
+        f"/api/buyer/orders/{ORDER_G1_FOOD_ID}",
+        params={"token": payment_token},
+    )
+    assert read_res.status_code == 200
+    assert read_res.json()["order"]["id"] == ORDER_G1_FOOD_ID
+
+    # Invalid currency strings / non-positive paidAmount fail schema validation
+    for bad_amount in ("0.00", "-250", "abc"):
+        invalid_res = client.post(
+            f"/api/buyer/orders/{ORDER_G1_FOOD_ID}/confirm-payment",
+            json={
+                "paymentRef": "UTR-ZERO",
+                "paidAmount": bad_amount,
+                "paymentToken": payment_token,
+            },
+        )
+        assert invalid_res.status_code == 422
+
+    # Valid signed buyer confirmation succeeds once, then rejects duplicates
+    ok_res = client.post(
+        f"/api/buyer/orders/{ORDER_G1_FOOD_ID}/confirm-payment",
+        json={
+            "paymentRef": "UTR-VALID-991",
+            "paidAmount": "26400.00",
+            "paymentToken": payment_token,
+        },
+    )
+    assert ok_res.status_code == 200
+    assert ok_res.json()["buyerPaid"] is True
+    assert ok_res.json()["paymentRef"] == "UTR-VALID-991"
+
+    dup_res = client.post(
+        f"/api/buyer/orders/{ORDER_G1_FOOD_ID}/confirm-payment",
+        json={
+            "paymentRef": "UTR-DUP-992",
+            "paidAmount": "26400.00",
+            "paymentToken": payment_token,
+        },
+    )
+    assert dup_res.status_code == 400
+    assert "already" in dup_res.json()["detail"].lower()
+

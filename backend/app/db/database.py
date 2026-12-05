@@ -4265,7 +4265,7 @@ class UnnatiDatabase:
             )
 
     def confirm_buyer_payment(
-        self, order_id: str, payload: BuyerPaymentConfirmInput
+        self, order_id: str, payload: BuyerPaymentConfirmInput, actor_role: str = "buyer"
     ) -> BuyerMilestoneResponse | None:
         with self._lock:
             row = self._conn.execute(
@@ -4274,6 +4274,10 @@ class UnnatiDatabase:
             if not row:
                 return None
             order = self._row_to_order(row)
+            if order.buyerPaid:
+                raise DomainValidationError(
+                    "Buyer payment has already been confirmed for this order."
+                )
             now = _utc_now()
             paid_amt = payload.paidAmount or order.totalAmount
             payer = payload.payerName.strip() or order.buyerName
@@ -4319,7 +4323,7 @@ class UnnatiDatabase:
                 entity_id=order.id,
                 action="buyer_payment_confirmed",
                 actor_id="buyer-portal",
-                actor_role="buyer",
+                actor_role=actor_role,
                 details={"paymentRef": ref, "payerName": payer, "paidAmount": paid_amt},
                 timestamp=now,
             )

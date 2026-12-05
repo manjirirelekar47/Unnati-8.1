@@ -189,6 +189,8 @@ function BuyerOrderMilestoneContent() {
   const [paymentRef, setPaymentRef] = useState<string>("");
   const [paidAmount, setPaidAmount] = useState<string>("");
   const [notes, setNotes] = useState<string>("");
+  const [buyerToken, setBuyerToken] = useState<string | undefined>(undefined);
+  const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -197,8 +199,18 @@ function BuyerOrderMilestoneContent() {
         setLoading(false);
         return;
       }
+      const queryToken =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("token")?.trim() || undefined
+          : undefined;
+      if (active) {
+        setBuyerToken(queryToken);
+      }
       try {
-        const res = await apiClient.getBuyerOrderMilestone(orderId, { locale });
+        const res = await apiClient.getBuyerOrderMilestone(orderId, {
+          locale,
+          token: queryToken,
+        });
         if (!active) return;
         setData(res);
         setPayerName(res.order.buyerName);
@@ -219,22 +231,30 @@ function BuyerOrderMilestoneContent() {
   const handleConfirmPayment = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!data) return;
+    setFormError(null);
+    const trimmedAmt = paidAmount.trim() || data.order.totalAmount;
+    const parsedAmt = Number(trimmedAmt);
+    if (!Number.isFinite(parsedAmt) || parsedAmt <= 0) {
+      setFormError("Please enter a valid positive INR payment amount.");
+      return;
+    }
+
     setSubmitting(true);
-    setError(null);
     try {
       const updated = await apiClient.confirmBuyerPayment(
         data.order.id,
         {
           payerName: payerName.trim() || data.order.buyerName,
           paymentRef: paymentRef.trim(),
-          paidAmount: paidAmount.trim() || data.order.totalAmount,
+          paidAmount: parsedAmt.toFixed(2),
           notes: notes.trim() || undefined,
+          paymentToken: buyerToken,
         },
-        { locale }
+        { locale, token: buyerToken }
       );
       setData(updated);
     } catch (err) {
-      setError(
+      setFormError(
         err instanceof Error ? err.message : "Could not confirm payment."
       );
     } finally {
@@ -517,14 +537,29 @@ function BuyerOrderMilestoneContent() {
                     <input
                       id="buyer-paid-amount"
                       name="paidAmount"
-                      type="text"
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      required
                       inputMode="decimal"
                       value={paidAmount}
-                      onChange={(e) => setPaidAmount(e.target.value)}
+                      onChange={(e) => {
+                        setPaidAmount(e.target.value);
+                        if (formError) setFormError(null);
+                      }}
                       className="min-h-11 w-full rounded-xl border border-border-warm bg-canvas-peach/40 px-3.5 font-mono text-sm text-ink-plum tabular-nums"
                     />
                   </div>
                 </div>
+
+                {formError && (
+                  <p
+                    role="alert"
+                    className="rounded-xl border border-destructive/40 bg-destructive/10 px-3.5 py-2 text-xs font-medium text-destructive"
+                  >
+                    {formError}
+                  </p>
+                )}
 
                 <div className="space-y-1.5">
                   <label

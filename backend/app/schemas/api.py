@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.engines.money import MoneyInput, format_inr
+from app.engines.money import MoneyInput, format_inr, to_decimal
 
 
 def _to_inr(value: MoneyInput, *, field_name: str = "amount") -> str:
@@ -1185,11 +1185,61 @@ class DemoAccountsResponse(BaseModel):
     accounts: list[DemoAccountItem] = Field(default_factory=list)
 
 
+class AuthSessionInput(BaseModel):
+    role: Literal["leader", "member", "checker", "quality_checker"] = "leader"
+    memberId: str | None = None
+    mobileNumber: str | None = Field(default=None, max_length=24)
+
+    @field_validator("mobileNumber", mode="before")
+    @classmethod
+    def _validate_mobile_number(cls, v: Any) -> str | None:
+        if v is None:
+            return None
+        raw = str(v).strip()
+        if not raw:
+            return None
+        digits = "".join(ch for ch in raw if ch.isdigit())
+        if len(digits) == 12 and digits.startswith("91"):
+            digits = digits[2:]
+        if len(digits) != 10:
+            raise ValueError("Mobile number must be a valid 10-digit Indian phone number.")
+        return digits
+
+
+class AuthSessionResponse(BaseModel):
+    accessToken: str
+    tokenType: Literal["bearer"] = "bearer"
+    expiresIn: int = 86400
+    memberId: str
+    groupId: str
+    role: Literal["leader", "member", "checker"]
+    displayName: str
+
+
 class BuyerPaymentConfirmInput(BaseModel):
     paymentRef: str = Field(default="", max_length=120)
     payerName: str = Field(default="", max_length=120)
-    paidAmount: str | None = None
+    paidAmount: str | int | float | None = None
     notes: str | None = None
+    paymentToken: str | None = Field(default=None, max_length=512)
+
+    @field_validator("paidAmount", mode="before")
+    @classmethod
+    def _validate_paid_amount(cls, v: Any) -> str | None:
+        if v is None:
+            return None
+        if isinstance(v, str) and not v.strip():
+            return None
+        formatted = _to_inr(v, field_name="paidAmount")
+        if to_decimal(formatted, field_name="paidAmount") <= 0:
+            raise ValueError("paidAmount must be greater than 0.00.")
+        return formatted
+
+
+class BuyerPaymentLinkResponse(BaseModel):
+    orderId: str
+    token: str
+    path: str
 
 
 class BuyerMilestoneResponse(BaseModel):
@@ -1223,8 +1273,18 @@ class MaterialStockUpsertInput(BaseModel):
     unit: str = Field(default="units", min_length=1)
     purchasedQty: float = Field(..., ge=0)
     consumedQty: float = Field(default=0.0, ge=0)
-    unitCost: str = Field(default="0.00")
+    unitCost: str | int | float = Field(default="0.00")
     supplier: str | None = None
+
+    @field_validator("unitCost", mode="before")
+    @classmethod
+    def _validate_unit_cost(cls, v: Any) -> str:
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return "0.00"
+        formatted = _to_inr(v, field_name="unitCost")
+        if to_decimal(formatted, field_name="unitCost") < 0:
+            raise ValueError("unitCost cannot be negative.")
+        return formatted
 
 
 class MaterialStockPatchInput(BaseModel):

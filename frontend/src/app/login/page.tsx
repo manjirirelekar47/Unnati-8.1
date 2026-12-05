@@ -96,6 +96,7 @@ export default function DemoLoginPage() {
   const [accounts, setAccounts] =
     useState<DemoAccountSummary[]>(FALLBACK_ACCOUNTS);
   const [isRedirecting, setIsRedirecting] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
   const [isResetting, setIsResetting] = useState(false);
   const [resetStatus, setResetStatus] = useState<{
     kind: "success" | "error";
@@ -136,23 +137,38 @@ export default function DemoLoginPage() {
     return map;
   }, [accounts]);
 
-  const handleContinue = (e?: React.FormEvent) => {
+  const handleContinue = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (isRedirecting) return;
+    setLoginError(null);
     setIsRedirecting(true);
 
     const matchedAccount = accountByRole.get(selectedRole);
-    loginWithRole(selectedRole, matchedAccount?.displayName);
+    try {
+      const session = await apiClient.createAuthSession({
+        role: selectedRole,
+        memberId: matchedAccount?.memberId,
+        mobileNumber: mobileNumber.trim() || undefined,
+      });
+      loginWithRole(session.role, session.displayName);
 
-    if (typeof window !== "undefined" && mobileNumber.trim()) {
-      try {
-        window.localStorage.setItem("unnati_demo_mobile", mobileNumber.trim());
-      } catch {
-        // Ignore restricted storage errors
+      if (typeof window !== "undefined" && mobileNumber.trim()) {
+        try {
+          window.localStorage.setItem("unnati_demo_mobile", mobileNumber.trim());
+        } catch {
+          // Ignore restricted storage errors
+        }
       }
-    }
 
-    router.push("/");
+      router.push("/");
+    } catch (err) {
+      setLoginError(
+        err instanceof Error
+          ? err.message
+          : "Could not sign in right now. Please check your input and try again."
+      );
+      setIsRedirecting(false);
+    }
   };
 
   const handleResetDemo = async () => {
@@ -554,12 +570,24 @@ export default function DemoLoginPage() {
                       type="text"
                       inputMode="text"
                       value={mobileNumber}
-                      onChange={(e) => setMobileNumber(e.target.value)}
+                      onChange={(e) => {
+                        setMobileNumber(e.target.value);
+                        if (loginError) setLoginError(null);
+                      }}
                       placeholder={copy.mobilePlaceholder}
                       className="h-full w-full bg-transparent text-sm text-ink-plum placeholder:text-muted-foreground focus:outline-none"
                     />
                   </div>
                 </div>
+
+                {loginError && (
+                  <p
+                    role="alert"
+                    className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
+                  >
+                    {loginError}
+                  </p>
+                )}
 
                 {/* Full-Width Terracotta Continue CTA */}
                 <button

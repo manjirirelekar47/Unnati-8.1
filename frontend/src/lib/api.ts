@@ -14,8 +14,10 @@ import {
 import { queryMockRag } from "./rag-mock";
 import type {
   AgentEvent,
+  AuthSessionResponse,
   BuyerMilestoneResponse,
   BuyerPaymentConfirmInput,
+  BuyerPaymentLinkResponse,
   CreateOrderInput,
   EnterpriseCategoryConfig,
   MaterialStockInput,
@@ -44,6 +46,13 @@ export class ApiError extends Error {
     this.status = status;
     this.details = details;
   }
+}
+
+export function isOfflineOrTransientError(err: unknown): boolean {
+  if (err instanceof ApiError) {
+    return err.status >= 500 || err.status === 0;
+  }
+  return true;
 }
 
 export interface RequestOptions extends Omit<RequestInit, "body"> {
@@ -593,8 +602,12 @@ export const apiClient = {
       return () => clearInterval(timer);
     }
 
-    const query = orderId ? `?order_id=${encodeURIComponent(orderId)}` : "";
-    const streamUrl = `${getApiBaseUrl()}/agents/stream${query}`;
+    const params = new URLSearchParams();
+    if (orderId) params.set("order_id", orderId);
+    const token = getAuthToken();
+    if (token) params.set("token", token);
+    const qs = params.toString();
+    const streamUrl = `${getApiBaseUrl()}/agents/stream${qs ? `?${qs}` : ""}`;
     const source = new EventSource(streamUrl);
 
     source.onmessage = (message) => {
@@ -712,9 +725,83 @@ export const apiClient = {
     });
   },
 
+  createAuthSession: async (input: {
+    role: string;
+    memberId?: string;
+    mobileNumber?: string;
+  }): Promise<AuthSessionResponse> => {
+    if (input.mobileNumber && input.mobileNumber.trim()) {
+      const digits = input.mobileNumber.replace(/\D/g, "");
+      const normalizedDigits =
+        digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits;
+      if (normalizedDigits.length !== 10) {
+        throw new ApiError(
+          "Please enter a valid 10-digit mobile number (or leave it blank).",
+          400
+        );
+      }
+    }
+    if (isMockModeEnabled()) {
+      const roleKey =
+        input.role === "quality_checker" || input.role === "checker"
+          ? "checker"
+          : input.role === "member"
+          ? "member"
+          : "leader";
+      const memberId =
+        input.memberId ||
+        (roleKey === "leader"
+          ? "22222222-2222-4222-8222-000000000001"
+          : roleKey === "member"
+          ? "22222222-2222-4222-8222-000000000002"
+          : "22222222-2222-4222-8222-000000000003");
+      const mockToken = `demo.${btoa(
+        JSON.stringify({ sub: memberId, group_id: "11111111-1111-4111-8111-000000000001", role: roleKey })
+      )}.demo`;
+      setAuthToken(mockToken);
+      return {
+        accessToken: mockToken,
+        tokenType: "bearer",
+        expiresIn: 86400,
+        memberId,
+        groupId: "11111111-1111-4111-8111-000000000001",
+        role: roleKey,
+        displayName:
+          roleKey === "leader"
+            ? "Group Coordinator (Demo)"
+            : roleKey === "member"
+            ? "SHG Member (Demo)"
+            : "Quality Checker (Demo)",
+      };
+    }
+    const res = await apiRequest<AuthSessionResponse>("/api/auth/session", {
+      method: "POST",
+      body: input,
+    });
+    setAuthToken(res.accessToken);
+    return res;
+  },
+
+  getBuyerPaymentLink: async (
+    orderId: string,
+    opts?: { role?: string; locale?: string }
+  ): Promise<BuyerPaymentLinkResponse> => {
+    if (isMockModeEnabled()) {
+      return {
+        orderId,
+        token: "",
+        path: `/buyer/${orderId}`,
+      };
+    }
+    return apiRequest<BuyerPaymentLinkResponse>(
+      `/api/orders/${orderId}/buyer-link`,
+      { method: "GET", ...opts }
+    );
+  },
+
   getBuyerOrderMilestone: async (
     orderId: string,
-    opts?: { locale?: string }
+    opts?: { locale?: string; token?: string }
   ): Promise<BuyerMilestoneResponse> => {
     if (isMockModeEnabled()) {
       const paidMap = readMockBuyerPayments();
@@ -756,39 +843,60 @@ export const apiClient = {
         paymentConfirmedAt: payment?.confirmedAt ?? (order.buyerPaid ? order.updatedAt : null),
       };
     }
-    return apiRequest<BuyerMilestoneResponse>(`/api/buyer/orders/${orderId}`, {
-      method: "GET",
-      ...opts,
-    });
+    const query = opts?.token ? `?token=${encodeURIComponent(opts.token)}` : "";
+    return apiRequest<BuyerMilestoneResponse>(
+      `/api/buyer/orders/${orderId}${query}`,
+      {
+        method: "GET",
+        locale: opts?.locale,
+      }
+    );
   },
 
   confirmBuyerPayment: async (
     orderId: string,
     input: BuyerPaymentConfirmInput,
-    opts?: { locale?: string }
+    opts?: { locale?: string; token?: string }
   ): Promise<BuyerMilestoneResponse> => {
+    if (input.paidAmount !== undefined && input.paidAmount.trim() !== "") {
+      const parsedAmount = Number(input.paidAmount);
+      if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+        throw new ApiError("Paid amount must be a valid positive INR value.", 400);
+      }
+    }
     if (isMockModeEnabled()) {
       const target = getAllMockOrders().find((o) => o.id === orderId);
       if (!target) {
         throw new ApiError("Order not found.", 404);
       }
       const map = readMockBuyerPayments();
+      if (target.buyerPaid || map[target.id]) {
+        throw new ApiError(
+          "Buyer payment has already been confirmed for this order.",
+          400
+        );
+      }
       const now = new Date().toISOString();
       map[target.id] = {
         paymentRef: input.paymentRef?.trim() || `BUYER-${Date.now().toString().slice(-6)}`,
         payerName: input.payerName?.trim() || target.buyerName,
-        paidAmount: input.paidAmount?.trim() || target.totalAmount,
+        paidAmount:
+          input.paidAmount && input.paidAmount.trim()
+            ? Number(input.paidAmount).toFixed(2)
+            : target.totalAmount,
         confirmedAt: now,
       };
       writeMockBuyerPayments(map);
       return apiClient.getBuyerOrderMilestone(target.id, opts);
     }
+    const buyerToken = opts?.token || input.paymentToken;
+    const query = buyerToken ? `?token=${encodeURIComponent(buyerToken)}` : "";
     return apiRequest<BuyerMilestoneResponse>(
-      `/api/buyer/orders/${orderId}/confirm-payment`,
+      `/api/buyer/orders/${orderId}/confirm-payment${query}`,
       {
         method: "POST",
-        body: input,
-        ...opts,
+        body: { ...input, paymentToken: buyerToken },
+        locale: opts?.locale,
       }
     );
   },

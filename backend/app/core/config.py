@@ -67,6 +67,12 @@ class Settings:
     monitor_interval_seconds: int = field(
         default_factory=_resolve_monitor_interval_seconds
     )
+    auth_secret: str = field(
+        default_factory=lambda: os.getenv(
+            "UNNATI_AUTH_SECRET",
+            "unnati-local-dev-secret-change-in-prod",
+        ).strip()
+    )
 
 
 def get_settings() -> Settings:
