@@ -41,7 +41,6 @@ import {
 import { Separator } from "@/components/ui/separator";
 import {
   apiClient,
-  isMockModeEnabled,
   isOfflineOrTransientError,
 } from "@/lib/api";
 import {
@@ -111,6 +110,36 @@ const SEEDED_PROOF_GALLERY: Array<{
     kb: 91,
   },
 ];
+
+function hydratePhotoMeta(params: {
+  dataUrl: string;
+  fileName: string;
+  mimeType: string;
+  originalBytes: number;
+  compressedBytes: number;
+}): CompressedPhotoResult {
+  const originalKb = Number((params.originalBytes / 1024).toFixed(1));
+  const compressedKb = Number((params.compressedBytes / 1024).toFixed(1));
+  const savingsPercent =
+    params.originalBytes > 0
+      ? Math.max(
+          0,
+          Math.round((1 - params.compressedBytes / params.originalBytes) * 100)
+        )
+      : 0;
+  return {
+    dataUrl: params.dataUrl,
+    fileName: params.fileName,
+    mimeType: params.mimeType,
+    originalBytes: params.originalBytes,
+    compressedBytes: params.compressedBytes,
+    originalKb,
+    compressedKb,
+    savingsPercent,
+    width: 640,
+    height: 480,
+  };
+}
 
 export default function EvidencePage() {
   const { locale, setLocale } = useI18n();
@@ -191,8 +220,9 @@ export default function EvidencePage() {
     Promise.all([
       apiClient.listOrders({ role, locale }),
       apiClient.getEvidence({ role, locale }),
+      apiClient.listEvidenceProofs(),
     ])
-      .then(([fetchedOrders, evidencePayload]) => {
+      .then(([fetchedOrders, evidencePayload, localProofs]) => {
         if (!active) return;
         if (fetchedOrders.length > 0) {
           setOrders(fetchedOrders);
@@ -202,6 +232,61 @@ export default function EvidencePage() {
         }
         if (evidencePayload) {
           mergeBackendEvidence(evidencePayload);
+          const backendProofs = Array.isArray(evidencePayload.proofs)
+            ? (evidencePayload.proofs as Array<{
+                id: string;
+                orderId: string;
+                proofType: string;
+                caption: string;
+                fileName: string;
+                mimeType: string;
+                originalBytes: number;
+                compressedBytes: number;
+                createdAt: string;
+              }>)
+            : [];
+          if (localProofs.length === 0 && backendProofs.length > 0) {
+            const orderTitleMap = new Map(fetchedOrders.map((o) => [o.id, o.title]));
+            setSavedProofs(
+              backendProofs.map((p) => ({
+                id: p.id,
+                orderId: p.orderId,
+                orderTitle: orderTitleMap.get(p.orderId) ?? "SHG Order",
+                proofType: p.proofType as EvidenceProofCategory,
+                caption: p.caption,
+                photo: hydratePhotoMeta({
+                  dataUrl: "",
+                  fileName: p.fileName,
+                  mimeType: p.mimeType,
+                  originalBytes: p.originalBytes,
+                  compressedBytes: p.compressedBytes,
+                }),
+                queuedOffline: false,
+                timestamp: new Date(p.createdAt).toLocaleTimeString(),
+              }))
+            );
+          }
+        }
+        if (localProofs.length > 0) {
+          const orderTitleMap = new Map(fetchedOrders.map((o) => [o.id, o.title]));
+          setSavedProofs(
+            localProofs.map((p) => ({
+              id: p.id,
+              orderId: p.orderId,
+              orderTitle: orderTitleMap.get(p.orderId) ?? p.orderTitle,
+              proofType: p.proofType as EvidenceProofCategory,
+              caption: p.caption,
+              photo: hydratePhotoMeta({
+                dataUrl: p.imageDataUrl ?? "",
+                fileName: p.fileName,
+                mimeType: p.mimeType,
+                originalBytes: p.originalBytes,
+                compressedBytes: p.compressedBytes,
+              }),
+              queuedOffline: false,
+              timestamp: p.timestamp,
+            }))
+          );
         }
       })
       .catch(() => {
@@ -368,40 +453,40 @@ export default function EvidencePage() {
         return;
       }
 
-      if (!isMockModeEnabled()) {
-        try {
-          await apiClient.post("/api/evidence", payload, {
+      try {
+        await apiClient.submitEvidenceProof(
+          {
+            ...payload,
+            orderTitle: selectedOrder?.title ?? "SHG Order",
+          },
+          {
             role,
             locale,
             idempotencyKey,
-            timeoutMs: 8000,
-          });
-          addSavedItem(false);
-          setFeedback({ kind: "success", text: copy.savedOnlineMsg });
-          return;
-        } catch (err) {
-          if (!isOfflineOrTransientError(err)) {
-            setFeedback({
-              kind: "error",
-              text: err instanceof Error ? err.message : copy.needPhotoWarning,
-            });
-            return;
           }
-          await enqueueOfflineItem({
-            actionType: "work_log",
-            endpoint: "/api/evidence",
-            method: "POST",
-            payload,
-            idempotencyKey,
+        );
+        addSavedItem(false);
+        setFeedback({ kind: "success", text: copy.savedOnlineMsg });
+        return;
+      } catch (err) {
+        if (!isOfflineOrTransientError(err)) {
+          setFeedback({
+            kind: "error",
+            text: err instanceof Error ? err.message : copy.needPhotoWarning,
           });
-          addSavedItem(true);
-          setFeedback({ kind: "offline", text: copy.savedOfflineMsg });
           return;
         }
+        await enqueueOfflineItem({
+          actionType: "work_log",
+          endpoint: "/api/evidence",
+          method: "POST",
+          payload,
+          idempotencyKey,
+        });
+        addSavedItem(true);
+        setFeedback({ kind: "offline", text: copy.savedOfflineMsg });
+        return;
       }
-
-      addSavedItem(false);
-      setFeedback({ kind: "success", text: copy.savedOnlineMsg });
     } finally {
       setSubmitting(false);
     }

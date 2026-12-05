@@ -4536,6 +4536,50 @@ class UnnatiDatabase:
                 createdAt=now,
             )
 
+    def list_costing_snapshots(
+        self,
+        *,
+        group_id: str,
+        order_id: str | None = None,
+    ) -> list[CostingSnapshotResponse]:
+        with self._lock:
+            if order_id:
+                rows = self._conn.execute(
+                    """
+                    SELECT * FROM costing_snapshots
+                    WHERE group_id = ? AND order_id = ?
+                    ORDER BY version DESC, created_at DESC
+                    """,
+                    (group_id, order_id),
+                ).fetchall()
+            else:
+                rows = self._conn.execute(
+                    """
+                    SELECT * FROM costing_snapshots
+                    WHERE group_id = ?
+                    ORDER BY created_at DESC
+                    """,
+                    (group_id,),
+                ).fetchall()
+        return [
+            CostingSnapshotResponse(
+                id=r["id"],
+                groupId=r["group_id"],
+                orderId=r["order_id"],
+                version=int(r["version"]),
+                orderName=r["order_name"],
+                orderQuantity=int(r["order_quantity"]),
+                totalCost=r["total_cost"],
+                recommendedPrice=r["recommended_price"],
+                buyerOffer=r["buyer_offer"],
+                status=r["status"],
+                breakdown=json.loads(r["breakdown_json"] or "{}"),
+                clientCreatedAt=r["client_created_at"],
+                createdAt=r["created_at"],
+            )
+            for r in rows
+        ]
+
     def create_proposal(
         self,
         payload: CreateProposalInput,

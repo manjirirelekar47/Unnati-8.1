@@ -27,7 +27,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { apiClient, apiRequest, isMockModeEnabled } from "@/lib/api";
+import { apiClient } from "@/lib/api";
 import { COSTING_ALLOCATION_COPY } from "@/lib/costing-allocation-i18n";
 import {
   calculateCostEstimate,
@@ -55,31 +55,6 @@ interface SavedCostSnapshot {
   recommendedPrice: number;
   buyerOffer: number | null;
   status: string;
-}
-
-interface CostEstimateApiRecord {
-  id: string;
-  orderId: string;
-  version: number;
-  orderQuantity: number;
-  pricingMode: PricingMode;
-  targetPct: string;
-  totalMaterialCost: string;
-  totalLabourCost: string;
-  packagingCost: string;
-  transportCost: string;
-  utilitiesCost: string;
-  sharedOverheadCost: string;
-  wastageBufferCost: string;
-  totalCost: string;
-  costPerUnit: string;
-  minimumViablePrice: string;
-  recommendedPrice: string;
-  pricePerUnit: string;
-  expectedProfit: string;
-  buyerOffer: string | null;
-  buyerOfferAnalysis?: { status?: string } | null;
-  createdAt: string;
 }
 
 const EMPTY_PRESET: CostCalculatorInput = {
@@ -130,7 +105,6 @@ export default function CostingPage() {
   const [activeSlip, setActiveSlip] = useState<QuoteSlipData | null>(null);
 
   useEffect(() => {
-    if (isMockModeEnabled()) return;
     let active = true;
     apiClient
       .listOrders({ role, locale })
@@ -150,29 +124,18 @@ export default function CostingPage() {
   }, [locale, role]);
 
   useEffect(() => {
-    if (isMockModeEnabled() || !selectedOrderId) return;
+    if (!selectedOrderId) return;
     let active = true;
     const matchedOrder = orders.find((o) => o.id === selectedOrderId);
-    apiRequest<CostEstimateApiRecord[]>(
-      `/api/orders/${selectedOrderId}/cost-estimates`,
-      { method: "GET", role, locale }
-    )
-      .then((estimates) => {
-        if (!active || !Array.isArray(estimates) || estimates.length === 0) return;
-        const mapped: SavedCostSnapshot[] = estimates.map((est) => ({
-          version: est.version,
-          createdAt: new Date(est.createdAt).toLocaleTimeString(),
-          orderName: matchedOrder?.title ?? form.orderName,
-          orderQuantity: est.orderQuantity,
-          totalCost: Number(est.totalCost),
-          recommendedPrice: Number(est.recommendedPrice),
-          buyerOffer: est.buyerOffer !== null ? Number(est.buyerOffer) : null,
-          status:
-            typeof est.buyerOfferAnalysis?.status === "string"
-              ? est.buyerOfferAnalysis.status
-              : "no_offer",
+    apiClient
+      .listCostingSnapshots(selectedOrderId, { role, locale })
+      .then((saved) => {
+        if (!active || saved.length === 0) return;
+        const hydrated = saved.map((est) => ({
+          ...est,
+          orderName: est.orderName || matchedOrder?.title || form.orderName,
         }));
-        setSnapshots(mapped);
+        setSnapshots(hydrated);
       })
       .catch(() => {
         // Keep seeded/local snapshot history when backend is unreachable
@@ -246,40 +209,41 @@ export default function CostingPage() {
       return;
     }
 
-    if (!isMockModeEnabled()) {
-      await apiRequest("/api/costing/snapshots", {
-        method: "POST",
-        body: {
-          ...(selectedOrderId ? { orderId: selectedOrderId } : {}),
-          ...snapshot,
-          breakdown: result,
-        },
-        role,
-        locale,
-      });
-    }
+    await apiClient.saveCostingSnapshot(
+      {
+        ...(selectedOrderId ? { orderId: selectedOrderId } : {}),
+        ...snapshot,
+        breakdown: result,
+      },
+      { role, locale }
+    );
     setStatusMessage(`Saved cost snapshot v${nextVersion} (₹${formatInr(result.totalCost)}).`);
   };
 
   const handleCreateProposal = async () => {
+    const matchedOrder = orders.find((o) => o.id === selectedOrderId);
+    const warnings = [
+      result.buyerOfferAnalysis?.status === "below_cost"
+        ? "Buyer offer is below total order cost."
+        : result.buyerOfferAnalysis?.status === "below_target"
+        ? "Buyer offer is below target profit margin."
+        : null,
+      result.wageFloorCheck?.isBelowFloor
+        ? `Effective daily wage ₹${formatInr(result.wageFloorCheck.effectiveDailyWage)} is below floor.`
+        : null,
+    ].filter((w): w is string => Boolean(w));
+
     const payload = {
       ...(selectedOrderId ? { orderId: selectedOrderId } : {}),
-      type: "pricing_quote",
+      type: "pricing_quote" as const,
       orderName: form.orderName,
+      categoryLabel: matchedOrder?.categoryLabel ?? "SHG Order",
       orderQuantity: form.orderQuantity,
+      unitLabel: matchedOrder?.items[0]?.unit.label ?? "units",
       totalCost: result.totalCost.toFixed(2),
       recommendedPrice: result.recommendedPrice.toFixed(2),
       buyerOffer: form.buyerOffer !== null ? form.buyerOffer.toFixed(2) : null,
-      warnings: [
-        result.buyerOfferAnalysis?.status === "below_cost"
-          ? "Buyer offer is below total order cost."
-          : result.buyerOfferAnalysis?.status === "below_target"
-          ? "Buyer offer is below target profit margin."
-          : null,
-        result.wageFloorCheck?.isBelowFloor
-          ? `Effective daily wage ₹${formatInr(result.wageFloorCheck.effectiveDailyWage)} is below floor.`
-          : null,
-      ].filter(Boolean),
+      warnings,
     };
 
     const offline = simulatedOffline || (typeof navigator !== "undefined" && !navigator.onLine);
@@ -293,16 +257,9 @@ export default function CostingPage() {
       return;
     }
 
-    if (!isMockModeEnabled()) {
-      await apiRequest("/api/proposals", {
-        method: "POST",
-        body: payload,
-        role,
-        locale,
-      });
-    }
+    const created = await apiClient.createProposal(payload, { role, locale });
     setStatusMessage(
-      `Pricing proposal created for ${form.orderName} (Quote ₹${formatInr(result.recommendedPrice)}).`
+      `Pricing proposal created for ${created.orderName} (Quote ₹${formatInr(result.recommendedPrice)}) — added to Proposals & Approvals.`
     );
   };
 
@@ -370,6 +327,37 @@ export default function CostingPage() {
               <CardTitle>{copy.orderDetails}</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4 sm:grid-cols-3">
+              {orders.length > 0 && (
+                <div className="sm:col-span-3">
+                  <label className="text-xs font-semibold text-muted-foreground" htmlFor="costing-order-select">
+                    Linked Order
+                  </label>
+                  <select
+                    id="costing-order-select"
+                    value={selectedOrderId}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setSelectedOrderId(nextId);
+                      const ord = orders.find((o) => o.id === nextId);
+                      if (ord) {
+                        const qty = ord.items.reduce((s, it) => s + it.quantity, 0) || form.orderQuantity;
+                        setForm((p) => ({
+                          ...p,
+                          orderName: ord.title,
+                          orderQuantity: qty,
+                        }));
+                      }
+                    }}
+                    className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm"
+                  >
+                    {orders.map((ord) => (
+                      <option key={ord.id} value={ord.id}>
+                        {ord.code} — {ord.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="sm:col-span-2">
                 <label className="text-xs font-semibold text-muted-foreground" htmlFor="order-name">
                   {copy.orderName}

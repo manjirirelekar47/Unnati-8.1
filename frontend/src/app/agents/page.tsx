@@ -100,10 +100,12 @@ export default function AgentsActivityPage() {
         if (!mockMode) {
           setStreamWarning(copy.streamPausedWarn);
         }
-      }
+      },
+      undefined,
+      { role, locale }
     );
     return unsubscribe;
-  }, [copy.streamPausedWarn, liveEnabled, mockMode]);
+  }, [copy.streamPausedWarn, liveEnabled, locale, mockMode, role]);
 
   const presentedEvents = useMemo(
     () =>

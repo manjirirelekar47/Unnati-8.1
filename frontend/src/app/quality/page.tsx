@@ -41,7 +41,6 @@ import {
 import { Separator } from "@/components/ui/separator";
 import {
   apiClient,
-  isMockModeEnabled,
   isOfflineOrTransientError,
 } from "@/lib/api";
 import { LOCALE_OPTIONS, type Locale, useI18n } from "@/lib/i18n";
@@ -198,7 +197,7 @@ export default function QualityPage() {
     const settled = await Promise.allSettled(
       fetched.map((ord) => apiClient.getOrderReadiness(ord.id, { role, locale }))
     );
-    const nextReadiness: Record<string, OrderReadiness> = { ...MOCK_READINESS };
+    const nextReadiness: Record<string, OrderReadiness> = {};
     fetched.forEach((ord, idx) => {
       const res = settled[idx];
       if (res.status === "fulfilled" && res.value) {
@@ -466,57 +465,68 @@ export default function QualityPage() {
         return;
       }
 
-      if (!isMockModeEnabled()) {
-        try {
-          const response = await apiClient.post<{ readiness?: OrderReadiness }>(
-            endpoint,
-            payload,
-            {
-              role,
-              locale,
-              idempotencyKey,
-              timeoutMs: 8000,
-            }
-          );
-          if (response?.readiness) {
-            setReadinessByOrder((prev) => ({
-              ...prev,
-              [selectedOrder.id]: response.readiness as OrderReadiness,
-            }));
-          }
-          recordEntry(false);
-          setFeedback({
-            kind: evaluation.dispatchReady ? "passed" : "blocked",
-            text: copy.savedOnlineMsg,
-          });
-          return;
-        } catch (err) {
-          if (!isOfflineOrTransientError(err)) {
-            setFeedback({
-              kind: "error",
-              text: err instanceof Error ? err.message : copy.overAllocatedError,
-            });
-            return;
-          }
-          // Queue offline seamlessly only if live request fails due to network/5xx
-          await enqueueOfflineItem({
-            actionType: "work_log",
-            endpoint,
-            method: "POST",
-            payload,
+      try {
+        const response = await apiClient.submitQualityCheck(
+          selectedOrder.id,
+          {
+            ...payload,
+            checklist: activeDraft.checklist,
+            gatePassed: evaluation.dispatchReady,
+            defectTags: activeDraft.defectTags,
+          },
+          {
+            role,
+            locale,
             idempotencyKey,
+          }
+        );
+        if (response?.readiness) {
+          setReadinessByOrder((prev) => ({
+            ...prev,
+            [selectedOrder.id]: response.readiness as OrderReadiness,
+          }));
+        }
+        setOrders((prev) =>
+          prev.map((o) =>
+            o.id === selectedOrder.id
+              ? {
+                  ...o,
+                  qualityPassed: evaluation.dispatchReady,
+                  status: evaluation.dispatchReady
+                    ? o.buyerPaid && o.quorumApproved
+                      ? "ready_for_dispatch"
+                      : "quality_review"
+                    : o.status,
+                }
+              : o
+          )
+        );
+        recordEntry(false);
+        setFeedback({
+          kind: evaluation.dispatchReady ? "passed" : "blocked",
+          text: copy.savedOnlineMsg,
+        });
+        return;
+      } catch (err) {
+        if (!isOfflineOrTransientError(err)) {
+          setFeedback({
+            kind: "error",
+            text: err instanceof Error ? err.message : copy.overAllocatedError,
           });
-          recordEntry(true);
-          setFeedback({ kind: "offline", text: copy.savedOfflineMsg });
           return;
         }
+        // Queue offline seamlessly only if live request fails due to network/5xx
+        await enqueueOfflineItem({
+          actionType: "work_log",
+          endpoint,
+          method: "POST",
+          payload,
+          idempotencyKey,
+        });
+        recordEntry(true);
+        setFeedback({ kind: "offline", text: copy.savedOfflineMsg });
+        return;
       }
-
-      recordEntry(false);
-      setFeedback({
-        kind: evaluation.dispatchReady ? "passed" : "blocked",
-        text: copy.savedOnlineMsg,
-      });
     } finally {
       setSubmitting(false);
     }
