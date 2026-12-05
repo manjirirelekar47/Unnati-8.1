@@ -54,7 +54,8 @@ import {
   type EvidenceProofCategory,
   type VoiceEvalReportSnapshot,
 } from "@/lib/evidence-scorecard";
-import { LOCALE_OPTIONS, type Locale, useI18n } from "@/lib/i18n";
+import { type Locale, useI18n } from "@/lib/i18n";
+import { localizeTaskName, localizeUnitName } from "@/lib/work-log-voice";
 import { MOCK_ORDERS, MOCK_READINESS } from "@/lib/mock-data";
 import { buildIdempotencyKey, enqueueOfflineItem } from "@/lib/offline-queue";
 import { useRole } from "@/lib/role-context";
@@ -113,7 +114,7 @@ const SEEDED_PROOF_GALLERY: Array<{
 ];
 
 export default function EvidencePage() {
-  const { locale, setLocale } = useI18n();
+  const { locale } = useI18n();
   const { role } = useRole();
   const copy = EVIDENCE_COPY[locale];
 
@@ -449,31 +450,6 @@ export default function EvidencePage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div
-            role="group"
-            aria-label="Language"
-            className="inline-flex items-center gap-1 rounded-full border border-border-warm bg-canvas-peach/70 p-1"
-          >
-            {LOCALE_OPTIONS.map((option) => {
-              const active = locale === option.code;
-              return (
-                <button
-                  key={option.code}
-                  type="button"
-                  onClick={() => setLocale(option.code)}
-                  aria-pressed={active}
-                  className={`min-h-9 rounded-full px-3.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum ${
-                    active
-                      ? "bg-accent-terracotta text-white"
-                      : "text-ink-plum hover:bg-surface-ivory"
-                  }`}
-                >
-                  {option.nativeLabel}
-                </button>
-              );
-            })}
-          </div>
-
           <Button
             type="button"
             variant="outline"
@@ -482,7 +458,9 @@ export default function EvidencePage() {
             className="h-11 rounded-full border-border-warm bg-surface-ivory px-4 text-ink-plum hover:bg-canvas-peach"
           >
             <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} />
-            <span>Refresh</span>
+            <span>
+              {locale === "mr" ? "ताजे करा" : locale === "hi" ? "रीफ़्रेश" : "Refresh"}
+            </span>
           </Button>
         </div>
       </section>
@@ -522,7 +500,11 @@ export default function EvidencePage() {
               className="border-border-warm bg-canvas-peach/70 text-xs font-semibold text-ink-plum"
             >
               <Sparkles className="mr-1.5 size-3.5 text-accent-terracotta" />
-              {totalProofCount} Verified Visual Records
+              {locale === "mr"
+                ? `${totalProofCount} पडताळलेले फोटो पुरावे`
+                : locale === "hi"
+                ? `${totalProofCount} सत्यापित फोटो प्रमाण`
+                : `${totalProofCount} Verified Visual Records`}
             </Badge>
             <h2 className="text-xl font-bold text-ink-plum">
               {copy.showcaseTitle}
@@ -628,7 +610,12 @@ export default function EvidencePage() {
                     className="h-11 w-full rounded-xl border-border-warm bg-canvas-peach/50 px-3.5 text-sm font-semibold text-ink-plum"
                   >
                     <SelectValue>
-                      {selectedOrder?.title ?? "Select Order"}
+                      {selectedOrder?.title ??
+                        (locale === "mr"
+                          ? "ऑर्डर निवडा"
+                          : locale === "hi"
+                          ? "ऑर्डर चुनें"
+                          : "Select Order")}
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent className="border-border-warm bg-surface-ivory">
@@ -897,7 +884,8 @@ export default function EvidencePage() {
                   <span>{copy.scorecardTitle}</span>
                 </CardTitle>
                 <Badge className="rounded-full bg-[#244D32] px-3 py-1 text-xs font-semibold text-white">
-                  {report.summary.exact_matches}/{report.summary.total} Exact
+                  {report.summary.exact_matches}/{report.summary.total}{" "}
+                  {locale === "mr" ? "अचूक" : locale === "hi" ? "सटीक" : "Exact"}
                 </Badge>
               </div>
               <CardDescription className="text-xs text-ink-body">
@@ -1001,7 +989,7 @@ export default function EvidencePage() {
                           </span>
                         </div>
                         <ProgressMetric
-                          label="Exact Match"
+                          label={copy.exactMatchLabel}
                           percent={metrics.exact_match_accuracy * 100}
                           tone={lang.code === "mr" ? "plum" : "terra"}
                         />
@@ -1031,16 +1019,17 @@ export default function EvidencePage() {
                           </span>
                           “{sample.transcript}”
                         </p>
-                        <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                          → {sample.predicted_task} · {sample.predicted_quantity}{" "}
-                          {sample.predicted_unit}
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">
+                          → {localizeTaskName(sample.predicted_task, locale)} ·{" "}
+                          {sample.predicted_quantity}{" "}
+                          {localizeUnitName(sample.predicted_unit, locale)}
                         </p>
                       </div>
                       <Badge
                         variant="outline"
                         className="border-[#BDD3B9] bg-[#E6EFE4] text-[11px] font-semibold text-[#244D32]"
                       >
-                        PASS
+                        {locale === "mr" ? "पास" : locale === "hi" ? "पास" : "PASS"}
                       </Badge>
                     </div>
                   ))}

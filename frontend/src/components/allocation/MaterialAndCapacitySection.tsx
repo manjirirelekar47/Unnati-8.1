@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/card";
 import { apiClient } from "@/lib/api";
 import type { ShgMemberProfile } from "@/lib/engines";
+import type { Locale } from "@/lib/i18n";
 import { useI18n } from "@/lib/i18n";
 import {
   analyzeMultiOrderCapacity,
@@ -34,6 +35,198 @@ interface MaterialAndCapacitySectionProps {
   requiredSkill?: string;
 }
 
+const MATERIAL_UNIT_SINGULAR: Record<string, string> = {
+  jars: "jar",
+  sets: "set",
+  meters: "meter",
+  metres: "metre",
+  pieces: "piece",
+  units: "unit",
+  packs: "pack",
+  packets: "packet",
+  boxes: "box",
+  bags: "bag",
+  bottles: "bottle",
+  sheets: "sheet",
+  rolls: "roll",
+  liters: "liter",
+  litres: "litre",
+  kilograms: "kg",
+};
+
+function singularizeUnit(rawUnit: string): string {
+  const cleaned = rawUnit.trim();
+  const lower = cleaned.toLowerCase();
+  if (MATERIAL_UNIT_SINGULAR[lower]) return MATERIAL_UNIT_SINGULAR[lower];
+  if (lower.endsWith("ies") && lower.length > 3) {
+    return `${cleaned.slice(0, -3)}y`;
+  }
+  if (lower.endsWith("s") && !lower.endsWith("ss") && lower.length > 2) {
+    return cleaned.slice(0, -1);
+  }
+  return cleaned || "unit";
+}
+
+interface MaterialCapacityCopy {
+  calendarTitle: string;
+  calendarSubtitle: (dueDate: string) => string;
+  conflictBadge: (count: number) => string;
+  noConflictBadge: string;
+  showAllMembers: string;
+  filterConflicts: string;
+  unitsWord: string;
+  otherOrdersLabel: string;
+  thisDraftLabel: string;
+  stockTitle: string;
+  stockSubtitle: string;
+  selectOrderAria: string;
+  addMaterialBtn: string;
+  shortfallBanner: (count: number) => string;
+  materialNameLabel: string;
+  materialNamePlaceholder: string;
+  unitLabel: string;
+  purchasedQtyLabel: string;
+  consumedQtyLabel: string;
+  unitCostLabel: string;
+  supplierLabel: string;
+  supplierPlaceholder: string;
+  saveLotBtn: string;
+  loadingStock: string;
+  emptyStock: string;
+  deficitPrefix: string;
+  lowStockPrefix: string;
+  leftWord: string;
+  supplierPrefix: string;
+  unitCostPrefix: string;
+  purchasedPrefix: string;
+  consumedPrefix: string;
+  plusUsedBtn: string;
+  plusBoughtBtn: string;
+}
+
+const MATERIAL_CAPACITY_COPY: Record<Locale, MaterialCapacityCopy> = {
+  en: {
+    calendarTitle: "Multi-Order Capacity Calendar & Conflict Monitor",
+    calendarSubtitle: (d) =>
+      `Checks overlapping bulk orders around due date ${d} and flags member over-commitments.`,
+    conflictBadge: (count) => `${count} Capacity Conflict(s)`,
+    noConflictBadge: "No Overlapping Conflicts",
+    showAllMembers: "Show All Members",
+    filterConflicts: "Filter Conflicts / Near Limit",
+    unitsWord: "units",
+    otherOrdersLabel: "Other orders",
+    thisDraftLabel: "This draft",
+    stockTitle: "Raw Material Stock (Purchased vs Consumed)",
+    stockSubtitle:
+      "Track materials purchased, consumed, and remaining stock per bulk order.",
+    selectOrderAria: "Select order for material stock",
+    addMaterialBtn: "Add Material Purchase",
+    shortfallBanner: (count) =>
+      `${count} material lot(s) have exceeded purchased stock — restock needed before next batch.`,
+    materialNameLabel: "Material Name",
+    materialNamePlaceholder: "e.g. Cotton Canvas 240 GSM",
+    unitLabel: "Unit",
+    purchasedQtyLabel: "Purchased Qty",
+    consumedQtyLabel: "Consumed Qty",
+    unitCostLabel: "Unit Cost (₹)",
+    supplierLabel: "Supplier",
+    supplierPlaceholder: "e.g. Pune Pack Traders",
+    saveLotBtn: "Save Lot",
+    loadingStock: "Loading material stock…",
+    emptyStock:
+      'No material stock recorded for this order yet. Click "Add Material Purchase" to log raw materials.',
+    deficitPrefix: "Deficit",
+    lowStockPrefix: "Low Stock",
+    leftWord: "left",
+    supplierPrefix: "Supplier",
+    unitCostPrefix: "Unit Cost",
+    purchasedPrefix: "Purchased",
+    consumedPrefix: "Consumed",
+    plusUsedBtn: "+5 Used",
+    plusBoughtBtn: "+10 Bought",
+  },
+  mr: {
+    calendarTitle: "बहु-ऑर्डर क्षमता दिनदर्शिका व ताण तपासणी",
+    calendarSubtitle: (d) =>
+      `${d} या अंतिम तारखेजवळच्या एकत्रित ऑर्डर्स तपासून सदस्यांवरील अतिरिक्त काम दाखवते.`,
+    conflictBadge: (count) => `${count} क्षमता अडचण(णी)`,
+    noConflictBadge: "अतिरिक्त ताण नाही",
+    showAllMembers: "सर्व सदस्य दाखवा",
+    filterConflicts: "फक्त ताण / मर्यादेजवळ",
+    unitsWord: "नग",
+    otherOrdersLabel: "इतर ऑर्डर्स",
+    thisDraftLabel: "सध्याचे वाटप",
+    stockTitle: "कच्चा माल साठा (खरेदी विरुद्ध वापर)",
+    stockSubtitle:
+      "प्रत्येक मोठ्या ऑर्डरसाठी खरेदी केलेला, वापरलेला आणि शिल्लक माल नोंदवा.",
+    selectOrderAria: "माल साठ्यासाठी ऑर्डर निवडा",
+    addMaterialBtn: "नवीन माल खरेदी जोडा",
+    shortfallBanner: (count) =>
+      `${count} मालाच्या नोंदी खरेदीपेक्षा जास्त वापरल्या आहेत — पुढील बॅचपूर्वी माल भरा.`,
+    materialNameLabel: "मालाचे नाव",
+    materialNamePlaceholder: "उदा. कॉटन कॅनव्हास २४० GSM",
+    unitLabel: "एकक",
+    purchasedQtyLabel: "खरेदी संख्या",
+    consumedQtyLabel: "वापरलेली संख्या",
+    unitCostLabel: "प्रति नग दर (₹)",
+    supplierLabel: "पुरवठादार",
+    supplierPlaceholder: "उदा. पुणे पॅक ट्रेडर्स",
+    saveLotBtn: "साठा जतन करा",
+    loadingStock: "माल साठा लोड होत आहे…",
+    emptyStock:
+      'या ऑर्डरसाठी अद्याप कच्चा माल नोंदवलेला नाही. नोंदवण्यासाठी "नवीन माल खरेदी जोडा" दाबा.',
+    deficitPrefix: "कमतरता",
+    lowStockPrefix: "कमी साठा",
+    leftWord: "शिल्लक",
+    supplierPrefix: "पुरवठादार",
+    unitCostPrefix: "प्रति एकक दर",
+    purchasedPrefix: "खरेदी",
+    consumedPrefix: "वापर",
+    plusUsedBtn: "+५ वापरले",
+    plusBoughtBtn: "+१० खरेदी",
+  },
+  hi: {
+    calendarTitle: "मल्टी-ऑर्डर क्षमता कैलेंडर व ओवरलोड जांच",
+    calendarSubtitle: (d) =>
+      `${d} की अंतिम तिथि के आसपास चल रहे ऑर्डर जांचकर सदस्यों का अतिरिक्त कार्यभार दिखाता है।`,
+    conflictBadge: (count) => `${count} क्षमता टकराव`,
+    noConflictBadge: "कोई ओवरलोड टकराव नहीं",
+    showAllMembers: "सभी सदस्य दिखाएं",
+    filterConflicts: "ओवरलोड / सीमा के पास दिखाएं",
+    unitsWord: "इकाई",
+    otherOrdersLabel: "अन्य ऑर्डर",
+    thisDraftLabel: "यह आवंटन",
+    stockTitle: "कच्चा माल स्टॉक (खरीद बनाम उपयोग)",
+    stockSubtitle:
+      "प्रत्येक बल्क ऑर्डर के लिए खरीदा गया, उपयोग हुआ और शेष कच्चा माल ट्रैक करें।",
+    selectOrderAria: "स्टॉक के लिए ऑर्डर चुनें",
+    addMaterialBtn: "नई सामग्री खरीद जोड़ें",
+    shortfallBanner: (count) =>
+      `${count} सामग्री लॉट खरीदे गए स्टॉक से अधिक उपयोग हो चुके हैं — अगले बैच से पहले स्टॉक भरें।`,
+    materialNameLabel: "सामग्री का नाम",
+    materialNamePlaceholder: "जैसे कॉटन कैनवास 240 GSM",
+    unitLabel: "इकाई",
+    purchasedQtyLabel: "खरीदी मात्रा",
+    consumedQtyLabel: "उपयोग मात्रा",
+    unitCostLabel: "प्रति इकाई लागत (₹)",
+    supplierLabel: "सप्लायर",
+    supplierPlaceholder: "जैसे पुणे पैक ट्रेडर्स",
+    saveLotBtn: "स्टॉक सहेजें",
+    loadingStock: "सामग्री स्टॉक लोड हो रहा है…",
+    emptyStock:
+      'इस ऑर्डर के लिए अभी कोई कच्चा माल दर्ज नहीं है। जोड़ने के लिए "नई सामग्री खरीद जोड़ें" दबाएं।',
+    deficitPrefix: "कमी",
+    lowStockPrefix: "कम स्टॉक",
+    leftWord: "शेष",
+    supplierPrefix: "सप्लायर",
+    unitCostPrefix: "इकाई लागत",
+    purchasedPrefix: "खरीद",
+    consumedPrefix: "उपयोग",
+    plusUsedBtn: "+5 उपयोग",
+    plusBoughtBtn: "+10 खरीद",
+  },
+};
+
 export function MaterialAndCapacitySection({
   members,
   draftAssignments,
@@ -42,6 +235,7 @@ export function MaterialAndCapacitySection({
 }: MaterialAndCapacitySectionProps) {
   const { locale } = useI18n();
   const { role } = useRole();
+  const copy = MATERIAL_CAPACITY_COPY[locale];
 
   const [showConflictsOnly, setShowConflictsOnly] = useState<boolean>(false);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -65,8 +259,9 @@ export function MaterialAndCapacitySection({
         draftAssignments,
         targetDueDate: dueDate,
         requiredSkill,
+        locale,
       }),
-    [draftAssignments, dueDate, members, requiredSkill]
+    [draftAssignments, dueDate, locale, members, requiredSkill]
   );
 
   const visibleMemberRows = useMemo(() => {
@@ -170,11 +365,9 @@ export function MaterialAndCapacitySection({
             <div>
               <CardTitle className="flex items-center gap-2 text-lg">
                 <CalendarDays className="size-5 text-primary" />
-                Multi-Order Capacity Calendar & Conflict Monitor
+                {copy.calendarTitle}
               </CardTitle>
-              <CardDescription>
-                Checks overlapping bulk orders around due date {dueDate} and flags member over-commitments.
-              </CardDescription>
+              <CardDescription>{copy.calendarSubtitle(dueDate)}</CardDescription>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Badge
@@ -186,8 +379,8 @@ export function MaterialAndCapacitySection({
                 }
               >
                 {capacitySummary.conflictCount > 0
-                  ? `${capacitySummary.conflictCount} Capacity Conflict(s)`
-                  : "No Overlapping Conflicts"}
+                  ? copy.conflictBadge(capacitySummary.conflictCount)
+                  : copy.noConflictBadge}
               </Badge>
               <Button
                 type="button"
@@ -196,7 +389,7 @@ export function MaterialAndCapacitySection({
                 onClick={() => setShowConflictsOnly((p) => !p)}
                 className="rounded-full"
               >
-                {showConflictsOnly ? "Show All Members" : "Filter Conflicts / Near Limit"}
+                {showConflictsOnly ? copy.showAllMembers : copy.filterConflicts}
               </Button>
             </div>
           </div>
@@ -229,7 +422,7 @@ export function MaterialAndCapacitySection({
                   <p className="mt-1 text-muted-foreground">
                     {ord.startDate} → {ord.dueDate} ·{" "}
                     <span className="font-mono font-medium">
-                      {totalCommitted} units
+                      {totalCommitted} {copy.unitsWord}
                     </span>
                   </p>
                 </div>
@@ -258,7 +451,7 @@ export function MaterialAndCapacitySection({
                       {row.memberName}
                     </span>
                     <Badge variant="outline" className={badgeClass}>
-                      {row.totalCommittedUnits} / {row.availableCapacity} units (
+                      {row.totalCommittedUnits} / {row.availableCapacity} {copy.unitsWord} (
                       {row.utilizationPct}%)
                     </Badge>
                   </div>
@@ -278,7 +471,7 @@ export function MaterialAndCapacitySection({
 
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
                     <span>
-                      Other orders: {row.concurrentUnits} · This draft:{" "}
+                      {copy.otherOrdersLabel}: {row.concurrentUnits} · {copy.thisDraftLabel}:{" "}
                       {row.draftUnits}
                     </span>
                     {row.overlappingOrders.length > 0 && (
@@ -313,16 +506,14 @@ export function MaterialAndCapacitySection({
             <div>
               <CardTitle className="flex items-center gap-2 text-lg">
                 <Package className="size-5 text-primary" />
-                Raw Material Stock (Purchased vs Consumed)
+                {copy.stockTitle}
               </CardTitle>
-              <CardDescription>
-                Track materials purchased, consumed, and remaining stock per bulk order.
-              </CardDescription>
+              <CardDescription>{copy.stockSubtitle}</CardDescription>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {orders.length > 0 && (
                 <select
-                  aria-label="Select order for material stock"
+                  aria-label={copy.selectOrderAria}
                   value={selectedOrderId}
                   onChange={(e) => void handleSelectOrder(e.target.value)}
                   className="h-10 rounded-xl border border-input bg-background px-3 text-xs font-medium text-foreground"
@@ -343,7 +534,7 @@ export function MaterialAndCapacitySection({
                 className="h-10 rounded-xl"
               >
                 <Plus className="size-4" />
-                Add Material Purchase
+                {copy.addMaterialBtn}
               </Button>
             </div>
           </div>
@@ -353,9 +544,7 @@ export function MaterialAndCapacitySection({
           {stockShortfalls > 0 && (
             <div className="flex items-center gap-2 rounded-xl border border-[#E5A9A6] bg-[#FDECEC] px-4 py-2.5 text-xs font-medium text-[#8E1E1B]">
               <AlertTriangle className="size-4 shrink-0" />
-              <span>
-                {stockShortfalls} material lot(s) have exceeded purchased stock — restock needed before next batch.
-              </span>
+              <span>{copy.shortfallBanner(stockShortfalls)}</span>
             </div>
           )}
 
@@ -369,14 +558,14 @@ export function MaterialAndCapacitySection({
                   htmlFor="mat-name-input"
                   className="block text-[11px] font-semibold text-muted-foreground"
                 >
-                  Material Name
+                  {copy.materialNameLabel}
                 </label>
                 <input
                   id="mat-name-input"
                   required
                   value={materialName}
                   onChange={(e) => setMaterialName(e.target.value)}
-                  placeholder="e.g. Cotton Canvas 240 GSM"
+                  placeholder={copy.materialNamePlaceholder}
                   className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-xs"
                 />
               </div>
@@ -385,7 +574,7 @@ export function MaterialAndCapacitySection({
                   htmlFor="mat-unit-input"
                   className="block text-[11px] font-semibold text-muted-foreground"
                 >
-                  Unit
+                  {copy.unitLabel}
                 </label>
                 <input
                   id="mat-unit-input"
@@ -400,7 +589,7 @@ export function MaterialAndCapacitySection({
                   htmlFor="mat-purchased-input"
                   className="block text-[11px] font-semibold text-muted-foreground"
                 >
-                  Purchased Qty
+                  {copy.purchasedQtyLabel}
                 </label>
                 <input
                   id="mat-purchased-input"
@@ -418,7 +607,7 @@ export function MaterialAndCapacitySection({
                   htmlFor="mat-consumed-input"
                   className="block text-[11px] font-semibold text-muted-foreground"
                 >
-                  Consumed Qty
+                  {copy.consumedQtyLabel}
                 </label>
                 <input
                   id="mat-consumed-input"
@@ -435,7 +624,7 @@ export function MaterialAndCapacitySection({
                   htmlFor="mat-cost-input"
                   className="block text-[11px] font-semibold text-muted-foreground"
                 >
-                  Unit Cost (₹)
+                  {copy.unitCostLabel}
                 </label>
                 <input
                   id="mat-cost-input"
@@ -453,30 +642,30 @@ export function MaterialAndCapacitySection({
                   htmlFor="mat-supplier-input"
                   className="block text-[11px] font-semibold text-muted-foreground"
                 >
-                  Supplier
+                  {copy.supplierLabel}
                 </label>
                 <input
                   id="mat-supplier-input"
                   type="text"
                   value={supplier}
                   onChange={(e) => setSupplier(e.target.value)}
-                  placeholder="e.g. Pune Pack Traders"
+                  placeholder={copy.supplierPlaceholder}
                   className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-xs"
                 />
               </div>
               <div className="flex items-end sm:col-span-2 lg:col-span-7 lg:justify-end">
                 <Button type="submit" className="h-10 w-full rounded-lg px-5 text-xs lg:w-auto">
-                  Save Lot
+                  {copy.saveLotBtn}
                 </Button>
               </div>
             </form>
           )}
 
           {loadingMaterials ? (
-            <p className="text-xs text-muted-foreground">Loading material stock…</p>
+            <p className="text-xs text-muted-foreground">{copy.loadingStock}</p>
           ) : materials.length === 0 ? (
             <p className="rounded-xl border border-border bg-muted/25 p-4 text-xs text-muted-foreground">
-              No material stock recorded for this order yet. Click &ldquo;Add Material Purchase&rdquo; to log raw materials.
+              {copy.emptyStock}
             </p>
           ) : (
             <div className="space-y-2.5">
@@ -501,14 +690,14 @@ export function MaterialAndCapacitySection({
                             variant="outline"
                             className="border-[#E5A9A6] bg-[#FDECEC] text-[#8E1E1B]"
                           >
-                            Deficit: {item.remainingQty} {item.unit}
+                            {copy.deficitPrefix}: {item.remainingQty} {item.unit}
                           </Badge>
                         ) : isLow ? (
                           <Badge
                             variant="outline"
                             className="border-[#E2C98A] bg-[#FBF2DB] text-[#7D510D]"
                           >
-                            Low Stock: {item.remainingQty} {item.unit} left
+                            {copy.lowStockPrefix}: {item.remainingQty} {item.unit} {copy.leftWord}
                           </Badge>
                         ) : (
                           <Badge
@@ -516,22 +705,22 @@ export function MaterialAndCapacitySection({
                             className="border-[#BDD3B9] bg-[#E6EFE4] text-[#244D32]"
                           >
                             <CheckCircle2 className="mr-1 size-3" />
-                            {item.remainingQty} {item.unit} left
+                            {item.remainingQty} {item.unit} {copy.leftWord}
                           </Badge>
                         )}
                       </div>
                       <p className="text-[11px] text-muted-foreground">
-                        {item.supplier ? `Supplier: ${item.supplier} · ` : ""}
-                        Unit Cost: ₹{item.unitCost}/{item.unit}
+                        {item.supplier ? `${copy.supplierPrefix}: ${item.supplier} · ` : ""}
+                        {copy.unitCostPrefix}: ₹{item.unitCost}/{singularizeUnit(item.unit)}
                       </p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 font-mono">
                       <span className="rounded-lg bg-muted/50 px-2.5 py-1 text-[11px]">
-                        Purchased: <strong>{item.purchasedQty}</strong> {item.unit}
+                        {copy.purchasedPrefix}: <strong>{item.purchasedQty}</strong> {item.unit}
                       </span>
                       <span className="rounded-lg bg-muted/50 px-2.5 py-1 text-[11px]">
-                        Consumed: <strong>{item.consumedQty}</strong> {item.unit}
+                        {copy.consumedPrefix}: <strong>{item.consumedQty}</strong> {item.unit}
                       </span>
                       <Button
                         type="button"
@@ -543,7 +732,7 @@ export function MaterialAndCapacitySection({
                           })
                         }
                       >
-                        +5 Used
+                        {copy.plusUsedBtn}
                       </Button>
                       <Button
                         type="button"
@@ -555,7 +744,7 @@ export function MaterialAndCapacitySection({
                           })
                         }
                       >
-                        +10 Bought
+                        {copy.plusBoughtBtn}
                       </Button>
                     </div>
                   </div>

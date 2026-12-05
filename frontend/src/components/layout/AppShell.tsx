@@ -311,10 +311,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </nav>
           )}
 
-          {/* Right: Compact Language Switcher, Demo Role Switcher, Login Link & Mobile Drawer */}
-          <div className="flex items-center gap-2">
+          {/* Right: Compact Language Switcher, Policy Help, Demo Role Switcher, Login Link & Tablet Drawer */}
+          <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-1.5 sm:w-auto sm:gap-2">
             <div
-              className="inline-flex items-center rounded-full border border-border-warm bg-surface-ivory p-0.5"
+              className="inline-flex shrink-0 items-center rounded-full border border-border-warm bg-surface-ivory p-0.5"
               role="group"
               aria-label={t.languageLabel}
             >
@@ -327,7 +327,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     onClick={() => setLocale(option.code as Locale)}
                     aria-pressed={active}
                     className={cn(
-                      "min-h-9 rounded-full px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:px-3",
+                      "min-h-9 rounded-full px-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:px-3",
                       active
                         ? isLoginPage
                           ? "bg-accent-terracotta text-white"
@@ -358,11 +358,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 <SelectTrigger
                   aria-label={t.roleLabel}
-                  className="h-10 min-w-[114px] rounded-full border-border-warm bg-canvas-peach/70 px-3 text-xs font-semibold text-ink-plum focus-visible:ring-2 focus-visible:ring-ink-plum sm:min-w-[132px] sm:text-sm"
+                  className="h-10 min-w-0 max-w-[148px] rounded-full border-border-warm bg-canvas-peach/70 px-2.5 text-xs font-semibold text-ink-plum focus-visible:ring-2 focus-visible:ring-ink-plum sm:max-w-[210px] sm:px-3 sm:text-sm"
                 >
-                  <span className="flex items-center gap-1.5">
+                  <span className="flex min-w-0 items-center gap-1.5">
                     <UserCheck className="size-3.5 shrink-0 text-accent-terracotta" />
-                    <SelectValue>{t.roles[effectiveRole]}</SelectValue>
+                    <span className="truncate">
+                      <SelectValue>{t.roles[effectiveRole]}</SelectValue>
+                    </span>
                   </span>
                 </SelectTrigger>
                 <SelectContent
@@ -391,9 +393,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             )}
 
-            {/* Mobile/Tablet Drawer Trigger (hidden on /login and /buyer) */}
+            {/* Tablet Drawer Trigger (mobile <md uses bottom nav Menu button to avoid duplicates) */}
             {!hideWorkspaceChrome && (
-              <div className="lg:hidden">
+              <div className="hidden md:block lg:hidden">
                 <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
                   <SheetTrigger
                     render={

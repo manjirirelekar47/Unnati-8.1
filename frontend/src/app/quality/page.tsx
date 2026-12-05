@@ -44,13 +44,14 @@ import {
   isMockModeEnabled,
   isOfflineOrTransientError,
 } from "@/lib/api";
-import { LOCALE_OPTIONS, type Locale, useI18n } from "@/lib/i18n";
+import { type Locale, useI18n } from "@/lib/i18n";
 import { MOCK_ORDERS, MOCK_READINESS } from "@/lib/mock-data";
 import { buildIdempotencyKey, enqueueOfflineItem } from "@/lib/offline-queue";
 import {
   buildQualityVerdictReadback,
   DEFECT_CATEGORY_TAGS,
   evaluateQualityGate,
+  localizeChecklistItemLabel,
   QUALITY_COPY,
   type CheckpointStage,
   type DefectSeverity,
@@ -143,7 +144,7 @@ function buildInitialDraftMap(
 }
 
 export default function QualityPage() {
-  const { locale, setLocale } = useI18n();
+  const { locale } = useI18n();
   const { role } = useRole();
   const copy = QUALITY_COPY[locale];
 
@@ -543,31 +544,6 @@ export default function QualityPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div
-            role="group"
-            aria-label="Language"
-            className="inline-flex items-center gap-1 rounded-full border border-border-warm bg-canvas-peach/70 p-1"
-          >
-            {LOCALE_OPTIONS.map((option) => {
-              const active = locale === option.code;
-              return (
-                <button
-                  key={option.code}
-                  type="button"
-                  onClick={() => setLocale(option.code)}
-                  aria-pressed={active}
-                  className={`min-h-9 rounded-full px-3.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum ${
-                    active
-                      ? "bg-accent-terracotta text-white"
-                      : "text-ink-plum hover:bg-surface-ivory"
-                  }`}
-                >
-                  {option.nativeLabel}
-                </button>
-              );
-            })}
-          </div>
-
           <Button
             type="button"
             variant="outline"
@@ -576,7 +552,9 @@ export default function QualityPage() {
             className="h-11 rounded-full border-border-warm bg-surface-ivory px-4 text-ink-plum hover:bg-canvas-peach"
           >
             <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} />
-            <span>Refresh</span>
+            <span>
+              {locale === "mr" ? "ताजे करा" : locale === "hi" ? "रीफ़्रेश" : "Refresh"}
+            </span>
           </Button>
         </div>
       </section>
@@ -694,7 +672,14 @@ export default function QualityPage() {
                 aria-label={copy.orderPickerLabel}
                 className="h-11 w-full rounded-xl border-border-warm bg-canvas-peach/50 px-3.5 text-sm font-semibold text-ink-plum"
               >
-                <SelectValue>{selectedOrder?.title ?? "Select Order"}</SelectValue>
+                <SelectValue>
+                  {selectedOrder?.title ??
+                    (locale === "mr"
+                      ? "ऑर्डर निवडा"
+                      : locale === "hi"
+                      ? "ऑर्डर चुनें"
+                      : "Select Order")}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent className="border-border-warm bg-surface-ivory">
                 {orders.map((ord) => (
@@ -788,7 +773,7 @@ export default function QualityPage() {
                         </Badge>
                       </div>
                       <p className="text-sm font-semibold text-ink-plum">
-                        {item.label}
+                        {localizeChecklistItemLabel(item.label, locale)}
                       </p>
                     </div>
 
@@ -973,7 +958,11 @@ export default function QualityPage() {
                     </span>
                   </span>
                   <span>
-                    Rework Rate:{" "}
+                    {locale === "mr"
+                      ? "दुरुस्ती प्रमाण:"
+                      : locale === "hi"
+                      ? "सुधार दर:"
+                      : "Rework Rate:"}{" "}
                     <span className="font-mono">
                       {evaluation.reconciliation.reworkRatePct}%
                     </span>
@@ -988,12 +977,24 @@ export default function QualityPage() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <ProgressMetric
-                  label={`Accepted (${evaluation.reconciliation.accepted}/${batchQty})`}
+                  label={`${
+                    locale === "mr"
+                      ? "मंजूर"
+                      : locale === "hi"
+                      ? "स्वीकृत"
+                      : "Accepted"
+                  } (${evaluation.reconciliation.accepted}/${batchQty})`}
                   percent={evaluation.reconciliation.acceptedPct}
                   tone="plum"
                 />
                 <ProgressMetric
-                  label={`Batch Inspected (${evaluation.reconciliation.inspected}/${batchQty})`}
+                  label={`${
+                    locale === "mr"
+                      ? "तपासलेली बॅच"
+                      : locale === "hi"
+                      ? "जांचा गया बैच"
+                      : "Batch Inspected"
+                  } (${evaluation.reconciliation.inspected}/${batchQty})`}
                   percent={evaluation.reconciliation.inspectedPct}
                   tone="terra"
                 />
@@ -1197,14 +1198,21 @@ export default function QualityPage() {
                           {entry.orderTitle} ({copy.stages[entry.stage]})
                         </p>
                         <p className="text-muted-foreground">
-                          Accepted {entry.accepted} • Rework {entry.rework} •
-                          Rejected {entry.rejected} • {entry.timestamp}
+                          {locale === "mr"
+                            ? `मंजूर ${entry.accepted} • दुरुस्ती ${entry.rework} • नाकारलेले ${entry.rejected} • ${entry.timestamp}`
+                            : locale === "hi"
+                            ? `स्वीकृत ${entry.accepted} • सुधार ${entry.rework} • अस्वीकृत ${entry.rejected} • ${entry.timestamp}`
+                            : `Accepted ${entry.accepted} • Rework ${entry.rework} • Rejected ${entry.rejected} • ${entry.timestamp}`}
                         </p>
                       </div>
                       <div className="flex items-center gap-1.5">
                         {entry.queuedOffline && (
                           <Badge className="bg-[#C9861F] text-[11px] text-white">
-                            Queued Offline
+                            {locale === "mr"
+                              ? "ऑफलाइन रांगेत"
+                              : locale === "hi"
+                              ? "ऑफ़लाइन कतार"
+                              : "Queued Offline"}
                           </Badge>
                         )}
                         <Badge
@@ -1215,7 +1223,13 @@ export default function QualityPage() {
                               : "border-[#E2C98A] bg-[#FBF2DB] text-[#7D510D]"
                           }
                         >
-                          {entry.gatePassed ? "PASSED" : "BLOCKED"}
+                          {entry.gatePassed
+                            ? copy.passedLabel.toUpperCase()
+                            : locale === "mr"
+                            ? "थांबवले"
+                            : locale === "hi"
+                            ? "रुका हुआ"
+                            : "BLOCKED"}
                         </Badge>
                       </div>
                     </div>

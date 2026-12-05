@@ -379,7 +379,7 @@ export interface ApprovalsConsoleCopy {
 
 export const APPROVALS_COPY: Record<Locale, ApprovalsConsoleCopy> = {
   en: {
-    eyebrow: "Group Consent & Member Voting • Screen 2",
+    eyebrow: "Group Consent & Member Voting",
     title: "Group Approvals Console",
     subtitle:
       "Every quote, work plan, and payout needs explicit majority consent. Review the plain-language summary and cast your own vote.",
@@ -397,7 +397,7 @@ export const APPROVALS_COPY: Record<Locale, ApprovalsConsoleCopy> = {
       },
       {
         title: "Hard Window Expiry",
-        subtitle: "Once expires_at passes, proposals close automatically without auto-approval.",
+        subtitle: "Once the approval deadline passes, proposals close automatically without auto-approval.",
       },
     ],
     proposalListTitle: "Active Proposals & Votes",
@@ -449,10 +449,10 @@ export const APPROVALS_COPY: Record<Locale, ApprovalsConsoleCopy> = {
     invalidSmsNotice:
       "Unrecognized or empty reply — it was ignored and did NOT count as approval.",
     offlineQueuedNotice:
-      "Offline mode active: your vote was saved to OfflineQueueBanner and will sync via Idempotency-Key.",
+      "Offline mode active: your vote was saved locally and will sync automatically when back online.",
   },
   mr: {
-    eyebrow: "गट संमती आणि सदस्य मतदान • स्क्रीन २",
+    eyebrow: "गट संमती आणि सदस्य मतदान",
     title: "गट मंजुरी केंद्र",
     subtitle:
       "प्रत्येक दर, काम वाटप आणि मोबदल्यासाठी स्पष्ट बहुमत आवश्यक आहे. सोपा सारांश वाचून किंवा ऐकून स्वतःचे मत नोंदवा.",
@@ -525,7 +525,7 @@ export const APPROVALS_COPY: Record<Locale, ApprovalsConsoleCopy> = {
       "ऑफलाइन मोड सुरू आहे: तुमचे मत रांगेत जतन झाले असून इंटरनेट आल्यावर सिंक होईल.",
   },
   hi: {
-    eyebrow: "समूह सहमति और सदस्य मतदान • स्क्रीन 2",
+    eyebrow: "समूह सहमति और सदस्य मतदान",
     title: "समूह स्वीकृति कंसोल",
     subtitle:
       "हर कीमत, कार्य बंटवारे और भुगतान के लिए स्पष्ट बहुमत जरूरी है। सरल सारांश पढ़कर या सुनकर अपना वोट दें।",

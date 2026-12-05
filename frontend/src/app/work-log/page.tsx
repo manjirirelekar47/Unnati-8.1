@@ -43,7 +43,7 @@ import {
   isOfflineOrTransientError,
 } from "@/lib/api";
 import { resolveActiveMemberIdentity } from "@/lib/approvals-quorum";
-import { LOCALE_OPTIONS, type Locale, useI18n } from "@/lib/i18n";
+import { type Locale, useI18n } from "@/lib/i18n";
 import { MOCK_ORDERS } from "@/lib/mock-data";
 import { buildIdempotencyKey, enqueueOfflineItem } from "@/lib/offline-queue";
 import { useRole } from "@/lib/role-context";
@@ -113,7 +113,7 @@ function getSpeechRecognitionCtor(): SpeechRecognitionConstructor | null {
 }
 
 export default function WorkLogPage() {
-  const { locale, setLocale } = useI18n();
+  const { locale } = useI18n();
   const { role, demoAccountName, isHydrated } = useRole();
   const copy = WORK_LOG_COPY[locale];
 
@@ -304,14 +304,6 @@ export default function WorkLogPage() {
     },
     []
   );
-
-  const handleLanguageChange = (nextLocale: Locale) => {
-    stopTtsPlayback();
-    setSpeaking(false);
-    setLocale(nextLocale);
-    setTtsNotice(null);
-    setSubmitFeedback(null);
-  };
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -641,37 +633,6 @@ export default function WorkLogPage() {
             {copy.subtitle}
           </p>
         </div>
-
-        <div className="flex flex-col items-start gap-2 sm:items-end">
-          <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-            {copy.languageTitle}
-          </span>
-          <div
-            role="group"
-            aria-label={copy.languageTitle}
-            className="inline-flex flex-wrap items-center gap-1 rounded-full border border-border-warm bg-canvas-peach/70 p-1"
-          >
-            {LOCALE_OPTIONS.map((option) => {
-              const active = locale === option.code;
-              return (
-                <button
-                  key={option.code}
-                  type="button"
-                  onClick={() => handleLanguageChange(option.code)}
-                  aria-pressed={active}
-                  data-testid={`worklog-lang-${option.code}`}
-                  className={`min-h-10 rounded-full px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum ${
-                    active
-                      ? "bg-accent-terracotta text-white"
-                      : "text-ink-plum hover:bg-surface-ivory"
-                  }`}
-                >
-                  {option.nativeLabel}
-                </button>
-              );
-            })}
-          </div>
-        </div>
       </section>
 
       {/* Offline Queue Banner */}
@@ -991,7 +952,7 @@ export default function WorkLogPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-xl border border-border-warm bg-canvas-peach/50 p-3">
-                  <p className="font-mono text-[11px] font-semibold text-muted-foreground">
+                  <p className="text-[11px] font-semibold text-muted-foreground">
                     {copy.fieldTask}
                   </p>
                   <p
@@ -1000,13 +961,10 @@ export default function WorkLogPage() {
                   >
                     {localizeTaskName(extracted.task_name, locale)}
                   </p>
-                  <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                    {extracted.task_name}
-                  </p>
                 </div>
 
                 <div className="rounded-xl border border-border-warm bg-canvas-peach/50 p-3">
-                  <p className="font-mono text-[11px] font-semibold text-muted-foreground">
+                  <p className="text-[11px] font-semibold text-muted-foreground">
                     {copy.fieldQuantity}
                   </p>
                   <p
@@ -1018,29 +976,36 @@ export default function WorkLogPage() {
                 </div>
 
                 <div className="rounded-xl border border-border-warm bg-canvas-peach/50 p-3">
-                  <p className="font-mono text-[11px] font-semibold text-muted-foreground">
+                  <p className="text-[11px] font-semibold text-muted-foreground">
                     {copy.fieldUnit}
                   </p>
                   <p
                     data-testid="extracted-unit"
                     className="mt-1 text-sm font-bold text-ink-plum"
                   >
-                    {localizeUnitName(extracted.unit, locale)}{" "}
-                    <span className="font-mono text-xs font-normal text-muted-foreground">
-                      ({extracted.unit})
-                    </span>
+                    {localizeUnitName(extracted.unit, locale)}
                   </p>
                 </div>
 
                 <div className="rounded-xl border border-border-warm bg-canvas-peach/50 p-3">
-                  <p className="font-mono text-[11px] font-semibold text-muted-foreground">
+                  <p className="text-[11px] font-semibold text-muted-foreground">
                     {copy.fieldClarification}
                   </p>
                   <p
                     data-testid="extracted-clarification"
-                    className="mt-1 font-mono text-sm font-bold text-ink-plum"
+                    className="mt-1 text-sm font-bold text-ink-plum"
                   >
-                    {String(extracted.needs_clarification)}
+                    {extracted.needs_clarification
+                      ? locale === "mr"
+                        ? "होय"
+                        : locale === "hi"
+                        ? "हाँ"
+                        : "Yes"
+                      : locale === "mr"
+                      ? "नाही"
+                      : locale === "hi"
+                      ? "नहीं"
+                      : "No"}
                   </p>
                 </div>
               </div>

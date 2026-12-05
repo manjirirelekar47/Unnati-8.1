@@ -287,6 +287,7 @@ export function analyzeMultiOrderCapacity(params: {
   targetDueDate: string;
   requiredSkill?: string;
   commitments?: ConcurrentOrderCommitment[];
+  locale?: "en" | "mr" | "hi";
 }): MultiOrderCapacitySummary {
   const commitments = params.commitments ?? SEEDED_CONCURRENT_COMMITMENTS;
   const overlapping = commitments.filter((c) =>
@@ -353,13 +354,24 @@ export function analyzeMultiOrderCapacity(params: {
         ? "near_limit"
         : "ok";
 
+    const loc = params.locale ?? "en";
     let suggestion: string | undefined;
     if (status === "conflict") {
       const overflow = totalCommittedUnits - m.availableCapacity;
       const alt = spareCandidates.find((s) => s.member.memberId !== m.memberId);
-      suggestion = alt
-        ? `Overbooked by ${overflow} units across overlapping orders — shift ${overflow} units to ${alt.member.name} (${alt.spare} spare).`
-        : `Overbooked by ${overflow} units across overlapping orders — extend due date or reduce load.`;
+      if (loc === "mr") {
+        suggestion = alt
+          ? `इतर ऑर्डर्ससह ${overflow} नग जास्त झाले — ${alt.member.name} कडे ${overflow} नग हलवा (${alt.spare} मोकळी क्षमता).`
+          : `इतर ऑर्डर्ससह ${overflow} नग जास्त झाले — अंतिम तारीख वाढवा किंवा काम कमी करा.`;
+      } else if (loc === "hi") {
+        suggestion = alt
+          ? `अन्य ऑर्डर के साथ ${overflow} इकाई अधिक हैं — ${alt.member.name} को ${overflow} इकाई सौंपें (${alt.spare} खाली क्षमता).`
+          : `अन्य ऑर्डर के साथ ${overflow} इकाई अधिक हैं — अंतिम तिथि बढ़ाएं या भार कम करें।`;
+      } else {
+        suggestion = alt
+          ? `Overbooked by ${overflow} units across overlapping orders — shift ${overflow} units to ${alt.member.name} (${alt.spare} spare).`
+          : `Overbooked by ${overflow} units across overlapping orders — extend due date or reduce load.`;
+      }
     }
 
     return {

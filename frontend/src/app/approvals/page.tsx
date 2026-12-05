@@ -47,7 +47,7 @@ import {
   type ApprovalDecision,
 } from "@/lib/approvals-quorum";
 import { formatInrAmount, formatShortDate } from "@/lib/format";
-import { LOCALE_OPTIONS, useI18n } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18n";
 import { MOCK_PROPOSALS } from "@/lib/mock-data";
 import { buildIdempotencyKey, enqueueOfflineItem } from "@/lib/offline-queue";
 import { useRole } from "@/lib/role-context";
@@ -126,7 +126,7 @@ function buildInitialVoteMap(
 }
 
 export default function ApprovalsPage() {
-  const { locale, setLocale } = useI18n();
+  const { locale } = useI18n();
   const { role, demoAccountName } = useRole();
   const copy = APPROVALS_COPY[locale];
 
@@ -549,31 +549,6 @@ export default function ApprovalsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div
-            role="group"
-            aria-label="Language"
-            className="inline-flex items-center gap-1 rounded-full border border-border-warm bg-canvas-peach/70 p-1"
-          >
-            {LOCALE_OPTIONS.map((option) => {
-              const active = locale === option.code;
-              return (
-                <button
-                  key={option.code}
-                  type="button"
-                  onClick={() => setLocale(option.code)}
-                  aria-pressed={active}
-                  className={`min-h-9 rounded-full px-3.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum ${
-                    active
-                      ? "bg-accent-terracotta text-white"
-                      : "text-ink-plum hover:bg-surface-ivory"
-                  }`}
-                >
-                  {option.nativeLabel}
-                </button>
-              );
-            })}
-          </div>
-
           <Button
             type="button"
             variant="outline"
@@ -582,7 +557,9 @@ export default function ApprovalsPage() {
             className="h-11 rounded-full border-border-warm bg-surface-ivory px-4 text-ink-plum hover:bg-canvas-peach"
           >
             <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} />
-            <span>Refresh</span>
+            <span>
+              {locale === "mr" ? "ताजे करा" : locale === "hi" ? "रीफ़्रेश" : "Refresh"}
+            </span>
           </Button>
         </div>
       </section>
@@ -605,7 +582,11 @@ export default function ApprovalsPage() {
           </div>
         </div>
         <Badge className="w-fit shrink-0 rounded-full bg-ink-plum px-3.5 py-1 text-xs font-semibold text-white">
-          {quorum.requiredApprovals} / {quorum.totalEligibleMembers} Required
+          {locale === "mr"
+            ? `${quorum.totalEligibleMembers} पैकी ${quorum.requiredApprovals} आवश्यक`
+            : locale === "hi"
+            ? `${quorum.totalEligibleMembers} में से ${quorum.requiredApprovals} आवश्यक`
+            : `${quorum.requiredApprovals} / ${quorum.totalEligibleMembers} Required`}
         </Badge>
       </div>
 
@@ -695,16 +676,24 @@ export default function ApprovalsPage() {
                   {proposal.title}
                 </p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  {proposal.orderName} • Due {formatShortDate(proposal.expiresAt)}
+                  {proposal.orderName} •{" "}
+                  {locale === "mr"
+                    ? `मुदत ${formatShortDate(proposal.expiresAt, locale)}`
+                    : locale === "hi"
+                    ? `अंतिम तिथि ${formatShortDate(proposal.expiresAt, locale)}`
+                    : `Due ${formatShortDate(proposal.expiresAt, locale)}`}
                 </p>
 
                 <div className="mt-3 flex items-center justify-between text-xs font-semibold text-ink-plum">
                   <span>
-                    {evalSummary.yesCount} / {evalSummary.requiredApprovals} YES
-                    ({evalSummary.totalEligibleMembers} members)
+                    {locale === "mr"
+                      ? `${evalSummary.yesCount} / ${evalSummary.requiredApprovals} होकार (${evalSummary.totalEligibleMembers} सदस्य)`
+                      : locale === "hi"
+                      ? `${evalSummary.yesCount} / ${evalSummary.requiredApprovals} हाँ (${evalSummary.totalEligibleMembers} सदस्य)`
+                      : `${evalSummary.yesCount} / ${evalSummary.requiredApprovals} YES (${evalSummary.totalEligibleMembers} members)`}
                   </span>
                   {proposal.recommendedPrice && (
-                    <span>₹{formatInrAmount(proposal.recommendedPrice)}</span>
+                    <span>{formatInrAmount(proposal.recommendedPrice)}</span>
                   )}
                 </div>
               </button>
@@ -735,8 +724,11 @@ export default function ApprovalsPage() {
                   <CardDescription className="text-xs text-ink-body">
                     {copy.quorumMathLabel}:{" "}
                     <strong className="text-ink-plum">
-                      {quorum.requiredApprovals} of {quorum.totalEligibleMembers}{" "}
-                      members required (&gt;50% majority)
+                      {locale === "mr"
+                        ? `${quorum.totalEligibleMembers} पैकी ${quorum.requiredApprovals} सदस्यांची संमती आवश्यक (>५०% बहुमत)`
+                        : locale === "hi"
+                        ? `${quorum.totalEligibleMembers} में से ${quorum.requiredApprovals} सदस्यों की सहमति आवश्यक (>50% बहुमत)`
+                        : `${quorum.requiredApprovals} of ${quorum.totalEligibleMembers} members required (>50% majority)`}
                     </strong>
                   </CardDescription>
                 </CardHeader>
