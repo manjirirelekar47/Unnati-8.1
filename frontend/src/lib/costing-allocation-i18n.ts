@@ -57,6 +57,7 @@ export const COSTING_ALLOCATION_COPY: Record<
       onlineBadge: string;
       offlineBadge: string;
       simulateOffline: string;
+      goOnline: string;
       syncNow: string;
       pendingCount: string;
     };
@@ -119,6 +120,7 @@ export const COSTING_ALLOCATION_COPY: Record<
       onlineBadge: "Online",
       offlineBadge: "Offline mode",
       simulateOffline: "Simulate Offline",
+      goOnline: "Go Online",
       syncNow: "Sync Queue Now",
       pendingCount: "pending sync",
     },
@@ -180,6 +182,7 @@ export const COSTING_ALLOCATION_COPY: Record<
       onlineBadge: "ऑनलाइन",
       offlineBadge: "ऑफलाइन मोड",
       simulateOffline: "ऑफलाइन चाचणी",
+      goOnline: "ऑनलाइन या",
       syncNow: "आता सिंक करा",
       pendingCount: "सिंक बाकी",
     },
@@ -241,6 +244,7 @@ export const COSTING_ALLOCATION_COPY: Record<
       onlineBadge: "ऑनलाइन",
       offlineBadge: "ऑफलाइन मोड",
       simulateOffline: "ऑफलाइन जांच",
+      goOnline: "ऑनलाइन आएं",
       syncNow: "अभी सिंक करें",
       pendingCount: "सिंक लंबित",
     },

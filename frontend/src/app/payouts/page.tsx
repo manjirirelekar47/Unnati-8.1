@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -63,6 +63,15 @@ export default function PayoutsPage() {
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [speechNote, setSpeechNote] = useState<string | null>(null);
   const [activeSlip, setActiveSlip] = useState<PayoutSlipData | null>(null);
+  const speechGenRef = useRef<number>(0);
+  const speechFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearSpeechTimer = useCallback(() => {
+    if (speechFallbackTimerRef.current !== null) {
+      clearTimeout(speechFallbackTimerRef.current);
+      speechFallbackTimerRef.current = null;
+    }
+  }, []);
 
   const fetchPayoutBundle = useCallback(
     async (targetOrderId?: string) => {
@@ -124,9 +133,10 @@ export default function PayoutsPage() {
     void init();
     return () => {
       active = false;
+      clearSpeechTimer();
       stopTtsPlayback();
     };
-  }, [copy.loadError, fetchPayoutBundle]);
+  }, [clearSpeechTimer, copy.loadError, fetchPayoutBundle]);
 
   const handleOrderSelect = async (orderId: string) => {
     setSelectedOrderId(orderId);
@@ -166,22 +176,55 @@ export default function PayoutsPage() {
     }
   };
 
-  const handleReadAloud = (memberId: string, text: string) => {
-    setSpeechNote(null);
+  const handleReadAloud = (memberId: string, memberName: string, text: string) => {
+    clearSpeechTimer();
+    speechGenRef.current += 1;
+    const gen = speechGenRef.current;
+
     if (speakingId === memberId) {
       stopTtsPlayback();
       setSpeakingId(null);
+      setSpeechNote(null);
       return;
     }
+
+    const startVisualReadAlong = (note: string) => {
+      setSpeakingId(memberId);
+      setSpeechNote(note);
+      clearSpeechTimer();
+      speechFallbackTimerRef.current = setTimeout(() => {
+        if (speechGenRef.current === gen) {
+          setSpeakingId(null);
+          setSpeechNote(null);
+        }
+      }, 6000);
+    };
+
+    const startedAt = Date.now();
+    setSpeakingId(memberId);
+    setSpeechNote(copy.speechReadingNow(memberName));
 
     void playTtsReadback({
       text,
       locale,
-      onStart: () => setSpeakingId(memberId),
-      onEnd: () => setSpeakingId(null),
-      onUnsupported: () => {
+      onStart: () => {
+        if (speechGenRef.current !== gen) return;
+        setSpeakingId(memberId);
+        setSpeechNote(copy.speechReadingNow(memberName));
+      },
+      onEnd: () => {
+        if (speechGenRef.current !== gen) return;
+        if (Date.now() - startedAt < 350) {
+          startVisualReadAlong(copy.speechAudioFallback(memberName));
+          return;
+        }
+        clearSpeechTimer();
         setSpeakingId(null);
-        setSpeechNote(copy.speechUnsupported);
+        setSpeechNote(null);
+      },
+      onUnsupported: () => {
+        if (speechGenRef.current !== gen) return;
+        startVisualReadAlong(copy.speechAudioFallback(memberName));
       },
     });
   };
@@ -308,7 +351,14 @@ export default function PayoutsPage() {
             <CardContent className="space-y-6">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {copy.steps.map((step, idx) => {
-                  const done = idx <= currentStageIdx;
+                  const done =
+                    step.key === "work_done"
+                      ? summary.total_logged_units > 0 || currentStageIdx >= idx
+                      : step.key === "quality_passed"
+                      ? summary.quality_passed
+                      : step.key === "buyer_paid"
+                      ? summary.buyer_paid
+                      : summary.quorum_approved || summary.release_allowed;
                   return (
                     <div
                       key={step.key}
@@ -508,8 +558,13 @@ export default function PayoutsPage() {
                                 type="button"
                                 variant="outline"
                                 size="sm"
+                                aria-pressed={speakingId === item.member_id}
                                 onClick={() =>
-                                  handleReadAloud(item.member_id, explanation)
+                                  handleReadAloud(
+                                    item.member_id,
+                                    item.member_name,
+                                    explanation
+                                  )
                                 }
                                 className="h-9 rounded-full border-border-warm bg-surface-ivory px-3.5 text-ink-plum hover:bg-canvas-peach"
                               >

@@ -224,6 +224,7 @@ export function evaluateQuorumLocally(params: {
   quorumPercentage?: number;
   expiresAt: string;
   forceExpired?: boolean;
+  initialStatus?: ProposalStatus;
   now?: Date;
 }): QuorumEvaluation {
   const totalEligibleMembers = Math.max(1, params.totalEligibleMembers);
@@ -238,10 +239,13 @@ export function evaluateQuorumLocally(params: {
   const nonReplyCount = Math.max(0, totalEligibleMembers - yesCount - noCount);
   const remainingNeeded = Math.max(0, requiredApprovals - yesCount);
 
+  const alreadyApproved =
+    params.initialStatus === "approved" && !params.forceExpired;
   const nowMs = (params.now ?? new Date()).getTime();
   const expiresMs = Date.parse(params.expiresAt);
   const isExpired = Boolean(
-    params.forceExpired || (Number.isFinite(expiresMs) && nowMs >= expiresMs)
+    !alreadyApproved &&
+      (params.forceExpired || (Number.isFinite(expiresMs) && nowMs >= expiresMs))
   );
 
   let status: ProposalStatus;
@@ -252,11 +256,14 @@ export function evaluateQuorumLocally(params: {
   if (isExpired) {
     status = "expired";
     reason = "Approval window has expired; expired requests never auto-approve.";
-  } else if (yesCount >= requiredApprovals) {
+  } else if (alreadyApproved || yesCount >= requiredApprovals) {
     status = "approved";
     isApproved = true;
     quorumReached = true;
-    reason = `Quorum reached with ${yesCount} of ${totalEligibleMembers} explicit approvals.`;
+    reason =
+      yesCount >= requiredApprovals
+        ? `Quorum reached with ${yesCount} of ${totalEligibleMembers} explicit approvals.`
+        : "Proposal already approved by group quorum.";
   } else if (totalEligibleMembers - noCount < requiredApprovals) {
     status = "rejected";
     reason = `Quorum can no longer be reached (${noCount} rejections leave fewer than ${requiredApprovals} possible approvals).`;

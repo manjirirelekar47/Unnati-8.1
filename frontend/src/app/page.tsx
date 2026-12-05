@@ -98,10 +98,10 @@ export default function LandingPage() {
         )
       : 0;
   const qualityPct =
-    readiness && readiness.inspected_quantity > 0
+    readiness && readiness.ordered_quantity > 0
       ? Math.min(
           100,
-          Math.round((readiness.accepted_quantity / readiness.inspected_quantity) * 100)
+          Math.round((readiness.accepted_quantity / readiness.ordered_quantity) * 100)
         )
       : 0;
   const approvalPct = activeOrder

@@ -285,6 +285,7 @@ export function analyzeMultiOrderCapacity(params: {
   members: ShgMemberProfile[];
   draftAssignments: Array<{ memberId: string; assignedQty: number }>;
   targetDueDate: string;
+  requiredSkill?: string;
   commitments?: ConcurrentOrderCommitment[];
 }): MultiOrderCapacitySummary {
   const commitments = params.commitments ?? SEEDED_CONCURRENT_COMMITMENTS;
@@ -296,7 +297,7 @@ export function analyzeMultiOrderCapacity(params: {
     draftMap.set(d.memberId, (draftMap.get(d.memberId) ?? 0) + d.assignedQty);
   }
 
-  // Find spare members for rescue suggestions
+  // Find spare members eligible for the active task skill for rescue suggestions
   const preliminaryTotals = params.members.map((m) => {
     const concurrent = overlapping.reduce((sum, ord) => {
       const hit = ord.memberAllocations.find((a) => a.memberId === m.memberId);
@@ -309,8 +310,14 @@ export function analyzeMultiOrderCapacity(params: {
     };
   });
 
+  const requiredSkill = params.requiredSkill?.trim().toLowerCase();
   const spareCandidates = preliminaryTotals
-    .filter((x) => x.spare >= 3)
+    .filter(
+      (x) =>
+        x.spare >= 3 &&
+        (!requiredSkill ||
+          x.member.skills.some((s) => s.toLowerCase() === requiredSkill))
+    )
     .sort((a, b) => b.spare - a.spare);
 
   const memberRows: MemberCapacityConflict[] = params.members.map((m) => {
