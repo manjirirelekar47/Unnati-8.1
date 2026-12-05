@@ -266,6 +266,8 @@ export function getLoginPageCopy(locale: Locale) {
       selectRoleLabel: "तुमची भूमिका निवडा",
       mobileLabel: "मोबाईल नंबर",
       mobileOptionalHint: "डेमोसाठी ऐच्छिक",
+      mobileOtpHelper:
+        "१-क्लिक डेमो प्रवेशासाठी रिकामा ठेवा, किंवा SMS OTP तपासणीसाठी १०-अंकी नंबर टाका.",
       mobilePlaceholder: "उदा. 9823011223 किंवा +91 9823011223",
       invalidMobileError:
         "कृपया वैध १०-अंकी मोबाईल नंबर टाका (किंवा रिकामा ठेवा).",
@@ -353,6 +355,8 @@ export function getLoginPageCopy(locale: Locale) {
       selectRoleLabel: "अपनी भूमिका चुनें",
       mobileLabel: "मोबाइल नंबर",
       mobileOptionalHint: "डेमो में वैकल्पिक",
+      mobileOtpHelper:
+        "1-क्लिक डेमो प्रवेश के लिए खाली छोड़ें, या SMS OTP जांच के लिए 10-अंकों का नंबर दर्ज करें।",
       mobilePlaceholder: "जैसे 9823011223 या +91 9823011223",
       invalidMobileError:
         "कृपया सही 10-अंकों का मोबाइल नंबर दर्ज करें (या खाली छोड़ दें)।",
@@ -439,6 +443,8 @@ export function getLoginPageCopy(locale: Locale) {
     selectRoleLabel: "Select your role",
     mobileLabel: "Mobile Number",
     mobileOptionalHint: "Optional in demo",
+    mobileOtpHelper:
+      "Leave blank for instant 1-click demo access, or enter a 10-digit mobile number to test SMS OTP verification.",
     mobilePlaceholder: "e.g. 9823011223 or +91 9823011223",
     invalidMobileError:
       "Please enter a valid 10-digit Indian mobile number (or leave it blank).",
