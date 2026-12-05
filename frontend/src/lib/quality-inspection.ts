@@ -265,6 +265,74 @@ export function buildQualityVerdictReadback(params: {
   return `Order ${orderTitle}: Out of ${batchQuantity} ${unitLabel}, ${accepted} accepted, ${rework} marked for rework, and ${rejected} rejected. ${verdict}`;
 }
 
+const SEEDED_CHECKLIST_TRANSLATIONS: Record<
+  string,
+  Record<"mr" | "hi", string>
+> = {
+  "size & measurements match order sheet": {
+    mr: "आकार आणि मोजमाप ऑर्डर पत्रकानुसार अचूक आहेत",
+    hi: "आकार और माप ऑर्डर शीट के अनुसार सटीक हैं",
+  },
+  "clean seams and pressed finish": {
+    mr: "स्वच्छ शिलाई आणि नीटनेटके फिनिशिंग पूर्ण",
+    hi: "साफ सिलाई और प्रेस की हुई फिनिश पूरी",
+  },
+  "folded and labelled per bundle": {
+    mr: "प्रत्येक बंडलची घडी व लेबलिंग पूर्ण",
+    hi: "हर बंडल की तह और लेबलिंग पूरी",
+  },
+  "airtight seal and tamper check passed": {
+    mr: "हवाबंद सील आणि सुरक्षा तपासणी पास",
+    hi: "एयरटाइट सील और सुरक्षा जांच पास",
+  },
+  "net weight matches label": {
+    mr: "निव्वळ वजन लेबलप्रमाणे अचूक आहे",
+    hi: "शुद्ध वजन लेबल के अनुसार सही है",
+  },
+  "batch & best-before date stamped clearly": {
+    mr: "बॅच आणि अंतिम वापर तारीख स्पष्ट छापलेली आहे",
+    hi: "बैच और उपयोग अवधि तारीख स्पष्ट छपी है",
+  },
+  "surface finish even and crack-free": {
+    mr: "पृष्ठभाग गुळगुळीत व तडे नसलेला आहे",
+    hi: "सतह चिकनी और दरार-रहित है",
+  },
+  "protective wrapping ready for transit": {
+    mr: "वाहतुकीसाठी संरक्षक पॅकिंग तयार आहे",
+    hi: "परिवहन के लिए सुरक्षित पैकिंग तैयार है",
+  },
+  "handle load & reinforced seam check": {
+    mr: "हँडलची ताकद आणि मजबूत शिलाई तपासणी",
+    hi: "हैंडल क्षमता और मजबूत सिलाई जांच",
+  },
+  "dimensions and dye consistency verified": {
+    mr: "माप आणि रंगाची एकसारखपणा तपासली",
+    hi: "आकार और रंग की एकरूपता सत्यापित",
+  },
+  "airtight jar seal and zero oil leakage": {
+    mr: "हवाबंद बरणी सील आणि तेल गळती शून्य",
+    hi: "एयरटाइट जार सील और शून्य तेल रिसाव",
+  },
+  "net weight 500g and batch date label verified": {
+    mr: "५०० ग्रॅम वजन आणि बॅच तारीख लेबल तपासले",
+    hi: "500 ग्राम शुद्ध वजन और बैच तारीख लेबल जांच",
+  },
+  "kiln surface even and crack-free": {
+    mr: "भट्टीतील पृष्ठभाग एकसमान आणि तडे-रहित",
+    hi: "भट्टी की सतह समतल और दरार-रहित",
+  },
+  "protective paper-pulp sleeve wrapped": {
+    mr: "संरक्षक कागदी पल्प आवरण लावले आहे",
+    hi: "सुरक्षात्मक पेपर-पल्प आवरण लपेटा गया",
+  },
+};
+
+export function localizeChecklistItemLabel(label: string, locale: Locale): string {
+  if (locale === "en") return label;
+  const hit = SEEDED_CHECKLIST_TRANSLATIONS[label.trim().toLowerCase()];
+  return hit ? hit[locale] : label;
+}
+
 export interface QualityPageCopy {
   eyebrow: string;
   title: string;
@@ -315,7 +383,7 @@ export interface QualityPageCopy {
 
 export const QUALITY_COPY: Record<Locale, QualityPageCopy> = {
   en: {
-    eyebrow: "Pre-Dispatch Inspection • Screen 3",
+    eyebrow: "Pre-Dispatch Inspection",
     title: "Per-Order Quality Checker",
     subtitle:
       "Verify each order’s custom checklist, separate accepted units from rework or rejects, and unlock dispatch & payouts.",
@@ -380,11 +448,11 @@ export const QUALITY_COPY: Record<Locale, QualityPageCopy> = {
     historyTitle: "Recorded Inspection Checks",
     emptyHistory: "No inspections recorded in this session yet. Verify quantities and save above.",
     savedOnlineMsg: "Inspection saved and readiness gate updated!",
-    savedOfflineMsg: "Inspection saved offline — queued for sync via Idempotency-Key.",
+    savedOfflineMsg: "Inspection saved offline — it will sync automatically when back online.",
     invalidBatchMsg: "Inspected units must be > 0 and cannot exceed batch quantity.",
   },
   mr: {
-    eyebrow: "पाठवण्यापूर्वी तपासणी • स्क्रीन ३",
+    eyebrow: "पाठवण्यापूर्वी तपासणी",
     title: "प्रत्येक ऑर्डरसाठी गुणवत्ता तपासणी",
     subtitle:
       "प्रत्येक ऑर्डरची तपासणी यादी तपासा, मंजूर, दुरुस्ती (Rework) आणि नाकारलेले नग वेगळे करा आणि पेमेंट टप्पा उघडा.",
@@ -453,7 +521,7 @@ export const QUALITY_COPY: Record<Locale, QualityPageCopy> = {
     invalidBatchMsg: "तपासलेले नग ० पेक्षा जास्त आणि बॅच संख्येपेक्षा कमी किंवा समान असावेत.",
   },
   hi: {
-    eyebrow: "डिस्पैच-पूर्व जांच • स्क्रीन 3",
+    eyebrow: "डिस्पैच-पूर्व जांच",
     title: "ऑर्डर गुणवत्ता जांच",
     subtitle:
       "हर ऑर्डर की जांच सूची सत्यापित करें, स्वीकृत, सुधार (Rework) और अस्वीकृत इकाइयां अलग करें और डिस्पैच व भुगतान अनलॉक करें।",

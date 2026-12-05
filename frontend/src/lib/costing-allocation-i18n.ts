@@ -96,7 +96,7 @@ export const COSTING_ALLOCATION_COPY: Record<
       saveSnapshot: "Save Versioned Snapshot",
       sendProposal: "Create Pricing Proposal",
       snapshotHistory: "Versioned Estimate Snapshots",
-      wageFloorTitle: "Minimum-Wage Floor Check (N7)",
+      wageFloorTitle: "Minimum-Wage Floor Check",
     },
     allocation: {
       title: "Fair Work Allocation Review",
@@ -158,7 +158,7 @@ export const COSTING_ALLOCATION_COPY: Record<
       saveSnapshot: "अंदाजाची आवृत्ती जतन करा",
       sendProposal: "दर प्रस्ताव पाठवा",
       snapshotHistory: "जतन केलेल्या अंदाज आवृत्त्या",
-      wageFloorTitle: "किमान वेतन मर्यादा तपासणी (N7)",
+      wageFloorTitle: "किमान वेतन मर्यादा तपासणी",
     },
     allocation: {
       title: "न्याय्य काम वाटप आढावा",
@@ -178,7 +178,7 @@ export const COSTING_ALLOCATION_COPY: Record<
       approveAllocation: "मंजूर करा आणि टास्क कार्ड्स पाठवा",
     },
     offline: {
-      savedOfflineBadge: "Saved offline",
+      savedOfflineBadge: "ऑफलाइन जतन",
       onlineBadge: "ऑनलाइन",
       offlineBadge: "ऑफलाइन मोड",
       simulateOffline: "ऑफलाइन चाचणी",
@@ -220,7 +220,7 @@ export const COSTING_ALLOCATION_COPY: Record<
       saveSnapshot: "अनुमान स्नैपशॉट सहेजें",
       sendProposal: "मूल्य प्रस्ताव भेजें",
       snapshotHistory: "सहेजे गए अनुमान संस्करण",
-      wageFloorTitle: "न्यूनतम मजदूरी सीमा जांच (N7)",
+      wageFloorTitle: "न्यूनतम मजदूरी सीमा जांच",
     },
     allocation: {
       title: "उचित कार्य आवंटन समीक्षा",
@@ -240,13 +240,234 @@ export const COSTING_ALLOCATION_COPY: Record<
       approveAllocation: "स्वीकृत करें और कार्ड जारी करें",
     },
     offline: {
-      savedOfflineBadge: "Saved offline",
+      savedOfflineBadge: "ऑफ़लाइन सहेजा",
       onlineBadge: "ऑनलाइन",
-      offlineBadge: "ऑफलाइन मोड",
-      simulateOffline: "ऑफलाइन जांच",
+      offlineBadge: "ऑफ़लाइन मोड",
+      simulateOffline: "ऑफ़लाइन जांच",
       goOnline: "ऑनलाइन आएं",
       syncNow: "अभी सिंक करें",
       pendingCount: "सिंक लंबित",
     },
+  },
+};
+
+export interface CostingExtraCopy {
+  materialTotalPrefix: string;
+  itemLabel: string;
+  qtyLabel: string;
+  unitLabel: string;
+  rateLabel: string;
+  removeAriaPrefix: string;
+  wageScheduleNote: (notificationId: string, semiFloor: number) => string;
+  labourModeFixed: string;
+  labourModePiece: string;
+  labourModeHourly: string;
+  labourTotalInput: string;
+  pieceRateInput: string;
+  totalHoursInput: string;
+  hourlyRateInput: string;
+  skillUnskilled: string;
+  skillSemiSkilled: string;
+  skillSkilled: string;
+  pricingSubtitle: string;
+  targetPctLabel: (isMarkup: boolean) => string;
+  buyerOfferPlaceholder: string;
+  summarySubtitle: string;
+  perUnitSuffix: string;
+  materialsRow: string;
+  labourRow: string;
+  expensesRow: string;
+  wastageRow: string;
+  markupVsMarginLabel: string;
+  markupSuffix: string;
+  marginSuffix: string;
+  buyerOfferHeading: (offer: string, perUnit: string) => string;
+  buyerBelowCost: (loss: string) => string;
+  buyerBelowTarget: (profit: string, actualMargin: string, targetMargin: string) => string;
+  buyerHealthy: (profit: string, actualMargin: string) => string;
+  wageFloorLine: (daily: string, hourly: string, floor: string, shortfall: string | null) => string;
+  shareQuoteBtn: string;
+  slipUnitsSuffix: string;
+  slipLineMaterials: string;
+  slipLineLabour: string;
+  slipLineExpenses: string;
+  slipLineWastage: string;
+  slipLineTotalCost: string;
+  slipLineMargin: (pct: string) => string;
+  slipWageNote: (id: string, daily: string) => string;
+  snapshotCostPrefix: string;
+}
+
+export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
+  en: {
+    materialTotalPrefix: "Total",
+    itemLabel: "Item",
+    qtyLabel: "Qty",
+    unitLabel: "Unit",
+    rateLabel: "Rate (₹)",
+    removeAriaPrefix: "Remove",
+    wageScheduleNote: (id, floor) =>
+      `Notification ${id}: Semi-skilled floor ₹${floor}/day`,
+    labourModeFixed: "Total Labour (₹)",
+    labourModePiece: "Piece Rate",
+    labourModeHourly: "Hourly Rate",
+    labourTotalInput: "Total Labour (₹)",
+    pieceRateInput: "Piece Rate / Unit (₹)",
+    totalHoursInput: "Total Hours",
+    hourlyRateInput: "Hourly Rate (₹)",
+    skillUnskilled: "Unskilled (Floor ₹420/day)",
+    skillSemiSkilled: "Semi-Skilled (Floor ₹480/day)",
+    skillSkilled: "Skilled (Floor ₹540/day)",
+    pricingSubtitle:
+      "Markup adds % on cost; Margin ensures % of final selling price is profit.",
+    targetPctLabel: (isMarkup) =>
+      `Target ${isMarkup ? "Markup" : "Margin"} (%)`,
+    buyerOfferPlaceholder: "Optional e.g. 19000",
+    summarySubtitle: "Verified formula-based costing (no guesswork)",
+    perUnitSuffix: "/ unit",
+    materialsRow: "Materials",
+    labourRow: "Labour",
+    expensesRow: "Packaging + Transport + Overhead",
+    wastageRow: "Wastage Buffer",
+    markupVsMarginLabel: "Markup vs Margin",
+    markupSuffix: "markup",
+    marginSuffix: "margin",
+    buyerOfferHeading: (offer, perUnit) =>
+      `Buyer Offer: ₹${offer} (₹${perUnit}/unit)`,
+    buyerBelowCost: (loss) =>
+      `Below cost! Group loses ₹${loss} on this offer.`,
+    buyerBelowTarget: (profit, actualMargin, targetMargin) =>
+      `Low-margin warning: profit ₹${profit} (${actualMargin}% margin vs ${targetMargin}% target).`,
+    buyerHealthy: (profit, actualMargin) =>
+      `Healthy offer! Profit ₹${profit} (${actualMargin}% margin).`,
+    wageFloorLine: (daily, hourly, floor, shortfall) =>
+      `Effective daily wage: ₹${daily}/day (₹${hourly}/hr) vs floor ₹${floor}/day.${
+        shortfall ? ` Shortfall: ₹${shortfall} total.` : ""
+      }`,
+    shareQuoteBtn: "Share Quote (WhatsApp / PDF)",
+    slipUnitsSuffix: "units",
+    slipLineMaterials: "Raw Materials",
+    slipLineLabour: "Fair Labour",
+    slipLineExpenses: "Packaging, Transport & Overhead",
+    slipLineWastage: "Wastage Buffer",
+    slipLineTotalCost: "Total Order Cost",
+    slipLineMargin: (pct) => `Group Margin (${pct}%)`,
+    slipWageNote: (id, daily) =>
+      `Wage floor verified (${id}): ₹${daily}/day.`,
+    snapshotCostPrefix: "Cost",
+  },
+  mr: {
+    materialTotalPrefix: "एकूण",
+    itemLabel: "वस्तू",
+    qtyLabel: "संख्या",
+    unitLabel: "एकक",
+    rateLabel: "दर (₹)",
+    removeAriaPrefix: "काढा",
+    wageScheduleNote: (id, floor) =>
+      `अधिसूचना ${id}: अर्ध-कुशल किमान वेतन ₹${floor}/दिवस`,
+    labourModeFixed: "एकूण मजुरी (₹)",
+    labourModePiece: "प्रति नग दर",
+    labourModeHourly: "तासाचा दर",
+    labourTotalInput: "एकूण मजुरी (₹)",
+    pieceRateInput: "प्रति नग मजुरी (₹)",
+    totalHoursInput: "एकूण तास",
+    hourlyRateInput: "तासाचा दर (₹)",
+    skillUnskilled: "अकुशल (किमान ₹४२०/दिवस)",
+    skillSemiSkilled: "अर्ध-कुशल (किमान ₹४८०/दिवस)",
+    skillSkilled: "कुशल (किमान ₹५४०/दिवस)",
+    pricingSubtitle:
+      "मार्कअप म्हणजे खर्चावर नफा %; मार्जिन म्हणजे विक्री किमतीतील नफ्याचा वाटा %.",
+    targetPctLabel: (isMarkup) =>
+      isMarkup ? "अपेक्षित मार्कअप (%)" : "अपेक्षित नफा मार्जिन (%)",
+    buyerOfferPlaceholder: "ऐच्छिक उदा. 19000",
+    summarySubtitle: "नियमानुसार अचूक खर्च हिशोब",
+    perUnitSuffix: "/ नग",
+    materialsRow: "कच्चा माल",
+    labourRow: "मजुरी",
+    expensesRow: "पॅकिंग + वाहतूक + इतर खर्च",
+    wastageRow: "अतिरिक्त घट राखीव",
+    markupVsMarginLabel: "मार्कअप विरुद्ध नफा",
+    markupSuffix: "मार्कअप",
+    marginSuffix: "नफा",
+    buyerOfferHeading: (offer, perUnit) =>
+      `खरेदीदाराची ऑफर: ₹${offer} (₹${perUnit}/नग)`,
+    buyerBelowCost: (loss) =>
+      `खर्चापेक्षा कमी दर! या ऑफरवर गटाला ₹${loss} तोटा होईल.`,
+    buyerBelowTarget: (profit, actualMargin, targetMargin) =>
+      `कमी नफा इशारा: नफा ₹${profit} (${actualMargin}% नफा विरुद्ध ${targetMargin}% लक्ष्य).`,
+    buyerHealthy: (profit, actualMargin) =>
+      `चांगली ऑफर! नफा ₹${profit} (${actualMargin}% मार्जिन).`,
+    wageFloorLine: (daily, hourly, floor, shortfall) =>
+      `प्रत्यक्ष दैनिक मजुरी: ₹${daily}/दिवस (₹${hourly}/तास) विरुद्ध किमान दर ₹${floor}/दिवस.${
+        shortfall ? ` एकूण कमतरता: ₹${shortfall}.` : ""
+      }`,
+    shareQuoteBtn: "दर पत्रक शेअर करा (WhatsApp / PDF)",
+    slipUnitsSuffix: "नग",
+    slipLineMaterials: "कच्चा माल",
+    slipLineLabour: "योग्य मजुरी",
+    slipLineExpenses: "पॅकिंग, वाहतूक व इतर खर्च",
+    slipLineWastage: "अतिरिक्त घट राखीव",
+    slipLineTotalCost: "एकूण ऑर्डर खर्च",
+    slipLineMargin: (pct) => `गट नफा (${pct}%)`,
+    slipWageNote: (id, daily) =>
+      `किमान मजुरी तपासणी (${id}): ₹${daily}/दिवस.`,
+    snapshotCostPrefix: "खर्च",
+  },
+  hi: {
+    materialTotalPrefix: "कुल",
+    itemLabel: "सामग्री",
+    qtyLabel: "मात्रा",
+    unitLabel: "इकाई",
+    rateLabel: "दर (₹)",
+    removeAriaPrefix: "हटाएं",
+    wageScheduleNote: (id, floor) =>
+      `अधिसूचना ${id}: अर्ध-कुशल न्यूनतम मजदूरी ₹${floor}/दिन`,
+    labourModeFixed: "कुल मजदूरी (₹)",
+    labourModePiece: "प्रति इकाई दर",
+    labourModeHourly: "प्रति घंटा दर",
+    labourTotalInput: "कुल मजदूरी (₹)",
+    pieceRateInput: "प्रति इकाई दर (₹)",
+    totalHoursInput: "कुल घंटे",
+    hourlyRateInput: "प्रति घंटा दर (₹)",
+    skillUnskilled: "अकुशल (न्यूनतम ₹420/दिन)",
+    skillSemiSkilled: "अर्ध-कुशल (न्यूनतम ₹480/दिन)",
+    skillSkilled: "कुशल (न्यूनतम ₹540/दिन)",
+    pricingSubtitle:
+      "मार्कअप लागत पर % जोड़ता है; मार्जिन बिक्री मूल्य में लाभ का % तय करता है।",
+    targetPctLabel: (isMarkup) =>
+      isMarkup ? "लक्ष्य मार्कअप (%)" : "लक्ष्य मार्जिन (%)",
+    buyerOfferPlaceholder: "वैकल्पिक जैसे 19000",
+    summarySubtitle: "नियम-आधारित सटीक लागत गणना",
+    perUnitSuffix: "/ इकाई",
+    materialsRow: "कच्चा माल",
+    labourRow: "मजदूरी",
+    expensesRow: "पैकेजिंग + परिवहन + ऊपरी खर्च",
+    wastageRow: "अतिरिक्त बर्बादी बफर",
+    markupVsMarginLabel: "मार्कअप बनाम मार्जिन",
+    markupSuffix: "मार्कअप",
+    marginSuffix: "मार्जिन",
+    buyerOfferHeading: (offer, perUnit) =>
+      `खरीदार ऑफर: ₹${offer} (₹${perUnit}/इकाई)`,
+    buyerBelowCost: (loss) =>
+      `लागत से कम! इस ऑफर पर समूह को ₹${loss} का नुकसान होगा।`,
+    buyerBelowTarget: (profit, actualMargin, targetMargin) =>
+      `कम मार्जिन चेतावनी: लाभ ₹${profit} (${actualMargin}% बनाम ${targetMargin}% लक्ष्य)।`,
+    buyerHealthy: (profit, actualMargin) =>
+      `लाभदायक ऑफर! लाभ ₹${profit} (${actualMargin}% मार्जिन)।`,
+    wageFloorLine: (daily, hourly, floor, shortfall) =>
+      `प्रभावी दैनिक मजदूरी: ₹${daily}/दिन (₹${hourly}/घंटा) बनाम न्यूनतम ₹${floor}/दिन।${
+        shortfall ? ` कुल कमी: ₹${shortfall}।` : ""
+      }`,
+    shareQuoteBtn: "कोटेशन साझा करें (WhatsApp / PDF)",
+    slipUnitsSuffix: "इकाई",
+    slipLineMaterials: "कच्चा माल",
+    slipLineLabour: "उचित मजदूरी",
+    slipLineExpenses: "पैकेजिंग, परिवहन और ऊपरी खर्च",
+    slipLineWastage: "बर्बादी बफर",
+    slipLineTotalCost: "कुल ऑर्डर लागत",
+    slipLineMargin: (pct) => `समूह मार्जिन (${pct}%)`,
+    slipWageNote: (id, daily) =>
+      `न्यूनतम मजदूरी सत्यापित (${id}): ₹${daily}/दिन।`,
+    snapshotCostPrefix: "लागत",
   },
 };

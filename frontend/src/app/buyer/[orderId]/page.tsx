@@ -25,6 +25,7 @@ import {
 import { apiClient } from "@/lib/api";
 import { formatInrAmount, formatShortDate, formatTimeAgoOrClock } from "@/lib/format";
 import { type Locale, useI18n } from "@/lib/i18n";
+import { localizeChecklistItemLabel } from "@/lib/quality-inspection";
 import type { BuyerMilestoneResponse } from "@/types/api";
 
 const BUYER_COPY: Record<
@@ -331,8 +332,12 @@ function BuyerOrderMilestoneContent() {
                 {order.code} — {order.title}
               </CardTitle>
               <CardDescription className="text-sm text-ink-body">
-                {order.buyerName} · {order.categoryLabel} · Due{" "}
-                {formatShortDate(order.dueDate, locale)}
+                {order.buyerName} · {order.categoryLabel} ·{" "}
+                {locale === "mr"
+                  ? `अंतिम तारीख ${formatShortDate(order.dueDate, locale)}`
+                  : locale === "hi"
+                  ? `अंतिम तिथि ${formatShortDate(order.dueDate, locale)}`
+                  : `Due ${formatShortDate(order.dueDate, locale)}`}
               </CardDescription>
             </div>
             <div className="rounded-2xl bg-canvas-peach/70 px-5 py-3 text-right">
@@ -371,7 +376,17 @@ function BuyerOrderMilestoneContent() {
               <div>
                 <p className="text-sm font-semibold text-ink-plum">{step.label}</p>
                 <p className="text-xs">
-                  {step.done ? "Verified" : "In progress"}
+                  {step.done
+                    ? locale === "mr"
+                      ? "पडताळणी पूर्ण"
+                      : locale === "hi"
+                      ? "सत्यापित"
+                      : "Verified"
+                    : locale === "mr"
+                    ? "काम सुरू आहे"
+                    : locale === "hi"
+                    ? "प्रगति में"
+                    : "In progress"}
                 </p>
               </div>
             </div>
@@ -419,7 +434,7 @@ function BuyerOrderMilestoneContent() {
                             : "text-muted-foreground"
                         }`}
                       />
-                      <span>{chk.label}</span>
+                      <span>{localizeChecklistItemLabel(chk.label, locale)}</span>
                     </div>
                   ))}
                 </div>
