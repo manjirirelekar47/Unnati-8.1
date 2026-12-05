@@ -75,6 +75,7 @@ const DRAWER_COPY: Record<
   Locale,
   {
     triggerLabel: string;
+    shortLabel: string;
     title: string;
     subtitle: string;
     inputLabel: string;
@@ -89,6 +90,7 @@ const DRAWER_COPY: Record<
 > = {
   en: {
     triggerLabel: "Policy Help",
+    shortLabel: "Help",
     title: "UNNATI Policy & Costing Assistant",
     subtitle:
       "Ask about minimum wage floors (MH-MWA-2026), quality specs, costing rules, or group quorum — answered from official SHG docs.",
@@ -104,6 +106,7 @@ const DRAWER_COPY: Record<
   },
   mr: {
     triggerLabel: "नियम मदत",
+    shortLabel: "मदत",
     title: "उन्नती नियम व खर्च सहाय्यक",
     subtitle:
       "किमान वेतन दर (MH-MWA-2026), गुणवत्ता तपासणी, खर्च हिशोब किंवा गट कोरमबद्दल प्रश्न विचारा.",
@@ -118,6 +121,7 @@ const DRAWER_COPY: Record<
   },
   hi: {
     triggerLabel: "नियम सहायता",
+    shortLabel: "सहायता",
     title: "उन्नति नीति और लागत सहायक",
     subtitle:
       "न्यूनतम मजदूरी (MH-MWA-2026), गुणवत्ता मानक, लागत नियम या समूह कोरम के बारे में पूछें।",
@@ -204,11 +208,13 @@ export function PolicyAssistantDrawer() {
             type="button"
             variant="outline"
             data-testid="open-policy-assistant-btn"
-            className="h-10 rounded-full border-border-warm bg-surface-ivory px-3 text-xs font-semibold text-ink-plum hover:bg-canvas-peach"
+            aria-label={copy.triggerLabel}
+            className="h-10 shrink-0 gap-1.5 rounded-full border-border-warm bg-surface-ivory px-2.5 text-xs font-semibold text-ink-plum hover:bg-canvas-peach sm:px-3"
           />
         }
       >
-        <HelpCircle className="size-4 text-accent-terracotta" />
+        <HelpCircle className="size-4 shrink-0 text-accent-terracotta" />
+        <span className="sm:hidden">{copy.shortLabel}</span>
         <span className="hidden sm:inline">{copy.triggerLabel}</span>
       </SheetTrigger>
 

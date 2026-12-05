@@ -662,7 +662,7 @@ export interface WorkLogScreenCopy {
 
 export const WORK_LOG_COPY: Record<Locale, WorkLogScreenCopy> = {
   en: {
-    eyebrow: "Member Daily Check-In • Screen 1",
+    eyebrow: "Member Daily Check-In",
     title: "Log Your Daily Work",
     subtitle:
       "Speak in your language or tap the 1-tap keypad. Listen to the confirmation read-back before saving.",
@@ -684,10 +684,10 @@ export const WORK_LOG_COPY: Record<Locale, WorkLogScreenCopy> = {
     keypadClear: "Clear",
     extractedTitle: "Live Structured Work-Log",
     extractedSubtitle: "Automatically extracted from your voice or keypad input",
-    fieldTask: "task_name",
-    fieldQuantity: "quantity_done",
-    fieldUnit: "unit",
-    fieldClarification: "needs_clarification",
+    fieldTask: "Work Task",
+    fieldQuantity: "Quantity",
+    fieldUnit: "Unit",
+    fieldClarification: "Needs Clarification",
     clarificationNeededBadge: "Needs Clarification",
     readyBadge: "Ready to Confirm",
     injectionNotice:
@@ -710,7 +710,7 @@ export const WORK_LOG_COPY: Record<Locale, WorkLogScreenCopy> = {
       "Please pick an item and positive quantity (or repeat clearly) before submitting.",
   },
   mr: {
-    eyebrow: "सदस्य दैनिक नोंद • स्क्रीन १",
+    eyebrow: "सदस्य दैनिक नोंद",
     title: "आजच्या कामाची नोंद करा",
     subtitle:
       "मराठी, हिंदी किंवा इंग्रजीत बोला किंवा सोप्या बटणांवर टॅप करा. जतन करण्यापूर्वी वाचून दाखवलेली खात्री ऐका.",
@@ -732,10 +732,10 @@ export const WORK_LOG_COPY: Record<Locale, WorkLogScreenCopy> = {
     keypadClear: "पुसा",
     extractedTitle: "थेट कामाचा तपशील",
     extractedSubtitle: "तुमच्या आवाजातून किंवा कीपॅडवरून आपोआप तयार केलेली नोंद",
-    fieldTask: "task_name",
-    fieldQuantity: "quantity_done",
-    fieldUnit: "unit",
-    fieldClarification: "needs_clarification",
+    fieldTask: "कामाचा प्रकार",
+    fieldQuantity: "संख्या",
+    fieldUnit: "एकक",
+    fieldClarification: "स्पष्टता आवश्यक",
     clarificationNeededBadge: "अधिक स्पष्टता हवी",
     readyBadge: "नोंदीसाठी तयार",
     injectionNotice:
@@ -757,7 +757,7 @@ export const WORK_LOG_COPY: Record<Locale, WorkLogScreenCopy> = {
     clarificationWarning: "कृपया काम आणि योग्य संख्या निवडून मगच जतन करा.",
   },
   hi: {
-    eyebrow: "सदस्य दैनिक लॉग • स्क्रीन 1",
+    eyebrow: "सदस्य दैनिक लॉग",
     title: "आज का काम दर्ज करें",
     subtitle:
       "अपनी भाषा में बोलें या आसान कीपैड दबाएं। जमा करने से पहले पढ़कर सुनाई गई पुष्टि जरूर सुनें।",
@@ -779,10 +779,10 @@ export const WORK_LOG_COPY: Record<Locale, WorkLogScreenCopy> = {
     keypadClear: "साफ़ करें",
     extractedTitle: "लाइव संरचित कार्य लॉग",
     extractedSubtitle: "आपकी आवाज़ या कीपैड से अपने आप निकाली गई जानकारी",
-    fieldTask: "task_name",
-    fieldQuantity: "quantity_done",
-    fieldUnit: "unit",
-    fieldClarification: "needs_clarification",
+    fieldTask: "कार्य का प्रकार",
+    fieldQuantity: "मात्रा",
+    fieldUnit: "इकाई",
+    fieldClarification: "स्पष्टीकरण आवश्यक",
     clarificationNeededBadge: "स्पष्टीकरण आवश्यक",
     readyBadge: "पुष्टि के लिए तैयार",
     injectionNotice:

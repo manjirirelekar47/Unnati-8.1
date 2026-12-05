@@ -28,7 +28,10 @@ import {
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { apiClient } from "@/lib/api";
-import { COSTING_ALLOCATION_COPY } from "@/lib/costing-allocation-i18n";
+import {
+  COSTING_ALLOCATION_COPY,
+  COSTING_EXTRA_COPY,
+} from "@/lib/costing-allocation-i18n";
 import {
   calculateCostEstimate,
   formatInr,
@@ -84,6 +87,7 @@ export default function CostingPage() {
   const { locale } = useI18n();
   const { role } = useRole();
   const copy = COSTING_ALLOCATION_COPY[locale].costing;
+  const extra = COSTING_EXTRA_COPY[locale];
 
   const [form, setForm] = useState<CostCalculatorInput>(GOLDEN_COST_PRESET);
   const [simulatedOffline, setSimulatedOffline] = useState(false);
@@ -394,7 +398,7 @@ export default function CostingPage() {
               <div>
                 <CardTitle>{copy.materialsTitle}</CardTitle>
                 <CardDescription>
-                  Total: ₹{formatInr(result.totalMaterialCost)}
+                  {extra.materialTotalPrefix}: ₹{formatInr(result.totalMaterialCost)}
                 </CardDescription>
               </div>
               <Button type="button" variant="outline" size="sm" className="h-9 rounded-xl" onClick={addMaterial}>
@@ -409,7 +413,9 @@ export default function CostingPage() {
                   className="grid items-end gap-2 rounded-xl border border-border bg-muted/30 p-3 sm:grid-cols-12"
                 >
                   <div className="sm:col-span-5">
-                    <label className="text-[11px] font-medium text-muted-foreground">Item</label>
+                    <label className="text-[11px] font-medium text-muted-foreground">
+                      {extra.itemLabel}
+                    </label>
                     <input
                       type="text"
                       value={item.name}
@@ -418,7 +424,9 @@ export default function CostingPage() {
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="text-[11px] font-medium text-muted-foreground">Qty</label>
+                    <label className="text-[11px] font-medium text-muted-foreground">
+                      {extra.qtyLabel}
+                    </label>
                     <input
                       type="number"
                       min={0}
@@ -431,7 +439,9 @@ export default function CostingPage() {
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="text-[11px] font-medium text-muted-foreground">Unit</label>
+                    <label className="text-[11px] font-medium text-muted-foreground">
+                      {extra.unitLabel}
+                    </label>
                     <input
                       type="text"
                       value={item.unit}
@@ -440,7 +450,9 @@ export default function CostingPage() {
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="text-[11px] font-medium text-muted-foreground">Rate (₹)</label>
+                    <label className="text-[11px] font-medium text-muted-foreground">
+                      {extra.rateLabel}
+                    </label>
                     <input
                       type="number"
                       min={0}
@@ -457,7 +469,7 @@ export default function CostingPage() {
                       type="button"
                       variant="ghost"
                       size="icon"
-                      aria-label={`Remove ${item.name}`}
+                      aria-label={`${extra.removeAriaPrefix} ${item.name}`}
                       onClick={() => removeMaterial(item.id)}
                       disabled={form.materials.length <= 1}
                     >
@@ -474,8 +486,10 @@ export default function CostingPage() {
             <CardHeader>
               <CardTitle>{copy.labourTitle}</CardTitle>
               <CardDescription>
-                Notification {WAGE_NOTIFICATION_ID}: Semi-skilled floor ₹
-                {WAGE_FLOOR_SCHEDULE.semi_skilled}/day
+                {extra.wageScheduleNote(
+                  WAGE_NOTIFICATION_ID,
+                  WAGE_FLOOR_SCHEDULE.semi_skilled
+                )}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -486,10 +500,14 @@ export default function CostingPage() {
                     type="button"
                     variant={form.labourMode === mode ? "default" : "outline"}
                     size="sm"
-                    className="h-9 rounded-xl capitalize"
+                    className="h-9 rounded-xl"
                     onClick={() => setForm((p) => ({ ...p, labourMode: mode }))}
                   >
-                    {mode === "fixed" ? "Total Labour (₹)" : mode === "piece" ? "Piece Rate" : "Hourly Rate"}
+                    {mode === "fixed"
+                      ? extra.labourModeFixed
+                      : mode === "piece"
+                      ? extra.labourModePiece
+                      : extra.labourModeHourly}
                   </Button>
                 ))}
               </div>
@@ -498,7 +516,7 @@ export default function CostingPage() {
                 {form.labourMode === "fixed" && (
                   <div>
                     <label className="text-xs font-semibold text-muted-foreground" htmlFor="labour-total">
-                      Total Labour (₹)
+                      {extra.labourTotalInput}
                     </label>
                     <input
                       id="labour-total"
@@ -516,7 +534,7 @@ export default function CostingPage() {
                 {form.labourMode === "piece" && (
                   <div>
                     <label className="text-xs font-semibold text-muted-foreground" htmlFor="piece-rate">
-                      Piece Rate / Unit (₹)
+                      {extra.pieceRateInput}
                     </label>
                     <input
                       id="piece-rate"
@@ -535,7 +553,7 @@ export default function CostingPage() {
                   <>
                     <div>
                       <label className="text-xs font-semibold text-muted-foreground" htmlFor="labour-hours">
-                        Total Hours
+                        {extra.totalHoursInput}
                       </label>
                       <input
                         id="labour-hours"
@@ -550,7 +568,7 @@ export default function CostingPage() {
                     </div>
                     <div>
                       <label className="text-xs font-semibold text-muted-foreground" htmlFor="hourly-rate">
-                        Hourly Rate (₹)
+                        {extra.hourlyRateInput}
                       </label>
                       <input
                         id="hourly-rate"
@@ -598,9 +616,9 @@ export default function CostingPage() {
                     }
                     className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm"
                   >
-                    <option value="unskilled">Unskilled (Floor ₹420/day)</option>
-                    <option value="semi_skilled">Semi-Skilled (Floor ₹480/day)</option>
-                    <option value="skilled">Skilled (Floor ₹540/day)</option>
+                    <option value="unskilled">{extra.skillUnskilled}</option>
+                    <option value="semi_skilled">{extra.skillSemiSkilled}</option>
+                    <option value="skilled">{extra.skillSkilled}</option>
                   </select>
                 </div>
               </div>
@@ -695,9 +713,7 @@ export default function CostingPage() {
           <Card className="border-border bg-card shadow-xs">
             <CardHeader>
               <CardTitle>{copy.pricingTitle}</CardTitle>
-              <CardDescription>
-                Markup adds % on cost; Margin ensures % of final selling price is profit.
-              </CardDescription>
+              <CardDescription>{extra.pricingSubtitle}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex flex-wrap gap-2">
@@ -717,7 +733,7 @@ export default function CostingPage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label className="text-xs font-semibold text-muted-foreground" htmlFor="target-pct">
-                    Target {form.pricingMode === "markup" ? "Markup" : "Margin"} (%)
+                    {extra.targetPctLabel(form.pricingMode === "markup")}
                   </label>
                   <input
                     id="target-pct"
@@ -739,7 +755,7 @@ export default function CostingPage() {
                     id="buyer-offer"
                     type="number"
                     min={0}
-                    placeholder="Optional e.g. 19000"
+                    placeholder={extra.buyerOfferPlaceholder}
                     value={form.buyerOffer ?? ""}
                     onChange={(e) =>
                       setForm((p) => ({
@@ -760,7 +776,7 @@ export default function CostingPage() {
           <Card className="border-border bg-gradient-to-br from-[#FFFDF9] to-[#F7ECDD] shadow-xs">
             <CardHeader>
               <CardTitle>{copy.summaryTitle}</CardTitle>
-              <CardDescription>Pure rule-based arithmetic (zero LLM estimation)</CardDescription>
+              <CardDescription>{extra.summarySubtitle}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
@@ -773,7 +789,7 @@ export default function CostingPage() {
                     ₹{formatInr(result.totalCost)}
                   </p>
                   <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    ₹{formatInr(result.costPerUnit)} / unit
+                    ₹{formatInr(result.costPerUnit)} {extra.perUnitSuffix}
                   </p>
                 </div>
 
@@ -786,27 +802,27 @@ export default function CostingPage() {
                     ₹{formatInr(result.recommendedPrice)}
                   </p>
                   <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    ₹{formatInr(result.pricePerUnit)} / unit
+                    ₹{formatInr(result.pricePerUnit)} {extra.perUnitSuffix}
                   </p>
                 </div>
               </div>
 
               <div className="space-y-2 rounded-xl border border-border bg-card p-3.5 text-sm">
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Materials</span>
+                  <span className="text-muted-foreground">{extra.materialsRow}</span>
                   <span className="font-mono font-medium">₹{formatInr(result.totalMaterialCost)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Labour</span>
+                  <span className="text-muted-foreground">{extra.labourRow}</span>
                   <span className="font-mono font-medium">₹{formatInr(result.totalLabourCost)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Packaging + Transport + Overhead</span>
+                  <span className="text-muted-foreground">{extra.expensesRow}</span>
                   <span className="font-mono font-medium">₹{formatInr(result.otherOrderExpenses)}</span>
                 </div>
                 {result.wastageBufferCost > 0 && (
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Wastage Buffer</span>
+                    <span className="text-muted-foreground">{extra.wastageRow}</span>
                     <span className="font-mono font-medium">₹{formatInr(result.wastageBufferCost)}</span>
                   </div>
                 )}
@@ -818,10 +834,10 @@ export default function CostingPage() {
                   </span>
                 </div>
                 <div className="flex justify-between text-xs text-muted-foreground">
-                  <span>Markup vs Margin</span>
+                  <span>{extra.markupVsMarginLabel}</span>
                   <span className="font-mono">
-                    {result.recommendedMarkupPct.toFixed(2)}% markup ·{" "}
-                    {result.recommendedMarginPct.toFixed(2)}% margin
+                    {result.recommendedMarkupPct.toFixed(2)}% {extra.markupSuffix} ·{" "}
+                    {result.recommendedMarginPct.toFixed(2)}% {extra.marginSuffix}
                   </span>
                 </div>
               </div>
@@ -846,23 +862,26 @@ export default function CostingPage() {
                     )}
                     <div className="space-y-1">
                       <p className="font-semibold">
-                        Buyer Offer: ₹{formatInr(result.buyerOfferAnalysis.buyerOffer)} (₹
-                        {formatInr(result.buyerOfferAnalysis.buyerOfferPerUnit)}/unit)
+                        {extra.buyerOfferHeading(
+                          formatInr(result.buyerOfferAnalysis.buyerOffer),
+                          formatInr(result.buyerOfferAnalysis.buyerOfferPerUnit)
+                        )}
                       </p>
                       <p className="text-xs leading-relaxed">
                         {result.buyerOfferAnalysis.status === "below_cost"
-                          ? `Below cost! Group loses ₹${formatInr(
-                              Math.abs(result.buyerOfferAnalysis.expectedProfit)
-                            )} on this offer.`
+                          ? extra.buyerBelowCost(
+                              formatInr(Math.abs(result.buyerOfferAnalysis.expectedProfit))
+                            )
                           : result.buyerOfferAnalysis.status === "below_target"
-                          ? `Low-margin warning: profit ₹${formatInr(
-                              result.buyerOfferAnalysis.expectedProfit
-                            )} (${result.buyerOfferAnalysis.actualMarginPct.toFixed(
-                              2
-                            )}% margin vs ${result.recommendedMarginPct.toFixed(2)}% target).`
-                          : `Healthy offer! Profit ₹${formatInr(
-                              result.buyerOfferAnalysis.expectedProfit
-                            )} (${result.buyerOfferAnalysis.actualMarginPct.toFixed(2)}% margin).`}
+                          ? extra.buyerBelowTarget(
+                              formatInr(result.buyerOfferAnalysis.expectedProfit),
+                              result.buyerOfferAnalysis.actualMarginPct.toFixed(2),
+                              result.recommendedMarginPct.toFixed(2)
+                            )
+                          : extra.buyerHealthy(
+                              formatInr(result.buyerOfferAnalysis.expectedProfit),
+                              result.buyerOfferAnalysis.actualMarginPct.toFixed(2)
+                            )}
                       </p>
                     </div>
                   </div>
@@ -889,11 +908,14 @@ export default function CostingPage() {
                         </Badge>
                       </div>
                       <p className="text-xs leading-relaxed">
-                        Effective daily wage: ₹{formatInr(result.wageFloorCheck.effectiveDailyWage)}
-                        /day (₹{formatInr(result.wageFloorCheck.effectiveHourlyWage)}/hr) vs floor ₹
-                        {formatInr(result.wageFloorCheck.floorDailyWage)}/day.
-                        {result.wageFloorCheck.isBelowFloor &&
-                          ` Shortfall: ₹${formatInr(result.wageFloorCheck.totalShortfall)} total.`}
+                        {extra.wageFloorLine(
+                          formatInr(result.wageFloorCheck.effectiveDailyWage),
+                          formatInr(result.wageFloorCheck.effectiveHourlyWage),
+                          formatInr(result.wageFloorCheck.floorDailyWage),
+                          result.wageFloorCheck.isBelowFloor
+                            ? formatInr(result.wageFloorCheck.totalShortfall)
+                            : null
+                        )}
                       </p>
                     </div>
                   </div>
@@ -934,49 +956,52 @@ export default function CostingPage() {
                   setActiveSlip({
                     kind: "quote",
                     title: form.orderName,
-                    quantitySummary: `${form.orderQuantity} units`,
+                    quantitySummary: `${form.orderQuantity} ${extra.slipUnitsSuffix}`,
                     totalAmountInr: `₹${formatInr(result.recommendedPrice)}`,
                     perUnitInr: `₹${formatInr(result.pricePerUnit)}`,
                     lines: [
                       {
-                        label: "Raw Materials",
+                        label: extra.slipLineMaterials,
                         value: `₹${formatInr(result.totalMaterialCost)}`,
                       },
                       {
-                        label: "Fair Labour",
+                        label: extra.slipLineLabour,
                         value: `₹${formatInr(result.totalLabourCost)}`,
                       },
                       {
-                        label: "Packaging, Transport & Overhead",
+                        label: extra.slipLineExpenses,
                         value: `₹${formatInr(result.otherOrderExpenses)}`,
                       },
                       ...(result.wastageBufferCost > 0
                         ? [
                             {
-                              label: "Wastage Buffer",
+                              label: extra.slipLineWastage,
                               value: `₹${formatInr(result.wastageBufferCost)}`,
                             },
                           ]
                         : []),
                       {
-                        label: "Total Order Cost",
+                        label: extra.slipLineTotalCost,
                         value: `₹${formatInr(result.totalCost)}`,
                       },
                       {
-                        label: `Group Margin (${result.recommendedMarginPct.toFixed(1)}%)`,
+                        label: extra.slipLineMargin(
+                          result.recommendedMarginPct.toFixed(1)
+                        ),
                         value: `₹${formatInr(result.expectedProfit)}`,
                       },
                     ],
                     footerNote: result.wageFloorCheck
-                      ? `Wage floor verified (${result.wageFloorCheck.notificationId}): ₹${formatInr(
-                          result.wageFloorCheck.effectiveDailyWage
-                        )}/day.`
+                      ? extra.slipWageNote(
+                          result.wageFloorCheck.notificationId,
+                          formatInr(result.wageFloorCheck.effectiveDailyWage)
+                        )
                       : undefined,
                   })
                 }
               >
                 <Share2 className="size-4" />
-                Share Quote (WhatsApp / PDF)
+                {extra.shareQuoteBtn}
               </Button>
             </CardContent>
           </Card>
@@ -1000,13 +1025,13 @@ export default function CostingPage() {
                       v{snap.version} · {snap.orderName}
                     </p>
                     <p className="text-muted-foreground">
-                      {snap.createdAt} · {snap.orderQuantity} units
+                      {snap.createdAt} · {snap.orderQuantity} {extra.slipUnitsSuffix}
                     </p>
                   </div>
                   <div className="text-right font-mono">
                     <p className="font-semibold text-foreground">₹{formatInr(snap.recommendedPrice)}</p>
                     <p className="text-[11px] text-muted-foreground">
-                      Cost ₹{formatInr(snap.totalCost)}
+                      {extra.snapshotCostPrefix} ₹{formatInr(snap.totalCost)}
                     </p>
                   </div>
                 </div>

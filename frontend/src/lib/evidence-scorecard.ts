@@ -362,7 +362,7 @@ export interface EvidencePageCopy {
 
 export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
   en: {
-    eyebrow: "Operational Proof & AI Benchmarks • Screen 4",
+    eyebrow: "Operational Proof & Quality Readiness",
     title: "Evidence & Evals Scorecard",
     subtitle:
       "Compress batch & dispatch photos right in the browser for rural connectivity, and verify transparent AI evaluation accuracy.",
@@ -402,7 +402,7 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
     saveProofOffline: "Queue Photo Proof Offline",
     savedProofsTitle: "Saved Batch & Dispatch Proofs",
     scorecardTitle: "Voice & Extraction Evaluation Scorecard",
-    scorecardSubtitle: "Results from backend/evals/report.json (30 SHG phrases across mr, hi, en)",
+    scorecardSubtitle: "Measured accuracy across 30 SHG phrases in Marathi, Hindi & English",
     taskAccuracyLabel: "Task Extraction Accuracy",
     quantityAccuracyLabel: "Quantity Extraction Accuracy",
     exactMatchLabel: "Exact Match Accuracy",
@@ -418,7 +418,7 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
     needPhotoWarning: "Please upload a photo or generate a sample photo before saving.",
   },
   mr: {
-    eyebrow: "उत्पादन पुरावे आणि AI मूल्यांकन • स्क्रीन ४",
+    eyebrow: "उत्पादन पुरावे आणि गुणवत्ता मूल्यांकन",
     title: "पुरावे आणि मूल्यांकन स्कोअरकार्ड",
     subtitle:
       "मोबाईल डेटा वाचवण्यासाठी फोटो ब्राउझरमध्येच लहान करा आणि मराठी, हिंदी व इंग्रजी AI अचूकतेची खात्री पहा.",
@@ -458,10 +458,10 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
     saveProofOffline: "ऑफलाइन रांगेत जतन करा",
     savedProofsTitle: "जतन केलेले बॅच आणि पावती पुरावे",
     scorecardTitle: "आवाज व डेटा काढणी मूल्यांकन स्कोअरकार्ड",
-    scorecardSubtitle: "backend/evals/report.json मधील निकाल (मराठी, हिंदी, इंग्रजीतील ३० वाक्ये)",
+    scorecardSubtitle: "मराठी, हिंदी व इंग्रजीतील ३० बचत गट वाक्यांवर मोजलेली अचूकता",
     taskAccuracyLabel: "काम ओळख अचूकता",
     quantityAccuracyLabel: "संख्या ओळख अचूकता",
-    exactMatchLabel: "अचूक जुळणी (Exact Match)",
+    exactMatchLabel: "अचूक जुळणी",
     backendTestsLabel: "बॅकएंड युनिट चाचण्या पास",
     byLanguageTitle: "भाषेनुसार अचूकता",
     samplesTitle: "तपासलेली नमुना वाक्ये (mr / hi / en)",
@@ -474,7 +474,7 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
     needPhotoWarning: "जतन करण्यापूर्वी कृपया फोटो निवडा किंवा नमुना फोटो तयार करा.",
   },
   hi: {
-    eyebrow: "उत्पादन प्रमाण और AI मूल्यांकन • स्क्रीन 4",
+    eyebrow: "उत्पादन प्रमाण और गुणवत्ता मूल्यांकन",
     title: "प्रमाण और मूल्यांकन स्कोरकार्ड",
     subtitle:
       "मोबाइल डेटा बचाने के लिए ब्राउज़र में ही फोटो कंप्रेस करें और मराठी, हिंदी व अंग्रेज़ी AI सटीकता देखें।",
@@ -514,10 +514,10 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
     saveProofOffline: "ऑफ़लाइन कतार में सहेजें",
     savedProofsTitle: "सहेजे गए बैच और डिस्पैच प्रमाण",
     scorecardTitle: "वॉइस और एक्सट्रैक्शन मूल्यांकन स्कोरकार्ड",
-    scorecardSubtitle: "backend/evals/report.json से परिणाम (mr, hi, en में 30 वाक्य)",
+    scorecardSubtitle: "मराठी, हिंदी और अंग्रेज़ी के 30 समूह वाक्यों पर मापी गई सटीकता",
     taskAccuracyLabel: "कार्य पहचान सटीकता",
     quantityAccuracyLabel: "मात्रा पहचान सटीकता",
-    exactMatchLabel: "सटीक मिलान (Exact Match)",
+    exactMatchLabel: "सटीक मिलान",
     backendTestsLabel: "बैकएंड यूनिट टेस्ट पास",
     byLanguageTitle: "भाषा के अनुसार सटीकता",
     samplesTitle: "मूल्यांकित नमूना वाक्य (mr / hi / en)",
