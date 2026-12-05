@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { apiClient, isValidOptionalIndianMobile } from "../api";
+import { enqueueOfflineItem, listPendingOfflineItems } from "../offline-queue";
 import {
   POST_LOGIN_HOME,
   canRoleAccessPath,
@@ -98,12 +100,60 @@ describe("Role-Based Access & Navigation", () => {
       expect(loginCopy.resetDemoSuccess.length).toBeGreaterThan(0);
       expect(loginCopy.resetDemoError.length).toBeGreaterThan(0);
       expect(loginCopy.mobileLabel.length).toBeGreaterThan(0);
-      expect(loginCopy.mobilePlaceholder.length).toBeGreaterThan(0);
+      expect(loginCopy.mobileLabel).not.toMatch(/email|ईमेल/i);
+      expect(loginCopy.mobilePlaceholder).not.toMatch(/email|ईमेल/i);
+      expect(loginCopy.invalidMobileError.length).toBeGreaterThan(0);
       expect(loginCopy.roleCards.leader.title.length).toBeGreaterThan(0);
       expect(loginCopy.roleCards.member.title.length).toBeGreaterThan(0);
       expect(loginCopy.roleCards.checker.title.length).toBeGreaterThan(0);
+      expect(loginCopy.roleCards.leader.cta.length).toBeGreaterThan(0);
+      expect(loginCopy.roleCards.member.cta.length).toBeGreaterThan(0);
+      expect(loginCopy.roleCards.checker.cta.length).toBeGreaterThan(0);
       expect(guardCopy.workspaceCta.length).toBeGreaterThan(0);
       expect(guardCopy.switchRoleCta.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("validates optional 10-digit Indian mobile numbers and clears client mock state on demo reset", async () => {
+    expect(isValidOptionalIndianMobile("")).toBe(true);
+    expect(isValidOptionalIndianMobile("9823011223")).toBe(true);
+    expect(isValidOptionalIndianMobile("+91 9823011223")).toBe(true);
+    expect(isValidOptionalIndianMobile("123")).toBe(false);
+    expect(isValidOptionalIndianMobile("asha@example.com")).toBe(false);
+
+    const store = new Map<string, string>();
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    (globalThis as { window?: unknown }).window = {
+      localStorage: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, v);
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+      },
+      dispatchEvent: () => true,
+    };
+
+    try {
+      store.set("unnati_demo_mobile", "9823011223");
+      store.set("unnati_buyer_payments_v1", "{}");
+      store.set("unnati_material_stock_v1", "{}");
+      await enqueueOfflineItem({
+        actionType: "work_log",
+        endpoint: "/api/work-logs",
+        payload: { qty: 1 },
+      });
+      expect((await listPendingOfflineItems()).length).toBeGreaterThan(0);
+
+      await apiClient.resetDemoData({ role: "leader", locale: "en" });
+      expect(store.has("unnati_demo_mobile")).toBe(false);
+      expect(store.has("unnati_buyer_payments_v1")).toBe(false);
+      expect(store.has("unnati_material_stock_v1")).toBe(false);
+      expect(await listPendingOfflineItems()).toHaveLength(0);
+    } finally {
+      (globalThis as { window?: unknown }).window = prevWindow;
     }
   });
 });

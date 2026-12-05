@@ -5,8 +5,10 @@ import {
 import {
   addLocalMaterialLot,
   readStoredMaterialStock,
+  resetStoredMaterialStock,
   updateLocalMaterialLot,
 } from "./material-capacity";
+import { clearOfflineQueue } from "./offline-queue";
 import {
   appendMockCreatedProposal,
   appendMockEvidenceProof,
@@ -77,6 +79,30 @@ export function isOfflineOrTransientError(err: unknown): boolean {
     return err.status >= 500 || err.status === 0;
   }
   return true;
+}
+
+export function isValidOptionalIndianMobile(
+  rawMobile: string | null | undefined
+): boolean {
+  const trimmed = rawMobile?.trim() ?? "";
+  if (!trimmed) return true;
+  const digits = trimmed.replace(/\D/g, "");
+  const normalizedDigits =
+    digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits;
+  return normalizedDigits.length === 10;
+}
+
+async function clearClientMockDemoState(): Promise<void> {
+  clearAllMockStoreData();
+  resetStoredMaterialStock();
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.removeItem("unnati_demo_mobile");
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+  await clearOfflineQueue();
 }
 
 export interface RequestOptions extends Omit<RequestInit, "body"> {
@@ -867,8 +893,8 @@ export const apiClient = {
     role?: string;
     locale?: string;
   }): Promise<{ status: string; seededOrders: number }> => {
+    await clearClientMockDemoState();
     if (isMockModeEnabled()) {
-      clearAllMockStoreData();
       return { status: "reset", seededOrders: MOCK_ORDERS.length };
     }
     return apiRequest<{ status: string; seededOrders: number }>(
@@ -967,16 +993,11 @@ export const apiClient = {
     memberId?: string;
     mobileNumber?: string;
   }): Promise<AuthSessionResponse> => {
-    if (input.mobileNumber && input.mobileNumber.trim()) {
-      const digits = input.mobileNumber.replace(/\D/g, "");
-      const normalizedDigits =
-        digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits;
-      if (normalizedDigits.length !== 10) {
-        throw new ApiError(
-          "Please enter a valid 10-digit mobile number (or leave it blank).",
-          400
-        );
-      }
+    if (!isValidOptionalIndianMobile(input.mobileNumber)) {
+      throw new ApiError(
+        "Please enter a valid 10-digit mobile number (or leave it blank).",
+        400
+      );
     }
     if (isMockModeEnabled()) {
       const roleKey =

@@ -213,6 +213,16 @@ export function writeStoredMaterialStock(
   }
 }
 
+export function resetStoredMaterialStock(): void {
+  memoryMaterialStore = null;
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(MATERIAL_STORAGE_KEY);
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
 export function addLocalMaterialLot(
   orderId: string,
   input: MaterialStockInput

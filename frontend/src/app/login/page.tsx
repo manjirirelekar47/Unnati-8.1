@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { MotionConfig, motion, useReducedMotion } from "framer-motion";
@@ -14,16 +14,18 @@ import {
   Package,
   RotateCcw,
   ShieldCheck,
+  Smartphone,
   UserRound,
   Users,
 } from "lucide-react";
 import { cn } from "cn";
-import { apiClient } from "@/lib/api";
+import { apiClient, isValidOptionalIndianMobile } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useIsClientHydrated } from "@/lib/persisted-store";
 import {
   type CanonicalRole,
   getLoginPageCopy,
+  getRoleNavigation,
   normalizeRoleKey,
 } from "@/lib/role-access";
 import { useRole } from "@/lib/role-context";
@@ -92,6 +94,7 @@ export default function DemoLoginPage() {
   const selectedRole: CanonicalRole =
     pickedRole ??
     (isHydrated && pageHydrated ? normalizeRoleKey(role) : "leader");
+  const mobileInputRef = useRef<HTMLInputElement>(null);
   const [mobileNumber, setMobileNumber] = useState("");
   const [otpChallengeId, setOtpChallengeId] = useState<string | null>(null);
   const [otpMaskedMobile, setOtpMaskedMobile] = useState<string>("");
@@ -155,6 +158,11 @@ export default function DemoLoginPage() {
     const trimmedMobile = mobileNumber.trim();
     if (!trimmedMobile || isSendingOtp || isRedirecting) return;
     setLoginError(null);
+    if (!isValidOptionalIndianMobile(trimmedMobile)) {
+      setLoginError(copy.invalidMobileError);
+      mobileInputRef.current?.focus();
+      return;
+    }
     setIsSendingOtp(true);
     const matchedAccount = accountByRole.get(selectedRole);
     try {
@@ -169,11 +177,20 @@ export default function DemoLoginPage() {
       setOtpCooldown(res.cooldownSeconds || 30);
       setOtpCode("");
     } catch (err) {
-      setLoginError(
-        err instanceof Error
-          ? err.message
-          : "Could not send SMS OTP. Please check your mobile number."
-      );
+      const msg = err instanceof Error ? err.message : "";
+      if (/10-digit|mobile/i.test(msg)) {
+        setLoginError(copy.invalidMobileError);
+        mobileInputRef.current?.focus();
+      } else {
+        setLoginError(
+          msg ||
+            (locale === "mr"
+              ? "SMS OTP पाठवता आला नाही. कृपया मोबाईल नंबर तपासा."
+              : locale === "hi"
+              ? "SMS OTP भेजा नहीं जा सका। कृपया मोबाइल नंबर जांचें।"
+              : "Could not send SMS OTP. Please check your mobile number.")
+        );
+      }
     } finally {
       setIsSendingOtp(false);
     }
@@ -216,13 +233,23 @@ export default function DemoLoginPage() {
         }
       }
 
-      router.push("/");
+      const targetHome = getRoleNavigation(normalizeRoleKey(session.role)).defaultHome;
+      router.push(targetHome);
     } catch (err) {
-      setLoginError(
-        err instanceof Error
-          ? err.message
-          : "Could not sign in right now. Please check your input and try again."
-      );
+      const msg = err instanceof Error ? err.message : "";
+      if (/10-digit|mobile/i.test(msg)) {
+        setLoginError(copy.invalidMobileError);
+        mobileInputRef.current?.focus();
+      } else {
+        setLoginError(
+          msg ||
+            (locale === "mr"
+              ? "सध्या लॉगिन करता आले नाही. कृपया पुन्हा प्रयत्न करा."
+              : locale === "hi"
+              ? "अभी लॉगिन नहीं हो सका। कृपया पुनः प्रयास करें।"
+              : "Could not sign in right now. Please check your input and try again.")
+        );
+      }
       setIsRedirecting(false);
     }
   };
@@ -233,13 +260,6 @@ export default function DemoLoginPage() {
     setResetStatus(null);
     try {
       await apiClient.resetDemoData({ role: selectedRole, locale });
-      if (typeof window !== "undefined") {
-        try {
-          window.localStorage.removeItem("unnati_demo_mobile");
-        } catch {
-          // Ignore storage access errors
-        }
-      }
       setMobileNumber("");
       setOtpChallengeId(null);
       setOtpCode("");
@@ -620,16 +640,27 @@ export default function DemoLoginPage() {
                     </span>
                   </div>
 
-                  <div className="flex h-10.5 items-center gap-2.5 rounded-xl border border-border-warm bg-white px-3.5 transition-all focus-within:border-accent-terracotta focus-within:ring-2 focus-within:ring-accent-terracotta/25">
-                    <UserRound
+                  <div
+                    className={cn(
+                      "flex h-10.5 items-center gap-2.5 rounded-xl border bg-white px-3.5 transition-all focus-within:ring-2",
+                      loginError
+                        ? "border-destructive focus-within:border-destructive focus-within:ring-destructive/25"
+                        : "border-border-warm focus-within:border-accent-terracotta focus-within:ring-accent-terracotta/25"
+                    )}
+                  >
+                    <Smartphone
                       className="size-4 shrink-0 text-accent-terracotta"
                       aria-hidden="true"
                     />
                     <input
+                      ref={mobileInputRef}
                       id="login-mobile-input"
                       type="tel"
                       inputMode="tel"
+                      autoComplete="tel"
                       disabled={Boolean(otpChallengeId)}
+                      aria-invalid={Boolean(loginError)}
+                      aria-describedby={loginError ? "login-mobile-error" : undefined}
                       value={mobileNumber}
                       onChange={(e) => {
                         setMobileNumber(e.target.value);
@@ -710,6 +741,7 @@ export default function DemoLoginPage() {
 
                 {loginError && (
                   <p
+                    id="login-mobile-error"
                     role="alert"
                     className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
                   >
@@ -748,7 +780,7 @@ export default function DemoLoginPage() {
                           ? copy.verifyOtpCta
                           : mobileNumber.trim()
                           ? copy.sendOtpCta
-                          : copy.continueCta}
+                          : copy.roleCards[selectedRole].cta}
                       </span>
                       <ArrowRight className="size-4" aria-hidden="true" />
                     </>
