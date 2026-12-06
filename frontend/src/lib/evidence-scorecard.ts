@@ -5,35 +5,6 @@ export type EvidenceProofCategory =
   | "packaging"
   | "dispatch_receipt";
 
-export interface EvalMetricsSummary {
-  total: number;
-  task_correct: number;
-  quantity_correct: number;
-  exact_matches: number;
-  task_accuracy: number;
-  quantity_accuracy: number;
-  exact_match_accuracy: number;
-}
-
-export interface EvalSampleRow {
-  id: string;
-  language: Locale;
-  transcript: string;
-  predicted_task: string;
-  predicted_quantity: number;
-  predicted_unit: string;
-  exact_match: boolean;
-}
-
-export interface VoiceEvalReportSnapshot {
-  timestamp_utc: string;
-  mock_mode: boolean;
-  backend_unit_tests_passed: number;
-  summary: EvalMetricsSummary;
-  by_language: Record<Locale, EvalMetricsSummary>;
-  featured_samples: EvalSampleRow[];
-}
-
 export interface CompressedPhotoResult {
   fileName: string;
   mimeType: string;
@@ -46,106 +17,6 @@ export interface CompressedPhotoResult {
   height: number;
   dataUrl: string;
 }
-
-export const VOICE_EVAL_REPORT_SNAPSHOT: VoiceEvalReportSnapshot = {
-  timestamp_utc: "2026-12-02T04:38:26.696834+00:00",
-  mock_mode: true,
-  backend_unit_tests_passed: 47,
-  summary: {
-    total: 30,
-    task_correct: 30,
-    quantity_correct: 30,
-    exact_matches: 30,
-    task_accuracy: 1.0,
-    quantity_accuracy: 1.0,
-    exact_match_accuracy: 1.0,
-  },
-  by_language: {
-    mr: {
-      total: 10,
-      task_correct: 10,
-      quantity_correct: 10,
-      exact_matches: 10,
-      task_accuracy: 1.0,
-      quantity_accuracy: 1.0,
-      exact_match_accuracy: 1.0,
-    },
-    hi: {
-      total: 10,
-      task_correct: 10,
-      quantity_correct: 10,
-      exact_matches: 10,
-      task_accuracy: 1.0,
-      quantity_accuracy: 1.0,
-      exact_match_accuracy: 1.0,
-    },
-    en: {
-      total: 10,
-      task_correct: 10,
-      quantity_correct: 10,
-      exact_matches: 10,
-      task_accuracy: 1.0,
-      quantity_accuracy: 1.0,
-      exact_match_accuracy: 1.0,
-    },
-  },
-  featured_samples: [
-    {
-      id: "mr-01",
-      language: "mr",
-      transcript: "आज मी २५ कापडी पिशव्या शिवल्या",
-      predicted_task: "cotton_bag_stitching",
-      predicted_quantity: 25,
-      predicted_unit: "bags",
-      exact_match: true,
-    },
-    {
-      id: "mr-03",
-      language: "mr",
-      transcript: "सकाळी १२ लोणच्याच्या बरण्या भरल्या",
-      predicted_task: "pickle_packaging",
-      predicted_quantity: 12,
-      predicted_unit: "jars",
-      exact_match: true,
-    },
-    {
-      id: "hi-03",
-      language: "hi",
-      transcript: "आज 15 अचार के जार पैक किए",
-      predicted_task: "pickle_packaging",
-      predicted_quantity: 15,
-      predicted_unit: "jars",
-      exact_match: true,
-    },
-    {
-      id: "hi-05",
-      language: "hi",
-      transcript: "मैंने 45 दीये रंगे हैं",
-      predicted_task: "diya_painting",
-      predicted_quantity: 45,
-      predicted_unit: "pieces",
-      exact_match: true,
-    },
-    {
-      id: "en-01",
-      language: "en",
-      transcript: "Stitched 18 cotton bags today",
-      predicted_task: "cotton_bag_stitching",
-      predicted_quantity: 18,
-      predicted_unit: "bags",
-      exact_match: true,
-    },
-    {
-      id: "en-02",
-      language: "en",
-      transcript: "Rolled 75 papads in the morning shift",
-      predicted_task: "papad_rolling",
-      predicted_quantity: 75,
-      predicted_unit: "pieces",
-      exact_match: true,
-    },
-  ],
-};
 
 export function computeCompressionStats(
   originalBytes: number,
@@ -306,19 +177,17 @@ export function buildEvidenceReadbackSentence(params: {
   acceptedQty: number;
   orderedQty: number;
   proofCount: number;
-  report: VoiceEvalReportSnapshot;
   locale: Locale;
 }): string {
-  const { orderTitle, acceptedQty, orderedQty, proofCount, report, locale } = params;
-  const exactPct = Math.round(report.summary.exact_match_accuracy * 100);
+  const { orderTitle, acceptedQty, orderedQty, proofCount, locale } = params;
 
   if (locale === "mr") {
-    return `ऑर्डर ${orderTitle}: ${orderedQty} पैकी ${acceptedQty} नग गुणवत्ता पास झाले आहेत आणि ${proofCount} फोटो पुरावे जोडले आहेत. तसेच मराठी, हिंदी आणि इंग्रजीतील ३० वाक्यांच्या चाचणीत अचूकता ${exactPct}% आहे आणि ${report.backend_unit_tests_passed} बॅकएंड युनिट चाचण्या पास झाल्या आहेत.`;
+    return `ऑर्डर ${orderTitle}: ${orderedQty} पैकी ${acceptedQty} नग गुणवत्ता पास झाले आहेत आणि ${proofCount} फोटो पुरावे जोडले आहेत.`;
   }
   if (locale === "hi") {
-    return `ऑर्डर ${orderTitle}: ${orderedQty} में से ${acceptedQty} इकाइयां गुणवत्ता पास हैं और ${proofCount} फोटो प्रमाण सहेजे गए हैं। मराठी, हिंदी और अंग्रेज़ी के 30 वाक्यों के मूल्यांकन में सटीकता ${exactPct}% रही और ${report.backend_unit_tests_passed} बैकएंड यूनिट टेस्ट पास हुए हैं।`;
+    return `ऑर्डर ${orderTitle}: ${orderedQty} में से ${acceptedQty} इकाइयां गुणवत्ता पास हैं और ${proofCount} फोटो प्रमाण सहेजे गए हैं।`;
   }
-  return `Order ${orderTitle}: ${acceptedQty} of ${orderedQty} units passed quality checks with ${proofCount} photo proof records saved. On our 30-phrase Marathi, Hindi, and English voice benchmark, exact-match accuracy is ${exactPct}% alongside ${report.backend_unit_tests_passed} passing backend unit tests.`;
+  return `Order ${orderTitle}: ${acceptedQty} of ${orderedQty} units passed quality checks with ${proofCount} photo proof records saved.`;
 }
 
 export interface EvidencePageCopy {
@@ -343,14 +212,6 @@ export interface EvidencePageCopy {
   saveProofOnline: string;
   saveProofOffline: string;
   savedProofsTitle: string;
-  scorecardTitle: string;
-  scorecardSubtitle: string;
-  taskAccuracyLabel: string;
-  quantityAccuracyLabel: string;
-  exactMatchLabel: string;
-  backendTestsLabel: string;
-  byLanguageTitle: string;
-  samplesTitle: string;
   readbackTitle: string;
   listenButton: string;
   stopListeningButton: string;
@@ -362,10 +223,10 @@ export interface EvidencePageCopy {
 
 export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
   en: {
-    eyebrow: "Operational Proof & Quality Readiness",
-    title: "Evidence & Evals Scorecard",
+    eyebrow: "Product Quality Proof & Order Readiness",
+    title: "Product Quality Proofs",
     subtitle:
-      "Compress batch & dispatch photos right in the browser for rural connectivity, and verify transparent AI evaluation accuracy.",
+      "Compress batch, packaging, and dispatch photos right in the browser for rural connectivity and order readiness.",
     rules: [
       {
         title: "Client-Side Canvas Compression",
@@ -376,8 +237,8 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
         subtitle: "Saves batch & dispatch receipts offline and syncs once connected.",
       },
       {
-        title: "Measured Multilingual Evals",
-        subtitle: "30-phrase Marathi, Hindi & English scorecard + 47 passing backend unit tests.",
+        title: "Order Readiness Audit Trail",
+        subtitle: "Links batch completion, packaging, and dispatch proofs directly to inspected orders.",
       },
     ],
     showcaseTitle: "SHG Production & Proof Gallery",
@@ -401,16 +262,8 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
     saveProofOnline: "Save Photo Proof",
     saveProofOffline: "Queue Photo Proof Offline",
     savedProofsTitle: "Saved Batch & Dispatch Proofs",
-    scorecardTitle: "Voice & Extraction Evaluation Scorecard",
-    scorecardSubtitle: "Measured accuracy across 30 SHG phrases in Marathi, Hindi & English",
-    taskAccuracyLabel: "Task Extraction Accuracy",
-    quantityAccuracyLabel: "Quantity Extraction Accuracy",
-    exactMatchLabel: "Exact Match Accuracy",
-    backendTestsLabel: "Backend Unit Tests Passed",
-    byLanguageTitle: "Per-Language Accuracy Breakdown",
-    samplesTitle: "Evaluated Sample Phrases (mr / hi / en)",
     readbackTitle: "Summary Read-Back (Text-to-Speech)",
-    listenButton: "Listen (Read Readiness & Evals)",
+    listenButton: "Listen (Read Quality Proof Summary)",
     stopListeningButton: "Stop Reading",
     ttsUnavailable: "Browser speech synthesis is unavailable here — read the summary above.",
     savedOnlineMsg: "Compressed photo proof saved for order audit trail!",
@@ -418,10 +271,10 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
     needPhotoWarning: "Please upload a photo or generate a sample photo before saving.",
   },
   mr: {
-    eyebrow: "उत्पादन पुरावे आणि गुणवत्ता मूल्यांकन",
-    title: "पुरावे आणि मूल्यांकन स्कोअरकार्ड",
+    eyebrow: "उत्पादन गुणवत्ता पुरावे आणि तयारी",
+    title: "उत्पादन गुणवत्ता पुरावे",
     subtitle:
-      "मोबाईल डेटा वाचवण्यासाठी फोटो ब्राउझरमध्येच लहान करा आणि मराठी, हिंदी व इंग्रजी AI अचूकतेची खात्री पहा.",
+      "मोबाईल डेटा वाचवण्यासाठी बॅच, पॅकिंग आणि पाठवल्याच्या पावतीचे फोटो ब्राउझरमध्येच लहान करा आणि ऑर्डर तयारीशी जोडा.",
     rules: [
       {
         title: "डिव्हाइसवर फोटो कॉम्प्रेशन",
@@ -432,8 +285,8 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
         subtitle: "इंटरनेट नसतानाही पॅकिंग व पावतीचे फोटो जतन होतात.",
       },
       {
-        title: "मोजलेली बहुभाषिक अचूकता",
-        subtitle: "३० मराठी, हिंदी व इंग्रजी वाक्यांचा स्कोअरकार्ड आणि ४७ युनिट चाचण्या पास.",
+        title: "ऑर्डर तयारी पुरावा नोंद",
+        subtitle: "बॅच पूर्णता, पॅकिंग आणि पाठवल्याचे फोटो थेट तपासलेल्या ऑर्डर्सशी जोडले जातात.",
       },
     ],
     showcaseTitle: "बचत गट काम आणि पुरावा दालन",
@@ -457,16 +310,8 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
     saveProofOnline: "फोटो पुरावा जतन करा",
     saveProofOffline: "ऑफलाइन रांगेत जतन करा",
     savedProofsTitle: "जतन केलेले बॅच आणि पावती पुरावे",
-    scorecardTitle: "आवाज व डेटा काढणी मूल्यांकन स्कोअरकार्ड",
-    scorecardSubtitle: "मराठी, हिंदी व इंग्रजीतील ३० बचत गट वाक्यांवर मोजलेली अचूकता",
-    taskAccuracyLabel: "काम ओळख अचूकता",
-    quantityAccuracyLabel: "संख्या ओळख अचूकता",
-    exactMatchLabel: "अचूक जुळणी",
-    backendTestsLabel: "बॅकएंड युनिट चाचण्या पास",
-    byLanguageTitle: "भाषेनुसार अचूकता",
-    samplesTitle: "तपासलेली नमुना वाक्ये (mr / hi / en)",
     readbackTitle: "सारांश ऐका (Text-to-Speech)",
-    listenButton: "ऐका (तयारी आणि स्कोअरकार्ड वाचा)",
+    listenButton: "ऐका (गुणवत्ता पुरावा सारांश)",
     stopListeningButton: "वाचणे थांबवा",
     ttsUnavailable: "या ब्राउझरमध्ये आवाज वाचन उपलब्ध नाही — वरील सारांश वाचा.",
     savedOnlineMsg: "कॉम्प्रेस्ड फोटो पुरावा ऑर्डर रेकॉर्डमध्ये जतन झाला!",
@@ -474,10 +319,10 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
     needPhotoWarning: "जतन करण्यापूर्वी कृपया फोटो निवडा किंवा नमुना फोटो तयार करा.",
   },
   hi: {
-    eyebrow: "उत्पादन प्रमाण और गुणवत्ता मूल्यांकन",
-    title: "प्रमाण और मूल्यांकन स्कोरकार्ड",
+    eyebrow: "उत्पाद गुणवत्ता प्रमाण और ऑर्डर तैयारी",
+    title: "उत्पाद गुणवत्ता प्रमाण",
     subtitle:
-      "मोबाइल डेटा बचाने के लिए ब्राउज़र में ही फोटो कंप्रेस करें और मराठी, हिंदी व अंग्रेज़ी AI सटीकता देखें।",
+      "मोबाइल डेटा बचाने के लिए बैच, पैकिंग और डिस्पैच के फोटो ब्राउज़र में ही कंप्रेस करें और ऑर्डर तैयारी से जोड़ें।",
     rules: [
       {
         title: "ऑन-डिवाइस फोटो कंप्रेशन",
@@ -488,8 +333,8 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
         subtitle: "नेटवर्क न होने पर भी पैकिंग व डिस्पैच रसीदें सुरक्षित रहती हैं।",
       },
       {
-        title: "प्रमाणित बहुभाषी सटीकता",
-        subtitle: "30 वाक्यों का स्कोरकार्ड और 47 पास बैकएंड यूनिट टेस्ट।",
+        title: "ऑर्डर तैयारी प्रमाण रिकॉर्ड",
+        subtitle: "बैच पूर्णता, पैकिंग और डिस्पैच के फोटो सीधे जांचे गए ऑर्डर से जुड़ते हैं।",
       },
     ],
     showcaseTitle: "समूह उत्पादन और प्रमाण गैलरी",
@@ -513,16 +358,8 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
     saveProofOnline: "फोटो प्रमाण सहेजें",
     saveProofOffline: "ऑफ़लाइन कतार में सहेजें",
     savedProofsTitle: "सहेजे गए बैच और डिस्पैच प्रमाण",
-    scorecardTitle: "वॉइस और एक्सट्रैक्शन मूल्यांकन स्कोरकार्ड",
-    scorecardSubtitle: "मराठी, हिंदी और अंग्रेज़ी के 30 समूह वाक्यों पर मापी गई सटीकता",
-    taskAccuracyLabel: "कार्य पहचान सटीकता",
-    quantityAccuracyLabel: "मात्रा पहचान सटीकता",
-    exactMatchLabel: "सटीक मिलान",
-    backendTestsLabel: "बैकएंड यूनिट टेस्ट पास",
-    byLanguageTitle: "भाषा के अनुसार सटीकता",
-    samplesTitle: "मूल्यांकित नमूना वाक्य (mr / hi / en)",
     readbackTitle: "सारांश सुनें (Text-to-Speech)",
-    listenButton: "सुनें (तैयारी और स्कोरकार्ड पढ़ें)",
+    listenButton: "सुनें (गुणवत्ता प्रमाण सारांश)",
     stopListeningButton: "पढ़ना रोकें",
     ttsUnavailable: "इस ब्राउज़र में स्पीच सिंथेसिस उपलब्ध नहीं है — ऊपर लिखा सारांश पढ़ें।",
     savedOnlineMsg: "कंप्रेस्ड फोटो प्रमाण ऑर्डर रिकॉर्ड में सहेजा गया!",
