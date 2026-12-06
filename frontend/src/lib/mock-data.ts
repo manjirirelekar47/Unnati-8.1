@@ -319,7 +319,7 @@ export const MOCK_PAYOUTS: Record<string, OrderPayoutSummary> = {
         stage: "buyer_paid",
         explanation_facts: { accepted_quantity: 35, piece_rate: "70.00", net_payout: "2450.00" },
         plain_explanation:
-          "Completed 35 accepted sets at ₹70.00 per set for ₹2450.00.",
+          "Completed 35 accepted sets at ₹70.00 per set for ₹2,450.00.",
       },
       {
         member_id: "22222222-2222-4222-8222-000000000004",
@@ -338,7 +338,7 @@ export const MOCK_PAYOUTS: Record<string, OrderPayoutSummary> = {
         stage: "buyer_paid",
         explanation_facts: { accepted_quantity: 35, piece_rate: "70.00", net_payout: "2450.00" },
         plain_explanation:
-          "Completed 35 accepted sets at ₹70.00 per set for ₹2450.00.",
+          "Completed 35 accepted sets at ₹70.00 per set for ₹2,450.00.",
       },
       {
         member_id: "22222222-2222-4222-8222-000000000005",
@@ -357,7 +357,7 @@ export const MOCK_PAYOUTS: Record<string, OrderPayoutSummary> = {
         stage: "buyer_paid",
         explanation_facts: { accepted_quantity: 30, piece_rate: "70.00", net_payout: "2100.00" },
         plain_explanation:
-          "Completed 30 accepted sets at ₹70.00 per set for ₹2100.00.",
+          "Completed 30 accepted sets at ₹70.00 per set for ₹2,100.00.",
       },
     ],
   },

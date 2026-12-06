@@ -665,7 +665,7 @@ export const WORK_LOG_COPY: Record<Locale, WorkLogScreenCopy> = {
     eyebrow: "Member Daily Check-In",
     title: "Log Your Daily Work",
     subtitle:
-      "Speak in your language or tap the 1-tap keypad. Listen to the confirmation read-back before saving.",
+      "Members log completed work by voice or keypad → sent to Quality Check.",
     languageTitle: "Voice & Read-Back Language",
     orderLabel: "Active SHG Order",
     modeVoice: "Voice Mic",
@@ -713,7 +713,7 @@ export const WORK_LOG_COPY: Record<Locale, WorkLogScreenCopy> = {
     eyebrow: "सदस्य दैनिक नोंद",
     title: "आजच्या कामाची नोंद करा",
     subtitle:
-      "मराठी, हिंदी किंवा इंग्रजीत बोला किंवा सोप्या बटणांवर टॅप करा. जतन करण्यापूर्वी वाचून दाखवलेली खात्री ऐका.",
+      "सदस्य बोलून किंवा कीपॅडने पूर्ण काम नोंदवतात → गुणवत्ता तपासणीकडे पाठवले जाते.",
     languageTitle: "बोलण्याची आणि ऐकण्याची भाषा",
     orderLabel: "सक्रिय बचत गट ऑर्डर",
     modeVoice: "आवाज माइक",
@@ -760,7 +760,7 @@ export const WORK_LOG_COPY: Record<Locale, WorkLogScreenCopy> = {
     eyebrow: "सदस्य दैनिक लॉग",
     title: "आज का काम दर्ज करें",
     subtitle:
-      "अपनी भाषा में बोलें या आसान कीपैड दबाएं। जमा करने से पहले पढ़कर सुनाई गई पुष्टि जरूर सुनें।",
+      "सदस्य बोलकर या कीपैड से पूरा काम दर्ज करते हैं → गुणवत्ता जांच के लिए भेजा जाता है।",
     languageTitle: "बोलने और सुनने की भाषा",
     orderLabel: "सक्रिय समूह ऑर्डर",
     modeVoice: "वॉइस माइक",
