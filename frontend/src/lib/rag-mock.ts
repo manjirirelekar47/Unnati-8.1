@@ -60,6 +60,11 @@ const POLICY_CHUNKS: SeedPolicyChunk[] = [
       "no",
       "vote",
       "majority",
+      "who",
+      "approves",
+      "approve",
+      "leader",
+      "member",
       "मंजुरी",
       "कोरम",
       "होय",
@@ -69,13 +74,13 @@ const POLICY_CHUNKS: SeedPolicyChunk[] = [
       "नहीं",
     ],
     excerpt:
-      "Silence is never consent: A quote or payout passes only when strictly >50% of eligible members explicitly reply YES or 1 within the approval window. Non-replies and expired windows never auto-approve.",
+      "Silence is never consent: A quote or payout passes only when strictly >50% of eligible members explicitly reply YES 1 within the approval window. Non-replies and expired windows never auto-approve.",
     answerEn:
-      "Silence is never consent. Approvals require strictly more than 50% (>50% majority) explicit YES replies from eligible members via app or SMS ('YES' or '1' to approve, 'NO' or '2' to reject). Unclear messages, non-replies, or expired windows never auto-approve.",
+      "Silence is never consent. Orders and payouts are never auto-approved by AI: the Leader opens the proposal, and strictly >50% of eligible members must reply YES 1 (or NO 2 to object) via app or SMS within the approval window. Non-replies never count as yes.",
     answerMr:
-      "मौन म्हणजे कधीही संमती नाही. मंजुरीसाठी पात्र सदस्यांपैकी ५०% पेक्षा जास्त सदस्यांनी अ‍ॅप किंवा SMS ('YES' / '1' / 'होय') द्वारे स्पष्ट संमती देणे आवश्यक आहे. उत्तर न दिल्यास प्रस्ताव मंजूर होत नाही.",
+      "मौन म्हणजे कधीही संमती नाही. ऑर्डर व पेमेंटसाठी प्रमुखाने प्रस्ताव मांडल्यानंतर पात्र सदस्यांपैकी ५०% पेक्षा जास्त सदस्यांनी अ‍ॅप किंवा SMS ('YES 1' / 'होय') द्वारे स्पष्ट संमती देणे आवश्यक आहे. उत्तर न दिल्यास प्रस्ताव मंजूर होत नाही.",
     answerHi:
-      "चुप्पी को कभी सहमति नहीं माना जाता। मंजूरी के लिए पात्र सदस्यों में से 50% से अधिक द्वारा ऐप या SMS ('YES' / '1' / 'हां') से स्पष्ट स्वीकृति जरूरी है। जवाब न देने या समय समाप्त होने पर स्वतः मंजूरी नहीं होती।",
+      "चुप्पी को कभी सहमति नहीं माना जाता। ऑर्डर और भुगतान एआई द्वारा स्वतः स्वीकृत नहीं होते: प्रमुख प्रस्ताव खोलते हैं और पात्र सदस्यों में से 50% से अधिक को ऐप या SMS ('YES 1' / 'हां') से स्पष्ट स्वीकृति देनी होती है।",
   },
   {
     doc_id: "doc_group_rules",
@@ -84,6 +89,7 @@ const POLICY_CHUNKS: SeedPolicyChunk[] = [
     section: "Quality, Rework & Payout Calculation Rules",
     keywords: [
       "payout",
+      "payouts",
       "rework",
       "rejected",
       "accepted",
@@ -92,31 +98,40 @@ const POLICY_CHUNKS: SeedPolicyChunk[] = [
       "buyer",
       "paid",
       "dispute",
+      "disputes",
+      "raise",
+      "piece",
+      "rate",
       "पेमेंट",
       "पैसे",
       "पुनर्काम",
+      "तक्रार",
       "भुगतान",
+      "विवाद",
       "गुणवत्ता",
     ],
     excerpt:
       "Member piece-rate payouts are calculated strictly from Grade A accepted units. Payout release unlocks only after: Work done → Quality passed → Buyer paid → Group quorum approved.",
     answerEn:
-      "Member payouts are calculated strictly from Grade A accepted units—rework or rejected items never count toward payout until fixed and re-approved. Final payout release requires all 4 gates: Work Done, Quality Passed, Buyer Paid, and Group Quorum Approved.",
+      "Member payouts are calculated strictly from Grade A accepted units—rework or rejected items never count toward payout until repaired and re-approved. Final release unlocks across 4 stages (Work Done → Quality Passed → Buyer Paid → Group Approved), and members can raise a payout dispute anytime on the Payouts screen.",
     answerMr:
-      "सदस्यांचा मोबदला फक्त तपासणीत मंजूर झालेल्या (Grade A) नगांवर मोजला जातो. पुनर्काम दुरुस्त होईपर्यंत पेमेंटमध्ये धरले जात नाही. पेमेंटसाठी ४ टप्पे पूर्ण होणे आवश्यक आहे: काम पूर्ण → गुणवत्ता मंजूर → खरेदीदाराचे पेमेंट → गटाची मंजुरी.",
+      "सदस्यांचा मोबदला फक्त तपासणीत मंजूर झालेल्या (Grade A) नगांवर मोजला जातो. पुनर्काम दुरुस्त होईपर्यंत पेमेंटमध्ये धरले जात नाही. पेमेंटसाठी ४ टप्पे पूर्ण लागतात (काम पूर्ण → गुणवत्ता पास → खरेदीदार पेमेंट → गट मंजुरी), आणि शंका असल्यास सदस्य मोबदला पानावर तक्रार नोंदवू शकतात.",
     answerHi:
-      "सदस्यों का भुगतान केवल जांच में पास (Grade A) इकाइयों पर गिना जाता है। रीवर्क या अस्वीकृत इकाइयाँ सुधार व पुनः जांच के बाद ही गिनी जाती हैं। भुगतान जारी होने के लिए 4 चरण पूरे होने जरूरी हैं: काम पूरा → गुणवत्ता पास → खरीदार भुगतान → समूह स्वीकृति।",
+      "सदस्यों का भुगतान केवल जांच में पास (Grade A) इकाइयों पर गिना जाता है। रीवर्क या अस्वीकृत इकाइयाँ सुधार व पुनः जांच के बाद ही गिनी जाती हैं। भुगतान 4 चरणों (काम पूरा → गुणवत्ता पास → खरीदार भुगतान → समूह स्वीकृति) से जारी होता है, और कोई भी सदस्य भुगतान पृष्ठ पर विवाद दर्ज कर सकता है।",
   },
   {
     doc_id: "doc_group_rules",
     title: "Savitribai Mahila Bachat Gat — Group Governance & Payout Rules",
     doc_type: "group_rules",
-    section: "Fair Work Allocation Weights & Capacity Safety",
+    section: "Fair Work Allocation Weights, Capacity & Material Stock",
     keywords: [
       "allocation",
+      "allocate",
       "fairness",
       "skill",
       "capacity",
+      "material",
+      "stock",
       "overload",
       "override",
       "audit",
@@ -129,13 +144,73 @@ const POLICY_CHUNKS: SeedPolicyChunk[] = [
       "बंटवारा",
     ],
     excerpt:
-      "Default allocation weighting is 40% skill match, 35% available capacity, and 25% workload balance. No member can exceed remaining capacity, and leader edits are audit-logged.",
+      "Default allocation weighting is 40% skill match, 35% available capacity, and 25% workload balance. No member can exceed remaining capacity, and material shortfalls trigger alerts.",
     answerEn:
-      "UNNATI distributes work using a 40% skill match, 35% available capacity, and 25% workload-balance weighting. Members without the required skill or with zero remaining capacity are safely excluded, and every leader adjustment is saved to the audit log.",
+      "UNNATI distributes work using a 40% skill match, 35% available capacity, and 25% workload-balance weighting. Members cannot be assigned past remaining capacity, material stock lots track purchased vs. consumed quantities for shortfalls, and every leader edit is audit-logged.",
     answerMr:
-      "काम वाटपासाठी ४०% कौशल्य, ३५% उपलब्ध क्षमता आणि २५% समान भार हे प्रमाण वापरले जाते. क्षमतेपेक्षा जास्त काम दिले जात नाही आणि प्रमुखांचे सर्व बदल ऑडिट लॉगमध्ये नोंदवले जातात.",
+      "काम वाटपासाठी ४०% कौशल्य, ३५% उपलब्ध क्षमता आणि २५% समान भार हे प्रमाण वापरले जाते. क्षमतेपेक्षा जास्त काम दिले जात नाही, कच्च्या मालाचा साठा तपासला जातो आणि प्रमुखांचे सर्व बदल ऑडिट लॉगमध्ये नोंदवले जातात.",
     answerHi:
-      "कार्य बंटवारे में 40% कौशल मिलान, 35% उपलब्ध क्षमता और 25% कार्यभार संतुलन का उपयोग होता है। किसी सदस्य को उसकी शेष क्षमता से अधिक काम नहीं दिया जाता और हर बदलाव ऑडिट लॉग में दर्ज होता है।",
+      "कार्य बंटवारे में 40% कौशल मिलान, 35% उपलब्ध क्षमता और 25% कार्यभार संतुलन का उपयोग होता है। शेष क्षमता से अधिक काम नहीं दिया जाता, कच्चे माल के स्टॉक की कमी पर अलर्ट मिलता है और हर बदलाव ऑडिट लॉग में दर्ज होता है।",
+  },
+  {
+    doc_id: "doc_group_rules",
+    title: "Savitribai Mahila Bachat Gat — Group Governance & Payout Rules",
+    doc_type: "group_rules",
+    section: "SHG Roles & Buyer Milestone Portal",
+    keywords: [
+      "role",
+      "roles",
+      "leader",
+      "member",
+      "checker",
+      "buyer",
+      "portal",
+      "milestone",
+      "भूमिका",
+      "प्रमुख",
+      "सदस्य",
+      "खरेदीदार",
+      "निरीक्षक",
+    ],
+    excerpt:
+      "Three SHG roles share live data: Leader coordinates orders/costing/payouts, Member logs work and votes YES 1/NO 2, Checker inspects quality. Buyers confirm payment via /buyer/{orderId}.",
+    answerEn:
+      "UNNATI has 3 SHG roles: Leader (orders, fair costing, allocation, payout release), Member (voice/keypad work logs, payout breakdown, YES 1/NO 2 votes & disputes), and Quality Checker (batch inspection & dispatch gate). Buyers get a read-only Milestone Portal (/buyer/{orderId}) to track progress and confirm payment.",
+    answerMr:
+      "उन्नतीमध्ये ३ भूमिका आहेत: प्रमुख (ऑर्डर, खर्च हिशोब, काम वाटप व पेमेंट), सदस्य (आवाज/कीपॅड काम नोंद, मोबदला व मत), आणि गुणवत्ता तपासणीस (तपासणी व पाठवण्याची तयारी). खरेदीदार /buyer/{orderId} पोर्टलवरून प्रगती पाहून पेमेंट पुष्टी करू शकतात.",
+    answerHi:
+      "उन्नति में 3 भूमिकाएं हैं: प्रमुख (ऑर्डर, लागत, बंटवारा व भुगतान), सदस्य (वॉइस/कीपैड कार्य लॉग, भुगतान व YES 1/NO 2 वोट), और गुणवत्ता निरीक्षक (जांच व डिस्पैच गेट)। खरीदार /buyer/{orderId} पोर्टल से प्रगति देख सकते हैं और भुगतान की पुष्टि कर सकते हैं।",
+  },
+  {
+    doc_id: "doc_unnati_platform_faq",
+    title: "UNNATI Platform Workflow & Feature Guide",
+    doc_type: "faq",
+    section: "Quality Check, Grades (A / Rework / Rejected) & Checker Role",
+    keywords: [
+      "quality",
+      "check",
+      "inspection",
+      "grade",
+      "rework",
+      "rejected",
+      "accepted",
+      "checker",
+      "defect",
+      "dispatch",
+      "गुणवत्ता",
+      "तपासणी",
+      "जांच",
+      "पुनर्काम",
+      "रीवर्क",
+    ],
+    excerpt:
+      "Quality Check verifies batches across 3 checkpoints (Before Production, During Production, Before Dispatch). Grade A accepted units count for payout; Rework must be repaired and re-checked; Rejected units are excluded.",
+    answerEn:
+      "Quality Check inspects finished batches against each order's checklist across three stages (Before Production, During Production, Before Dispatch). The Quality Checker grades items as Grade A accepted (counts toward piece-rate pay), Rework (must be repaired and re-inspected), or Rejected (excluded from payout).",
+    answerMr:
+      "गुणवत्ता तपासणीमध्ये तपासणीस ३ टप्प्यांत (निर्मितीपूर्वी, दरम्यान आणि पाठवण्यापूर्वी) वस्तू तपासतात: Grade A (मंजूर व मोबदल्यास पात्र), पुनर्काम (दुरुस्त करून पुन्हा तपासणी आवश्यक) आणि नाकारलेले नग (पेमेंटमध्ये मोजले जात नाहीत).",
+    answerHi:
+      "गुणवत्ता जांच में निरीक्षक 3 चरणों (उत्पादन से पहले, दौरान और डिस्पैच से पहले) में माल की जांच करते हैं: Grade A (स्वीकृत व भुगतान योग्य), रीवर्क (सुधार के बाद पुनः जांच जरूरी) और अस्वीकृत (भुगतान में शामिल नहीं)।",
   },
   {
     doc_id: "doc_buyer_spec_cotton_bags",
@@ -143,9 +218,9 @@ const POLICY_CHUNKS: SeedPolicyChunk[] = [
     doc_type: "buyer_spec",
     section: "Quality Checkpoints & Packaging Standards",
     keywords: [
-      "quality",
       "tote",
       "bag",
+      "bags",
       "cotton",
       "canvas",
       "gsm",
@@ -155,8 +230,7 @@ const POLICY_CHUNKS: SeedPolicyChunk[] = [
       "overlock",
       "strap",
       "packaging",
-      "dispatch",
-      "गुणवत्ता",
+      "spec",
       "पिशवी",
       "टाके",
       "सिलाई",
@@ -164,11 +238,11 @@ const POLICY_CHUNKS: SeedPolicyChunk[] = [
     excerpt:
       "240 GSM organic cotton canvas, 10+ SPI stitching, overlocked raw edges, 5 kg strap pull test on 1/20 bags, steam-pressed, bundled in 10s with kraft wrap and batch tag.",
     answerEn:
-      "Standard garment tote checkpoints require 240 GSM cotton canvas, minimum 10 stitches per inch (SPI), overlocked inner seams, a 5 kg strap pull test (1 sample per 20 bags), and bundles of 10 wrapped in kraft paper with batch tags. Dispatch unlocks only when Grade A accepted units match the full order.",
+      "The cotton tote buyer specification requires 240 GSM organic cotton canvas, 38×42×10 cm dimensions, minimum 10 stitches per inch (SPI) with 3-ply thread, overlocked inner seams, a 5 kg strap pull test (1 sample per 20 bags), and bundles of 10 in kraft paper wraps with batch tags.",
     answerMr:
-      "कापडी पिशव्यांच्या तपासणीसाठी २४० GSM कापड, किमान १० टाके प्रति इंच (SPI), ओव्हरलॉक शिलाई, ५ किलो पट्ट्याची ताण तपासणी आणि १० च्या गठ्ठ्यांत क्राफ्ट पेपर पॅकिंग आवश्यक आहे.",
+      "कापडी पिशव्यांच्या खरेदीदार निकषांनुसार २४० GSM सेंद्रिय कापड, किमान १० टाके प्रति इंच (SPI), ओव्हरलॉक शिलाई, ५ किलो पट्ट्याची ताण तपासणी आणि १० च्या गठ्ठ्यांत क्राफ्ट पेपर पॅकिंग आवश्यक आहे.",
     answerHi:
-      "कपड़े के थैलों की गुणवत्ता जांच के लिए 240 GSM कैनवास, न्यूनतम 10 टांके प्रति इंच (SPI), ओवरलॉक सिलाई, 5 किलो स्ट्रैप पुल टेस्ट और 10-10 के बंडल में पैकिंग जरूरी है।",
+      "कपड़े के थैलों के खरीदार मानकों में 240 GSM ऑर्गेनिक कॉटन कैनवास, न्यूनतम 10 टांके प्रति इंच (SPI), ओवरलॉक सिलाई, 5 किलो स्ट्रैप पुल टेस्ट और 10-10 के बंडल में क्राफ्ट पेपर पैकिंग शामिल है।",
   },
   {
     doc_id: "doc_faq_mr_hi",
@@ -177,10 +251,14 @@ const POLICY_CHUNKS: SeedPolicyChunk[] = [
     section: "Offline Queue, Voice Intake & Pricing Markup vs Margin",
     keywords: [
       "offline",
+      "queue",
       "sync",
       "duplicate",
       "idempotency",
       "voice",
+      "keypad",
+      "log",
+      "logging",
       "markup",
       "margin",
       "costing",
@@ -194,13 +272,106 @@ const POLICY_CHUNKS: SeedPolicyChunk[] = [
     excerpt:
       "Offline entries show 'Saved offline' and sync once per idempotency key when back online. Costing separates Markup (% on cost) from Margin (% of selling price) and flags below-cost buyer offers.",
     answerEn:
-      "Work logs, cost snapshots, and allocations recorded without internet are saved locally with an idempotency key ('Saved offline') and sync once automatically when online. In Costing, Markup is % added on top of cost, while Margin is profit divided by selling price—and any offer below total cost triggers a red loss warning.",
+      "Members can log work via Voice or 1-tap Keypad; entries made without internet stay queued locally ('Saved offline') with an idempotency key and sync once automatically when online. In Costing, Markup adds % on cost, while Margin measures profit % of selling price and warns on below-cost offers.",
     answerMr:
-      "इंटरनेट नसताना केलेली नोंद 'Saved offline' म्हणून फोनमध्ये जतन होते आणि नेटवर्क आल्यावर दुहेरी न होता एकदाच सिंक होते. खर्च हिशोबात मार्कअप (खर्चावर %) आणि मार्जिन (विक्रीवर %) वेगळे दाखवले जातात.",
+      "सदस्य आवाज किंवा १-टॅप कीपॅडने कामाची नोंद करू शकतात; इंटरनेट नसताना केलेली नोंद 'Saved offline' म्हणून फोनमध्ये जतन होते आणि नेटवर्क आल्यावर दुहेरी न होता एकदाच सिंक होते. खर्च हिशोबात मार्कअप व मार्जिन वेगळे दाखवले जातात.",
     answerHi:
-      "बिना इंटरनेट दर्ज डेटा 'Saved offline' के रूप में सुरक्षित रहता है और नेटवर्क आने पर बिना दोहराव के एक बार सिंक होता है। लागत कैलकुलेटर में मार्कअप (लागत पर %) और मार्जिन (बिक्री मूल्य पर %) अलग-अलग दिखते हैं।",
+      "सदस्य आवाज़ या 1-टैप कीपैड से काम दर्ज कर सकते हैं; बिना इंटरनेट दर्ज डेटा 'Saved offline' के रूप में सेव रहता है और नेटवर्क आने पर बिना दोहराव के एक बार सिंक होता है। लागत कैलकुलेटर में मार्कअप और मार्जिन अलग-अलग दिखते हैं।",
   },
 ];
+
+const MOCK_STOPWORDS = new Set([
+  "a",
+  "an",
+  "and",
+  "are",
+  "as",
+  "at",
+  "be",
+  "by",
+  "can",
+  "do",
+  "does",
+  "explain",
+  "for",
+  "from",
+  "how",
+  "in",
+  "is",
+  "it",
+  "me",
+  "of",
+  "on",
+  "or",
+  "please",
+  "tell",
+  "the",
+  "this",
+  "to",
+  "unnati",
+  "was",
+  "what",
+  "whats",
+  "when",
+  "where",
+  "which",
+  "who",
+  "why",
+  "with",
+  "work",
+  "works",
+  "काय",
+  "कसे",
+  "कशी",
+  "कोण",
+  "आहे",
+  "आहेत",
+  "मध्ये",
+  "क्या",
+  "कैसे",
+  "कौन",
+  "है",
+  "हैं",
+  "में",
+  "का",
+  "की",
+  "के",
+]);
+
+function scoreMockChunks(
+  q: string,
+  tokens: string[],
+  candidates: SeedPolicyChunk[],
+  topK: number
+) {
+  return candidates
+    .map((chunk) => {
+      let hits = 0;
+      for (const kw of chunk.keywords) {
+        const kwLower = kw.toLowerCase();
+        if (q.includes(kwLower)) {
+          hits += 2;
+        } else if (
+          tokens.some(
+            (tok) =>
+              tok.length >= 3 &&
+              (kwLower.includes(tok) || tok.includes(kwLower))
+          )
+        ) {
+          hits += 1;
+        }
+      }
+      const textLower = `${chunk.title} ${chunk.section} ${chunk.excerpt}`.toLowerCase();
+      for (const tok of tokens) {
+        if (textLower.includes(tok)) hits += 0.5;
+      }
+      const score = Math.min(0.98, hits > 0 ? 0.35 + hits * 0.09 : 0);
+      return { chunk, score, hits };
+    })
+    .filter((entry) => entry.hits > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, topK);
+}
 
 export function queryMockRag(params: {
   query: string;
@@ -227,31 +398,17 @@ export function queryMockRag(params: {
     };
   }
 
-  const tokens = q.split(/[\s,?.!।]+/).filter((t) => t.length >= 2);
-  const candidates = POLICY_CHUNKS.filter(
+  const tokens = q
+    .split(/[\s,?.!।]+/)
+    .filter((t) => t.length >= 2 && !MOCK_STOPWORDS.has(t));
+  const filteredCandidates = POLICY_CHUNKS.filter(
     (c) => !params.docType || params.docType === "all" || c.doc_type === params.docType
   );
 
-  const scored = candidates
-    .map((chunk) => {
-      let hits = 0;
-      for (const kw of chunk.keywords) {
-        if (q.includes(kw.toLowerCase())) {
-          hits += 2;
-        } else if (tokens.some((tok) => kw.toLowerCase().includes(tok) || tok.includes(kw.toLowerCase()))) {
-          hits += 1;
-        }
-      }
-      const textLower = `${chunk.title} ${chunk.section} ${chunk.excerpt}`.toLowerCase();
-      for (const tok of tokens) {
-        if (textLower.includes(tok)) hits += 0.5;
-      }
-      const score = Math.min(0.98, hits > 0 ? 0.35 + hits * 0.09 : 0);
-      return { chunk, score, hits };
-    })
-    .filter((entry) => entry.hits > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, topK);
+  let scored = scoreMockChunks(q, tokens, filteredCandidates, topK);
+  if (scored.length === 0 && params.docType && params.docType !== "all") {
+    scored = scoreMockChunks(q, tokens, POLICY_CHUNKS, topK);
+  }
 
   if (scored.length === 0) {
     return {
