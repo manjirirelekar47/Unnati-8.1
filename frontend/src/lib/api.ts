@@ -1100,6 +1100,31 @@ export const apiClient = {
     });
   },
 
+  translateTexts: async (
+    texts: string[],
+    targetLocale: "en" | "mr" | "hi"
+  ): Promise<Record<string, string>> => {
+    if (isMockModeEnabled() || targetLocale === "en" || texts.length === 0) {
+      return Object.fromEntries(texts.map((t) => [t, t]));
+    }
+    try {
+      const res = await apiRequest<{ translations: Record<string, string> }>(
+        "/api/translate",
+        {
+          method: "POST",
+          body: {
+            texts,
+            target_locale: targetLocale,
+          },
+          timeoutMs: 8000,
+        }
+      );
+      return res?.translations ?? {};
+    } catch {
+      return {};
+    }
+  },
+
   createAuthSession: async (input: {
     role: string;
     memberId?: string;

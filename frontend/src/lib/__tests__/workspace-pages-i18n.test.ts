@@ -1,11 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { getAgentsPageCopy, presentAgentEvent } from "../agent-events-i18n";
+import {
+  clearDynamicTranslationCache,
+  resolveStaticTranslation,
+  translateTextsWithCache,
+} from "../dynamic-translate";
 import type { Locale } from "../i18n";
 import { MOCK_AGENT_EVENTS, MOCK_PAYOUTS, MOCK_PROPOSALS } from "../mock-data";
 import { buildWhatsAppSummaryText } from "../share-slip";
 import {
   extractCostBreakdownPills,
+  localizeBlockReason,
+  localizeBuyerName,
   localizeCategoryLabel,
+  localizeOrderTitle,
   localizePayoutExplanation,
   localizeProposalContent,
   localizeUnitLabel,
@@ -170,5 +178,88 @@ describe("Multilingual completeness across Orders, Proposals, Payouts & Agents",
       expect(agentsCopy.showTechnicalDetails.length).toBeGreaterThan(0);
       expect(agentsCopy.hideTechnicalDetails.length).toBeGreaterThan(0);
     }
+  });
+
+  it("translates seeded order titles, buyers, checklists, and dynamic readiness blocker counts", () => {
+    expect(localizeOrderTitle("Hand-Painted Terracotta Planters", "mr")).toBe(
+      "हाताने रंगवलेल्या टेराकोटा कुंड्या"
+    );
+    expect(localizeOrderTitle("Mango Pickle Jars & Spice Blends", "hi")).toBe(
+      "आम अचार जार और मसाले"
+    );
+    expect(localizeBuyerName("Kala Gram Craft Collective", "mr")).toBe(
+      "कला ग्राम हस्तकला समूह"
+    );
+    expect(localizeBuyerName("District Craft Emporium", "hi")).toBe(
+      "जिला हस्तशिल्प एम्पोरियम"
+    );
+
+    const mrShort = localizeBlockReason(
+      "Accepted quantity (0/90) is short of target",
+      "mr"
+    );
+    const hiShort = localizeBlockReason(
+      "Accepted quantity (90/120) is short of target",
+      "hi"
+    );
+    expect(mrShort).toContain("0/90");
+    expect(HAS_DEVANAGARI.test(mrShort)).toBe(true);
+    expect(hiShort).toContain("90/120");
+    expect(HAS_DEVANAGARI.test(hiShort)).toBe(true);
+
+    expect(
+      HAS_DEVANAGARI.test(
+        localizeBlockReason("Awaiting SHG member quorum approval", "mr")
+      )
+    ).toBe(true);
+    expect(
+      HAS_DEVANAGARI.test(
+        localizeBlockReason("6 units awaiting rework re-inspection", "hi")
+      )
+    ).toBe(true);
+  });
+
+  it("caches dynamic user-entered order/buyer translations and avoids repeat API calls", async () => {
+    clearDynamicTranslationCache();
+
+    expect(resolveStaticTranslation("Handloom Cotton Tote Sets", "mr")).toBe(
+      "हातमाग कॉटन टोट बॅग सेट्स"
+    );
+    expect(resolveStaticTranslation("Sunita Spices & Condiments", "mr")).toBeNull();
+
+    const calls: string[][] = [];
+    const requester = async (items: string[]) => {
+      calls.push(items);
+      return {
+        "Sunita Spices & Condiments": "सुनीता स्पाइसेस अँड कॉन्डिमंट्स",
+        "Turmeric Gift Boxes": "हळदीचे भेट बॉक्स",
+      };
+    };
+
+    const first = await translateTextsWithCache(
+      [
+        "Handloom Cotton Tote Sets",
+        "Sunita Spices & Condiments",
+        "Turmeric Gift Boxes",
+      ],
+      "mr",
+      requester
+    );
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toEqual([
+      "Sunita Spices & Condiments",
+      "Turmeric Gift Boxes",
+    ]);
+    expect(first["Handloom Cotton Tote Sets"]).toBe("हातमाग कॉटन टोट बॅग सेट्स");
+    expect(first["Sunita Spices & Condiments"]).toBe("सुनीता स्पाइसेस अँड कॉन्डिमंट्स");
+
+    const second = await translateTextsWithCache(
+      ["Sunita Spices & Condiments", "Turmeric Gift Boxes"],
+      "mr",
+      requester
+    );
+    expect(calls).toHaveLength(1);
+    expect(second["Turmeric Gift Boxes"]).toBe("हळदीचे भेट बॉक्स");
   });
 });

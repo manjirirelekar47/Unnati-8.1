@@ -36,11 +36,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  apiClient,
-  isMockModeEnabled,
-  isOfflineOrTransientError,
-} from "@/lib/api";
+import { apiClient, isMockModeEnabled, isOfflineOrTransientError } from "@/lib/api";
+import { useTranslatedTextLookup } from "@/lib/dynamic-translate";
 import {
   buildEvidenceReadbackSentence,
   compressImageOnCanvas,
@@ -406,6 +403,16 @@ export default function EvidencePage() {
     () => orders.find((o) => o.id === selectedOrderId) ?? orders[0],
     [orders, selectedOrderId]
   );
+
+  const dynamicEvidenceTexts = useMemo(
+    () => [
+      ...orders.map((o) => o.title),
+      ...savedProofs.map((p) => p.orderTitle),
+      ...SEEDED_PROOF_GALLERY.map((s) => s.orderTitle),
+    ],
+    [orders, savedProofs]
+  );
+  const tx = useTranslatedTextLookup(dynamicEvidenceTexts, locale);
 
   const selectedReadiness = useMemo(() => {
     if (!selectedOrder) return { accepted: 0, ordered: 0 };
@@ -826,12 +833,13 @@ export default function EvidencePage() {
                     className="h-11 w-full rounded-xl border-border-warm bg-canvas-peach/50 px-3.5 text-sm font-semibold text-ink-plum"
                   >
                     <SelectValue>
-                      {selectedOrder?.title ??
-                        (locale === "mr"
-                          ? "ऑर्डर निवडा"
-                          : locale === "hi"
-                          ? "ऑर्डर चुनें"
-                          : "Select Order")}
+                      {selectedOrder?.title
+                        ? tx(selectedOrder.title)
+                        : locale === "mr"
+                        ? "ऑर्डर निवडा"
+                        : locale === "hi"
+                        ? "ऑर्डर चुनें"
+                        : "Select Order"}
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent className="border-border-warm bg-surface-ivory">
@@ -841,7 +849,7 @@ export default function EvidencePage() {
                         value={ord.id}
                         className="min-h-10"
                       >
-                        {ord.code} — {ord.title}
+                        {ord.code} — {tx(ord.title)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -1058,7 +1066,7 @@ export default function EvidencePage() {
                       </div>
                       <div className="min-w-0 space-y-0.5">
                         <p className="truncate font-bold text-ink-plum">
-                          {copy.proofTypes[item.proofType]} • {item.orderTitle}
+                          {copy.proofTypes[item.proofType]} • {tx(item.orderTitle)}
                         </p>
                         <p className="truncate text-ink-body">{item.caption}</p>
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
@@ -1119,7 +1127,7 @@ export default function EvidencePage() {
                       </div>
                       <div className="min-w-0 space-y-0.5">
                         <p className="truncate font-semibold text-ink-plum">
-                          {copy.proofTypes[seed.proofType]} • {seed.orderTitle}
+                          {copy.proofTypes[seed.proofType]} • {tx(seed.orderTitle)}
                         </p>
                         <p className="truncate text-muted-foreground">
                           {seed.caption}

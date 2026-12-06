@@ -40,11 +40,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import {
-  apiClient,
-  isMockModeEnabled,
-  isOfflineOrTransientError,
-} from "@/lib/api";
+import { apiClient, isMockModeEnabled, isOfflineOrTransientError } from "@/lib/api";
+import { useTranslatedTextLookup } from "@/lib/dynamic-translate";
 import { type Locale, useI18n } from "@/lib/i18n";
 import { MOCK_ORDERS, MOCK_READINESS } from "@/lib/mock-data";
 import { buildIdempotencyKey, enqueueOfflineItem } from "@/lib/offline-queue";
@@ -52,7 +49,6 @@ import {
   buildQualityVerdictReadback,
   DEFECT_CATEGORY_TAGS,
   evaluateQualityGate,
-  localizeChecklistItemLabel,
   QUALITY_COPY,
   type CheckpointStage,
   type DefectSeverity,
@@ -151,6 +147,15 @@ export default function QualityPage() {
 
   const [orders, setOrders] = useState<Order[]>(MOCK_ORDERS);
   const [selectedOrderId, setSelectedOrderId] = useState<string>(MOCK_ORDERS[0].id);
+  const dynamicQualityTexts = useMemo(
+    () =>
+      orders.flatMap((ord) => [
+        ord.title,
+        ...ord.items.flatMap((it) => it.qualityChecklist.map((c) => c.label)),
+      ]),
+    [orders]
+  );
+  const tx = useTranslatedTextLookup(dynamicQualityTexts, locale);
   const [readinessByOrder, setReadinessByOrder] = useState<Record<string, OrderReadiness>>(
     MOCK_READINESS
   );
@@ -734,18 +739,19 @@ export default function QualityPage() {
                 className="h-11 w-full rounded-xl border-border-warm bg-canvas-peach/50 px-3.5 text-sm font-semibold text-ink-plum"
               >
                 <SelectValue>
-                  {selectedOrder?.title ??
-                    (locale === "mr"
-                      ? "ऑर्डर निवडा"
-                      : locale === "hi"
-                      ? "ऑर्डर चुनें"
-                      : "Select Order")}
+                  {selectedOrder?.title
+                    ? tx(selectedOrder.title)
+                    : locale === "mr"
+                    ? "ऑर्डर निवडा"
+                    : locale === "hi"
+                    ? "ऑर्डर चुनें"
+                    : "Select Order"}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent className="border-border-warm bg-surface-ivory">
                 {orders.map((ord) => (
                   <SelectItem key={ord.id} value={ord.id} className="min-h-10">
-                    {ord.code} — {ord.title}
+                    {ord.code} — {tx(ord.title)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -834,7 +840,7 @@ export default function QualityPage() {
                         </Badge>
                       </div>
                       <p className="text-sm font-semibold text-ink-plum">
-                        {localizeChecklistItemLabel(item.label, locale)}
+                        {tx(item.label)}
                       </p>
                     </div>
 

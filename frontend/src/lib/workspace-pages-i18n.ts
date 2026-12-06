@@ -38,6 +38,118 @@ const UNIT_TRANSLATIONS: Record<string, Record<Locale, string>> = {
   "jars & kg": { en: "jars & kg", mr: "बरण्या व किलो", hi: "जार और किलो" },
 };
 
+const ORDER_TITLE_TRANSLATIONS: Record<string, Record<Exclude<Locale, "en">, string>> = {
+  "handloom cotton tote sets": {
+    mr: "हातमाग कॉटन टोट बॅग सेट्स",
+    hi: "हैंडलूम कॉटन टोट बैग सेट",
+  },
+  "hand-printed cotton tote sets": {
+    mr: "हाताने छपाई केलेले कॉटन टोट सेट्स",
+    hi: "हाथ से छपे कॉटन टोट सेट",
+  },
+  "cotton tote sets": {
+    mr: "कॉटन टोट बॅग सेट्स",
+    hi: "कॉटन टोट बैग सेट",
+  },
+  "cotton tote bags": {
+    mr: "कॉटन टोट बॅग्स",
+    hi: "कॉटन टोट बैग्स",
+  },
+  "mango pickle jars & spice blends": {
+    mr: "आंबा लोणचे बरण्या व मसाले",
+    hi: "आम अचार जार और मसाले",
+  },
+  "mango pickle & roasted masala jars": {
+    mr: "आंबा लोणचे व भाजलेला मसाला बरण्या",
+    hi: "आम अचार और भुना मसाला जार",
+  },
+  "500g mango pickle glass jars": {
+    mr: "५०० ग्रॅम आंबा लोणचे काचेच्या बरण्या",
+    hi: "500 ग्राम आम अचार कांच के जार",
+  },
+  "hand-painted terracotta planters": {
+    mr: "हाताने रंगवलेल्या टेराकोटा कुंड्या",
+    hi: "हाथ से रंगे टेराकोटा गमले",
+  },
+  "hand-painted terracotta festival planters": {
+    mr: "हाताने रंगवलेल्या सणासुदीच्या टेराकोटा कुंड्या",
+    hi: "हाथ से रंगे उत्सव टेराकोटा गमले",
+  },
+  "roasted millet snack packs": {
+    mr: "भाजलेली बाजरी स्नॅक पॅकेट्स",
+    hi: "भुने बाजरा स्नैक पैक",
+  },
+  "millet snack packs": {
+    mr: "बाजरी स्नॅक पॅकेट्स",
+    hi: "बाजरा स्नैक पैक",
+  },
+  "new shg bulk order": {
+    mr: "नवीन बचत गट मोठी ऑर्डर",
+    hi: "नया समूह थोक ऑर्डर",
+  },
+  "shg order": {
+    mr: "बचत गट ऑर्डर",
+    hi: "समूह ऑर्डर",
+  },
+};
+
+const BUYER_NAME_TRANSLATIONS: Record<string, Record<Exclude<Locale, "en">, string>> = {
+  "district craft emporium": {
+    mr: "जिल्हा हस्तकला एम्पोरियम",
+    hi: "जिला हस्तशिल्प एम्पोरियम",
+  },
+  "sahyadri agro co-op": {
+    mr: "सह्याद्री ॲग्रो को-ऑप",
+    hi: "सह्याद्री एग्रो को-ऑप",
+  },
+  "kala gram craft collective": {
+    mr: "कला ग्राम हस्तकला समूह",
+    hi: "कला ग्राम शिल्प समूह",
+  },
+  "regional nutrition program": {
+    mr: "प्रादेशिक पोषण प्रकल्प",
+    hi: "क्षेत्रीय पोषण कार्यक्रम",
+  },
+  "sahyadri eco retail": {
+    mr: "सह्याद्री इको रिटेल",
+    hi: "सह्याद्री इको रिटेल",
+  },
+  "sahyadri retail": {
+    mr: "सह्याद्री रिटेल",
+    hi: "सह्याद्री रिटेल",
+  },
+  "janseva co-op store": {
+    mr: "जनसेवा सहकारी भांडार",
+    hi: "जनसेवा सहकारी भंडार",
+  },
+};
+
+export function findStaticOrderTitleTranslation(
+  raw: string,
+  locale: Locale
+): string | null {
+  if (locale === "en") return raw;
+  const key = raw.trim().toLowerCase();
+  return ORDER_TITLE_TRANSLATIONS[key]?.[locale] ?? null;
+}
+
+export function localizeOrderTitle(raw: string, locale: Locale): string {
+  return findStaticOrderTitleTranslation(raw, locale) ?? raw;
+}
+
+export function findStaticBuyerNameTranslation(
+  raw: string,
+  locale: Locale
+): string | null {
+  if (locale === "en") return raw;
+  const key = raw.trim().toLowerCase();
+  return BUYER_NAME_TRANSLATIONS[key]?.[locale] ?? null;
+}
+
+export function localizeBuyerName(raw: string, locale: Locale): string {
+  return findStaticBuyerNameTranslation(raw, locale) ?? raw;
+}
+
 export function localizeCategoryLabel(raw: string, locale: Locale): string {
   const key = raw.trim().toLowerCase();
   return CATEGORY_TRANSLATIONS[key]?.[locale] ?? raw;
@@ -48,9 +160,35 @@ export function localizeUnitLabel(raw: string, locale: Locale): string {
   return UNIT_TRANSLATIONS[key]?.[locale] ?? raw;
 }
 
-export function localizeBlockReason(reason: string, locale: Locale): string {
+export function findStaticBlockReasonTranslation(
+  reason: string,
+  locale: Locale
+): string | null {
   if (locale === "en") return reason;
   const trimmed = reason.trim();
+  if (/^awaiting shg member quorum approval\.?$/i.test(trimmed)) {
+    return locale === "mr"
+      ? "बचत गट सदस्यांच्या बहुमत मंजुरीची प्रतीक्षा आहे."
+      : "स्वयं सहायता समूह सदस्यों की बहुमत मंजूरी की प्रतीक्षा है।";
+  }
+  const shortMatch = trimmed.match(
+    /^accepted quantity\s*\((\d+)\s*\/\s*(\d+)\)\s*is short of target\.?$/i
+  );
+  if (shortMatch) {
+    const [, done, total] = shortMatch;
+    return locale === "mr"
+      ? `मंजूर नग (${done}/${total}) उद्दिष्टापेक्षा कमी आहेत.`
+      : `स्वीकृत मात्रा (${done}/${total}) लक्ष्य से कम है।`;
+  }
+  const reworkInspectMatch = trimmed.match(
+    /^(\d+)\s+units awaiting rework re-inspection\.?$/i
+  );
+  if (reworkInspectMatch) {
+    const count = reworkInspectMatch[1];
+    return locale === "mr"
+      ? `${count} नग दुरुस्तीनंतर पुन्हा तपासणीसाठी प्रतीक्षेत आहेत.`
+      : `${count} इकाइयां सुधार के बाद पुनः जांच की प्रतीक्षा में हैं।`;
+  }
   const packMatch = trimmed.match(/^(\d+)\s+units still to be packed and logged\.?$/i);
   if (packMatch) {
     const count = packMatch[1];
@@ -70,7 +208,11 @@ export function localizeBlockReason(reason: string, locale: Locale): string {
       ? "काम सुरू करण्यासाठी गटाच्या मंजुरीची प्रतीक्षा आहे."
       : "काम शुरू करने के लिए समूह की मंजूरी की प्रतीक्षा है।";
   }
-  return reason;
+  return null;
+}
+
+export function localizeBlockReason(reason: string, locale: Locale): string {
+  return findStaticBlockReasonTranslation(reason, locale) ?? reason;
 }
 
 export function localizePayoutExplanation(
@@ -387,6 +529,7 @@ export function localizeProposalContent(proposal: Proposal, locale: Locale): Pro
   if (match) {
     return {
       ...proposal,
+      orderName: localizeOrderTitle(proposal.orderName, locale),
       title: match.title,
       summary: formatInrAmountsInText(match.summary),
       plainExplanation: formatInrAmountsInText(match.plainExplanation),
@@ -434,6 +577,7 @@ export function localizeProposalContent(proposal: Proposal, locale: Locale): Pro
 
   return {
     ...proposal,
+    orderName: localizeOrderTitle(proposal.orderName, locale),
     title: cleanProposalTitle(proposal.title),
     summary: formatInrAmountsInText(proposal.summary),
     plainExplanation,

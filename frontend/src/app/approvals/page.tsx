@@ -48,6 +48,7 @@ import {
 } from "@/lib/approvals-quorum";
 import { formatInrAmount, formatShortDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { localizeOrderTitle } from "@/lib/workspace-pages-i18n";
 import { MOCK_PROPOSALS } from "@/lib/mock-data";
 import { readMockProposalDecisions } from "@/lib/mock-store";
 import { buildIdempotencyKey, enqueueOfflineItem } from "@/lib/offline-queue";
@@ -679,7 +680,7 @@ export default function ApprovalsPage() {
                   {proposal.title}
                 </p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  {proposal.orderName} •{" "}
+                  {localizeOrderTitle(proposal.orderName, locale)} •{" "}
                   {locale === "mr"
                     ? `मुदत ${formatShortDate(proposal.expiresAt, locale)}`
                     : locale === "hi"

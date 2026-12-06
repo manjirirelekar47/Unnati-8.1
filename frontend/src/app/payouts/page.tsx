@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -33,6 +33,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { apiClient, isMockModeEnabled } from "@/lib/api";
+import { useTranslatedTextLookup } from "@/lib/dynamic-translate";
 import { formatInrAmount, formatTimeAgoOrClock } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useRole } from "@/lib/role-context";
@@ -63,6 +64,8 @@ export default function PayoutsPage() {
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [selectedOrderId, setSelectedOrderId] = useState<string>("");
+  const orderTitleTexts = useMemo(() => orders.map((o) => o.title), [orders]);
+  const tx = useTranslatedTextLookup(orderTitleTexts, locale);
   const [summary, setSummary] = useState<OrderPayoutSummary | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -349,14 +352,14 @@ export default function PayoutsPage() {
               >
                 <SelectValue placeholder={copy.chooseOrderPlaceholder}>
                   {selectedOrderRecord
-                    ? `${selectedOrderRecord.code} — ${selectedOrderRecord.title}`
+                    ? `${selectedOrderRecord.code} — ${tx(selectedOrderRecord.title)}`
                     : copy.chooseOrderPlaceholder}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent className="border-border-warm bg-surface-ivory">
                 {orders.map((order) => (
                   <SelectItem key={order.id} value={order.id}>
-                    {order.code} — {order.title}
+                    {order.code} — {tx(order.title)}
                   </SelectItem>
                 ))}
               </SelectContent>

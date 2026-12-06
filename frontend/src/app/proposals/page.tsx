@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { apiClient } from "@/lib/api";
+import { useTranslatedTextLookup } from "@/lib/dynamic-translate";
 import { formatInrAmount, formatShortDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useRole } from "@/lib/role-context";
@@ -51,6 +52,11 @@ export default function ProposalsPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const proposalOrderTexts = useMemo(
+    () => proposals.map((p) => p.orderName),
+    [proposals]
+  );
+  const tx = useTranslatedTextLookup(proposalOrderTexts, locale);
 
   const loadProposals = useCallback(async () => {
     setLoading(true);
@@ -237,7 +243,7 @@ export default function ProposalsPage() {
                       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                         <span>{localizeCategoryLabel(proposal.categoryLabel, locale)}</span>
                         <span>·</span>
-                        <span>{proposal.orderName}</span>
+                        <span>{tx(proposal.orderName)}</span>
                         {proposal.quantity && proposal.unitLabel && (
                           <>
                             <span>·</span>
