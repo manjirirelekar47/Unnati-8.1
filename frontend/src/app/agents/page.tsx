@@ -54,6 +54,11 @@ export default function AgentsActivityPage() {
     kind: "success" | "error";
     text: string;
   } | null>(null);
+  const [expandedTechIds, setExpandedTechIds] = useState<Record<string, boolean>>({});
+
+  const toggleTechnicalDetails = useCallback((eventId: string) => {
+    setExpandedTechIds((prev) => ({ ...prev, [eventId]: !prev[eventId] }));
+  }, []);
 
   const loadInitialEvents = useCallback(async () => {
     setLoading(true);
@@ -360,6 +365,7 @@ export default function AgentsActivityPage() {
           {visibleEvents.map(({ event, presented }) => {
             const statusLabel = copy.statuses[event.status] ?? event.status;
             const badgeClass = STATUS_BADGE_CLASSES[event.status];
+            const isTechOpen = Boolean(expandedTechIds[event.id]);
             return (
               <Card key={event.id} className="bg-surface-ivory shadow-none">
                 <CardContent className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
@@ -387,25 +393,44 @@ export default function AgentsActivityPage() {
                       {presented.explanation}
                     </p>
 
-                    <details className="group pt-1 text-xs text-muted-foreground">
-                      <summary className="inline-flex cursor-pointer list-none items-center gap-1 font-medium text-ink-body hover:text-ink-plum focus-visible:outline-none">
-                        <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" />
-                        <span>{copy.technicalDetails}</span>
-                      </summary>
-                      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 rounded-xl bg-canvas-peach/50 px-3 py-2 font-mono text-[11px] text-ink-body">
-                        <span>agent: {presented.rawAgent}</span>
-                        <span>event: {presented.rawEventType}</span>
-                        {presented.rawToolName && (
-                          <span>tool: {presented.rawToolName}</span>
-                        )}
-                        {presented.rawToolStatus && (
-                          <span>tool_status: {presented.rawToolStatus}</span>
-                        )}
-                        {presented.rawRunId && (
-                          <span>run: {presented.rawRunId.slice(0, 8)}</span>
-                        )}
-                      </div>
-                    </details>
+                    <div className="pt-1 text-xs text-muted-foreground">
+                      <button
+                        type="button"
+                        aria-expanded={isTechOpen}
+                        onClick={() => toggleTechnicalDetails(event.id)}
+                        data-testid="toggle-technical-details"
+                        className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-md font-medium text-ink-body hover:text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
+                      >
+                        <ChevronDown
+                          className={`size-3.5 transition-transform ${
+                            isTechOpen ? "rotate-180" : ""
+                          }`}
+                        />
+                        <span>
+                          {isTechOpen
+                            ? copy.hideTechnicalDetails
+                            : copy.showTechnicalDetails}
+                        </span>
+                      </button>
+                      {isTechOpen && (
+                        <div
+                          data-testid="technical-details-panel"
+                          className="mt-2 flex flex-wrap gap-x-4 gap-y-1 rounded-xl bg-canvas-peach/50 px-3 py-2 font-mono text-[11px] text-ink-body"
+                        >
+                          <span>agent: {presented.rawAgent}</span>
+                          <span>event: {presented.rawEventType}</span>
+                          {presented.rawToolName && (
+                            <span>tool: {presented.rawToolName}</span>
+                          )}
+                          {presented.rawToolStatus && (
+                            <span>tool_status: {presented.rawToolStatus}</span>
+                          )}
+                          {presented.rawRunId && (
+                            <span>run: {presented.rawRunId.slice(0, 8)}</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
 
                   <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end">
