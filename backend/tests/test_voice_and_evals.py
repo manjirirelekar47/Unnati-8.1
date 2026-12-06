@@ -159,3 +159,80 @@ def test_evals_dataset_and_runner(tmp_path: Path) -> None:
     assert loaded["summary"]["total"] == 30
     assert loaded["summary"]["exact_match_accuracy"] == 1.0
     assert set(loaded["by_language"].keys()) == {"en", "hi", "mr"}
+
+
+def test_voice_runs_live_gemini_even_when_mock_mode_is_true() -> None:
+    used_models: list[str] = []
+
+    class _LiveGeminiFakeClient:
+        def __init__(self, model_name: str) -> None:
+            self.model_name = model_name
+
+        def invoke(self, _messages: object) -> object:
+            if self.model_name == "gemini-3.5-transcribe":
+                return type("Resp", (), {"content": "आज मी २० पणत्या रंगवल्या"})()
+            payload = {
+                "task_name": "diya_painting",
+                "quantity_done": 20,
+                "unit": "pieces",
+                "notes": "Hand-painted clay diyas",
+                "needs_clarification": False,
+            }
+            return type("Resp", (), {"content": json.dumps(payload)})()
+
+    def _factory(model_name: str, _temp: float, _max_tokens: int | None) -> _LiveGeminiFakeClient:
+        used_models.append(model_name)
+        return _LiveGeminiFakeClient(model_name)
+
+    gateway = LLMGateway(
+        config=LLMConfig(google_api_key="live-key", mock_mode=True),
+        primary_client_factory=_factory,
+    )
+
+    res = process_voice_intake(
+        audio_bytes=b"RIFF....live-audio-bytes",
+        mime_type="audio/webm",
+        language="mr",
+        gateway=gateway,
+    )
+    assert "gemini-3.5-transcribe" in used_models
+    assert "gemini-3.8-flash" in used_models
+    assert res.transcript == "आज मी २० पणत्या रंगवल्या"
+    assert res.task_name == "diya_painting"
+    assert res.quantity_done == 20
+    assert res.unit == "pieces"
+    assert res.notes == "Hand-painted clay diyas"
+    assert res.source == "gemini_live"
+    assert res.needs_clarification is False
+
+
+def test_voice_falls_back_to_deterministic_parser_on_gemini_error() -> None:
+    class _FailingClient:
+        def invoke(self, _messages: object) -> object:
+            raise RuntimeError("503 Gemini Service Unavailable")
+
+    gateway = LLMGateway(
+        config=LLMConfig(google_api_key="live-key", mock_mode=True),
+        primary_client_factory=lambda *_args: _FailingClient(),
+    )
+
+    audio_res = process_voice_intake(
+        audio_bytes=b"RIFF....audio-bytes",
+        mime_type="audio/wav",
+        language="en",
+        gateway=gateway,
+    )
+    assert audio_res.source_type == "audio"
+    assert audio_res.source == "deterministic_fallback"
+    assert audio_res.task_name != "unknown"
+    assert isinstance(audio_res.quantity_done, int) and audio_res.quantity_done > 0
+
+    text_res = process_voice_intake(
+        transcript="Packed 18 pickle jars today",
+        language="en",
+        gateway=gateway,
+    )
+    assert text_res.source == "deterministic_fallback"
+    assert text_res.task_name == "pickle_packaging"
+    assert text_res.quantity_done == 18
+    assert text_res.unit == "jars"
