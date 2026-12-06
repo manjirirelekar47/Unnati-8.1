@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import {
   AlertCircle,
@@ -8,9 +8,7 @@ import {
   Award,
   Camera,
   CheckCircle2,
-  FileCheck2,
   ImagePlus,
-  Languages,
   RefreshCw,
   Send,
   Sparkles,
@@ -21,7 +19,6 @@ import {
 } from "lucide-react";
 import { AsymmetricPhotoFrame } from "@/components/design-system/AsymmetricPhotoFrame";
 import { EditorialCard } from "@/components/design-system/EditorialCard";
-import { ProgressMetric } from "@/components/design-system/ProgressMetric";
 import { OfflineQueueBanner } from "@/components/offline/OfflineQueueBanner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -39,7 +36,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
 import {
   apiClient,
   isMockModeEnabled,
@@ -50,13 +46,10 @@ import {
   compressImageOnCanvas,
   createDemoCompressedPhoto,
   EVIDENCE_COPY,
-  VOICE_EVAL_REPORT_SNAPSHOT,
   type CompressedPhotoResult,
   type EvidenceProofCategory,
-  type VoiceEvalReportSnapshot,
 } from "@/lib/evidence-scorecard";
 import { type Locale, useI18n } from "@/lib/i18n";
-import { localizeTaskName, localizeUnitName } from "@/lib/work-log-voice";
 import { MOCK_ORDERS, MOCK_READINESS } from "@/lib/mock-data";
 import { buildIdempotencyKey, enqueueOfflineItem } from "@/lib/offline-queue";
 import { useRole } from "@/lib/role-context";
@@ -160,9 +153,6 @@ export default function EvidencePage() {
   const [compressedPhoto, setCompressedPhoto] =
     useState<CompressedPhotoResult | null>(null);
   const [savedProofs, setSavedProofs] = useState<SavedEvidenceItem[]>([]);
-  const [report, setReport] = useState<VoiceEvalReportSnapshot>(
-    VOICE_EVAL_REPORT_SNAPSHOT
-  );
 
   const [simulatedOffline, setSimulatedOffline] = useState<boolean>(false);
   const [browserOnline, setBrowserOnline] = useState<boolean>(true);
@@ -201,28 +191,6 @@ export default function EvidencePage() {
     };
   }, []);
 
-  const mergeBackendEvidence = useCallback(
-    (payload: Record<string, unknown>) => {
-      const voiceSummary = payload.voiceLlmEval as
-        | Partial<VoiceEvalReportSnapshot["summary"]>
-        | undefined;
-      if (
-        voiceSummary &&
-        typeof voiceSummary.total === "number" &&
-        voiceSummary.total > 0
-      ) {
-        setReport((prev) => ({
-          ...prev,
-          summary: {
-            ...prev.summary,
-            ...voiceSummary,
-          },
-        }));
-      }
-    },
-    []
-  );
-
   useEffect(() => {
     let active = true;
     Promise.all([
@@ -240,7 +208,6 @@ export default function EvidencePage() {
           );
         }
         if (evidencePayload) {
-          mergeBackendEvidence(evidencePayload);
           const backendProofs = Array.isArray(evidencePayload.proofs)
             ? (evidencePayload.proofs as Array<{
                 id: string;
@@ -313,7 +280,7 @@ export default function EvidencePage() {
     return () => {
       active = false;
     };
-  }, [locale, mergeBackendEvidence, reloadNonce, role]);
+  }, [locale, reloadNonce, role]);
 
   useEffect(() => {
     if (!selectedOrderId) return;
@@ -339,15 +306,12 @@ export default function EvidencePage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const [evidencePayload, fetchedOrders] = await Promise.all([
+      const [, fetchedOrders] = await Promise.all([
         apiClient.getEvidence({ role, locale }),
         apiClient.listOrders({ role, locale }),
       ]);
       if (!isMockModeEnabled() || fetchedOrders.length > 0) {
         setOrders(fetchedOrders);
-      }
-      if (evidencePayload) {
-        mergeBackendEvidence(evidencePayload);
       }
       if (selectedOrderId) {
         const orderReadiness = await apiClient
@@ -414,12 +378,10 @@ export default function EvidencePage() {
         acceptedQty: selectedReadiness.accepted,
         orderedQty: selectedReadiness.ordered,
         proofCount: totalProofCount,
-        report,
         locale,
       }),
     [
       locale,
-      report,
       selectedOrder?.title,
       selectedReadiness.accepted,
       selectedReadiness.ordered,
@@ -763,7 +725,7 @@ export default function EvidencePage() {
         </CardContent>
       </Card>
 
-      {/* Main Two-Column Grid: Left Uploader, Right Evals Scorecard */}
+      {/* Main Two-Column Grid: Left Photo Uploader, Right Saved Proofs */}
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Left: Client-Compressed Photo Evidence Uploader */}
         <div className="space-y-5 lg:col-span-6">
@@ -986,8 +948,10 @@ export default function EvidencePage() {
               )}
             </CardContent>
           </Card>
+        </div>
 
-          {/* Saved Batch & Dispatch Proofs List */}
+        {/* Right: Saved Batch & Dispatch Proofs List */}
+        <div className="space-y-5 lg:col-span-6">
           <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
             <CardHeader>
               <CardTitle className="text-base font-bold text-ink-plum">
@@ -1055,171 +1019,6 @@ export default function EvidencePage() {
                   </Badge>
                 </div>
               ))}
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Right: Live Voice & Extraction Evaluation Scorecard */}
-        <div className="space-y-5 lg:col-span-6">
-          <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
-            <CardHeader>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <CardTitle className="flex items-center gap-2 text-lg font-bold text-ink-plum">
-                  <FileCheck2 className="size-5 text-accent-terracotta" />
-                  <span>{copy.scorecardTitle}</span>
-                </CardTitle>
-                <Badge className="rounded-full bg-[#244D32] px-3 py-1 text-xs font-semibold text-white">
-                  {report.summary.exact_matches}/{report.summary.total}{" "}
-                  {locale === "mr" ? "अचूक" : locale === "hi" ? "सटीक" : "Exact"}
-                </Badge>
-              </div>
-              <CardDescription className="text-xs text-ink-body">
-                {copy.scorecardSubtitle}
-              </CardDescription>
-            </CardHeader>
-
-            <CardContent className="space-y-5">
-              {/* Headline KPI Tiles */}
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div className="rounded-xl border border-[#BDD3B9] bg-[#E6EFE4]/70 p-3">
-                  <p className="text-[11px] font-semibold text-[#244D32]">
-                    {copy.taskAccuracyLabel}
-                  </p>
-                  <p
-                    data-testid="eval-task-accuracy"
-                    className="mt-1 text-2xl font-bold tabular-nums text-[#244D32]"
-                  >
-                    {Math.round(report.summary.task_accuracy * 100)}%
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-[#BDD3B9] bg-[#E6EFE4]/70 p-3">
-                  <p className="text-[11px] font-semibold text-[#244D32]">
-                    {copy.quantityAccuracyLabel}
-                  </p>
-                  <p
-                    data-testid="eval-quantity-accuracy"
-                    className="mt-1 text-2xl font-bold tabular-nums text-[#244D32]"
-                  >
-                    {Math.round(report.summary.quantity_accuracy * 100)}%
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-border-warm bg-canvas-peach/65 p-3">
-                  <p className="text-[11px] font-semibold text-ink-plum">
-                    {copy.exactMatchLabel}
-                  </p>
-                  <p
-                    data-testid="eval-exact-accuracy"
-                    className="mt-1 text-2xl font-bold tabular-nums text-ink-plum"
-                  >
-                    {Math.round(report.summary.exact_match_accuracy * 100)}%
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-border-warm bg-canvas-peach/65 p-3">
-                  <p className="text-[11px] font-semibold text-ink-plum">
-                    {copy.backendTestsLabel}
-                  </p>
-                  <p
-                    data-testid="eval-backend-tests"
-                    className="mt-1 text-2xl font-bold tabular-nums text-ink-plum"
-                  >
-                    {report.backend_unit_tests_passed}
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <ProgressMetric
-                  label={`${copy.taskAccuracyLabel} (${report.summary.task_correct}/${report.summary.total})`}
-                  percent={report.summary.task_accuracy * 100}
-                  tone="plum"
-                />
-                <ProgressMetric
-                  label={`${copy.quantityAccuracyLabel} (${report.summary.quantity_correct}/${report.summary.total})`}
-                  percent={report.summary.quantity_accuracy * 100}
-                  tone="terra"
-                />
-              </div>
-
-              <Separator className="bg-border-warm" />
-
-              {/* Per-Language Breakdown */}
-              <div className="space-y-3">
-                <p className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-ink-plum uppercase">
-                  <Languages className="size-4 text-accent-terracotta" />
-                  <span>{copy.byLanguageTitle}</span>
-                </p>
-
-                <div className="grid gap-3 sm:grid-cols-3">
-                  {(
-                    [
-                      { code: "mr" as const, name: "मराठी (Marathi)" },
-                      { code: "hi" as const, name: "हिंदी (Hindi)" },
-                      { code: "en" as const, name: "English" },
-                    ] as const
-                  ).map((lang) => {
-                    const metrics = report.by_language[lang.code];
-                    return (
-                      <div
-                        key={lang.code}
-                        data-testid={`eval-lang-card-${lang.code}`}
-                        className="space-y-2 rounded-xl border border-border-warm bg-canvas-peach/50 p-3"
-                      >
-                        <div className="flex items-center justify-between text-xs font-bold text-ink-plum">
-                          <span>{lang.name}</span>
-                          <span className="font-mono">
-                            {metrics.exact_matches}/{metrics.total}
-                          </span>
-                        </div>
-                        <ProgressMetric
-                          label={copy.exactMatchLabel}
-                          percent={metrics.exact_match_accuracy * 100}
-                          tone={lang.code === "mr" ? "plum" : "terra"}
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <Separator className="bg-border-warm" />
-
-              {/* Sample Evaluated Phrases */}
-              <div className="space-y-2.5">
-                <p className="text-xs font-bold tracking-wide text-ink-plum uppercase">
-                  {copy.samplesTitle}
-                </p>
-                <div className="space-y-2">
-                  {report.featured_samples.map((sample) => (
-                    <div
-                      key={sample.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-warm bg-canvas-peach/35 px-3 py-2 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-semibold text-ink-plum">
-                          <span className="mr-1.5 font-mono uppercase text-accent-terracotta">
-                            [{sample.language}]
-                          </span>
-                          “{sample.transcript}”
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-muted-foreground">
-                          → {localizeTaskName(sample.predicted_task, locale)} ·{" "}
-                          {sample.predicted_quantity}{" "}
-                          {localizeUnitName(sample.predicted_unit, locale)}
-                        </p>
-                      </div>
-                      <Badge
-                        variant="outline"
-                        className="border-[#BDD3B9] bg-[#E6EFE4] text-[11px] font-semibold text-[#244D32]"
-                      >
-                        {locale === "mr" ? "पास" : locale === "hi" ? "पास" : "PASS"}
-                      </Badge>
-                    </div>
-                  ))}
-                </div>
-              </div>
             </CardContent>
           </Card>
         </div>

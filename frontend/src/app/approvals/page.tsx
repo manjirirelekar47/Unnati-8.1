@@ -135,7 +135,7 @@ export default function ApprovalsPage() {
   );
   const [demoAccounts, setDemoAccounts] = useState<DemoAccountItem[]>([]);
   const [smsHelperOpen, setSmsHelperOpen] = useState<boolean>(false);
-  const [smsInput, setSmsInput] = useState<string>("YES 1");
+  const [smsInput, setSmsInput] = useState<string>("YES");
   const [selfVotes, setSelfVotes] = useState<RecordedSelfVote[]>([]);
 
   const [simulatedOffline, setSimulatedOffline] = useState<boolean>(false);
@@ -896,7 +896,7 @@ export default function ApprovalsPage() {
                       disabled={
                         submittingVote || hasCurrentMemberVoted || quorum.isExpired
                       }
-                      onClick={() => void handleCastOwnVote("YES 1")}
+                      onClick={() => void handleCastOwnVote("YES")}
                       data-testid="decision-approve-btn"
                       className="h-12 rounded-xl bg-[#244D32] text-sm font-bold text-white hover:bg-[#1a3824] disabled:opacity-55"
                     >
@@ -909,7 +909,7 @@ export default function ApprovalsPage() {
                       disabled={
                         submittingVote || hasCurrentMemberVoted || quorum.isExpired
                       }
-                      onClick={() => void handleCastOwnVote("NO 2")}
+                      onClick={() => void handleCastOwnVote("NO")}
                       data-testid="decision-reject-btn"
                       className="h-12 rounded-xl bg-destructive text-sm font-bold text-white hover:bg-destructive/90 disabled:opacity-55"
                     >

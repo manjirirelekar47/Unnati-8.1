@@ -28,17 +28,21 @@ describe("Approvals Quorum & Single-Member Voting Helpers", () => {
     expect(leaderFallback.canonicalRole).toBe("leader");
   });
 
-  it("parses valid YES/NO replies and rejects empty or ambiguous text", () => {
-    expect(parseApprovalSmsLocally("YES 1").decision).toBe("approved");
+  it("parses valid YES/NO replies and rejects empty, combined, or ambiguous text", () => {
+    expect(parseApprovalSmsLocally("YES").decision).toBe("approved");
     expect(parseApprovalSmsLocally("  yes ").decision).toBe("approved");
     expect(parseApprovalSmsLocally("1").decision).toBe("approved");
+    expect(parseApprovalSmsLocally("  1 ").decision).toBe("approved");
 
-    expect(parseApprovalSmsLocally("NO 2").decision).toBe("rejected");
+    expect(parseApprovalSmsLocally("NO").decision).toBe("rejected");
     expect(parseApprovalSmsLocally(" no ").decision).toBe("rejected");
     expect(parseApprovalSmsLocally("2").decision).toBe("rejected");
+    expect(parseApprovalSmsLocally("  2 ").decision).toBe("rejected");
 
     expect(parseApprovalSmsLocally("").decision).toBe("invalid");
     expect(parseApprovalSmsLocally("maybe").decision).toBe("invalid");
+    expect(parseApprovalSmsLocally("YES 1").decision).toBe("invalid");
+    expect(parseApprovalSmsLocally("NO 2").decision).toBe("invalid");
     expect(parseApprovalSmsLocally("YES 2").decision).toBe("invalid");
   });
 
@@ -103,10 +107,21 @@ describe("Approvals Quorum & Single-Member Voting Helpers", () => {
     for (const locale of ["en", "mr", "hi"] as const) {
       const sentence = buildApprovalListenSentence(sampleProposal, quorum, locale);
       expect(sentence.length).toBeGreaterThan(20);
+      expect(sentence).not.toContain("YES 1");
+      expect(sentence).not.toContain("NO 2");
       expect(APPROVALS_COPY[locale].votingAsLabel.length).toBeGreaterThan(0);
       expect(APPROVALS_COPY[locale].approveButton).not.toContain("YES 1");
       expect(APPROVALS_COPY[locale].rejectButton).not.toContain("NO 2");
+      expect(APPROVALS_COPY[locale].smsHelperHint).not.toContain("YES 1");
+      expect(APPROVALS_COPY[locale].smsHelperHint).not.toContain("NO 2");
+      expect(APPROVALS_COPY[locale].smsInputPlaceholder).not.toContain("YES 1");
+      expect(APPROVALS_COPY[locale].smsInputPlaceholder).not.toContain("NO 2");
+      expect(APPROVALS_COPY[locale].yesVotesLabel).not.toContain("YES 1");
+      expect(APPROVALS_COPY[locale].noVotesLabel).not.toContain("NO 2");
     }
+    expect(APPROVALS_COPY.en.smsHelperHint).toBe(
+      "Members on basic phones can reply YES or 1 to approve, or NO or 2 to reject."
+    );
     expect(APPROVALS_COPY.en.approveButton).toBe("Approve");
     expect(APPROVALS_COPY.en.rejectButton).toBe("Reject");
     expect(APPROVALS_COPY.mr.approveButton).toBe("मंजूर करा");
