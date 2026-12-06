@@ -120,7 +120,7 @@ def test_proposals_sms_approval_and_audit() -> None:
     assert res.json()["status"] == "approved"
     assert res.json()["approvalsCount"] == 3
 
-    # 1/3 -> 2/3 stays pending until quorum; then SMS YES 1 completes 3/3
+    # 1/3 -> 2/3 stays pending until quorum; then SMS YES completes 3/3
     second = client.post(
         f"/api/proposals/{PROPOSAL_G1_PAYOUT_ID}/decision",
         json={"decision": "approved", "channel": "app"},
@@ -131,7 +131,7 @@ def test_proposals_sms_approval_and_audit() -> None:
 
     sms_res = client.post(
         "/api/approvals/sms",
-        json={"proposalId": PROPOSAL_G1_PAYOUT_ID, "smsText": "YES 1"},
+        json={"proposalId": PROPOSAL_G1_PAYOUT_ID, "smsText": "YES"},
     )
     assert sms_res.status_code == 200
     assert sms_res.json()["decision"] == "approved"
@@ -555,21 +555,21 @@ def test_step3_full_golden_lifecycle_end_to_end() -> None:
     # Vote 1 of 2 (member deduplication checked)
     v1 = client.post(
         "/api/approvals/sms",
-        json={"approvalRequestId": req_obj["id"], "memberId": "m-1", "smsText": "YES 1"},
+        json={"approvalRequestId": req_obj["id"], "memberId": "m-1", "smsText": "YES"},
     )
     assert v1.status_code == 200
     assert v1.json()["quorumReached"] is False
 
     dup_v1 = client.post(
         "/api/approvals/sms",
-        json={"approvalRequestId": req_obj["id"], "memberId": "m-1", "smsText": "YES 1"},
+        json={"approvalRequestId": req_obj["id"], "memberId": "m-1", "smsText": "YES"},
     )
     assert dup_v1.status_code == 400
 
     # Vote 2 of 2 reaches quorum
     v2 = client.post(
         "/api/approvals/sms",
-        json={"approvalRequestId": req_obj["id"], "memberId": "m-2", "smsText": "YES 1"},
+        json={"approvalRequestId": req_obj["id"], "memberId": "m-2", "smsText": "1"},
     )
     assert v2.status_code == 200
     assert v2.json()["quorumReached"] is True
@@ -825,7 +825,7 @@ def test_step3_security_negative_paths_and_live_sse() -> None:
 
     late_sms = client.post(
         "/api/approvals/sms",
-        json={"approvalRequestId": req["id"], "memberId": "m-late", "smsText": "YES 1"},
+        json={"approvalRequestId": req["id"], "memberId": "m-late", "smsText": "YES"},
     )
     assert late_sms.status_code == 200
     assert late_sms.json()["quorumStatus"] == "expired"

@@ -52,9 +52,9 @@ def parse_approval_reply(
     """Parse an SMS reply into approved, rejected, or invalid.
 
     Supported affirmative replies (case-insensitive, extra whitespace ignored):
-    'YES', '1', 'YES 1' (or 'YES <expected_request_id>').
+    'YES', '1' (or 'YES <expected_request_id>').
     Supported negative replies:
-    'NO', '2', 'NO 2' (or 'NO <expected_request_id>').
+    'NO', '2' (or 'NO <expected_request_id>').
 
     Unrecognized text or empty replies always return ApprovalDecision.INVALID
     and never count as approval.
@@ -102,23 +102,23 @@ def parse_approval_reply(
                 reason="Explicit rejection token received.",
             )
 
-    elif len(tokens) == 2:
+    elif len(tokens) == 2 and expected_norm is not None:
         keyword, code = tokens
-        if keyword == "yes" and (code == "1" or (expected_norm is not None and code == expected_norm)):
+        if keyword == "yes" and code == expected_norm:
             return ParsedApprovalReply(
                 decision=ApprovalDecision.APPROVED,
                 raw_text=reply_text,
                 normalized_text=normalized,
-                request_id=expected_request_id if expected_norm and code == expected_norm else None,
-                reason="Explicit approval reply with option/request code received.",
+                request_id=expected_request_id,
+                reason="Explicit approval reply with request code received.",
             )
-        if keyword == "no" and (code == "2" or (expected_norm is not None and code == expected_norm)):
+        if keyword == "no" and code == expected_norm:
             return ParsedApprovalReply(
                 decision=ApprovalDecision.REJECTED,
                 raw_text=reply_text,
                 normalized_text=normalized,
-                request_id=expected_request_id if expected_norm and code == expected_norm else None,
-                reason="Explicit rejection reply with option/request code received.",
+                request_id=expected_request_id,
+                reason="Explicit rejection reply with request code received.",
             )
 
     return ParsedApprovalReply(

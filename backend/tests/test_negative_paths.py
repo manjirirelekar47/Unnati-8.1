@@ -149,12 +149,12 @@ def test_negative_path_4_payout_before_approval_fails_safely() -> None:
 def test_negative_path_5_silence_is_never_consent() -> None:
     """Silent members and expired windows never auto-approve group payouts."""
     now = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
-    # 12 members total, only 6 replied YES 1 (50%, not >50% majority); 6 silent.
+    # 12 members total, only 6 replied YES (50%, not >50% majority); 6 silent.
     result_50pct = evaluate_quorum(
         total_eligible_members=12,
         expires_at=now + timedelta(hours=2),
         now=now,
-        replies={f"m{i}": "YES 1" for i in range(1, 7)},
+        replies={f"m{i}": "YES" for i in range(1, 7)},
     )
     assert result_50pct.status is QuorumStatus.PENDING
     assert result_50pct.is_approved is False
@@ -165,7 +165,7 @@ def test_negative_path_5_silence_is_never_consent() -> None:
         total_eligible_members=12,
         expires_at=now - timedelta(seconds=1),
         now=now,
-        replies={f"m{i}": "YES 1" for i in range(1, 11)},
+        replies={f"m{i}": "YES" for i in range(1, 11)},
     )
     assert expired.status is QuorumStatus.EXPIRED
     assert expired.is_approved is False

@@ -174,9 +174,9 @@ export function parseApprovalSmsLocally(
         reason: "Explicit rejection reply received.",
       };
     }
-  } else if (tokens.length === 2) {
+  } else if (tokens.length === 2 && expectedNorm) {
     const [keyword, code] = tokens;
-    if (keyword === "yes" && (code === "1" || (expectedNorm && code === expectedNorm))) {
+    if (keyword === "yes" && code === expectedNorm) {
       return {
         decision: "approved",
         rawText: replyText,
@@ -184,7 +184,7 @@ export function parseApprovalSmsLocally(
         reason: "Explicit YES reply received.",
       };
     }
-    if (keyword === "no" && (code === "2" || (expectedNorm && code === expectedNorm))) {
+    if (keyword === "no" && code === expectedNorm) {
       return {
         decision: "rejected",
         rawText: replyText,
@@ -305,7 +305,7 @@ export function buildApprovalListenSentence(
       ? "या प्रस्तावाची मुदत संपली आहे; न बोललेल्या सदस्यांची संमती ग्राह्य धरली जात नाही."
       : quorum.isApproved
       ? `बहुमत पूर्ण झाले आहे (${quorum.yesCount}/${quorum.requiredApprovals} होकार).`
-      : `मंजुरीसाठी ${quorum.totalEligibleMembers} पैकी ${quorum.requiredApprovals} सदस्यांचा होकार हवा आहे. आतापर्यंत ${quorum.yesCount} होकार आले आहेत. मंजुरीसाठी YES 1 किंवा नकारासाठी NO 2 पाठवा.`;
+      : `मंजुरीसाठी ${quorum.totalEligibleMembers} पैकी ${quorum.requiredApprovals} सदस्यांचा होकार हवा आहे. आतापर्यंत ${quorum.yesCount} होकार आले आहेत. मंजुरीसाठी YES किंवा 1, किंवा नकारासाठी NO किंवा 2 पाठवा.`;
     return `प्रस्ताव: ${proposal.title}. ऑर्डर: ${proposal.orderName}.${amountPart} ${statusPart}`;
   }
 
@@ -315,7 +315,7 @@ export function buildApprovalListenSentence(
       ? "इस प्रस्ताव की समय-सीमा समाप्त हो चुकी है; चुप रहने को कभी सहमति नहीं माना जाता।"
       : quorum.isApproved
       ? `समूह बहुमत पूरा हो गया है (${quorum.yesCount}/${quorum.requiredApprovals} हाँ)।`
-      : `मंजूरी के लिए ${quorum.totalEligibleMembers} में से ${quorum.requiredApprovals} सदस्यों की सहमति जरूरी है। अभी तक ${quorum.yesCount} हाँ मिले हैं। मंजूरी के लिए YES 1 या अस्वीकृति के लिए NO 2 भेजें।`;
+      : `मंजूरी के लिए ${quorum.totalEligibleMembers} में से ${quorum.requiredApprovals} सदस्यों की सहमति जरूरी है। अभी तक ${quorum.yesCount} हाँ मिले हैं। मंजूरी के लिए YES या 1, या अस्वीकृति के लिए NO या 2 भेजें।`;
     return `प्रस्ताव: ${proposal.title}। ऑर्डर: ${proposal.orderName}।${amountPart} ${statusPart}`;
   }
 
@@ -324,7 +324,7 @@ export function buildApprovalListenSentence(
     ? "This approval window has expired, and silence never counts as consent."
     : quorum.isApproved
     ? `Quorum is complete with ${quorum.yesCount} of ${quorum.requiredApprovals} approvals.`
-    : `${quorum.requiredApprovals} of ${quorum.totalEligibleMembers} members are needed for majority approval. ${quorum.yesCount} have replied YES so far. Tap Approve (YES 1) or Reject (NO 2).`;
+    : `${quorum.requiredApprovals} of ${quorum.totalEligibleMembers} members are needed for majority approval. ${quorum.yesCount} have replied YES so far. Tap Approve or Reject, or reply YES or 1 to approve, or NO or 2 to reject.`;
   return `Proposal: ${proposal.title} for ${proposal.orderName}.${amountPart} ${statusPart}`;
 }
 
@@ -397,8 +397,8 @@ export const APPROVALS_COPY: Record<Locale, ApprovalsConsoleCopy> = {
     quorumCardTitle: "Live Quorum Tally",
     quorumMathLabel: "Majority Quorum Rule",
     progressLabel: "Explicit Approvals Toward Quorum",
-    yesVotesLabel: "Approved (YES 1)",
-    noVotesLabel: "Rejected (NO 2)",
+    yesVotesLabel: "Approved",
+    noVotesLabel: "Rejected",
     silentMembersLabel: "Silent / Pending",
     invalidRepliesLabel: "Invalid Ignored",
     simulateExpiryLabel: "Simulate Expired Window",
@@ -416,9 +416,9 @@ export const APPROVALS_COPY: Record<Locale, ApprovalsConsoleCopy> = {
     alreadyVotedBadge: "Your vote is recorded",
     smsHelperToggle: "SMS / Keypad Code Helper (for feature phones)",
     smsHelperHint:
-      "Members on basic phones can reply YES 1, yes, or 1 to approve, or NO 2, no, or 2 to reject.",
+      "Members on basic phones can reply YES or 1 to approve, or NO or 2 to reject.",
     smsInputLabel: "Enter SMS / Keypad Reply",
-    smsInputPlaceholder: "e.g. YES 1, 1, NO 2, 2…",
+    smsInputPlaceholder: "YES / 1",
     sendSmsButton: "Submit SMS Code",
     myVoteStatusTitle: "Your Recorded Vote Status",
     notVotedYet: "You have not voted on this proposal yet — silence does not count as approval.",
@@ -470,8 +470,8 @@ export const APPROVALS_COPY: Record<Locale, ApprovalsConsoleCopy> = {
     quorumCardTitle: "थेट बहुमत मोजणी",
     quorumMathLabel: "बहुमत नियम",
     progressLabel: "मंजुरीसाठी आवश्यक स्पष्ट होकार",
-    yesVotesLabel: "मंजूर (YES 1)",
-    noVotesLabel: "नकार (NO 2)",
+    yesVotesLabel: "मंजूर",
+    noVotesLabel: "नकार",
     silentMembersLabel: "उत्तर बाकी / शांत",
     invalidRepliesLabel: "अमान्य (वगळलेले)",
     simulateExpiryLabel: "मुदत संपल्याचे तपासा",
@@ -489,9 +489,9 @@ export const APPROVALS_COPY: Record<Locale, ApprovalsConsoleCopy> = {
     alreadyVotedBadge: "तुमचे मत नोंदवले आहे",
     smsHelperToggle: "SMS / कीपॅड कोड मदत (साध्या फोनसाठी)",
     smsHelperHint:
-      "साध्या फोनवरून मंजुरीसाठी YES 1, yes किंवा 1, आणि नकारासाठी NO 2, no किंवा 2 पाठवता येते.",
+      "साध्या फोनवरून मंजुरीसाठी YES किंवा 1, आणि नकारासाठी NO किंवा 2 पाठवता येते.",
     smsInputLabel: "SMS / कीपॅड उत्तर लिहा",
-    smsInputPlaceholder: "उदा. YES 1, 1, NO 2, 2…",
+    smsInputPlaceholder: "YES / 1",
     sendSmsButton: "SMS कोड पाठवा",
     myVoteStatusTitle: "तुमची नोंदवलेली मत स्थिती",
     notVotedYet: "तुम्ही अद्याप या प्रस्तावावर मत दिलेले नाही — शांतता म्हणजे संमती नाही.",
@@ -543,8 +543,8 @@ export const APPROVALS_COPY: Record<Locale, ApprovalsConsoleCopy> = {
     quorumCardTitle: "लाइव बहुमत गणना",
     quorumMathLabel: "बहुमत नियम",
     progressLabel: "मंजूरी के लिए स्पष्ट हाँ वोट",
-    yesVotesLabel: "मंजूर (YES 1)",
-    noVotesLabel: "अस्वीकृत (NO 2)",
+    yesVotesLabel: "मंजूर",
+    noVotesLabel: "अस्वीकृत",
     silentMembersLabel: "प्रतीक्षारत / मौन",
     invalidRepliesLabel: "अमान्य (अनदेखा)",
     simulateExpiryLabel: "समाप्त समय-सीमा जांचें",
@@ -562,9 +562,9 @@ export const APPROVALS_COPY: Record<Locale, ApprovalsConsoleCopy> = {
     alreadyVotedBadge: "आपका वोट दर्ज हो चुका है",
     smsHelperToggle: "SMS / कीपैड कोड सहायता (साधारण फोन के लिए)",
     smsHelperHint:
-      "साधारण फोन से मंजूरी के लिए YES 1, yes या 1 और अस्वीकृति के लिए NO 2, no या 2 भेजा जा सकता है।",
+      "साधारण फोन से मंजूरी के लिए YES या 1, और अस्वीकृति के लिए NO या 2 भेजा जा सकता है।",
     smsInputLabel: "SMS / कीपैड उत्तर लिखें",
-    smsInputPlaceholder: "जैसे YES 1, 1, NO 2, 2…",
+    smsInputPlaceholder: "YES / 1",
     sendSmsButton: "SMS कोड भेजें",
     myVoteStatusTitle: "आपके दर्ज वोट की स्थिति",
     notVotedYet: "आपने अभी इस प्रस्ताव पर वोट नहीं दिया है — चुप्पी को सहमति नहीं माना जाता।",

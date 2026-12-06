@@ -1196,7 +1196,7 @@ def get_evidence(
         recentAgentRuns=recent_runs,
         testSuites=[
             {"name": "backend/tests/test_engines.py", "scope": "Deterministic money, costing, wage floor, allocation, payout, readiness"},
-            {"name": "backend/tests/test_approvals.py", "scope": "SMS YES 1 / NO 2 parser, majority quorum, silence is never consent"},
+            {"name": "backend/tests/test_approvals.py", "scope": "SMS YES / NO / 1 / 2 parser, majority quorum, silence is never consent"},
             {"name": "backend/tests/test_negative_paths.py", "scope": "Cross-group isolation, capacity limits, rework exclusion, payout gates"},
             {"name": "backend/tests/test_rag.py", "scope": "Hybrid vector+lexical retrieval, 15-pair evaluation & checklist grounding"},
             {"name": "backend/tests/test_voice_and_evals.py", "scope": "Multilingual mr/hi/en voice intake & prompt-injection defense"},

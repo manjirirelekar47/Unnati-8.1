@@ -88,7 +88,7 @@ def test_pgvector_schema_and_query_builder() -> None:
             doc_id="custom",
             title="Custom",
             doc_type="group_rules",
-            content="All members approve payouts by YES 1.",
+            content="All members approve payouts by YES.",
         )
     )
     assert store.document_count == 1
