@@ -3,6 +3,7 @@ import {
   buildEvidenceReadbackSentence,
   computeCompressionStats,
   EVIDENCE_COPY,
+  resolveProofUploaderRole,
   scaleDimensions,
 } from "../evidence-scorecard";
 
@@ -33,6 +34,13 @@ describe("Product Quality Proofs Helpers", () => {
       expect(sentence).not.toContain("voice benchmark");
       expect(EVIDENCE_COPY[locale].listenButton.length).toBeGreaterThan(0);
       expect(EVIDENCE_COPY[locale].title).not.toContain("Scorecard");
+      expect(EVIDENCE_COPY[locale].uploaderTitle.length).toBeGreaterThan(0);
+      expect(EVIDENCE_COPY[locale].uploaderSubtitle.length).toBeGreaterThan(0);
+      expect(EVIDENCE_COPY[locale].sharedVisibilityLabel.length).toBeGreaterThan(0);
     }
+    expect(EVIDENCE_COPY.en.uploaderTitle).toBe("Upload Batch or Dispatch Photo");
+    expect(resolveProofUploaderRole("batch_completion")).toBe("quality_checker");
+    expect(resolveProofUploaderRole("dispatch_receipt")).toBe("leader");
+    expect(resolveProofUploaderRole("batch_completion", "leader")).toBe("leader");
   });
 });

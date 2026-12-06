@@ -44,8 +44,10 @@ import {
 import {
   buildEvidenceReadbackSentence,
   compressImageOnCanvas,
+  computeCompressionStats,
   createDemoCompressedPhoto,
   EVIDENCE_COPY,
+  resolveProofUploaderRole,
   type CompressedPhotoResult,
   type EvidenceProofCategory,
 } from "@/lib/evidence-scorecard";
@@ -64,7 +66,62 @@ interface SavedEvidenceItem {
   caption: string;
   photo: CompressedPhotoResult;
   queuedOffline: boolean;
+  uploadedByRole?: string;
   timestamp: string;
+}
+
+const THUMB_CACHE_KEY = "unnati_evidence_thumb_cache_v1";
+
+function thumbCacheEntryKey(orderId: string, fileName: string, compressedBytes: number): string {
+  return `${orderId}::${fileName}::${compressedBytes}`;
+}
+
+function readCachedProofThumbnails(): Record<
+  string,
+  { dataUrl: string; uploadedByRole?: string }
+> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(THUMB_CACHE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === "object"
+      ? (parsed as Record<string, { dataUrl: string; uploadedByRole?: string }>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeCachedProofThumbnail(
+  orderId: string,
+  fileName: string,
+  compressedBytes: number,
+  dataUrl: string,
+  uploadedByRole?: string
+): void {
+  if (typeof window === "undefined" || !dataUrl) return;
+  try {
+    const current = readCachedProofThumbnails();
+    const key = thumbCacheEntryKey(orderId, fileName, compressedBytes);
+    const next = {
+      ...current,
+      [key]: { dataUrl, uploadedByRole },
+    };
+    const keys = Object.keys(next);
+    if (keys.length > 20) {
+      delete next[keys[0]];
+    }
+    window.localStorage.setItem(THUMB_CACHE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors cleanly
+  }
+}
+
+function fallbackThumbnailForProof(proofType: EvidenceProofCategory): string {
+  if (proofType === "packaging") return "/images/shg-food.jpg";
+  if (proofType === "dispatch_receipt") return "/images/shg-crafts.jpg";
+  return "/images/shg-garments.jpg";
 }
 
 const VOICE_LOCALE_MAP: Record<Locale, string> = {
@@ -114,24 +171,16 @@ function hydratePhotoMeta(params: {
   originalBytes: number;
   compressedBytes: number;
 }): CompressedPhotoResult {
-  const originalKb = Number((params.originalBytes / 1024).toFixed(1));
-  const compressedKb = Number((params.compressedBytes / 1024).toFixed(1));
-  const savingsPercent =
-    params.originalBytes > 0
-      ? Math.max(
-          0,
-          Math.round((1 - params.compressedBytes / params.originalBytes) * 100)
-        )
-      : 0;
+  const stats = computeCompressionStats(params.originalBytes, params.compressedBytes);
   return {
     dataUrl: params.dataUrl,
     fileName: params.fileName,
     mimeType: params.mimeType,
     originalBytes: params.originalBytes,
     compressedBytes: params.compressedBytes,
-    originalKb,
-    compressedKb,
-    savingsPercent,
+    originalKb: stats.originalKb,
+    compressedKb: stats.compressedKb,
+    savingsPercent: stats.savingsPercent,
     width: 640,
     height: 480,
   };
@@ -218,50 +267,62 @@ export default function EvidencePage() {
                 mimeType: string;
                 originalBytes: number;
                 compressedBytes: number;
+                uploadedBy?: string;
                 createdAt: string;
               }>)
             : [];
           if (localProofs.length === 0 && backendProofs.length > 0) {
             const orderTitleMap = new Map(fetchedOrders.map((o) => [o.id, o.title]));
+            const thumbCache = readCachedProofThumbnails();
             setSavedProofs(
-              backendProofs.map((p) => ({
-                id: p.id,
-                orderId: p.orderId,
-                orderTitle: orderTitleMap.get(p.orderId) ?? "SHG Order",
-                proofType: p.proofType as EvidenceProofCategory,
-                caption: p.caption,
-                photo: hydratePhotoMeta({
-                  dataUrl: "",
-                  fileName: p.fileName,
-                  mimeType: p.mimeType,
-                  originalBytes: p.originalBytes,
-                  compressedBytes: p.compressedBytes,
-                }),
-                queuedOffline: false,
-                timestamp: new Date(p.createdAt).toLocaleTimeString(),
-              }))
+              backendProofs.map((p) => {
+                const cached =
+                  thumbCache[thumbCacheEntryKey(p.orderId, p.fileName, p.compressedBytes)];
+                const category = p.proofType as EvidenceProofCategory;
+                return {
+                  id: p.id,
+                  orderId: p.orderId,
+                  orderTitle: orderTitleMap.get(p.orderId) ?? "SHG Order",
+                  proofType: category,
+                  caption: p.caption,
+                  photo: hydratePhotoMeta({
+                    dataUrl: cached?.dataUrl || fallbackThumbnailForProof(category),
+                    fileName: p.fileName,
+                    mimeType: p.mimeType,
+                    originalBytes: p.originalBytes,
+                    compressedBytes: p.compressedBytes,
+                  }),
+                  queuedOffline: false,
+                  uploadedByRole: cached?.uploadedByRole ?? p.uploadedBy,
+                  timestamp: new Date(p.createdAt).toLocaleTimeString(),
+                };
+              })
             );
           }
         }
         if (localProofs.length > 0) {
           const orderTitleMap = new Map(fetchedOrders.map((o) => [o.id, o.title]));
           setSavedProofs(
-            localProofs.map((p) => ({
-              id: p.id,
-              orderId: p.orderId,
-              orderTitle: orderTitleMap.get(p.orderId) ?? p.orderTitle,
-              proofType: p.proofType as EvidenceProofCategory,
-              caption: p.caption,
-              photo: hydratePhotoMeta({
-                dataUrl: p.imageDataUrl ?? "",
-                fileName: p.fileName,
-                mimeType: p.mimeType,
-                originalBytes: p.originalBytes,
-                compressedBytes: p.compressedBytes,
-              }),
-              queuedOffline: false,
-              timestamp: p.timestamp,
-            }))
+            localProofs.map((p) => {
+              const category = p.proofType as EvidenceProofCategory;
+              return {
+                id: p.id,
+                orderId: p.orderId,
+                orderTitle: orderTitleMap.get(p.orderId) ?? p.orderTitle,
+                proofType: category,
+                caption: p.caption,
+                photo: hydratePhotoMeta({
+                  dataUrl: p.imageDataUrl || fallbackThumbnailForProof(category),
+                  fileName: p.fileName,
+                  mimeType: p.mimeType,
+                  originalBytes: p.originalBytes,
+                  compressedBytes: p.compressedBytes,
+                }),
+                queuedOffline: false,
+                uploadedByRole: p.uploadedByRole,
+                timestamp: p.timestamp,
+              };
+            })
           );
         }
       })
@@ -451,6 +512,13 @@ export default function EvidencePage() {
     });
 
     const addSavedItem = (queuedOffline: boolean) => {
+      writeCachedProofThumbnail(
+        orderId,
+        compressedPhoto.fileName,
+        compressedPhoto.compressedBytes,
+        compressedPhoto.dataUrl,
+        role
+      );
       setSavedProofs((prev) => [
         {
           id: `${idempotencyKey}-${Date.now()}`,
@@ -460,6 +528,7 @@ export default function EvidencePage() {
           caption: finalCaption,
           photo: compressedPhoto,
           queuedOffline,
+          uploadedByRole: role,
           timestamp: new Date().toLocaleTimeString(),
         },
         ...prev,
@@ -959,66 +1028,123 @@ export default function EvidencePage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              {savedProofs.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-border-warm bg-canvas-peach/45 p-3 text-xs"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate font-bold text-ink-plum">
-                      {copy.proofTypes[item.proofType]} • {item.orderTitle}
-                    </p>
-                    <p className="truncate text-ink-body">{item.caption}</p>
-                    <p className="font-mono text-[11px] text-muted-foreground">
-                      {item.photo.originalKb} KB → {item.photo.compressedKb} KB (
-                      -{item.photo.savingsPercent}%) • {item.timestamp}
-                    </p>
-                  </div>
-                  <Badge
-                    variant="outline"
-                    className={
-                      item.queuedOffline
-                        ? "shrink-0 border-[#E2C98A] bg-[#FBF2DB] text-[#7D510D]"
-                        : "shrink-0 border-[#BDD3B9] bg-[#E6EFE4] text-[#244D32]"
-                    }
+              {savedProofs.map((item) => {
+                const thumbSrc =
+                  item.photo.dataUrl || fallbackThumbnailForProof(item.proofType);
+                const roleKey = resolveProofUploaderRole(
+                  item.proofType,
+                  item.uploadedByRole
+                );
+                const roleLabel = copy.uploaderRoles[roleKey];
+                return (
+                  <div
+                    key={item.id}
+                    data-testid="saved-proof-card"
+                    className="flex flex-col gap-2.5 rounded-xl border border-border-warm bg-canvas-peach/45 p-3 text-xs sm:flex-row sm:items-center sm:justify-between"
                   >
-                    {item.queuedOffline ? "Queued Offline" : "Saved"}
-                  </Badge>
-                </div>
-              ))}
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div
+                        data-testid="saved-proof-thumbnail"
+                        className="relative size-12 shrink-0 overflow-hidden rounded-lg border border-border-warm bg-surface-ivory"
+                      >
+                        <Image
+                          src={thumbSrc}
+                          alt={item.caption}
+                          fill
+                          unoptimized
+                          sizes="48px"
+                          className="object-cover"
+                        />
+                      </div>
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="truncate font-bold text-ink-plum">
+                          {copy.proofTypes[item.proofType]} • {item.orderTitle}
+                        </p>
+                        <p className="truncate text-ink-body">{item.caption}</p>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+                          <span>
+                            {copy.uploadedByPrefix}{" "}
+                            <strong className="font-semibold text-ink-plum">
+                              {roleLabel}
+                            </strong>
+                          </span>
+                          <span>·</span>
+                          <span>{copy.sharedVisibilityLabel}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:flex-col sm:items-end">
+                      <Badge
+                        variant="outline"
+                        className={
+                          item.queuedOffline
+                            ? "border-[#E2C98A] bg-[#FBF2DB] text-[#7D510D]"
+                            : "border-[#BDD3B9] bg-[#E6EFE4] text-[#244D32]"
+                        }
+                      >
+                        {item.queuedOffline
+                          ? copy.queuedOfflineBadgeLabel
+                          : copy.savedBadgeLabel}
+                      </Badge>
+                      <Badge
+                        variant="outline"
+                        data-testid="compression-metric-badge"
+                        className="border-border-warm bg-surface-ivory font-mono text-[11px] text-ink-plum"
+                      >
+                        {item.photo.originalKb} KB → {item.photo.compressedKb} KB (-
+                        {item.photo.savingsPercent}%)
+                      </Badge>
+                    </div>
+                  </div>
+                );
+              })}
 
-              {SEEDED_PROOF_GALLERY.map((seed) => (
-                <div
-                  key={seed.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-border-warm bg-canvas-peach/30 p-3 text-xs"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div className="relative size-12 shrink-0 overflow-hidden rounded-lg border border-border-warm">
-                      <Image
-                        src={seed.imageSrc}
-                        alt={seed.caption}
-                        fill
-                        sizes="48px"
-                        className="object-cover"
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-ink-plum">
-                        {copy.proofTypes[seed.proofType]} • {seed.orderTitle}
-                      </p>
-                      <p className="truncate text-muted-foreground">
-                        {seed.caption}
-                      </p>
-                    </div>
-                  </div>
-                  <Badge
-                    variant="outline"
-                    className="shrink-0 border-border-warm bg-surface-ivory font-mono text-[11px] text-ink-plum"
+              {SEEDED_PROOF_GALLERY.map((seed) => {
+                const seedRoleKey = resolveProofUploaderRole(seed.proofType);
+                const seedRoleLabel = copy.uploaderRoles[seedRoleKey];
+                return (
+                  <div
+                    key={seed.id}
+                    className="flex flex-col gap-2.5 rounded-xl border border-border-warm bg-canvas-peach/30 p-3 text-xs sm:flex-row sm:items-center sm:justify-between"
                   >
-                    {seed.kb} KB
-                  </Badge>
-                </div>
-              ))}
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className="relative size-12 shrink-0 overflow-hidden rounded-lg border border-border-warm">
+                        <Image
+                          src={seed.imageSrc}
+                          alt={seed.caption}
+                          fill
+                          sizes="48px"
+                          className="object-cover"
+                        />
+                      </div>
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="truncate font-semibold text-ink-plum">
+                          {copy.proofTypes[seed.proofType]} • {seed.orderTitle}
+                        </p>
+                        <p className="truncate text-muted-foreground">
+                          {seed.caption}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+                          <span>
+                            {copy.uploadedByPrefix}{" "}
+                            <strong className="font-semibold text-ink-plum">
+                              {seedRoleLabel}
+                            </strong>
+                          </span>
+                          <span>·</span>
+                          <span>{copy.sharedVisibilityLabel}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <Badge
+                      variant="outline"
+                      className="self-start shrink-0 border-border-warm bg-surface-ivory font-mono text-[11px] text-ink-plum sm:self-center"
+                    >
+                      {seed.kb} KB
+                    </Badge>
+                  </div>
+                );
+              })}
             </CardContent>
           </Card>
         </div>

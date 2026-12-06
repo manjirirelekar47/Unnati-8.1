@@ -111,6 +111,7 @@ export interface StoredEvidenceProof {
   originalBytes: number;
   compressedBytes: number;
   imageDataUrl?: string;
+  uploadedByRole?: string;
   timestamp: string;
 }
 

@@ -747,6 +747,7 @@ export const apiClient = {
         originalBytes: payload.originalBytes,
         compressedBytes: payload.compressedBytes,
         imageDataUrl: payload.imageDataUrl,
+        uploadedByRole: opts?.role,
         timestamp: new Date().toLocaleTimeString(),
       });
       return;
