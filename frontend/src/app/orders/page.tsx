@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -36,6 +36,7 @@ import {
   createIdempotencyKey,
   isMockModeEnabled,
 } from "@/lib/api";
+import { useTranslatedTextLookup } from "@/lib/dynamic-translate";
 import { formatInrAmount, formatShortDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import {
@@ -273,6 +274,31 @@ export default function OrdersPage() {
   const selectedOrderBuyerPath = selectedOrder
     ? buyerPortalPaths[selectedOrder.id] ?? `/buyer/${selectedOrder.id}`
     : "/buyer";
+
+  const dynamicOrderTexts = useMemo(() => {
+    const texts: string[] = [];
+    for (const ord of orders) {
+      texts.push(ord.title, ord.buyerName);
+      for (const item of ord.items) {
+        texts.push(item.productName);
+        for (const chk of item.qualityChecklist) {
+          texts.push(chk.label);
+        }
+      }
+      const ready = readinessByOrder[ord.id];
+      if (ready) {
+        for (const reason of ready.block_reasons) {
+          texts.push(reason);
+        }
+      }
+    }
+    for (const chk of checklist) {
+      texts.push(chk.label);
+    }
+    return texts;
+  }, [checklist, orders, readinessByOrder]);
+
+  const tx = useTranslatedTextLookup(dynamicOrderTexts, locale);
 
   useEffect(() => {
     if (!selectedOrder || isMockModeEnabled() || buyerPortalPaths[selectedOrder.id]) {
@@ -526,7 +552,7 @@ export default function OrdersPage() {
                       key={chk.id}
                       className="flex items-center justify-between gap-2 rounded-xl bg-surface-ivory px-3 py-2 text-sm"
                     >
-                      <span className="text-ink-body">{chk.label}</span>
+                      <span className="text-ink-body">{tx(chk.label)}</span>
                       <button
                         type="button"
                         aria-label={`${copy.form.removeCheckPrefix} ${chk.label}`}
@@ -628,9 +654,9 @@ export default function OrdersPage() {
                         {order.code} · {localizeCategoryLabel(order.categoryLabel, locale)}
                       </p>
                       <h2 className="mt-1.5 font-sans text-base font-semibold text-ink-plum">
-                        {order.title}
+                        {tx(order.title)}
                       </h2>
-                      <p className="mt-1 text-xs text-ink-body">{order.buyerName}</p>
+                      <p className="mt-1 text-xs text-ink-body">{tx(order.buyerName)}</p>
                     </div>
                     <Badge
                       variant="outline"
@@ -669,10 +695,10 @@ export default function OrdersPage() {
                       {formatShortDate(selectedOrder.dueDate, locale)}
                     </p>
                     <CardTitle className="font-sans text-xl font-bold text-ink-plum sm:text-2xl">
-                      {selectedOrder.title}
+                      {tx(selectedOrder.title)}
                     </CardTitle>
                     <CardDescription className="text-ink-body">
-                      {copy.details.buyerPrefix}: {selectedOrder.buyerName} ·{" "}
+                      {copy.details.buyerPrefix}: {tx(selectedOrder.buyerName)} ·{" "}
                       {localizeCategoryLabel(selectedOrder.categoryLabel, locale)}
                     </CardDescription>
                   </div>
@@ -713,7 +739,12 @@ export default function OrdersPage() {
                     {selectedReadiness.block_reasons.length > 0 && (
                       <ul className="space-y-1 text-xs text-ink-body">
                         {selectedReadiness.block_reasons.map((reason) => (
-                          <li key={reason}>• {localizeBlockReason(reason, locale)}</li>
+                          <li key={reason}>
+                            • {(() => {
+                              const staticTranslated = localizeBlockReason(reason, locale);
+                              return staticTranslated !== reason ? staticTranslated : tx(reason);
+                            })()}
+                          </li>
                         ))}
                       </ul>
                     )}
@@ -734,7 +765,7 @@ export default function OrdersPage() {
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
                             <h4 className="font-sans font-semibold text-ink-plum">
-                              {item.productName}
+                              {tx(item.productName)}
                             </h4>
                             <p className="text-xs text-muted-foreground">
                               {localizeCategoryLabel(item.categoryLabel, locale)}
@@ -761,7 +792,7 @@ export default function OrdersPage() {
                                     : "text-muted-foreground"
                                 }`}
                               />
-                              <span>{check.label}</span>
+                              <span>{tx(check.label)}</span>
                               {check.required && (
                                 <span className="text-[11px] font-medium text-muted-foreground">
                                   {copy.details.requiredTag}
@@ -792,8 +823,8 @@ export default function OrdersPage() {
                       setActiveSlip({
                         kind: "quote",
                         orderCode: selectedOrder.code,
-                        title: selectedOrder.title,
-                        buyerName: selectedOrder.buyerName,
+                        title: tx(selectedOrder.title),
+                        buyerName: tx(selectedOrder.buyerName),
                         categoryLabel: localizeCategoryLabel(selectedOrder.categoryLabel, locale),
                         dueDate: formatShortDate(selectedOrder.dueDate, locale),
                         quantitySummary: selectedOrder.items
@@ -801,7 +832,7 @@ export default function OrdersPage() {
                           .join(" + "),
                         totalAmountInr: formatInrAmount(selectedOrder.totalAmount),
                         lines: selectedOrder.items.map((it) => ({
-                          label: it.productName,
+                          label: tx(it.productName),
                           value: `${it.quantity} ${localizeUnitLabel(it.unit.label, locale)}`,
                         })),
                         footerNote: `${copy.details.statusPrefix}: ${copy.statusLabels[selectedOrder.status]}.`,

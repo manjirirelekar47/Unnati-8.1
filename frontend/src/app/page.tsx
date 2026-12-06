@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -19,8 +19,10 @@ import { EditorialCard } from "@/components/design-system/EditorialCard";
 import { ProgressMetric } from "@/components/design-system/ProgressMetric";
 import { WaveDivider } from "@/components/design-system/WaveDivider";
 import { apiClient, isMockModeEnabled } from "@/lib/api";
+import { useTranslatedTextLookup } from "@/lib/dynamic-translate";
 import { useI18n } from "@/lib/i18n";
 import { useRole } from "@/lib/role-context";
+import { localizeUnitLabel } from "@/lib/workspace-pages-i18n";
 import type { Order, OrderReadiness } from "@/types/api";
 
 const PILLAR_ICONS = [
@@ -57,6 +59,11 @@ export default function LandingPage() {
   const [loadingReadiness, setLoadingReadiness] = useState<boolean>(true);
   const [loadFailed, setLoadFailed] = useState<boolean>(false);
   const [reloadNonce, setReloadNonce] = useState<number>(0);
+  const activeOrderTexts = useMemo(
+    () => (activeOrder ? [activeOrder.title] : []),
+    [activeOrder]
+  );
+  const tx = useTranslatedTextLookup(activeOrderTexts, locale);
 
   useEffect(() => {
     let active = true;
@@ -338,12 +345,12 @@ export default function LandingPage() {
               {activeOrder && (
                 <div className="pt-2 text-xs text-ink-body">
                   <span className="font-semibold text-ink-plum">
-                    {activeOrder.title}
+                    {tx(activeOrder.title)}
                   </span>{" "}
                   ·{" "}
                   <span className="tabular-nums">
                     {activeOrder.items
-                      .map((it) => `${it.quantity} ${it.unit.label}`)
+                      .map((it) => `${it.quantity} ${localizeUnitLabel(it.unit.label, locale)}`)
                       .join(", ")}
                   </span>
                 </div>

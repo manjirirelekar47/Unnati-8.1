@@ -1320,3 +1320,12 @@ class MaterialStockPatchInput(BaseModel):
     purchasedQty: float | None = Field(default=None, ge=0)
     consumedQty: float | None = Field(default=None, ge=0)
     notes: str | None = None
+
+
+class TranslateRequest(BaseModel):
+    texts: list[str] = Field(default_factory=list, max_length=40)
+    target_locale: Literal["en", "mr", "hi"] = "en"
+
+
+class TranslateResponse(BaseModel):
+    translations: dict[str, str] = Field(default_factory=dict)

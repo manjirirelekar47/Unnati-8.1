@@ -38,6 +38,7 @@ from app.core.auth import (
 )
 from app.core.config import get_settings
 from app.core.sms import SmsDeliveryError
+from app.llm.translate import translate_texts
 from app.db.database import (
     CrossGroupAccessError,
     DomainValidationError,
@@ -114,6 +115,8 @@ from app.schemas.api import (
     RagQueryResponse,
     SmsApprovalRequest,
     SmsApprovalResponse,
+    TranslateRequest,
+    TranslateResponse,
     TtsRequest,
     UnitOption,
     VoiceIntakeRequest,
@@ -1250,6 +1253,16 @@ def rag_query(
         citations=citations,
         matches=matches,
     )
+
+
+@router.post("/translate", response_model=TranslateResponse, tags=["knowledge"])
+def translate_ui_texts(payload: TranslateRequest) -> TranslateResponse:
+    """Translate user-entered order/buyer/checklist strings with cache and safe fallback."""
+    translated = translate_texts(
+        payload.texts,
+        target_locale=payload.target_locale,
+    )
+    return TranslateResponse(translations=translated)
 
 
 @router.post(

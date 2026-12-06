@@ -325,12 +325,27 @@ const SEEDED_CHECKLIST_TRANSLATIONS: Record<
     mr: "संरक्षक कागदी पल्प आवरण लावले आहे",
     hi: "सुरक्षात्मक पेपर-पल्प आवरण लपेटा गया",
   },
+  "moisture-proof pouch heat seal intact": {
+    mr: "ओलावा-प्रतिरोधक पाऊच हीट सील अबाधित आहे",
+    hi: "नमी-रोधी पाउच हीट सील सुरक्षित है",
+  },
+  "visual quality & quantity count verified": {
+    mr: "दिसणारी गुणवत्ता आणि नग संख्या तपासली",
+    hi: "दृश्य गुणवत्ता और गिनती सत्यापित",
+  },
 };
 
-export function localizeChecklistItemLabel(label: string, locale: Locale): string {
+export function findStaticChecklistTranslation(
+  label: string,
+  locale: Locale
+): string | null {
   if (locale === "en") return label;
   const hit = SEEDED_CHECKLIST_TRANSLATIONS[label.trim().toLowerCase()];
-  return hit ? hit[locale] : label;
+  return hit ? hit[locale] : null;
+}
+
+export function localizeChecklistItemLabel(label: string, locale: Locale): string {
+  return findStaticChecklistTranslation(label, locale) ?? label;
 }
 
 export interface QualityPageCopy {

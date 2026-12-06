@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -23,10 +23,11 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { apiClient } from "@/lib/api";
+import { useTranslatedTextLookup } from "@/lib/dynamic-translate";
 import { formatInrAmount, formatShortDate, formatTimeAgoOrClock } from "@/lib/format";
 import { type Locale, useI18n } from "@/lib/i18n";
-import { localizeChecklistItemLabel } from "@/lib/quality-inspection";
 import { useRole } from "@/lib/role-context";
+import { localizeCategoryLabel } from "@/lib/workspace-pages-i18n";
 import type { BuyerMilestoneResponse } from "@/types/api";
 
 const BUYER_COPY: Record<
@@ -212,6 +213,15 @@ function BuyerOrderMilestoneContent() {
   const [notes, setNotes] = useState<string>("");
   const [buyerToken, setBuyerToken] = useState<string | undefined>(undefined);
   const [formError, setFormError] = useState<string | null>(null);
+  const dynamicBuyerTexts = useMemo(() => {
+    if (!data?.order) return [];
+    return [
+      data.order.title,
+      data.order.buyerName,
+      ...data.order.items.flatMap((it) => it.qualityChecklist.map((c) => c.label)),
+    ];
+  }, [data]);
+  const tx = useTranslatedTextLookup(dynamicBuyerTexts, locale);
 
   useEffect(() => {
     let active = true;
@@ -349,10 +359,10 @@ function BuyerOrderMilestoneContent() {
                 {copy.portalTitle}
               </p>
               <CardTitle className="font-sans text-2xl font-bold text-ink-plum">
-                {order.code} — {order.title}
+                {order.code} — {tx(order.title)}
               </CardTitle>
               <CardDescription className="text-sm text-ink-body">
-                {order.buyerName} · {order.categoryLabel} ·{" "}
+                {tx(order.buyerName)} · {localizeCategoryLabel(order.categoryLabel, locale)} ·{" "}
                 {locale === "mr"
                   ? `अंतिम तारीख ${formatShortDate(order.dueDate, locale)}`
                   : locale === "hi"
@@ -454,7 +464,7 @@ function BuyerOrderMilestoneContent() {
                             : "text-muted-foreground"
                         }`}
                       />
-                      <span>{localizeChecklistItemLabel(chk.label, locale)}</span>
+                      <span>{tx(chk.label)}</span>
                     </div>
                   ))}
                 </div>

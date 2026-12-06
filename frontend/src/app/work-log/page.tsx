@@ -47,7 +47,9 @@ import { resolveActiveMemberIdentity } from "@/lib/approvals-quorum";
 import { type Locale, useI18n } from "@/lib/i18n";
 import { MOCK_ORDERS } from "@/lib/mock-data";
 import { buildIdempotencyKey, enqueueOfflineItem } from "@/lib/offline-queue";
+import { useTranslatedTextLookup } from "@/lib/dynamic-translate";
 import { useRole } from "@/lib/role-context";
+import { localizeCategoryLabel } from "@/lib/workspace-pages-i18n";
 import { playTtsReadback, stopTtsPlayback } from "@/lib/tts";
 import {
   buildWorkLogReadback,
@@ -123,6 +125,11 @@ export default function WorkLogPage() {
   >([]);
   const [orders, setOrders] = useState<Order[]>(MOCK_ORDERS);
   const [selectedOrderId, setSelectedOrderId] = useState<string>(MOCK_ORDERS[0].id);
+  const dynamicOrderTexts = useMemo(
+    () => orders.flatMap((ord) => [ord.title, ord.buyerName]),
+    [orders]
+  );
+  const tx = useTranslatedTextLookup(dynamicOrderTexts, locale);
   const [simulatedOffline, setSimulatedOffline] = useState<boolean>(false);
   const [browserOnline, setBrowserOnline] = useState<boolean>(true);
   const [entryMode, setEntryMode] = useState<"voice" | "keypad">("voice");
@@ -696,7 +703,10 @@ export default function WorkLogPage() {
               {copy.orderLabel}
             </p>
             <p className="text-sm font-medium text-ink-body">
-              {selectedOrder?.buyerName} • {selectedOrder?.categoryLabel}
+              {tx(selectedOrder?.buyerName)} •{" "}
+              {selectedOrder?.categoryLabel
+                ? localizeCategoryLabel(selectedOrder.categoryLabel, locale)
+                : ""}
             </p>
           </div>
           <Select
@@ -710,18 +720,19 @@ export default function WorkLogPage() {
               className="h-11 w-full rounded-xl border-border-warm bg-canvas-peach/50 px-3.5 text-sm font-semibold text-ink-plum sm:w-80"
             >
               <SelectValue>
-                {selectedOrder?.title ??
-                  (locale === "mr"
-                    ? "ऑर्डर निवडा"
-                    : locale === "hi"
-                    ? "ऑर्डर चुनें"
-                    : "Select Order")}
+                {selectedOrder?.title
+                  ? tx(selectedOrder.title)
+                  : locale === "mr"
+                  ? "ऑर्डर निवडा"
+                  : locale === "hi"
+                  ? "ऑर्डर चुनें"
+                  : "Select Order"}
               </SelectValue>
             </SelectTrigger>
             <SelectContent className="border-border-warm bg-surface-ivory">
               {orders.map((order) => (
                 <SelectItem key={order.id} value={order.id} className="min-h-10">
-                  {order.code} — {order.title}
+                  {order.code} — {tx(order.title)}
                 </SelectItem>
               ))}
             </SelectContent>
