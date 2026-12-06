@@ -79,11 +79,11 @@ export function localizePayoutExplanation(
   locale: Locale
 ): string {
   if (locale === "en") {
-    return (
+    return formatInrAmountsInText(
       item.plain_explanation ||
-      `You completed ${item.accepted_quantity} accepted ${unitLabel} at ${formatInrAmount(
-        item.piece_rate
-      )} each, for a net payout of ${formatInrAmount(item.net_payout)}.`
+        `You completed ${item.accepted_quantity} accepted ${unitLabel} at ${formatInrAmount(
+          item.piece_rate
+        )} each, for a net payout of ${formatInrAmount(item.net_payout)}.`
     );
   }
 
@@ -509,7 +509,7 @@ export const ORDERS_PAGE_COPY: Record<Locale, OrdersPageCopy> = {
   en: {
     pageTitle: "Orders",
     pageSubtitle:
-      "Record bulk orders in any product unit with custom quality checklists.",
+      "Leader sets fair price & assigns work → tasks appear for each Member.",
     refresh: "Refresh",
     closeForm: "Close Form",
     recordNewOrder: "Record New Order",
@@ -580,7 +580,7 @@ export const ORDERS_PAGE_COPY: Record<Locale, OrdersPageCopy> = {
   mr: {
     pageTitle: "ऑर्डर्स",
     pageSubtitle:
-      "कोणत्याही उत्पादनाच्या मोजमापात व स्वतःच्या गुणवत्ता तपासणी यादीसह मोठ्या ऑर्डर्स नोंदवा.",
+      "प्रमुख रास्त दर ठरवतात आणि काम वाटतात → प्रत्येक सदस्याकडे स्वतःची कामे दिसतात.",
     refresh: "रिफ्रेश",
     closeForm: "फॉर्म बंद करा",
     recordNewOrder: "नवीन ऑर्डर नोंदवा",
@@ -651,7 +651,7 @@ export const ORDERS_PAGE_COPY: Record<Locale, OrdersPageCopy> = {
   hi: {
     pageTitle: "ऑर्डर",
     pageSubtitle:
-      "किसी भी उत्पाद की इकाई और अपनी गुणवत्ता जांच सूची के साथ थोक ऑर्डर दर्ज करें।",
+      "लीडर उचित कीमत तय करते हैं और काम बांटते हैं → हर सदस्य को अपने कार्य दिखते हैं।",
     refresh: "रीफ्रेश",
     closeForm: "फ़ॉर्म बंद करें",
     recordNewOrder: "नया ऑर्डर दर्ज करें",
@@ -921,7 +921,7 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
   en: {
     pageTitle: "Payout Ledger & Stepper",
     pageSubtitle:
-      "Transparent member-level calculations with plain-language explanations and group approval.",
+      "Group approves via YES 1 / NO 2 quorum → every member sees 'Why I got this'.",
     selectOrderLabel: "Select order",
     chooseOrderPlaceholder: "Choose an order",
     refresh: "Refresh",
@@ -1005,7 +1005,7 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
   mr: {
     pageTitle: "मोबदला नोंदवही व टप्पे",
     pageSubtitle:
-      "प्रत्येक सदस्याचा पारदर्शक हिशोब, सोप्या भाषेत स्पष्टीकरण आणि गट मंजुरी.",
+      "गट YES 1 / NO 2 बहुमताने मंजुरी देतो → प्रत्येक सदस्याला 'हा मोबदला का मिळाला' दिसते.",
     selectOrderLabel: "ऑर्डर निवडा",
     chooseOrderPlaceholder: "ऑर्डर निवडा",
     refresh: "रिफ्रेश",
@@ -1089,7 +1089,7 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
   hi: {
     pageTitle: "भुगतान बही और चरण",
     pageSubtitle:
-      "सरल भाषा में स्पष्टीकरण और समूह मंजूरी के साथ हर सदस्य की पारदर्शी गणना।",
+      "समूह YES 1 / NO 2 बहुमत से मंजूरी देता है → हर सदस्य को 'यह राशि क्यों मिली' दिखता है।",
     selectOrderLabel: "ऑर्डर चुनें",
     chooseOrderPlaceholder: "ऑर्डर चुनें",
     refresh: "रीफ्रेश",

@@ -386,7 +386,7 @@ export const QUALITY_COPY: Record<Locale, QualityPageCopy> = {
     eyebrow: "Pre-Dispatch Inspection",
     title: "Per-Order Quality Checker",
     subtitle:
-      "Verify each order’s custom checklist, separate accepted units from rework or rejects, and unlock dispatch & payouts.",
+      "Checker grades batches (Grade A / Rework) → only Grade A units count toward payouts.",
     rules: [
       {
         title: "Order-Specific Checklist",
@@ -455,7 +455,7 @@ export const QUALITY_COPY: Record<Locale, QualityPageCopy> = {
     eyebrow: "पाठवण्यापूर्वी तपासणी",
     title: "प्रत्येक ऑर्डरसाठी गुणवत्ता तपासणी",
     subtitle:
-      "प्रत्येक ऑर्डरची तपासणी यादी तपासा, मंजूर, दुरुस्ती (Rework) आणि नाकारलेले नग वेगळे करा आणि पेमेंट टप्पा उघडा.",
+      "तपासनीस बॅचची तपासणी करतात (दर्जा A / दुरुस्ती) → फक्त दर्जा A नग मोबदल्यात मोजले जातात.",
     rules: [
       {
         title: "ऑर्डरनुसार तपासणी यादी",
@@ -524,7 +524,7 @@ export const QUALITY_COPY: Record<Locale, QualityPageCopy> = {
     eyebrow: "डिस्पैच-पूर्व जांच",
     title: "ऑर्डर गुणवत्ता जांच",
     subtitle:
-      "हर ऑर्डर की जांच सूची सत्यापित करें, स्वीकृत, सुधार (Rework) और अस्वीकृत इकाइयां अलग करें और डिस्पैच व भुगतान अनलॉक करें।",
+      "जांचकर्ता बैच की जांच करते हैं (ग्रेड A / सुधार) → केवल ग्रेड A इकाइयां भुगतान में गिनी जाती हैं।",
     rules: [
       {
         title: "ऑर्डर के अनुसार जांच सूची",
