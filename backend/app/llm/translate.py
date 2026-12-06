@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
+import os
 import re
 import threading
 from typing import Literal
@@ -169,12 +171,31 @@ def translate_texts(
         return resolved
 
     gw = gateway or get_llm_gateway()
-    should_call_llm = (
-        not gw.config.mock_mode
-        and (bool(gw.config.google_api_key) or gw._primary_client_factory is not None)
+    env_key = (
+        os.getenv("GEMINI_API_KEY", "").strip()
+        or os.getenv("GOOGLE_API_KEY", "").strip()
+        or None
     )
+    api_key = gw.config.google_api_key or (env_key if gateway is None else None)
+    has_custom_factory = gw._primary_client_factory is not None
+    # Enable live Gemini translation whenever GEMINI_API_KEY / GOOGLE_API_KEY is configured,
+    # even when MOCK_MODE=true stays enabled for the demo database.
+    should_call_llm = bool(api_key) or (not gw.config.mock_mode and has_custom_factory)
 
     if should_call_llm:
+        live_gw = (
+            gw
+            if not gw.config.mock_mode and gw.config.google_api_key == api_key
+            else LLMGateway(
+                config=dataclasses.replace(
+                    gw.config,
+                    google_api_key=api_key,
+                    mock_mode=False,
+                ),
+                primary_client_factory=gw._primary_client_factory,
+                fallback_client_factory=gw._fallback_client_factory,
+            )
+        )
         locale_name = "Marathi (mr)" if target_locale == "mr" else "Hindi (hi)"
         prompt = (
             f"Target language: {locale_name}.\n"
@@ -183,7 +204,7 @@ def translate_texts(
             f"{json.dumps(pending, ensure_ascii=False)}"
         )
         try:
-            raw_reply = gw.generate_text(
+            raw_reply = live_gw.generate_text(
                 prompt,
                 system_prompt=_TRANSLATE_SYSTEM_PROMPT,
                 model=ModelTier.FAST,
@@ -203,7 +224,7 @@ def translate_texts(
                         resolved[src] = src
                 _store_in_cache(target_locale, newly_cached)
                 return {t: resolved.get(t, t) for t in ordered_unique}
-        except (LLMGatewayError, json.JSONDecodeError, TypeError, ValueError):
+        except (LLMGatewayError, json.JSONDecodeError, TypeError, ValueError, Exception):
             pass
 
     # Safe deterministic fallback in mock mode or when LLM is unavailable: never fail 500
