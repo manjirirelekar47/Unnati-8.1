@@ -93,7 +93,7 @@ describe("Cross-page persistent mock state & SSE auth", () => {
     await apiClient.submitSmsApproval({
       proposalId: createdProposal.id,
       memberId: "22222222-2222-4222-8222-000000000001",
-      smsText: "YES 1",
+      smsText: "YES",
     });
     await apiClient.submitSmsApproval({
       proposalId: createdProposal.id,
@@ -108,7 +108,7 @@ describe("Cross-page persistent mock state & SSE auth", () => {
     const fourth = await apiClient.submitSmsApproval({
       proposalId: createdProposal.id,
       memberId: "22222222-2222-4222-8222-000000000004",
-      smsText: "YES 1",
+      smsText: "YES",
     });
     expect(fourth.quorumReached).toBe(true);
 
