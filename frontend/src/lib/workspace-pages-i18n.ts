@@ -1,4 +1,4 @@
-import { formatInrAmount } from "./format";
+import { formatInrAmount, formatInrAmountsInText } from "./format";
 import type { Locale } from "./i18n";
 import type {
   MemberPayoutItem,
@@ -132,55 +132,80 @@ export function localizePayoutExplanation(
 const MOCK_PROPOSAL_TRANSLATIONS: Record<
   string,
   Record<
-    Exclude<Locale, "en">,
+    Locale,
     Pick<Proposal, "title" | "summary" | "plainExplanation" | "warnings">
   >
 > = {
   "30000000-0000-4000-8000-000000000301": {
-    mr: {
-      title: "कॉटन टोट सेट्ससाठी रास्त दर प्रस्ताव (१०० सेट्स)",
+    en: {
+      title: "Suggested Quote for 100 Cotton Tote Sets",
       summary:
-        "१०० सेट्स: कापड ₹८०.००/नग, मजुरी ₹७,०००.००, पॅकिंग ₹५००.००, वाहतूक ₹५००.०० आणि इतर खर्च ₹१,०००.००.",
+        "100 sets: Fabric ₹80.00/unit, Labour ₹7,000.00, Packaging ₹500.00, Transport ₹500.00, Overhead ₹1,000.00.",
       plainExplanation:
-        "एकूण खर्च ₹१७,०००.०० आहे. २०% नफ्यासह सुचवलेली किंमत ₹२०,४००.०० (₹२०४.००/सेट) असून गटाचा नफा ₹३,४००.०० आहे.",
+        "Group profit: ₹3,400.00 after fair wages & costs (₹204.00/set at 20% markup).",
       warnings: [
-        "खरेदीदाराची ऑफर (₹१९,०००.००) सुचवलेल्या किमतीपेक्षा (₹२०,४००.००) कमी आहे.",
+        "₹1,400.00 below target — still covers cost, but lowers group profit.",
+      ],
+    },
+    mr: {
+      title: "१०० कॉटन टोट सेट्ससाठी सुचवलेला दर",
+      summary:
+        "१०० सेट्स: कापड ₹80.00/नग, मजुरी ₹7,000.00, पॅकिंग ₹500.00, वाहतूक ₹500.00, इतर खर्च ₹1,000.00.",
+      plainExplanation:
+        "रास्त मजुरी व खर्चानंतर गटाचा नफा: ₹3,400.00 (₹204.00/सेट).",
+      warnings: [
+        "लक्ष्य दरापेक्षा ₹1,400.00 कमी — खर्च भागतो, पण गटाचा नफा कमी होतो.",
       ],
     },
     hi: {
-      title: "कॉटन टोट सेट्स के लिए उचित मूल्य प्रस्ताव (100 सेट)",
+      title: "100 कॉटन टोट सेट्स के लिए सुझाई गई कीमत",
       summary:
-        "100 सेट: कपड़ा ₹80.00/इकाई, मजदूरी ₹7,000.00, पैकिंग ₹500.00, परिवहन ₹500.00 और ऊपरी खर्च ₹1,000.00।",
+        "100 सेट: कपड़ा ₹80.00/इकाई, मजदूरी ₹7,000.00, पैकिंग ₹500.00, परिवहन ₹500.00, ऊपरी खर्च ₹1,000.00।",
       plainExplanation:
-        "कुल लागत ₹17,000.00 है। 20% मार्कअप पर सुझाई गई कीमत ₹20,400.00 (₹204.00/सेट) और समूह लाभ ₹3,400.00 है।",
+        "उचित मजदूरी और लागत के बाद समूह लाभ: ₹3,400.00 (₹204.00/सेट)।",
       warnings: [
-        "खरीदार का प्रस्ताव (₹19,000.00) सुझाई गई कीमत (₹20,400.00) से कम है।",
+        "लक्ष्य कीमत से ₹1,400.00 कम — लागत निकल आती है, पर समूह लाभ घटता है।",
       ],
     },
   },
   "30000000-0000-4000-8000-000000000302": {
+    en: {
+      title: "Suggested Quote for 90 Terracotta Planters",
+      summary:
+        "90 pieces: Clay & natural pigments, Kiln fuel, Packaging, Fair wages (6 members).",
+      plainExplanation: "Group profit: ₹3,150.00 after fair wages & costs",
+      warnings: [
+        "₹1,250.00 below target — still covers cost, but lowers group profit.",
+      ],
+    },
     mr: {
       title: "९० टेराकोटा कुंड्यांसाठी सुचवलेला दर",
       summary:
-        "माती, नैसर्गिक रंग, भट्टीचे इंधन आणि सर्व ६ गट सदस्यांची रास्त मजुरी यांचा समावेश आहे.",
-      plainExplanation:
-        "सुचवलेली किंमत ₹१५,७५०.०० रास्त मजुरीनंतर गटासाठी ₹३,१५०.०० शिल्लक ठेवते.",
+        "९० नग: माती व नैसर्गिक रंग, भट्टीचे इंधन, पॅकिंग, रास्त मजुरी (६ सदस्य).",
+      plainExplanation: "रास्त मजुरी व खर्चानंतर गटाचा नफा: ₹3,150.00",
       warnings: [
-        "खरेदीदाराची ऑफर सुचवलेल्या दरापेक्षा ₹१,२५०.०० ने कमी आहे, तरीही खर्च भागतो.",
+        "लक्ष्य दरापेक्षा ₹1,250.00 कमी — खर्च भागतो, पण गटाचा नफा कमी होतो.",
       ],
     },
     hi: {
       title: "90 टेराकोटा गमलों के लिए सुझाई गई कीमत",
       summary:
-        "इसमें मिट्टी, प्राकृतिक रंग, भट्ठी ईंधन और सभी 6 समूह सदस्यों की उचित मजदूरी शामिल है।",
-      plainExplanation:
-        "सुझाई गई कीमत ₹15,750.00 उचित मजदूरी के बाद ₹3,150.00 समूह बचत रखती है।",
+        "90 पीस: मिट्टी व प्राकृतिक रंग, भट्ठी ईंधन, पैकिंग, उचित मजदूरी (6 सदस्य)।",
+      plainExplanation: "उचित मजदूरी और लागत के बाद समूह लाभ: ₹3,150.00",
       warnings: [
-        "खरीदार का प्रस्ताव सुझाई गई कीमत से ₹1,250.00 कम है, फिर भी लागत से ऊपर है।",
+        "लक्ष्य कीमत से ₹1,250.00 कम — लागत निकल आती है, पर समूह लाभ घटता है।",
       ],
     },
   },
   "30000000-0000-4000-8000-000000000303": {
+    en: {
+      title: "Work Split for Mango Pickle & Spice Jars",
+      summary:
+        "Balanced jar filling, sealing, and weighing across 4 available members.",
+      plainExplanation:
+        "Leaves 20% capacity buffer per member before the 12 Dec deadline.",
+      warnings: [],
+    },
     mr: {
       title: "आंबा लोणचे व मसाला बरण्यांसाठी काम वाटप",
       summary:
@@ -198,35 +223,76 @@ const MOCK_PROPOSAL_TRANSLATIONS: Record<
       warnings: [],
     },
   },
+  "30000000-0000-4000-8000-000000000401": {
+    en: {
+      title: "Suggested Quote for 60 Millet Snack Packs",
+      summary:
+        "60 packs: Grains & spices, Roasting, Packaging, Fair member wages.",
+      plainExplanation:
+        "Group profit: ₹1,800.00 after fair wages & costs (₹150.00/pack).",
+      warnings: [],
+    },
+    mr: {
+      title: "६० बाजरी स्नॅक पॅकेट्ससाठी सुचवलेला दर",
+      summary:
+        "६० पॅकेट्स: धान्य व मसाले, भाजणी, पॅकिंग, रास्त मजुरी.",
+      plainExplanation:
+        "रास्त मजुरी व खर्चानंतर गटाचा नफा: ₹1,800.00 (₹150.00/पॅकेट).",
+      warnings: [],
+    },
+    hi: {
+      title: "60 बाजरा स्नैक पैक के लिए सुझाई गई कीमत",
+      summary:
+        "60 पैक: अनाज व मसाले, भुनाई, पैकिंग, उचित सदस्य मजदूरी।",
+      plainExplanation:
+        "उचित मजदूरी और लागत के बाद समूह लाभ: ₹1,800.00 (₹150.00/पैक)।",
+      warnings: [],
+    },
+  },
   "33333333-3333-4333-8333-333333333301": {
+    en: {
+      title: "Suggested Quote for 90 Terracotta Planters",
+      summary:
+        "90 pieces: Clay & natural pigments, Kiln fuel, Safe packaging, Fair wages (6 members).",
+      plainExplanation: "Group profit: ₹3,150.00 after fair wages & costs",
+      warnings: [
+        "₹1,250.00 below target — still covers cost, but lowers group profit.",
+      ],
+    },
     mr: {
       title: "९० टेराकोटा कुंड्यांसाठी सुचवलेला दर",
       summary:
-        "माती, नैसर्गिक रंग, भट्टीचे इंधन, सुरक्षित पॅकिंग आणि ६ कारागिरांची रास्त दैनिक मजुरी यांचा समावेश आहे.",
-      plainExplanation:
-        "सुचवलेली किंमत: ₹१५,७५०.०० (₹१७५.०० प्रति नग). कच्चा माल आणि रास्त मजुरी देऊन गटासाठी ₹३,१५०.०० शिल्लक राहतात.",
+        "९० नग: माती व नैसर्गिक रंग, भट्टीचे इंधन, सुरक्षित पॅकिंग, रास्त मजुरी (६ सदस्य).",
+      plainExplanation: "रास्त मजुरी व खर्चानंतर गटाचा नफा: ₹3,150.00",
       warnings: [
-        "खरेदीदाराची पहिली ऑफर सुचवलेल्या योग्य दरापेक्षा ₹१,२५०.०० ने कमी आहे, पण सर्व खर्च भागतो.",
+        "लक्ष्य दरापेक्षा ₹1,250.00 कमी — खर्च भागतो, पण गटाचा नफा कमी होतो.",
       ],
     },
     hi: {
       title: "90 टेराकोटा गमलों के लिए सुझाई गई कीमत",
       summary:
-        "इसमें मिट्टी, प्राकृतिक रंग, भट्ठी ईंधन, सुरक्षित पैकिंग और सभी 6 कारीगरों की उचित दैनिक मजदूरी शामिल है।",
-      plainExplanation:
-        "सुझाई गई कीमत: ₹15,750.00 (₹175.00 प्रति पीस)। सामग्री और उचित मजदूरी चुकाने के बाद समूह के लिए ₹3,150.00 की बचत रहती है।",
+        "90 पीस: मिट्टी व प्राकृतिक रंग, भट्ठी ईंधन, सुरक्षित पैकिंग, उचित मजदूरी (6 सदस्य)।",
+      plainExplanation: "उचित मजदूरी और लागत के बाद समूह लाभ: ₹3,150.00",
       warnings: [
-        "खरीदार का शुरुआती प्रस्ताव सुझाई गई उचित कीमत से ₹1,250.00 कम है, लेकिन सभी लागत पूरी होती हैं।",
+        "लक्ष्य कीमत से ₹1,250.00 कम — लागत निकल आती है, पर समूह लाभ घटता है।",
       ],
     },
   },
   "33333333-3333-4333-8333-333333333302": {
+    en: {
+      title: "Release Payout for Cotton Tote Sets",
+      summary:
+        "All 100 sets passed quality check and buyer payment is received. Ready for group approval.",
+      plainExplanation:
+        "Total net payout across 3 members: ₹14,200.00 (accepted units only).",
+      warnings: [],
+    },
     mr: {
       title: "कॉटन टोट बॅग सेट्सचे पेमेंट मोकळे करा",
       summary:
         "सर्व १०० सेट्स गुणवत्ता तपासणीत पास झाले आहेत आणि खरेदीदाराचे पेमेंट आले आहे. मोबदला देण्यासाठी गटाच्या अंतिम मंजुरीची प्रतीक्षा आहे.",
       plainExplanation:
-        "फक्त मंजूर सेट्सनुसार ३ सदस्यांचा एकूण निव्वळ मोबदला ₹१४,२००.०० आहे.",
+        "फक्त मंजूर सेट्सनुसार ३ सदस्यांचा एकूण निव्वळ मोबदला ₹14,200.00 आहे.",
       warnings: [],
     },
     hi: {
@@ -239,6 +305,14 @@ const MOCK_PROPOSAL_TRANSLATIONS: Record<
     },
   },
   "33333333-3333-4333-8333-333333333303": {
+    en: {
+      title: "Balanced Work Split for Pickle & Spice Order",
+      summary:
+        "Preparation, jar sanitizing, and spice packing split across 5 members based on available hours.",
+      plainExplanation:
+        "Leaves at least 20% time buffer per member before the delivery date.",
+      warnings: [],
+    },
     mr: {
       title: "लोणचे व मसाला ऑर्डरसाठी संतुलित काम वाटप",
       summary:
@@ -258,16 +332,114 @@ const MOCK_PROPOSAL_TRANSLATIONS: Record<
   },
 };
 
+function cleanProposalTitle(title: string): string {
+  const cleaned = title
+    .replace(/^Golden\s+Fair-Price\s+Quote\s+for\s+/i, "Suggested Quote for ")
+    .replace(/^Golden\s+/i, "");
+  return formatInrAmountsInText(cleaned);
+}
+
+function cleanProposalWarning(
+  warning: string,
+  proposal: Proposal,
+  locale: Locale
+): string {
+  const rec = Number(proposal.recommendedPrice);
+  const cost = Number(proposal.totalCost);
+  const offer = Number(proposal.buyerOffer);
+  const isLowOffer =
+    /below target|below recommended|below suggested/i.test(warning) &&
+    Number.isFinite(rec) &&
+    Number.isFinite(offer) &&
+    offer < rec;
+
+  if (isLowOffer && Number.isFinite(cost) && offer >= cost) {
+    const gap = formatInrAmount(rec - offer);
+    if (locale === "mr") {
+      return `लक्ष्य दरापेक्षा ${gap} कमी — खर्च भागतो, पण गटाचा नफा कमी होतो.`;
+    }
+    if (locale === "hi") {
+      return `लक्ष्य कीमत से ${gap} कम — लागत निकल आती है, पर समूह लाभ घटता है।`;
+    }
+    return `${gap} below target — still covers cost, but lowers group profit.`;
+  }
+
+  return formatInrAmountsInText(warning);
+}
+
+export function extractCostBreakdownPills(summary: string): string[] | null {
+  if (!summary) return null;
+  const colonMatch = summary.match(/^[^:]{2,45}:\s*(.+?)[.।]?$/);
+  const body = colonMatch ? colonMatch[1] : summary;
+  if (!colonMatch && !/₹/.test(body)) {
+    return null;
+  }
+  const parts = body
+    .split(/,\s+(?![0-9])/)
+    .map((part) => formatInrAmountsInText(part.trim().replace(/[.।]+$/, "")))
+    .map((part) => part.replace(/^[a-z]/, (c) => c.toUpperCase()))
+    .filter(Boolean);
+  return parts.length >= 2 ? parts : null;
+}
+
 export function localizeProposalContent(proposal: Proposal, locale: Locale): Proposal {
-  if (locale === "en") return proposal;
   const match = MOCK_PROPOSAL_TRANSLATIONS[proposal.id]?.[locale];
-  if (!match) return proposal;
+  if (match) {
+    return {
+      ...proposal,
+      title: match.title,
+      summary: formatInrAmountsInText(match.summary),
+      plainExplanation: formatInrAmountsInText(match.plainExplanation),
+      warnings: match.warnings.map((w) => formatInrAmountsInText(w)),
+    };
+  }
+
+  let plainExplanation = formatInrAmountsInText(
+    proposal.plainExplanation.replace(
+      /as collective surplus after fair labour/gi,
+      "after fair wages & costs"
+    )
+  );
+  const cost = Number(proposal.totalCost);
+  const rec = Number(proposal.recommendedPrice);
+  if (
+    (proposal.type === "pricing_quote" || proposal.type === "buyer_counter") &&
+    Number.isFinite(cost) &&
+    Number.isFinite(rec) &&
+    cost > 0 &&
+    rec > 0 &&
+    (/collective surplus|total cost is|suggested price|buyer offered|cost per unit is/i.test(
+      proposal.plainExplanation
+    ) ||
+      !proposal.plainExplanation.trim())
+  ) {
+    const profit = rec - cost;
+    if (profit >= 0) {
+      plainExplanation =
+        locale === "mr"
+          ? `रास्त मजुरी व खर्चानंतर गटाचा नफा: ${formatInrAmount(profit)}`
+          : locale === "hi"
+          ? `उचित मजदूरी और लागत के बाद समूह लाभ: ${formatInrAmount(profit)}`
+          : `Group profit: ${formatInrAmount(profit)} after fair wages & costs`;
+    } else {
+      const loss = formatInrAmount(Math.abs(profit));
+      plainExplanation =
+        locale === "mr"
+          ? `खर्चापेक्षा ${loss} तूट`
+          : locale === "hi"
+          ? `लागत से ${loss} कम`
+          : `Below cost by ${loss}`;
+    }
+  }
+
   return {
     ...proposal,
-    title: match.title,
-    summary: match.summary,
-    plainExplanation: match.plainExplanation,
-    warnings: match.warnings,
+    title: cleanProposalTitle(proposal.title),
+    summary: formatInrAmountsInText(proposal.summary),
+    plainExplanation,
+    warnings: proposal.warnings.map((w) =>
+      cleanProposalWarning(w, proposal, locale)
+    ),
   };
 }
 

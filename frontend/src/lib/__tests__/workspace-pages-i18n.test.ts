@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { presentAgentEvent } from "../agent-events-i18n";
+import { getAgentsPageCopy, presentAgentEvent } from "../agent-events-i18n";
 import type { Locale } from "../i18n";
 import { MOCK_AGENT_EVENTS, MOCK_PAYOUTS, MOCK_PROPOSALS } from "../mock-data";
 import { buildWhatsAppSummaryText } from "../share-slip";
 import {
+  extractCostBreakdownPills,
   localizeCategoryLabel,
   localizePayoutExplanation,
   localizeProposalContent,
@@ -109,5 +110,65 @@ describe("Multilingual completeness across Orders, Proposals, Payouts & Agents",
       { locale: "hi" }
     );
     expect(hiText).toContain("उन्नति खरीदार कोटेशन");
+  });
+
+  it("cleans proposal scannability, pills, warnings, and INR formatting across locales", () => {
+    const legacyDbProposal = {
+      ...MOCK_PROPOSALS[1],
+      id: "custom-db-proposal",
+      title: "Golden Fair-Price Quote for Cotton Tote Sets (100 sets)",
+      plainExplanation:
+        "Suggested price ₹15750.00 keeps ₹3150.00 as collective surplus after fair labour.",
+      warnings: [
+        "Buyer offer (₹14500.00) is below recommended price (₹15750.00); margin drops.",
+      ],
+    };
+    const cleaned = localizeProposalContent(legacyDbProposal, "en");
+    expect(cleaned.title).not.toContain("Golden");
+    expect(cleaned.plainExplanation).toBe(
+      "Group profit: ₹3,150.00 after fair wages & costs"
+    );
+    expect(cleaned.warnings[0]).toBe(
+      "₹1,250.00 below target — still covers cost, but lowers group profit."
+    );
+
+    const pills = extractCostBreakdownPills(MOCK_PROPOSALS[0].summary);
+    expect(pills).toEqual([
+      "Fabric ₹80.00/unit",
+      "Labour ₹7,000.00",
+      "Packaging ₹500.00",
+      "Transport ₹500.00",
+      "Overhead ₹1,000.00",
+    ]);
+  });
+
+  it("replaces raw tool strings and formats INR in timeline events with collapsible toggle copy", () => {
+    const rawToolEvent = presentAgentEvent(
+      {
+        id: "evt-raw-tool",
+        agentName: "pricing",
+        eventType: "tool_calculate_order_cost",
+        stepTitle: "Tool calculate_order_cost",
+        plainExplanation: "Tool calculate_order_cost completed with status succeeded.",
+        status: "completed",
+        timestamp: "2026-12-03T10:00:00Z",
+        metadata: { tool_name: "calculate_order_cost", tool_status: "succeeded" },
+      },
+      "en"
+    );
+    expect(rawToolEvent.explanation).toBe(
+      "Calculated material, labour, and fair-price totals."
+    );
+    expect(rawToolEvent.rawToolName).toBe("calculate_order_cost");
+
+    const goldenEvt = presentAgentEvent(MOCK_AGENT_EVENTS[0], "en");
+    expect(goldenEvt.explanation).toContain("₹17,000.00");
+    expect(goldenEvt.explanation).toContain("₹20,400.00");
+
+    for (const locale of LOCALES) {
+      const agentsCopy = getAgentsPageCopy(locale);
+      expect(agentsCopy.showTechnicalDetails.length).toBeGreaterThan(0);
+      expect(agentsCopy.hideTechnicalDetails.length).toBeGreaterThan(0);
+    }
   });
 });
