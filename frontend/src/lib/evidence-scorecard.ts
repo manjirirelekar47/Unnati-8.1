@@ -190,6 +190,19 @@ export function buildEvidenceReadbackSentence(params: {
   return `Order ${orderTitle}: ${acceptedQty} of ${orderedQty} units passed quality checks with ${proofCount} photo proof records saved.`;
 }
 
+export function resolveProofUploaderRole(
+  proofType: EvidenceProofCategory,
+  uploadedBy?: string | null
+): "leader" | "quality_checker" | "member" {
+  const raw = (uploadedBy || "").trim().toLowerCase();
+  if (raw === "leader" || raw.includes("leader")) return "leader";
+  if (raw === "quality_checker" || raw === "checker" || raw.includes("checker")) {
+    return "quality_checker";
+  }
+  if (raw === "member" || raw.includes("member")) return "member";
+  return proofType === "dispatch_receipt" ? "leader" : "quality_checker";
+}
+
 export interface EvidencePageCopy {
   eyebrow: string;
   title: string;
@@ -202,6 +215,11 @@ export interface EvidencePageCopy {
   orderLabel: string;
   proofTypeLabel: string;
   proofTypes: Record<EvidenceProofCategory, string>;
+  uploaderRoles: Record<"leader" | "quality_checker" | "member", string>;
+  uploadedByPrefix: string;
+  sharedVisibilityLabel: string;
+  savedBadgeLabel: string;
+  queuedOfflineBadgeLabel: string;
   pickPhotoBtn: string;
   demoSampleBtn: string;
   originalSizeLabel: string;
@@ -243,8 +261,9 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
     ],
     showcaseTitle: "SHG Production & Proof Gallery",
     showcaseSubtitle: "Real enterprise batch standards across garments, food products, and crafts",
-    uploaderTitle: "Client-Compressed Photo Evidence Uploader",
-    uploaderSubtitle: "Attach Batch Completion, Packaging, or Dispatch Receipt photos",
+    uploaderTitle: "Upload Batch or Dispatch Photo",
+    uploaderSubtitle:
+      "Uploaded by Quality Checker or Leader · Visible to your group & linked buyer · Auto-compressed for slow networks.",
     orderLabel: "Linked Order",
     proofTypeLabel: "Evidence Type",
     proofTypes: {
@@ -252,6 +271,15 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
       packaging: "Packaging",
       dispatch_receipt: "Dispatch Receipt",
     },
+    uploaderRoles: {
+      leader: "Leader",
+      quality_checker: "Checker",
+      member: "Member",
+    },
+    uploadedByPrefix: "Uploaded by",
+    sharedVisibilityLabel: "Shared with Group & Buyer",
+    savedBadgeLabel: "Saved",
+    queuedOfflineBadgeLabel: "Queued Offline",
     pickPhotoBtn: "Capture / Upload Photo",
     demoSampleBtn: "Generate Sample Compressed Photo",
     originalSizeLabel: "Original Size",
@@ -291,8 +319,9 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
     ],
     showcaseTitle: "बचत गट काम आणि पुरावा दालन",
     showcaseSubtitle: "कपडे, खाद्यपदार्थ आणि हस्तकला बॅचेसचे नमुना पुरावे",
-    uploaderTitle: "क्लायंट-कॉम्प्रेस्ड फोटो पुरावा अपलोडर",
-    uploaderSubtitle: "पूर्ण बॅच, पॅकिंग किंवा पाठवल्याची पावती जोडा",
+    uploaderTitle: "बॅच किंवा पावतीचा फोटो अपलोड करा",
+    uploaderSubtitle:
+      "गुणवत्ता तपासनीस किंवा प्रमुख अपलोड करतात · गट आणि खरेदीदाराला दिसते · कमी नेटवर्कसाठी आपोआप लहान होते.",
     orderLabel: "संबंधित ऑर्डर",
     proofTypeLabel: "पुराव्याचा प्रकार",
     proofTypes: {
@@ -300,6 +329,15 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
       packaging: "पॅकिंग",
       dispatch_receipt: "पाठवल्याची पावती",
     },
+    uploaderRoles: {
+      leader: "प्रमुख",
+      quality_checker: "तपासनीस",
+      member: "सदस्य",
+    },
+    uploadedByPrefix: "अपलोड:",
+    sharedVisibilityLabel: "गट आणि खरेदीदारासोबत शेअर केले",
+    savedBadgeLabel: "जतन झाले",
+    queuedOfflineBadgeLabel: "ऑफलाइन रांगेत",
     pickPhotoBtn: "फोटो काढा / निवडा",
     demoSampleBtn: "नमुना कॉम्प्रेस्ड फोटो तयार करा",
     originalSizeLabel: "मूळ आकार",
@@ -339,8 +377,9 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
     ],
     showcaseTitle: "समूह उत्पादन और प्रमाण गैलरी",
     showcaseSubtitle: "कपड़े, खाद्य उत्पाद और हस्तशिल्प बैच के उदाहरण",
-    uploaderTitle: "क्लाइंट-कंप्रेस्ड फोटो प्रमाण अपलोडर",
-    uploaderSubtitle: "बैच पूर्णता, पैकिंग या डिस्पैच रसीद का फोटो जोड़ें",
+    uploaderTitle: "बैच या डिस्पैच का फोटो अपलोड करें",
+    uploaderSubtitle:
+      "गुणवत्ता जांचकर्ता या लीडर अपलोड करते हैं · समूह और खरीदार को दिखता है · धीमे नेटवर्क के लिए स्वतः छोटा होता है।",
     orderLabel: "संबद्ध ऑर्डर",
     proofTypeLabel: "प्रमाण प्रकार",
     proofTypes: {
@@ -348,6 +387,15 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
       packaging: "पैकिंग",
       dispatch_receipt: "डिस्पैच रसीद",
     },
+    uploaderRoles: {
+      leader: "लीडर",
+      quality_checker: "जांचकर्ता",
+      member: "सदस्य",
+    },
+    uploadedByPrefix: "अपलोडकर्ता:",
+    sharedVisibilityLabel: "समूह और खरीदार के साथ साझा",
+    savedBadgeLabel: "सहेजा गया",
+    queuedOfflineBadgeLabel: "ऑफ़लाइन कतार में",
     pickPhotoBtn: "फोटो लें / अपलोड करें",
     demoSampleBtn: "नमूना कंप्रेस्ड फोटो बनाएं",
     originalSizeLabel: "मूल आकार",
