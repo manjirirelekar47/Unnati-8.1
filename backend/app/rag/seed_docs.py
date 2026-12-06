@@ -56,9 +56,9 @@ Four-stage payout stepper: Every member sees Work done -> Quality passed -> Buye
 Disputes: A member may raise a payout or work-log question within 48 hours of batch inspection, and the leader must record a resolution reason.
 
 # Group Approval & Quorum Rules
-Silence is never consent: A payout request passes only when strictly more than 50% of eligible members (>50% majority quorum) explicitly reply YES 1 within the 24-hour approval window.
+Silence is never consent: A payout request passes only when strictly more than 50% of eligible members (>50% majority quorum) explicitly reply YES or 1 within the 24-hour approval window.
 Non-replies, expired windows, and unclear messages never auto-approve a payout.
-Simulated SMS format: Members reply YES 1 to approve or NO 2 to object.
+Simulated SMS format: Members reply YES or 1 to approve, or NO or 2 to reject.
 """.strip(),
     ),
     DocumentInput(
@@ -92,13 +92,13 @@ If the effective daily wage falls below INR 480.00/day for semi-skilled work or 
 # कामाची नोंद आणि ऑफलाइन वापर (Marathi FAQ)
 कामाची नोंद कशी करावी: सदस्य आवाजात (Voice) किंवा कीपॅडवर संख्या टाकून दररोजचे काम नोंदवू शकतात. उदाहरणार्थ "आज मी १५ कापडी पिशव्या शिवल्या".
 ऑफलाइन मोड (Saved Offline): इंटरनेट नसताना नोंदवलेले काम फोनमध्ये सुरक्षित जतन होते आणि 'Saved Offline' बॅज दिसतो. नेटवर्क आल्यावर ते आपोआप एकदाच सिंक होते, दुहेरी नोंद होत नाही.
-पेमेंट मंजुरी (YES 1 / NO 2): गटाचे पेमेंट मंजूर करण्यासाठी सदस्यांनी YES 1 (होय) किंवा NO 2 (नाही) असा संदेश पाठवावा. उत्तर न दिल्यास त्याला संमती मानली जात नाही (Silence is never consent).
+पेमेंट मंजुरी (YES / NO): गटाचे पेमेंट मंजूर करण्यासाठी सदस्यांनी YES किंवा 1 (होय), किंवा नकारासाठी NO किंवा 2 (नाही) असा संदेश पाठवावा. उत्तर न दिल्यास त्याला संमती मानली जात नाही (Silence is never consent).
 मला हे पैसे का मिळाले (Why I got this): प्रत्येक सदस्याला तिच्या स्वीकारलेल्या नगांची संख्या, प्रति नग दर आणि एकूण रक्कम मराठी, हिंदी किंवा इंग्रजी भाषेत ऐकता येते.
 
 # कार्य लॉग और भुगतान नियम (Hindi FAQ)
 कार्य कैसे दर्ज करें: सदस्य आवाज बोलकर या कीपैड से काम दर्ज कर सकते हैं, जैसे "आज मैंने 15 कपड़े के थैले सिले"।
 ऑफलाइन बैज: नेटवर्क न होने पर काम फोन में सेव हो जाता है और इंटरनेट आने पर बिना डुप्लीकेट के सिंक होता है।
-भुगतान स्वीकृति: समूह भुगतान के लिए YES 1 या NO 2 से जवाब देना जरूरी है। चुप्पी को कभी सहमति नहीं माना जाता।
+भुगतान स्वीकृति: समूह भुगतान के लिए मंजूरी हेतु YES या 1 और अस्वीकृति हेतु NO या 2 से जवाब देना जरूरी है। चुप्पी को कभी सहमति नहीं माना जाता।
 न्यूनतम मजदूरी सुरक्षा: यदि किसी ऑर्डर में प्रति दिन मजदूरी 480 रुपये (अर्ध-कुशल) से कम आती है तो सिस्टम चेतावनी देता है।
 """.strip(),
     ),

@@ -44,7 +44,7 @@ const FOOTER_COPY: Record<Locale, FooterCopy> = {
     trustHeading: "How UNNATI Works",
     trustItems: {
       offlineVernacular: "Offline-ready & vernacular (EN · मराठी · हिंदी)",
-      quorumApproval: "Human-in-the-loop approvals (YES 1 / NO 2)",
+      quorumApproval: "Human-in-the-loop approvals (YES / NO)",
       transparentPayouts: "Transparent piece-rate payouts",
     },
     workspaceInfoHeading: "Workspace Info",
@@ -62,7 +62,7 @@ const FOOTER_COPY: Record<Locale, FooterCopy> = {
     trustHeading: "उन्नती कसे काम करते",
     trustItems: {
       offlineVernacular: "ऑफलाइन सक्षम आणि बहुभाषिक (EN · मराठी · हिंदी)",
-      quorumApproval: "सदस्यांच्या संमतीने निर्णय (YES 1 / NO 2)",
+      quorumApproval: "सदस्यांच्या संमतीने निर्णय (YES / NO)",
       transparentPayouts: "कामाच्या नगांनुसार पारदर्शक मोबदला",
     },
     workspaceInfoHeading: "कार्यक्षेत्र माहिती",
@@ -80,7 +80,7 @@ const FOOTER_COPY: Record<Locale, FooterCopy> = {
     trustHeading: "उन्नति कैसे काम करता है",
     trustItems: {
       offlineVernacular: "ऑफ़लाइन सक्षम और बहुभाषी (EN · मराठी · हिंदी)",
-      quorumApproval: "सदस्यों की सहमति से निर्णय (YES 1 / NO 2)",
+      quorumApproval: "सदस्यों की सहमति से निर्णय (YES / NO)",
       transparentPayouts: "इकाई के आधार पर पारदर्शी भुगतान",
     },
     workspaceInfoHeading: "कार्यक्षेत्र जानकारी",

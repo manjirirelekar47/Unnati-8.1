@@ -69,13 +69,13 @@ const POLICY_CHUNKS: SeedPolicyChunk[] = [
       "नहीं",
     ],
     excerpt:
-      "Silence is never consent: A quote or payout passes only when strictly >50% of eligible members explicitly reply YES 1 within the approval window. Non-replies and expired windows never auto-approve.",
+      "Silence is never consent: A quote or payout passes only when strictly >50% of eligible members explicitly reply YES or 1 within the approval window. Non-replies and expired windows never auto-approve.",
     answerEn:
-      "Silence is never consent. Approvals require strictly more than 50% (>50% majority) explicit YES replies from eligible members via app or SMS ('YES 1' to approve, 'NO 2' to reject). Unclear messages, non-replies, or expired windows never auto-approve.",
+      "Silence is never consent. Approvals require strictly more than 50% (>50% majority) explicit YES replies from eligible members via app or SMS ('YES' or '1' to approve, 'NO' or '2' to reject). Unclear messages, non-replies, or expired windows never auto-approve.",
     answerMr:
-      "मौन म्हणजे कधीही संमती नाही. मंजुरीसाठी पात्र सदस्यांपैकी ५०% पेक्षा जास्त सदस्यांनी अ‍ॅप किंवा SMS ('YES 1' / 'होय') द्वारे स्पष्ट संमती देणे आवश्यक आहे. उत्तर न दिल्यास प्रस्ताव मंजूर होत नाही.",
+      "मौन म्हणजे कधीही संमती नाही. मंजुरीसाठी पात्र सदस्यांपैकी ५०% पेक्षा जास्त सदस्यांनी अ‍ॅप किंवा SMS ('YES' / '1' / 'होय') द्वारे स्पष्ट संमती देणे आवश्यक आहे. उत्तर न दिल्यास प्रस्ताव मंजूर होत नाही.",
     answerHi:
-      "चुप्पी को कभी सहमति नहीं माना जाता। मंजूरी के लिए पात्र सदस्यों में से 50% से अधिक द्वारा ऐप या SMS ('YES 1' / 'हां') से स्पष्ट स्वीकृति जरूरी है। जवाब न देने या समय समाप्त होने पर स्वतः मंजूरी नहीं होती।",
+      "चुप्पी को कभी सहमति नहीं माना जाता। मंजूरी के लिए पात्र सदस्यों में से 50% से अधिक द्वारा ऐप या SMS ('YES' / '1' / 'हां') से स्पष्ट स्वीकृति जरूरी है। जवाब न देने या समय समाप्त होने पर स्वतः मंजूरी नहीं होती।",
   },
   {
     doc_id: "doc_group_rules",

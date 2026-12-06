@@ -61,7 +61,7 @@
     "language": "en",
     "query": "How many members must approve a payout and does silence count as consent?",
     "expected_doc_id": "doc_group_rules",
-    "expected_keywords": ["50%", "YES 1"]
+    "expected_keywords": ["50%", "YES"]
   },
   {
     "id": "rag-09",
@@ -109,7 +109,7 @@
     "language": "mr",
     "query": "गटाचे पेमेंट मंजूर करण्यासाठी कोणता संदेश पाठवावा लागतो?",
     "expected_doc_id": "doc_faq_mr_hi",
-    "expected_keywords": ["YES 1", "NO 2"]
+    "expected_keywords": ["YES", "NO"]
   },
   {
     "id": "rag-15",

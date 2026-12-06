@@ -142,7 +142,7 @@
       "has_citations": true,
       "keyword_hit": true,
       "top_score": 0.4658,
-      "answer": "Silence is never consent: A payout request passes only when strictly more than 50% of eligible members (>50% majority quorum) explicitly reply YES 1 within the 24-hour approval window. [doc_group_rules · Group Approval & Quorum Rules] Disputes: A member may raise a payout or work-log question within 48 hours of batch inspection, and the leader must record a resolution reason. [doc_group_rules · Quality, Rework & Payout Calculation Rules] Non-replies, expired windows, and unclear messages never auto-approve a payout. [doc_group_rules · Group Approval & Quorum Rules]"
+      "answer": "Silence is never consent: A payout request passes only when strictly more than 50% of eligible members (>50% majority quorum) explicitly reply YES or 1 within the 24-hour approval window. [doc_group_rules · Group Approval & Quorum Rules] Disputes: A member may raise a payout or work-log question within 48 hours of batch inspection, and the leader must record a resolution reason. [doc_group_rules · Quality, Rework & Payout Calculation Rules] Non-replies, expired windows, and unclear messages never auto-approve a payout. [doc_group_rules · Group Approval & Quorum Rules]"
     },
     {
       "id": "rag-09",
@@ -157,7 +157,7 @@
       "has_citations": true,
       "keyword_hit": true,
       "top_score": 0.4897,
-      "answer": "Disputes: A member may raise a payout or work-log question within 48 hours of batch inspection, and the leader must record a resolution reason. [doc_group_rules · Quality, Rework & Payout Calculation Rules] Silence is never consent: A payout request passes only when strictly more than 50% of eligible members (>50% majority quorum) explicitly reply YES 1 within the 24-hour approval window. [doc_group_rules · Group Approval & Quorum Rules] Accepted-only pay rule: Member piece-rate payouts are calculated strictly from Grade A accepted units. [doc_group_rules · Quality, Rework & Payout Calculation Rules]"
+      "answer": "Disputes: A member may raise a payout or work-log question within 48 hours of batch inspection, and the leader must record a resolution reason. [doc_group_rules · Quality, Rework & Payout Calculation Rules] Silence is never consent: A payout request passes only when strictly more than 50% of eligible members (>50% majority quorum) explicitly reply YES or 1 within the 24-hour approval window. [doc_group_rules · Group Approval & Quorum Rules] Accepted-only pay rule: Member piece-rate payouts are calculated strictly from Grade A accepted units. [doc_group_rules · Quality, Rework & Payout Calculation Rules]"
     },
     {
       "id": "rag-10",
@@ -236,7 +236,7 @@
       "has_citations": true,
       "keyword_hit": true,
       "top_score": 0.5091,
-      "answer": "पेमेंट मंजुरी (YES 1 / NO 2): गटाचे पेमेंट मंजूर करण्यासाठी सदस्यांनी YES 1 (होय) किंवा NO 2 (नाही) असा संदेश पाठवावा. [doc_faq_mr_hi · कामाची नोंद आणि ऑफलाइन वापर (Marathi FAQ)] कामाची नोंद कशी करावी: सदस्य आवाजात (Voice) किंवा कीपॅडवर संख्या टाकून दररोजचे काम नोंदवू शकतात. [doc_faq_mr_hi · कामाची नोंद आणि ऑफलाइन वापर (Marathi FAQ)] उदाहरणार्थ \"आज मी १५ कापडी पिशव्या शिवल्या\". [doc_faq_mr_hi · कामाची नोंद आणि ऑफलाइन वापर (Marathi FAQ)]"
+      "answer": "पेमेंट मंजुरी (YES / NO): गटाचे पेमेंट मंजूर करण्यासाठी सदस्यांनी YES किंवा 1 (होय), किंवा नकारासाठी NO किंवा 2 (नाही) असा संदेश पाठवावा. [doc_faq_mr_hi · कामाची नोंद आणि ऑफलाइन वापर (Marathi FAQ)] कामाची नोंद कशी करावी: सदस्य आवाजात (Voice) किंवा कीपॅडवर संख्या टाकून दररोजचे काम नोंदवू शकतात. [doc_faq_mr_hi · कामाची नोंद आणि ऑफलाइन वापर (Marathi FAQ)] उदाहरणार्थ \"आज मी १५ कापडी पिशव्या शिवल्या\". [doc_faq_mr_hi · कामाची नोंद आणि ऑफलाइन वापर (Marathi FAQ)]"
     },
     {
       "id": "rag-15",
@@ -250,7 +250,7 @@
       "has_citations": true,
       "keyword_hit": true,
       "top_score": 0.6626,
-      "answer": "कार्य कैसे दर्ज करें: सदस्य आवाज बोलकर या कीपैड से काम दर्ज कर सकते हैं, जैसे \"आज मैंने 15 कपड़े के थैले सिले\"। [doc_faq_mr_hi · कार्य लॉग और भुगतान नियम (Hindi FAQ)] ऑफलाइन बैज: नेटवर्क न होने पर काम फोन में सेव हो जाता है और इंटरनेट आने पर बिना डुप्लीकेट के सिंक होता है। [doc_faq_mr_hi · कार्य लॉग और भुगतान नियम (Hindi FAQ)] भुगतान स्वीकृति: समूह भुगतान के लिए YES 1 या NO 2 से जवाब देना जरूरी है। [doc_faq_mr_hi · कार्य लॉग और भुगतान नियम (Hindi FAQ)]"
+      "answer": "कार्य कैसे दर्ज करें: सदस्य आवाज बोलकर या कीपैड से काम दर्ज कर सकते हैं, जैसे \"आज मैंने 15 कपड़े के थैले सिले\"। [doc_faq_mr_hi · कार्य लॉग और भुगतान नियम (Hindi FAQ)] ऑफलाइन बैज: नेटवर्क न होने पर काम फोन में सेव हो जाता है और इंटरनेट आने पर बिना डुप्लीकेट के सिंक होता है। [doc_faq_mr_hi · कार्य लॉग और भुगतान नियम (Hindi FAQ)] भुगतान स्वीकृति: समूह भुगतान के लिए मंजूरी हेतु YES या 1 और अस्वीकृति हेतु NO या 2 से जवाब देना जरूरी है। [doc_faq_mr_hi · कार्य लॉग और भुगतान नियम (Hindi FAQ)]"
     }
   ]
 }
