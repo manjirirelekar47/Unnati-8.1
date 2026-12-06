@@ -112,3 +112,26 @@ def test_rag_15_pair_evaluation_harness(tmp_path: Path) -> None:
     assert summary["citation_rate"] == 1.0
     assert summary["hit_rate"] >= 0.9
     assert summary["keyword_match_rate"] >= 0.85
+
+
+def test_rag_natural_unnati_questions_succeed_in_mock_mode() -> None:
+    store = build_seeded_rag_store(mock_mode=True)
+    for query in (
+        "what is quality check",
+        "how do payouts work",
+        "what is rework",
+        "what is quorum",
+        "who approves orders",
+        "how does offline queue work",
+        "what is the buyer portal",
+    ):
+        res = answer_question_with_rag(query, store=store, language="en")
+        assert res.found is True, f"Expected grounded answer for: {query}"
+        assert len(res.citations) >= 1
+        assert res.answer and res.answer != NOT_FOUND_MESSAGES["en"]
+
+    for off_topic in ("what is the weather forecast today", "who won the cricket match"):
+        res = answer_question_with_rag(off_topic, store=store, language="en")
+        assert res.found is False
+        assert res.answer == NOT_FOUND_MESSAGES["en"]
+        assert res.citations == ()

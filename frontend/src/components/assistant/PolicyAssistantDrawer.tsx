@@ -30,8 +30,10 @@ interface ChatTurn {
   citations: RagCitation[];
 }
 
+type TopicId = "all" | "wage_notification" | "group_rules" | "buyer_spec" | "faq";
+
 const TOPIC_FILTERS: Array<{
-  id: string;
+  id: TopicId;
   label: Record<Locale, string>;
 }> = [
   { id: "all", label: { en: "All Policies", mr: "सर्व नियम", hi: "सभी नियम" } },
@@ -50,25 +52,120 @@ const TOPIC_FILTERS: Array<{
   { id: "faq", label: { en: "How-To FAQ", mr: "मार्गदर्शक", hi: "मार्गदर्शिका" } },
 ];
 
-const QUICK_QUESTIONS: Record<Locale, string[]> = {
-  en: [
-    "What is the minimum wage floor for semi-skilled work?",
-    "How does group quorum approval work?",
-    "Why does rework affect member payout?",
-    "What are the cotton tote quality checkpoints?",
-  ],
-  mr: [
-    "किमान वेतन दर काय आहे?",
-    "गट मंजुरी व कोरम कसे काम करते?",
-    "पुनर्कामाचा पेमेंटवर काय परिणाम होतो?",
-    "ऑफलाइन कामाची नोंद कशी सिंक होते?",
-  ],
-  hi: [
-    "न्यूनतम मजदूरी दर क्या है?",
-    "समूह कोरम स्वीकृति कैसे काम करती है?",
-    "रीवर्क का भुगतान पर क्या असर होता है?",
-    "ऑफ़लाइन कार्य लॉग कैसे सिंक होता है?",
-  ],
+const CATEGORY_SUGGESTIONS: Record<TopicId, Record<Locale, string[]>> = {
+  all: {
+    en: [
+      "What is quality check?",
+      "What is the minimum wage floor?",
+      "How do payouts and quorum work?",
+    ],
+    mr: [
+      "गुणवत्ता तपासणी कशी असते?",
+      "किमान वेतन दर काय आहे?",
+      "पेमेंट व गट कोरम कसे काम करते?",
+    ],
+    hi: [
+      "गुणवत्ता जांच क्या है?",
+      "न्यूनतम मजदूरी दर क्या है?",
+      "भुगतान और कोरम कैसे काम करते हैं?",
+    ],
+  },
+  wage_notification: {
+    en: [
+      "What is the minimum daily wage for semi-skilled work?",
+      "What is the skilled tailor floor in MH-MWA-2026?",
+      "How does Fair Costing warn about underpricing?",
+    ],
+    mr: [
+      "अर्ध-कुशल कामासाठी किमान मजुरी किती आहे?",
+      "MH-MWA-2026 नुसार कुशल दराची मर्यादा काय?",
+      "कमी दराच्या ऑफरवर खर्च कॅल्क्युलेटर कशी चेतावणी देतो?",
+    ],
+    hi: [
+      "अर्ध-कुशल कार्य के लिए न्यूनतम दैनिक मजदूरी क्या है?",
+      "MH-MWA-2026 में कुशल कारीगर की न्यूनतम दर क्या है?",
+      "कम कीमत वाले ऑफर पर लागत कैलकुलेटर कैसे चेतावनी देता है?",
+    ],
+  },
+  group_rules: {
+    en: [
+      "How does group quorum (YES 1 / NO 2) work?",
+      "Who approves orders and payouts?",
+      "How do member disputes and work allocation work?",
+    ],
+    mr: [
+      "गट मंजुरी व कोरम (YES 1 / NO 2) कसे काम करते?",
+      "ऑर्डर आणि पेमेंटला कोण मंजुरी देते?",
+      "काम वाटप नियम व मोबदला तक्रार कशी चालते?",
+    ],
+    hi: [
+      "समूह कोरम (YES 1 / NO 2) कैसे काम करता है?",
+      "ऑर्डर और भुगतान को कौन मंजूरी देता है?",
+      "कार्य बंटवारा नियम और विवाद दर्ज कैसे होते हैं?",
+    ],
+  },
+  buyer_spec: {
+    en: [
+      "What is quality check and Grade A vs Rework?",
+      "What are the cotton tote bag quality checkpoints?",
+      "When does dispatch readiness unlock?",
+    ],
+    mr: [
+      "गुणवत्ता तपासणी व पुनर्काम नियम काय आहेत?",
+      "कापडी पिशव्यांचे गुणवत्ता निकष कोणते आहेत?",
+      "माल पाठवण्याची तयारी केव्हा पूर्ण होते?",
+    ],
+    hi: [
+      "गुणवत्ता जांच और रीवर्क के नियम क्या हैं?",
+      "कपड़े के थैलों के गुणवत्ता मानक क्या हैं?",
+      "डिस्पैच तैयारी कब अनलॉक होती है?",
+    ],
+  },
+  faq: {
+    en: [
+      "How does offline work-log sync work?",
+      "How does the 4-stage payout stepper work?",
+      "What do Leader, Member, and Checker roles do?",
+    ],
+    mr: [
+      "ऑफलाइन कामाची नोंद कशी सिंक होते?",
+      "४-टप्प्यांची मोबदला प्रक्रिया कशी चालते?",
+      "प्रमुख, सदस्य आणि तपासणीस भूमिकांचे काम काय?",
+    ],
+    hi: [
+      "ऑफ़लाइन कार्य लॉग कैसे सिंक होता है?",
+      "4-चरण भुगतान प्रक्रिया कैसे काम करती है?",
+      "प्रमुख, सदस्य और निरीक्षक की क्या भूमिका है?",
+    ],
+  },
+};
+
+const CATEGORY_PLACEHOLDERS: Record<TopicId, Record<Locale, string>> = {
+  all: {
+    en: "e.g. What is quality check or minimum daily wage?",
+    mr: "उदा. गुणवत्ता तपासणी किंवा किमान मजुरी किती?",
+    hi: "जैसे गुणवत्ता जांच या न्यूनतम मजदूरी क्या है?",
+  },
+  wage_notification: {
+    en: "Ask about MH-MWA-2026 floors, markup vs margin…",
+    mr: "MH-MWA-2026 दर, मार्कअप किंवा खर्चाबद्दल विचारा…",
+    hi: "MH-MWA-2026 दर, मार्कअप या लागत के बारे में पूछें…",
+  },
+  group_rules: {
+    en: "Ask about YES 1/NO 2 quorum, allocation weights, disputes…",
+    mr: "गट कोरम (YES 1/NO 2), वाटप नियम किंवा तक्रारीबद्दल विचारा…",
+    hi: "कोरम (YES 1/NO 2), कार्य बंटवारा या विवाद के बारे में पूछें…",
+  },
+  buyer_spec: {
+    en: "Ask about Grade A, rework, cotton bag GSM/SPI checks…",
+    mr: "Grade A, पुनर्काम किंवा कापड तपासणीबद्दल विचारा…",
+    hi: "Grade A, रीवर्क या गुणवत्ता जांच मानकों के बारे में पूछें…",
+  },
+  faq: {
+    en: "Ask about offline sync, voice logs, buyer portal, roles…",
+    mr: "ऑफलाइन सिंक, आवाज नोंद किंवा भूमिकांबद्दल विचारा…",
+    hi: "ऑफ़लाइन सिंक, वॉइस लॉग या भूमिकाओं के बारे में पूछें…",
+  },
 };
 
 const DRAWER_COPY: Record<
@@ -85,6 +182,7 @@ const DRAWER_COPY: Record<
     sourcesLabel: string;
     emptyTitle: string;
     emptyBody: string;
+    suggestedPrefix: string;
     networkError: string;
   }
 > = {
@@ -101,7 +199,8 @@ const DRAWER_COPY: Record<
     sourcesLabel: "Cited Sources",
     emptyTitle: "Grounded answers with citations",
     emptyBody:
-      "Tap a question below or type your own in English, मराठी, or हिंदी.",
+      "Tap a suggested question for this topic or type your own in English, मराठी, or हिंदी.",
+    suggestedPrefix: "Suggested",
     networkError: "Could not reach the SHG knowledge base right now.",
   },
   mr: {
@@ -116,7 +215,8 @@ const DRAWER_COPY: Record<
     askingLabel: "दस्तऐवज तपासत आहे…",
     sourcesLabel: "संदर्भ स्रोत",
     emptyTitle: "संदर्भासह अचूक उत्तरे",
-    emptyBody: "खालीलपैकी एखादा प्रश्न निवडा किंवा तुमचा प्रश्न टाइप करा.",
+    emptyBody: "या विषयातील प्रश्न निवडा किंवा तुमचा प्रश्न टाइप करा.",
+    suggestedPrefix: "सुचवलेले प्रश्न",
     networkError: "सध्या बचत गट नियम माहितीकोशाशी संपर्क होऊ शकला नाही.",
   },
   hi: {
@@ -131,7 +231,8 @@ const DRAWER_COPY: Record<
     askingLabel: "दस्तावेज़ खोजे जा रहे हैं…",
     sourcesLabel: "उद्धृत स्रोत",
     emptyTitle: "स्रोत के साथ सटीक उत्तर",
-    emptyBody: "नीचे दिया प्रश्न चुनें या अपना प्रश्न लिखें।",
+    emptyBody: "इस विषय का प्रश्न चुनें या अपना प्रश्न लिखें।",
+    suggestedPrefix: "सुझाए गए प्रश्न",
     networkError: "अभी स्वयं सहायता समूह ज्ञान आधार से संपर्क नहीं हो पा रहा है।",
   },
 };
@@ -142,10 +243,14 @@ export function PolicyAssistantDrawer() {
   const copy = DRAWER_COPY[locale];
 
   const [open, setOpen] = useState(false);
-  const [docType, setDocType] = useState<string>("all");
+  const [docType, setDocType] = useState<TopicId>("all");
   const [queryInput, setQueryInput] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
   const [turns, setTurns] = useState<ChatTurn[]>([]);
+
+  const activeTopic = TOPIC_FILTERS.find((topic) => topic.id === docType) ?? TOPIC_FILTERS[0];
+  const activeSuggestions = CATEGORY_SUGGESTIONS[docType][locale];
+  const activePlaceholder = CATEGORY_PLACEHOLDERS[docType][locale] || copy.placeholder;
 
   const submitQuestion = async (rawQuestion: string) => {
     const trimmed = rawQuestion.trim();
@@ -154,7 +259,7 @@ export function PolicyAssistantDrawer() {
     setLoading(true);
     setQueryInput("");
     try {
-      const res = await apiClient.queryRag(
+      let res = await apiClient.queryRag(
         {
           query: trimmed,
           topK: 3,
@@ -163,6 +268,17 @@ export function PolicyAssistantDrawer() {
         },
         { role, locale }
       );
+      if (!res.found && docType !== "all") {
+        res = await apiClient.queryRag(
+          {
+            query: trimmed,
+            topK: 3,
+            docType: "all",
+            language: locale,
+          },
+          { role, locale }
+        );
+      }
       setTurns((prev) => [
         ...prev,
         {
@@ -236,8 +352,10 @@ export function PolicyAssistantDrawer() {
               <button
                 key={topic.id}
                 type="button"
+                aria-pressed={docType === topic.id}
+                data-testid={`rag-topic-${topic.id}`}
                 onClick={() => setDocType(topic.id)}
-                className={`min-h-8 rounded-full px-3 text-[11px] font-semibold transition-colors ${
+                className={`min-h-8 cursor-pointer rounded-full px-3 text-[11px] font-semibold transition-colors ${
                   docType === topic.id
                     ? "bg-ink-plum text-white"
                     : "border border-border-warm bg-canvas-peach/45 text-ink-plum hover:bg-canvas-peach"
@@ -247,6 +365,30 @@ export function PolicyAssistantDrawer() {
               </button>
             ))}
           </div>
+
+          {turns.length > 0 && (
+            <div
+              data-testid="rag-active-suggestions"
+              className="space-y-1.5 border-t border-border-warm/60 pt-2.5"
+            >
+              <p className="text-[11px] font-semibold text-muted-foreground">
+                {copy.suggestedPrefix}: {activeTopic.label[locale]}
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {activeSuggestions.map((q) => (
+                  <button
+                    key={`${docType}-${q}`}
+                    type="button"
+                    disabled={loading}
+                    onClick={() => void submitQuestion(q)}
+                    className="cursor-pointer rounded-full border border-border-warm bg-canvas-peach/55 px-2.5 py-1 text-left text-[11px] font-medium text-ink-plum transition-colors hover:bg-canvas-peach disabled:opacity-60"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </SheetHeader>
 
         {/* Scrollable Conversation Area */}
@@ -255,20 +397,24 @@ export function PolicyAssistantDrawer() {
           aria-live="polite"
         >
           {turns.length === 0 ? (
-            <div className="space-y-4 rounded-2xl border border-border-warm/80 bg-canvas-peach/35 p-4">
+            <div
+              data-testid="rag-empty-suggestions"
+              className="space-y-4 rounded-2xl border border-border-warm/80 bg-canvas-peach/35 p-4"
+            >
               <div>
                 <p className="text-sm font-semibold text-ink-plum">
-                  {copy.emptyTitle}
+                  {copy.emptyTitle} · {activeTopic.label[locale]}
                 </p>
                 <p className="mt-0.5 text-xs text-ink-body">{copy.emptyBody}</p>
               </div>
               <div className="space-y-2">
-                {QUICK_QUESTIONS[locale].map((q) => (
+                {activeSuggestions.map((q) => (
                   <button
-                    key={q}
+                    key={`${docType}-${q}`}
                     type="button"
+                    disabled={loading}
                     onClick={() => void submitQuestion(q)}
-                    className="block w-full rounded-xl border border-border-warm bg-surface-ivory px-3.5 py-2.5 text-left text-xs font-medium text-ink-plum transition-colors hover:bg-canvas-peach"
+                    className="block w-full cursor-pointer rounded-xl border border-border-warm bg-surface-ivory px-3.5 py-2.5 text-left text-xs font-medium text-ink-plum transition-colors hover:bg-canvas-peach disabled:opacity-60"
                   >
                     {q}
                   </button>
@@ -353,7 +499,7 @@ export function PolicyAssistantDrawer() {
                   e.preventDefault();
                 }
               }}
-              placeholder={copy.placeholder}
+              placeholder={activePlaceholder}
               className="min-h-11 flex-1 rounded-full border border-border-warm bg-canvas-peach/40 px-4 text-sm text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
             />
             <Button
