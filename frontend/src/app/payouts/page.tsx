@@ -43,6 +43,7 @@ import {
   localizeUnitLabel,
   PAYOUTS_PAGE_COPY,
 } from "@/lib/workspace-pages-i18n";
+import { resolveMemberPhone } from "@/lib/sms-share";
 import type {
   DisputeRecord,
   Order,
@@ -617,6 +618,10 @@ export default function PayoutsPage() {
                                   const stageStep = copy.steps.find(
                                     (s) => s.key === summary.stage
                                   );
+                                  const memberPhone = resolveMemberPhone(
+                                    item.member_id,
+                                    item.member_name
+                                  );
                                   setActiveSlip({
                                     kind: "payout",
                                     orderTitle:
@@ -624,7 +629,9 @@ export default function PayoutsPage() {
                                       selectedOrder?.title ||
                                       "SHG Order",
                                     orderCode: selectedOrder?.code,
+                                    memberId: item.member_id,
                                     memberName: item.member_name,
+                                    memberPhone,
                                     taskName: item.task_name,
                                     acceptedUnits: item.accepted_quantity,
                                     reworkUnits: item.rework_quantity,

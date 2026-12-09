@@ -1,11 +1,14 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
   CheckSquare,
+  ChevronDown,
+  Copy,
   ExternalLink,
+  MessageSquare,
   Plus,
   RefreshCw,
   Share2,
@@ -14,7 +17,7 @@ import {
 } from "lucide-react";
 import { ProgressMetric } from "@/components/design-system/ProgressMetric";
 import { ShareSlipModal } from "@/components/share/ShareSlipModal";
-import type { QuoteSlipData } from "@/lib/share-slip";
+import { copyTextToClipboard, type QuoteSlipData } from "@/lib/share-slip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -49,7 +52,12 @@ import {
   localizeCategoryLabel,
   localizeUnitLabel,
   ORDERS_PAGE_COPY,
+  SMS_SHARE_COPY,
 } from "@/lib/workspace-pages-i18n";
+import {
+  buildBuyerLinkSmsText,
+  triggerSmsShare,
+} from "@/lib/sms-share";
 import type {
   EnterpriseCategoryConfig,
   Order,
@@ -75,6 +83,39 @@ export default function OrdersPage() {
   const [error, setError] = useState<string | null>(null);
   const [activeSlip, setActiveSlip] = useState<QuoteSlipData | null>(null);
   const [buyerPortalPaths, setBuyerPortalPaths] = useState<Record<string, string>>({});
+  const [buyerMenuOpen, setBuyerMenuOpen] = useState<boolean>(false);
+  const [smsNotice, setSmsNotice] = useState<string | null>(null);
+  const buyerMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const smsCopy = SMS_SHARE_COPY[locale];
+
+  const showActionFeedback = useCallback((message: string) => {
+    setSmsNotice(message);
+    setTimeout(() => setSmsNotice(null), 3200);
+  }, []);
+
+  useEffect(() => {
+    if (!buyerMenuOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (
+        buyerMenuRef.current &&
+        !buyerMenuRef.current.contains(event.target as Node)
+      ) {
+        setBuyerMenuOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setBuyerMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [buyerMenuOpen]);
 
   // Create order form state
   const [showForm, setShowForm] = useState<boolean>(false);
@@ -806,14 +847,21 @@ export default function OrdersPage() {
                   })}
                 </div>
 
-                <div className="flex flex-wrap gap-3 pt-1">
+                <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2">
                   <Button
                     variant="outline"
-                    className="h-11 rounded-full border-border-warm px-5 text-ink-plum"
+                    className="h-11 w-full rounded-full border-border-warm px-5 text-ink-plum hover:bg-canvas-peach"
                     nativeButton={false}
                     render={<Link href="/costing" />}
                   >
                     {copy.details.openCostCalc}
+                  </Button>
+                  <Button
+                    className="h-11 w-full rounded-full bg-accent-terracotta px-5 text-white hover:opacity-95"
+                    nativeButton={false}
+                    render={<Link href="/payouts" />}
+                  >
+                    {copy.details.viewPayoutStatus}
                   </Button>
                   <Button
                     type="button"
@@ -838,29 +886,105 @@ export default function OrdersPage() {
                         footerNote: `${copy.details.statusPrefix}: ${copy.statusLabels[selectedOrder.status]}.`,
                       })
                     }
-                    className="h-11 rounded-full border-border-warm px-5 text-ink-plum hover:bg-canvas-peach"
+                    className="h-11 w-full rounded-full border-border-warm px-5 text-ink-plum hover:bg-canvas-peach"
                   >
-                    <Share2 className="size-4" />
+                    <Share2 className="size-4 shrink-0" />
                     {copy.details.shareQuote}
                   </Button>
-                  <Button
-                    variant="outline"
-                    data-testid="open-buyer-milestone-btn"
-                    className="h-11 rounded-full border-border-warm px-5 text-ink-plum"
-                    nativeButton={false}
-                    render={<Link href={selectedOrderBuyerPath} />}
-                  >
-                    <ExternalLink className="size-4" />
-                    {copy.details.buyerMilestoneLink}
-                  </Button>
-                  <Button
-                    className="h-11 rounded-full bg-accent-terracotta px-5 text-white"
-                    nativeButton={false}
-                    render={<Link href="/payouts" />}
-                  >
-                    {copy.details.viewPayoutStatus}
-                  </Button>
+                  <div ref={buyerMenuRef} className="relative">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      data-testid="open-buyer-milestone-btn"
+                      aria-expanded={buyerMenuOpen}
+                      aria-haspopup="menu"
+                      onClick={() => setBuyerMenuOpen((prev) => !prev)}
+                      className="h-11 w-full justify-between rounded-full border-border-warm px-5 text-ink-plum hover:bg-canvas-peach"
+                    >
+                      <span className="inline-flex items-center gap-2 truncate">
+                        <ExternalLink className="size-4 shrink-0" />
+                        <span className="truncate">{copy.details.buyerMilestoneLink}</span>
+                      </span>
+                      <ChevronDown
+                        className={`size-4 shrink-0 transition-transform ${
+                          buyerMenuOpen ? "rotate-180" : ""
+                        }`}
+                      />
+                    </Button>
+                    {buyerMenuOpen && (
+                      <div
+                        role="menu"
+                        data-testid="buyer-milestone-popover"
+                        className="absolute right-0 bottom-full z-20 mb-2 w-full min-w-[230px] space-y-1 rounded-2xl border border-border-warm bg-surface-ivory p-1.5 shadow-lg sm:w-auto"
+                      >
+                        <Link
+                          href={selectedOrderBuyerPath}
+                          role="menuitem"
+                          data-testid="buyer-menu-open-portal"
+                          onClick={() => setBuyerMenuOpen(false)}
+                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach"
+                        >
+                          <ExternalLink className="size-4 shrink-0 text-accent-terracotta" />
+                          <span>{copy.details.openBuyerPortal}</span>
+                        </Link>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          data-testid="share-buyer-link-sms-btn"
+                          onClick={async () => {
+                            const fullUrl =
+                              typeof window !== "undefined"
+                                ? `${window.location.origin}${selectedOrderBuyerPath}`
+                                : selectedOrderBuyerPath;
+                            const smsBody = buildBuyerLinkSmsText(
+                              {
+                                orderCode: selectedOrder.code,
+                                title: tx(selectedOrder.title),
+                                buyerName: tx(selectedOrder.buyerName),
+                                url: fullUrl,
+                              },
+                              locale
+                            );
+                            setBuyerMenuOpen(false);
+                            await triggerSmsShare({ body: smsBody });
+                            showActionFeedback(smsCopy.smsReadyToast);
+                          }}
+                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-ink-plum transition-colors hover:bg-[#FBF2DB]"
+                        >
+                          <MessageSquare className="size-4 shrink-0 text-accent-terracotta" />
+                          <span>{copy.details.sendLinkViaSms}</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          data-testid="buyer-menu-copy-link"
+                          onClick={async () => {
+                            const fullUrl =
+                              typeof window !== "undefined"
+                                ? `${window.location.origin}${selectedOrderBuyerPath}`
+                                : selectedOrderBuyerPath;
+                            setBuyerMenuOpen(false);
+                            await copyTextToClipboard(fullUrl);
+                            showActionFeedback(copy.details.linkCopiedToast);
+                          }}
+                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach"
+                        >
+                          <Copy className="size-4 shrink-0 text-muted-foreground" />
+                          <span>{copy.details.copyBuyerLink}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
+                {smsNotice && (
+                  <p
+                    role="status"
+                    data-testid="orders-sms-feedback"
+                    className="text-xs font-medium text-[#244D32]"
+                  >
+                    {smsNotice}
+                  </p>
+                )}
               </CardContent>
             </Card>
           )}

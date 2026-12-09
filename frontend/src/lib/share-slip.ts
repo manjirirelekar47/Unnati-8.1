@@ -26,7 +26,9 @@ export interface PayoutSlipData {
   kind: "payout";
   orderTitle: string;
   orderCode?: string;
+  memberId?: string;
   memberName: string;
+  memberPhone?: string;
   taskName: string;
   acceptedUnits: number;
   reworkUnits: number;
