@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Coins,
+  KeyRound,
   Loader2,
   Package,
   RotateCcw,
@@ -20,7 +21,8 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 import { apiClient, isValidOptionalIndianMobile } from "@/lib/api";
-import { useI18n } from "@/lib/i18n";
+import { type Locale, useI18n } from "@/lib/i18n";
+import { getInviteOnboardingCopy } from "@/lib/invite-onboarding-i18n";
 import { useIsClientHydrated } from "@/lib/persisted-store";
 import {
   type CanonicalRole,
@@ -85,11 +87,19 @@ const EASE_EDITORIAL = [0.22, 1, 0.36, 1] as const;
 export default function DemoLoginPage() {
   const router = useRouter();
   const prefersReducedMotion = useReducedMotion();
-  const { locale } = useI18n();
-  const { role, isHydrated, loginWithRole } = useRole();
+  const { locale, setLocale } = useI18n();
+  const { role, isHydrated, loginWithRole, joinWithInviteSession } = useRole();
   const copy = useMemo(() => getLoginPageCopy(locale), [locale]);
+  const inviteCopy = useMemo(() => getInviteOnboardingCopy(locale), [locale]);
 
   const pageHydrated = useIsClientHydrated();
+  const [loginMode, setLoginMode] = useState<"demo" | "invite">("demo");
+  const [inviteName, setInviteName] = useState("");
+  const [invitePhone, setInvitePhone] = useState("");
+  const [inviteLang, setInviteLang] = useState<Locale>(locale);
+  const [inviteCode, setInviteCode] = useState("");
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const [isJoiningInvite, setIsJoiningInvite] = useState(false);
   const [pickedRole, setPickedRole] = useState<CanonicalRole | null>(null);
   const selectedRole: CanonicalRole =
     pickedRole ??
@@ -251,6 +261,52 @@ export default function DemoLoginPage() {
         );
       }
       setIsRedirecting(false);
+    }
+  };
+
+  const handleJoinInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isJoiningInvite) return;
+    setInviteError(null);
+
+    const trimmedName = inviteName.trim();
+    const trimmedPhone = invitePhone.trim();
+    const trimmedCode = inviteCode.trim().toUpperCase();
+
+    if (!trimmedName) {
+      setInviteError(inviteCopy.inviteForm.emptyNameError);
+      return;
+    }
+    if (!trimmedPhone || !isValidOptionalIndianMobile(trimmedPhone)) {
+      setInviteError(inviteCopy.inviteForm.invalidPhoneError);
+      return;
+    }
+    if (!trimmedCode) {
+      setInviteError(inviteCopy.inviteForm.emptyCodeError);
+      return;
+    }
+
+    setIsJoiningInvite(true);
+    try {
+      const res = await apiClient.joinWithInvite({
+        invite_code: trimmedCode,
+        member_name: trimmedName,
+        phone: trimmedPhone,
+        preferred_language: inviteLang,
+      });
+      setLocale(res.preferred_language);
+      joinWithInviteSession({
+        role: res.role,
+        memberName: res.member_name,
+        groupId: res.group_id,
+        groupName: res.group_name,
+      });
+      router.push(res.role === "quality_checker" ? "/quality" : "/work-log");
+    } catch (err) {
+      setInviteError(
+        err instanceof Error ? err.message : inviteCopy.inviteForm.joinFailedError
+      );
+      setIsJoiningInvite(false);
     }
   };
 
@@ -542,9 +598,195 @@ export default function DemoLoginPage() {
                     <span>{copy.demoModeBadge}</span>
                   </span>
                 </div>
+                <div className="mt-2.5 grid grid-cols-2 gap-1 rounded-full border border-border-warm bg-canvas-peach/70 p-1">
+                  <button
+                    type="button"
+                    data-testid="login-mode-demo-tab"
+                    onClick={() => {
+                      setLoginMode("demo");
+                      setInviteError(null);
+                    }}
+                    className={cn(
+                      "min-h-8.5 cursor-pointer rounded-full px-3 text-xs font-semibold transition-colors",
+                      loginMode === "demo"
+                        ? "bg-surface-ivory text-ink-plum shadow-xs"
+                        : "text-ink-body hover:text-ink-plum"
+                    )}
+                  >
+                    {inviteCopy.loginTabs.demo}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="login-mode-invite-tab"
+                    onClick={() => {
+                      setLoginMode("invite");
+                      setLoginError(null);
+                    }}
+                    className={cn(
+                      "inline-flex min-h-8.5 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors",
+                      loginMode === "invite"
+                        ? "bg-surface-ivory text-ink-plum shadow-xs"
+                        : "text-ink-body hover:text-ink-plum"
+                    )}
+                  >
+                    <KeyRound className="size-3.5 text-accent-terracotta" aria-hidden="true" />
+                    <span className="truncate">{inviteCopy.loginTabs.invite}</span>
+                  </button>
+                </div>
               </div>
 
-              <form onSubmit={handleContinue} className="mt-3.5 space-y-3.5">
+              {loginMode === "invite" ? (
+                <form
+                  onSubmit={handleJoinInvite}
+                  className="mt-3.5 space-y-3"
+                  data-testid="invite-join-form"
+                >
+                  <div className="rounded-xl border border-border-warm/80 bg-canvas-peach/50 px-3 py-2">
+                    <p className="text-xs font-bold text-ink-plum">
+                      {inviteCopy.inviteForm.heading}
+                    </p>
+                    <p className="mt-0.5 text-[11.5px] leading-snug text-ink-body">
+                      {inviteCopy.inviteForm.subtitle}
+                    </p>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="invite-member-name"
+                      className="mb-1 block text-xs font-bold text-ink-plum"
+                    >
+                      {inviteCopy.inviteForm.nameLabel}
+                    </label>
+                    <input
+                      id="invite-member-name"
+                      type="text"
+                      value={inviteName}
+                      onChange={(e) => {
+                        setInviteName(e.target.value);
+                        if (inviteError) setInviteError(null);
+                      }}
+                      placeholder={inviteCopy.inviteForm.namePlaceholder}
+                      className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="invite-member-phone"
+                        className="mb-1 block text-xs font-bold text-ink-plum"
+                      >
+                        {inviteCopy.inviteForm.phoneLabel}
+                      </label>
+                      <input
+                        id="invite-member-phone"
+                        type="tel"
+                        inputMode="tel"
+                        value={invitePhone}
+                        onChange={(e) => {
+                          setInvitePhone(e.target.value);
+                          if (inviteError) setInviteError(null);
+                        }}
+                        placeholder={inviteCopy.inviteForm.phonePlaceholder}
+                        className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="invite-member-lang"
+                        className="mb-1 block text-xs font-bold text-ink-plum"
+                      >
+                        {inviteCopy.inviteForm.langLabel}
+                      </label>
+                      <select
+                        id="invite-member-lang"
+                        value={inviteLang}
+                        onChange={(e) => setInviteLang(e.target.value as Locale)}
+                        className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum focus:border-accent-terracotta focus:outline-none"
+                      >
+                        <option value="mr">मराठी</option>
+                        <option value="hi">हिंदी</option>
+                        <option value="en">English</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="invite-code-input"
+                      className="mb-1 block text-xs font-bold text-ink-plum"
+                    >
+                      {inviteCopy.inviteForm.codeLabel}
+                    </label>
+                    <input
+                      id="invite-code-input"
+                      type="text"
+                      value={inviteCode}
+                      onChange={(e) => {
+                        setInviteCode(e.target.value.toUpperCase());
+                        if (inviteError) setInviteError(null);
+                      }}
+                      placeholder={inviteCopy.inviteForm.codePlaceholder}
+                      className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 font-mono text-sm font-semibold tracking-wide text-ink-plum uppercase placeholder:font-sans placeholder:font-normal placeholder:normal-case placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
+                    />
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-medium text-ink-body">
+                        {inviteCopy.inviteForm.sampleHintLabel}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInviteCode("UNNATI-QC-482");
+                          if (inviteError) setInviteError(null);
+                        }}
+                        className="cursor-pointer rounded-full border border-border-warm bg-canvas-peach/70 px-2 py-0.5 text-[11px] font-semibold text-ink-plum hover:bg-canvas-peach"
+                      >
+                        {inviteCopy.inviteForm.sampleQcLabel}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInviteCode("UNNATI-MEM-482");
+                          if (inviteError) setInviteError(null);
+                        }}
+                        className="cursor-pointer rounded-full border border-border-warm bg-canvas-peach/70 px-2 py-0.5 text-[11px] font-semibold text-ink-plum hover:bg-canvas-peach"
+                      >
+                        {inviteCopy.inviteForm.sampleMemLabel}
+                      </button>
+                    </div>
+                  </div>
+
+                  {inviteError && (
+                    <p
+                      role="alert"
+                      className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
+                    >
+                      {inviteError}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={isJoiningInvite}
+                    data-testid="invite-submit-btn"
+                    className="inline-flex h-11.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-accent-terracotta px-6 text-[15px] font-semibold text-white shadow-sm transition-all duration-200 hover:bg-[#B8615B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum focus-visible:ring-offset-2 disabled:opacity-75"
+                  >
+                    {isJoiningInvite ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                        <span>{inviteCopy.inviteForm.submittingCta}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>{inviteCopy.inviteForm.submitCta}</span>
+                        <ArrowRight className="size-4" aria-hidden="true" />
+                      </>
+                    )}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleContinue} className="mt-3.5 space-y-3.5">
                 {/* Role Selection Radio Group */}
                 <div>
                   <div className="mb-2 flex items-center justify-between gap-2">
@@ -791,6 +1033,7 @@ export default function DemoLoginPage() {
                   )}
                 </button>
               </form>
+              )}
 
               {/* Footer Leader Contact & Sample Data Reset */}
               <div className="mt-3.5 space-y-2 text-center">

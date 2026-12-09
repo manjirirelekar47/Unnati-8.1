@@ -42,10 +42,16 @@ import type {
   BuyerMilestoneResponse,
   BuyerPaymentConfirmInput,
   BuyerPaymentLinkResponse,
+  CreateKeypadMemberInput,
   CreateOrderInput,
   DisputeCreateInput,
   DisputeRecord,
   EnterpriseCategoryConfig,
+  GroupInvitesResponse,
+  GroupMemberSummary,
+  JoinInviteRequest,
+  JoinInviteResponse,
+  KeypadMember,
   MaterialStockInput,
   MaterialStockItem,
   MonitorRunResponse,
@@ -95,12 +101,38 @@ export function isValidOptionalIndianMobile(
   return normalizedDigits.length === 10;
 }
 
+const MOCK_JOINED_MEMBERS_KEY = "unnati_mock_joined_members";
+const MOCK_KEYPAD_MEMBERS_KEY = "unnati_mock_keypad_members";
+
+function readStoredMockList<T>(key: string): T[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredMockList<T>(key: string, rows: T[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(rows));
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
 async function clearClientMockDemoState(): Promise<void> {
   clearAllMockStoreData();
   resetStoredMaterialStock();
   if (typeof window !== "undefined") {
     try {
       window.localStorage.removeItem("unnati_demo_mobile");
+      window.localStorage.removeItem(MOCK_JOINED_MEMBERS_KEY);
+      window.localStorage.removeItem(MOCK_KEYPAD_MEMBERS_KEY);
     } catch {
       // Ignore storage access errors
     }
@@ -1441,6 +1473,254 @@ export const apiClient = {
     return apiRequest<MaterialStockItem>(`/api/materials/${materialId}`, {
       method: "PATCH",
       body: patch,
+      ...opts,
+    });
+  },
+
+  getGroupInvites: async (
+    groupId: string,
+    opts?: { role?: string; locale?: string }
+  ): Promise<GroupInvitesResponse> => {
+    if (isMockModeEnabled()) {
+      const joined = readStoredMockList<GroupMemberSummary>(MOCK_JOINED_MEMBERS_KEY);
+      const keypad = readStoredMockList<KeypadMember>(MOCK_KEYPAD_MEMBERS_KEY);
+      const baseMembers: GroupMemberSummary[] = [
+        {
+          id: "22222222-2222-4222-8222-000000000001",
+          groupId,
+          name: "Sunita Deshmukh (Leader)",
+          role: "leader",
+          skills: ["costing", "coordination"],
+          availableCapacity: 30,
+          currentAssignedLoad: 10,
+          remainingCapacity: 20,
+          isAvailable: true,
+          language: "mr",
+          consentRecorded: true,
+          createdAt: "2026-11-20T08:05:00Z",
+        },
+        {
+          id: "22222222-2222-4222-8222-000000000002",
+          groupId,
+          name: "Member A (Demo)",
+          role: "member",
+          skills: ["stitching", "packaging"],
+          availableCapacity: 30,
+          currentAssignedLoad: 15,
+          remainingCapacity: 15,
+          isAvailable: true,
+          language: "mr",
+          consentRecorded: true,
+          createdAt: "2026-11-20T08:05:00Z",
+        },
+        {
+          id: "22222222-2222-4222-8222-000000000003",
+          groupId,
+          name: "Meena Kulkarni (Checker)",
+          role: "checker",
+          skills: ["quality_check"],
+          availableCapacity: 30,
+          currentAssignedLoad: 0,
+          remainingCapacity: 30,
+          isAvailable: true,
+          language: "mr",
+          consentRecorded: true,
+          createdAt: "2026-11-20T08:05:00Z",
+        },
+      ];
+      return {
+        groupId,
+        groupName: "Savitribai Mahila Bachat Gat",
+        inviteCodes: {
+          quality_checker: "UNNATI-QC-482",
+          member: "UNNATI-MEM-482",
+        },
+        codes: [
+          {
+            code: "UNNATI-QC-482",
+            groupId,
+            role: "quality_checker",
+            createdAt: "2026-11-20T08:05:00Z",
+          },
+          {
+            code: "UNNATI-MEM-482",
+            groupId,
+            role: "member",
+            createdAt: "2026-11-20T08:05:00Z",
+          },
+        ],
+        members: [...baseMembers, ...joined],
+        keypadMembers: keypad,
+      };
+    }
+    return apiRequest<GroupInvitesResponse>(`/api/groups/${groupId}/invites`, {
+      method: "GET",
+      ...opts,
+    });
+  },
+
+  joinWithInvite: async (input: JoinInviteRequest): Promise<JoinInviteResponse> => {
+    const cleanCode = input.invite_code.trim().toUpperCase();
+    const cleanName = input.member_name.trim();
+    const digits = input.phone.replace(/\D/g, "");
+    const tenDigit =
+      digits.length === 12 && digits.startsWith("91")
+        ? digits.slice(2)
+        : digits.length === 11 && digits.startsWith("0")
+        ? digits.slice(1)
+        : digits;
+
+    if (!cleanCode) {
+      throw new ApiError("Invite code is required.", 400);
+    }
+    if (!cleanName) {
+      throw new ApiError("Member name is required.", 400);
+    }
+    if (tenDigit.length !== 10 || !/^[6-9]/.test(tenDigit)) {
+      throw new ApiError(
+        "Please enter a valid 10-digit Indian mobile number (e.g. 9823011223).",
+        400
+      );
+    }
+
+    if (isMockModeEnabled()) {
+      const codeMap: Record<
+        string,
+        { groupId: string; groupName: string; role: "quality_checker" | "member" }
+      > = {
+        "UNNATI-QC-482": {
+          groupId: "11111111-1111-4111-8111-000000000001",
+          groupName: "Savitribai Mahila Bachat Gat",
+          role: "quality_checker",
+        },
+        "UNNATI-MEM-482": {
+          groupId: "11111111-1111-4111-8111-000000000001",
+          groupName: "Savitribai Mahila Bachat Gat",
+          role: "member",
+        },
+        "UNNATI-QC-202": {
+          groupId: "11111111-1111-4111-8111-000000000002",
+          groupName: "Sahyadri Udyogini SHG",
+          role: "quality_checker",
+        },
+        "UNNATI-MEM-202": {
+          groupId: "11111111-1111-4111-8111-000000000002",
+          groupName: "Sahyadri Udyogini SHG",
+          role: "member",
+        },
+      };
+      const match = codeMap[cleanCode];
+      if (!match) {
+        throw new ApiError(
+          "Invalid invite code. Try UNNATI-QC-482 or UNNATI-MEM-482.",
+          400
+        );
+      }
+      const canonicalRole = match.role === "quality_checker" ? "checker" : "member";
+      const memberId = createIdempotencyKey();
+      const now = new Date().toISOString();
+      const existing = readStoredMockList<GroupMemberSummary>(
+        MOCK_JOINED_MEMBERS_KEY
+      ).filter((m) => m.name.toLowerCase() !== cleanName.toLowerCase());
+      existing.push({
+        id: memberId,
+        groupId: match.groupId,
+        name: cleanName,
+        role: canonicalRole,
+        skills:
+          canonicalRole === "checker" ? ["quality_check"] : ["stitching", "packaging"],
+        availableCapacity: 30,
+        currentAssignedLoad: 0,
+        remainingCapacity: 30,
+        isAvailable: true,
+        language: input.preferred_language,
+        consentRecorded: true,
+        createdAt: now,
+      });
+      writeStoredMockList(MOCK_JOINED_MEMBERS_KEY, existing);
+
+      const mockToken = `demo.${btoa(
+        JSON.stringify({ sub: memberId, group_id: match.groupId, role: canonicalRole })
+      )}.demo`;
+      setAuthToken(mockToken);
+
+      return {
+        group_id: match.groupId,
+        group_name: match.groupName,
+        member_id: memberId,
+        member_name: cleanName,
+        role: match.role,
+        canonical_role: canonicalRole,
+        preferred_language: input.preferred_language,
+        phone: tenDigit,
+        accessToken: mockToken,
+        tokenType: "bearer",
+        expiresIn: 86400,
+      };
+    }
+
+    const res = await apiRequest<JoinInviteResponse>("/api/auth/join-invite", {
+      method: "POST",
+      body: {
+        invite_code: cleanCode,
+        member_name: cleanName,
+        phone: tenDigit,
+        preferred_language: input.preferred_language,
+      },
+    });
+    setAuthToken(res.accessToken);
+    return res;
+  },
+
+  addKeypadMember: async (
+    groupId: string,
+    input: CreateKeypadMemberInput,
+    opts?: { role?: string; locale?: string }
+  ): Promise<KeypadMember> => {
+    const cleanName = input.member_name.trim();
+    const digits = input.phone.replace(/\D/g, "");
+    const tenDigit =
+      digits.length === 12 && digits.startsWith("91")
+        ? digits.slice(2)
+        : digits.length === 11 && digits.startsWith("0")
+        ? digits.slice(1)
+        : digits;
+
+    if (!cleanName) {
+      throw new ApiError("Member name is required.", 400);
+    }
+    if (tenDigit.length !== 10 || !/^[6-9]/.test(tenDigit)) {
+      throw new ApiError(
+        "Please enter a valid 10-digit Indian mobile number (e.g. 9823011223).",
+        400
+      );
+    }
+
+    if (isMockModeEnabled()) {
+      const now = new Date().toISOString();
+      const record: KeypadMember = {
+        id: createIdempotencyKey(),
+        groupId,
+        memberName: cleanName,
+        phone: tenDigit,
+        phoneE164: `+91${tenDigit}`,
+        preferredLanguage: input.preferred_language,
+        createdAt: now,
+      };
+      const existing = readStoredMockList<KeypadMember>(
+        MOCK_KEYPAD_MEMBERS_KEY
+      ).filter((m) => m.phone !== tenDigit);
+      writeStoredMockList(MOCK_KEYPAD_MEMBERS_KEY, [record, ...existing]);
+      return record;
+    }
+
+    return apiRequest<KeypadMember>(`/api/groups/${groupId}/keypad-members`, {
+      method: "POST",
+      body: {
+        member_name: cleanName,
+        phone: tenDigit,
+        preferred_language: input.preferred_language,
+      },
       ...opts,
     });
   },

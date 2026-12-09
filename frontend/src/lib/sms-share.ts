@@ -506,3 +506,115 @@ export async function triggerSmsShare(params: {
 
   return { uri, cleanBody, copied };
 }
+
+export function buildInviteShareSmsText(
+  params: {
+    role: "quality_checker" | "member";
+    inviteCode: string;
+    groupName?: string;
+    loginUrl?: string;
+  },
+  locale: Locale
+): string {
+  const group = params.groupName?.trim() || "UNNATI SHG";
+  const urlLine = params.loginUrl?.trim() ? params.loginUrl.trim() : "";
+
+  if (locale === "mr") {
+    const roleLabel =
+      params.role === "quality_checker" ? "गुणवत्ता तपासनीस" : "बचत गट सदस्य";
+    return stripMarkdownForSms(
+      [
+        `उन्नती आमंत्रण (${group})`,
+        `भूमिका: ${roleLabel}`,
+        `तुमचा आमंत्रण कोड: ${params.inviteCode}`,
+        urlLine ? `लॉगिन लिंक: ${urlLine}` : "",
+        `लॉगिन पानावर हा कोड वापरून गटात सहभागी व्हा.`,
+      ]
+        .filter(Boolean)
+        .join("\n")
+    );
+  }
+
+  if (locale === "hi") {
+    const roleLabel =
+      params.role === "quality_checker" ? "गुणवत्ता निरीक्षक" : "समूह सदस्य";
+    return stripMarkdownForSms(
+      [
+        `उन्नति आमंत्रण (${group})`,
+        `भूमिका: ${roleLabel}`,
+        `आपका आमंत्रण कोड: ${params.inviteCode}`,
+        urlLine ? `लॉगिन लिंक: ${urlLine}` : "",
+        `लॉगिन पेज पर इस कोड से समूह में जुड़ें।`,
+      ]
+        .filter(Boolean)
+        .join("\n")
+    );
+  }
+
+  const roleLabel =
+    params.role === "quality_checker" ? "Quality Checker" : "SHG Member";
+  return stripMarkdownForSms(
+    [
+      `UNNATI Group Invite (${group})`,
+      `Role: ${roleLabel}`,
+      `Invite Code: ${params.inviteCode}`,
+      urlLine ? `Login link: ${urlLine}` : "",
+      `Open UNNATI Login and enter this code under "Join with Group Invite Code".`,
+    ]
+      .filter(Boolean)
+      .join("\n")
+  );
+}
+
+export function buildInviteShareWhatsAppText(
+  params: {
+    role: "quality_checker" | "member";
+    inviteCode: string;
+    groupName?: string;
+    loginUrl?: string;
+  },
+  locale: Locale
+): string {
+  const group = params.groupName?.trim() || "UNNATI SHG";
+  const urlLine = params.loginUrl?.trim() ? params.loginUrl.trim() : "";
+
+  if (locale === "mr") {
+    const roleLabel =
+      params.role === "quality_checker" ? "गुणवत्ता तपासनीस" : "बचत गट सदस्य";
+    return [
+      `*उन्नती गट आमंत्रण — ${group}*`,
+      `भूमिका: ${roleLabel}`,
+      `आमंत्रण कोड: *${params.inviteCode}*`,
+      urlLine ? `लॉगिन: ${urlLine}` : "",
+      `लॉगिन पानावर हा कोड टाकून गटात सामील व्हा.`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
+
+  if (locale === "hi") {
+    const roleLabel =
+      params.role === "quality_checker" ? "गुणवत्ता निरीक्षक" : "समूह सदस्य";
+    return [
+      `*उन्नति समूह आमंत्रण — ${group}*`,
+      `भूमिका: ${roleLabel}`,
+      `आमंत्रण कोड: *${params.inviteCode}*`,
+      urlLine ? `लॉगिन: ${urlLine}` : "",
+      `लॉगिन पेज पर यह कोड डालकर समूह से जुड़ें।`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
+
+  const roleLabel =
+    params.role === "quality_checker" ? "Quality Checker" : "SHG Member";
+  return [
+    `*UNNATI SHG Invite — ${group}*`,
+    `Role: ${roleLabel}`,
+    `Invite Code: *${params.inviteCode}*`,
+    urlLine ? `Login: ${urlLine}` : "",
+    `Open UNNATI Login and enter this code to join the workspace.`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
