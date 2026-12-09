@@ -55,6 +55,7 @@ import {
   buildWorkLogReadback,
   extractWorkLogLocally,
   extractWorkLogWithFallback,
+  getDefaultWorkLogPresetForOrder,
   localizeTaskName,
   localizeUnitName,
   QUICK_TASK_OPTIONS,
@@ -115,6 +116,17 @@ function getSpeechRecognitionCtor(): SpeechRecognitionConstructor | null {
   return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
 }
 
+function findPreferredWorkLogOrder(orderList: Order[]): Order | undefined {
+  return (
+    orderList.find(
+      (o) =>
+        o.code === "ORD-2026-101" ||
+        o.id === "10000000-0000-4000-8000-000000000101" ||
+        /cotton tote/i.test(o.title)
+    ) ?? orderList[0]
+  );
+}
+
 export default function WorkLogPage() {
   const { locale } = useI18n();
   const { role, demoAccountName, isHydrated } = useRole();
@@ -134,19 +146,26 @@ export default function WorkLogPage() {
   const [browserOnline, setBrowserOnline] = useState<boolean>(true);
   const [entryMode, setEntryMode] = useState<"voice" | "keypad">("voice");
 
-  const [transcript, setTranscript] = useState<string>(
-    QUICK_TASK_OPTIONS[0].samplePhrase[locale]
+  const initialPreset = useMemo(
+    () => getDefaultWorkLogPresetForOrder(MOCK_ORDERS[0], locale),
+    // Initial default derived on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
   );
-  const [keypadQtyText, setKeypadQtyText] = useState<string>("15");
+  const [transcript, setTranscript] = useState<string>(initialPreset.samplePhrase);
+  const [keypadQtyText, setKeypadQtyText] = useState<string>(
+    String(initialPreset.quantity)
+  );
   const [keypadTaskName, setKeypadTaskName] = useState<string>(
-    QUICK_TASK_OPTIONS[0].taskName
+    initialPreset.taskName
   );
-  const [keypadUnit, setKeypadUnit] = useState<string>(QUICK_TASK_OPTIONS[0].unit);
+  const [keypadUnit, setKeypadUnit] = useState<string>(initialPreset.unit);
 
   const [extracted, setExtracted] = useState<ExtractedWorkLog>(() =>
-    extractWorkLogLocally(QUICK_TASK_OPTIONS[0].samplePhrase[locale], locale)
+    extractWorkLogLocally(initialPreset.samplePhrase, locale)
   );
   const [extracting, setExtracting] = useState<boolean>(false);
+  const initializedOrderRef = useRef<boolean>(false);
 
   const [listeningMode, setListeningMode] = useState<"idle" | "speech" | "audio">("idle");
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
@@ -167,6 +186,20 @@ export default function WorkLogPage() {
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
 
+  const applyOrderPreset = useCallback(
+    (order: Order | undefined, nextLocale: Locale) => {
+      if (!order) return;
+      const preset = getDefaultWorkLogPresetForOrder(order, nextLocale);
+      setSelectedOrderId(order.id);
+      setKeypadTaskName(preset.taskName);
+      setKeypadUnit(preset.unit);
+      setKeypadQtyText(String(preset.quantity));
+      setTranscript(preset.samplePhrase);
+      setExtracted(extractWorkLogLocally(preset.samplePhrase, nextLocale));
+    },
+    []
+  );
+
   useEffect(() => {
     let active = true;
     Promise.all([
@@ -178,14 +211,36 @@ export default function WorkLogPage() {
         setLoadError(null);
         if (!isMockModeEnabled()) {
           setOrders(fetched);
-          setSelectedOrderId((prev) =>
-            fetched.some((order) => order.id === prev) ? prev : fetched[0]?.id ?? ""
-          );
+          if (!initializedOrderRef.current) {
+            const preferred = findPreferredWorkLogOrder(fetched);
+            if (preferred) {
+              initializedOrderRef.current = true;
+              applyOrderPreset(preferred, locale);
+            } else {
+              setSelectedOrderId("");
+            }
+          } else {
+            setSelectedOrderId((prev) =>
+              fetched.some((order) => order.id === prev)
+                ? prev
+                : findPreferredWorkLogOrder(fetched)?.id ?? ""
+            );
+          }
         } else if (fetched.length > 0) {
           setOrders(fetched);
-          setSelectedOrderId((prev) =>
-            fetched.some((order) => order.id === prev) ? prev : fetched[0].id
-          );
+          if (!initializedOrderRef.current) {
+            const preferred = findPreferredWorkLogOrder(fetched);
+            if (preferred) {
+              initializedOrderRef.current = true;
+              applyOrderPreset(preferred, locale);
+            }
+          } else {
+            setSelectedOrderId((prev) =>
+              fetched.some((order) => order.id === prev)
+                ? prev
+                : findPreferredWorkLogOrder(fetched)?.id ?? ""
+            );
+          }
         }
         if (accountsRes?.accounts?.length) {
           setDemoAccounts(
@@ -212,7 +267,7 @@ export default function WorkLogPage() {
     return () => {
       active = false;
     };
-  }, [locale, reloadNonce, role]);
+  }, [applyOrderPreset, locale, reloadNonce, role]);
 
   const activeMember = useMemo(
     () =>
@@ -242,10 +297,21 @@ export default function WorkLogPage() {
 
   const effectiveOffline = simulatedOffline || !browserOnline;
 
+  const selectedOrder = useMemo(
+    () => orders.find((o) => o.id === selectedOrderId) ?? orders[0],
+    [orders, selectedOrderId]
+  );
+
   const runExtraction = useCallback(
     async (textToParse: string) => {
-      if (!textToParse.trim()) {
+      const trimmed = textToParse.trim();
+      if (!trimmed) {
         setExtracted(extractWorkLogLocally("", locale));
+        return;
+      }
+      const preset = getDefaultWorkLogPresetForOrder(selectedOrder, locale);
+      if (trimmed === preset.samplePhrase) {
+        setExtracted(extractWorkLogLocally(trimmed, locale));
         return;
       }
       setExtracting(true);
@@ -267,7 +333,7 @@ export default function WorkLogPage() {
         setExtracting(false);
       }
     },
-    [effectiveOffline, locale, role]
+    [effectiveOffline, locale, role, selectedOrder]
   );
 
   useEffect(() => {
@@ -287,11 +353,6 @@ export default function WorkLogPage() {
       stopTtsPlayback();
     };
   }, []);
-
-  const selectedOrder = useMemo(
-    () => orders.find((o) => o.id === selectedOrderId) ?? orders[0],
-    [orders, selectedOrderId]
-  );
 
   const applyKeypadState = useCallback(
     (nextQtyText: string, nextTaskName: string, nextUnit: string, nextLocale: Locale) => {
@@ -712,7 +773,13 @@ export default function WorkLogPage() {
           <Select
             value={selectedOrderId}
             onValueChange={(value) => {
-              if (value) setSelectedOrderId(value);
+              if (!value) return;
+              const matched = orders.find((o) => o.id === value);
+              if (matched) {
+                applyOrderPreset(matched, locale);
+              } else {
+                setSelectedOrderId(value);
+              }
             }}
           >
             <SelectTrigger

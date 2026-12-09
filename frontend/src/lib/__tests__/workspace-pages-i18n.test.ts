@@ -261,5 +261,10 @@ describe("Multilingual completeness across Orders, Proposals, Payouts & Agents",
     );
     expect(calls).toHaveLength(1);
     expect(second["Turmeric Gift Boxes"]).toBe("हळदीचे भेट बॉक्स");
+
+    for (const locale of LOCALES) {
+      expect(ORDERS_PAGE_COPY[locale].details.openQualityInspection.length).toBeGreaterThan(3);
+      expect(PAYOUTS_PAGE_COPY[locale].yourPayoutBadge.length).toBeGreaterThan(3);
+    }
   });
 });

@@ -9,6 +9,7 @@ import {
   buildWorkLogReadback,
   extractWorkLogLocally,
   extractWorkLogWithFallback,
+  getDefaultWorkLogPresetForOrder,
   sanitizeWorkLogTranscript,
   WORK_LOG_COPY,
 } from "../work-log-voice";
@@ -108,6 +109,44 @@ describe("Work-Log Voice Intake & Readback Helpers", () => {
     expect(fallbackResult.source).toBe("local_fallback");
     expect(fallbackResult.task_name).toBe("pickle_packaging");
     expect(fallbackResult.quantity_done).toBe(15);
+  });
+
+  it("syncs default work-log presets across orders in en, mr, and hi", () => {
+    const orders = [
+      {
+        code: "ORD-2026-101",
+        title: "Handloom Cotton Tote Sets",
+        categoryLabel: "Garments",
+        expectedTask: "tote_bag_stitching",
+        expectedUnit: "sets",
+      },
+      {
+        code: "ORD-2026-102",
+        title: "Mango Pickle Jars & Spice Blends",
+        categoryLabel: "Food products",
+        expectedTask: "pickle_packaging",
+        expectedUnit: "jars",
+      },
+      {
+        code: "ORD-2026-103",
+        title: "Hand-Painted Terracotta Planters",
+        categoryLabel: "Handmade crafts",
+        expectedTask: "terracotta_finishing",
+        expectedUnit: "pieces",
+      },
+    ];
+    for (const locale of ["en", "mr", "hi"] as const) {
+      for (const ord of orders) {
+        const preset = getDefaultWorkLogPresetForOrder(ord, locale);
+        expect(preset.taskName).toBe(ord.expectedTask);
+        expect(preset.unit).toBe(ord.expectedUnit);
+        expect(preset.quantity).toBe(15);
+        const extracted = extractWorkLogLocally(preset.samplePhrase, locale);
+        expect(extracted.task_name).toBe(ord.expectedTask);
+        expect(extracted.quantity_done).toBe(15);
+        expect(extracted.unit).toBe(ord.expectedUnit);
+      }
+    }
   });
 });
 

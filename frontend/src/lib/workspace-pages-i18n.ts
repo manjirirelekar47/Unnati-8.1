@@ -642,6 +642,7 @@ export interface OrdersPageCopy {
     itemsTitle: string;
     requiredTag: string;
     openCostCalc: string;
+    openQualityInspection: string;
     shareQuote: string;
     buyerMilestoneLink: string;
     openBuyerPortal: string;
@@ -719,6 +720,7 @@ export const ORDERS_PAGE_COPY: Record<Locale, OrdersPageCopy> = {
       itemsTitle: "Items & Supplied Quality Checks",
       requiredTag: "(Required)",
       openCostCalc: "Open Cost Calculator",
+      openQualityInspection: "Open Quality Inspection",
       shareQuote: "Share Quote",
       buyerMilestoneLink: "Buyer Milestone Link",
       openBuyerPortal: "Open Buyer Portal",
@@ -794,6 +796,7 @@ export const ORDERS_PAGE_COPY: Record<Locale, OrdersPageCopy> = {
       itemsTitle: "वस्तू आणि गुणवत्ता तपासणी मुद्दे",
       requiredTag: "(आवश्यक)",
       openCostCalc: "खर्च हिशोब उघडा",
+      openQualityInspection: "गुणवत्ता तपासणी उघडा",
       shareQuote: "दरपत्रक पाठवा",
       buyerMilestoneLink: "खरेदीदार प्रगती लिंक",
       openBuyerPortal: "खरेदीदार पोर्टल उघडा",
@@ -869,6 +872,7 @@ export const ORDERS_PAGE_COPY: Record<Locale, OrdersPageCopy> = {
       itemsTitle: "आइटम और गुणवत्ता जांच बिंदु",
       requiredTag: "(आवश्यक)",
       openCostCalc: "लागत कैलकुलेटर खोलें",
+      openQualityInspection: "गुणवत्ता जांच खोलें",
       shareQuote: "कोटेशन साझा करें",
       buyerMilestoneLink: "खरीदार प्रगति लिंक",
       openBuyerPortal: "खरीदार पोर्टल खोलें",
@@ -1053,6 +1057,7 @@ export interface PayoutsPageCopy {
   ratePerUnitLabel: string;
   reworkLabel: string;
   whyHeading: string;
+  yourPayoutBadge: string;
   shareSlipBtn: string;
   stopSpeechBtn: string;
   readAloudBtn: string;
@@ -1135,6 +1140,7 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
     ratePerUnitLabel: "Rate / unit",
     reworkLabel: "Rework",
     whyHeading: "Why you got this amount",
+    yourPayoutBadge: "Your Payout",
     shareSlipBtn: "Share Slip",
     stopSpeechBtn: "Stop",
     readAloudBtn: "Read Aloud",
@@ -1219,6 +1225,7 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
     ratePerUnitLabel: "दर / नग",
     reworkLabel: "दुरुस्ती",
     whyHeading: "हा मोबदला का मिळाला",
+    yourPayoutBadge: "तुमचा मोबदला",
     shareSlipBtn: "पावती पाठवा",
     stopSpeechBtn: "थांबवा",
     readAloudBtn: "ऐका",
@@ -1303,6 +1310,7 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
     ratePerUnitLabel: "दर / इकाई",
     reworkLabel: "सुधार",
     whyHeading: "आपको यह राशि क्यों मिली",
+    yourPayoutBadge: "आपका भुगतान",
     shareSlipBtn: "स्लिप साझा करें",
     stopSpeechBtn: "रोकें",
     readAloudBtn: "सुनें",
