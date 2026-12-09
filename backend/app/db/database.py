@@ -21,7 +21,7 @@ from app.approvals import (
     evaluate_quorum,
     parse_approval_reply,
 )
-from app.core.auth import RequestContext
+from app.core.auth import RequestContext, create_session_token, normalize_role
 from app.core.config import get_settings
 from app.core.sms import (
     SmsDeliveryError,
@@ -96,7 +96,12 @@ from app.schemas.api import (
     DisputeRecord,
     EvidenceCreateInput,
     EvidenceProofRecord,
+    GroupCreateWithInvitesResponse,
+    GroupInvitesResponse,
     GroupSchema,
+    InviteCodeItem,
+    JoinInviteResponse,
+    KeypadMemberSchema,
     MaterialStockItemSchema,
     MaterialStockPatchInput,
     MaterialStockUpsertInput,
@@ -179,6 +184,45 @@ class UnnatiDatabase:
             sql = SCHEMA_PATH.read_text(encoding="utf-8")
             self._conn.executescript(sql)
             self._conn.commit()
+        self._ensure_invite_schema_migrations()
+
+    def _ensure_invite_schema_migrations(self) -> None:
+        """Keep SQLite DB files created before invite onboarding compatible without migration downtime."""
+        cur = self._conn.cursor()
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS group_invite_codes (
+                code TEXT PRIMARY KEY,
+                group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+                role TEXT NOT NULL CHECK (role IN ('quality_checker', 'member')),
+                created_at TEXT NOT NULL,
+                UNIQUE (group_id, role)
+            )
+            """
+        )
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS keypad_members (
+                id TEXT PRIMARY KEY,
+                group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+                member_name TEXT NOT NULL,
+                phone_e164 TEXT NOT NULL,
+                phone_10 TEXT NOT NULL,
+                preferred_language TEXT NOT NULL DEFAULT 'mr' CHECK (preferred_language IN ('en', 'mr', 'hi')),
+                created_by TEXT,
+                created_at TEXT NOT NULL,
+                UNIQUE (group_id, phone_e164)
+            )
+            """
+        )
+        cols = {str(row["name"]) for row in cur.execute("PRAGMA table_info(members)").fetchall()}
+        if "phone" not in cols:
+            cur.execute("ALTER TABLE members ADD COLUMN phone TEXT")
+        self._conn.commit()
+        group_rows = cur.execute("SELECT id FROM groups").fetchall()
+        for gr in group_rows:
+            self._ensure_group_invites_locked(str(gr["id"]), cur=cur)
+        self._conn.commit()
 
     def _seed_if_empty(self) -> None:
         count = self._conn.execute("SELECT COUNT(*) FROM groups").fetchone()[0]
@@ -212,6 +256,8 @@ class UnnatiDatabase:
             "proposals",
             "audit_events",
             "orders",
+            "keypad_members",
+            "group_invite_codes",
             "members",
             "groups",
         )
@@ -248,6 +294,7 @@ class UnnatiDatabase:
                 """,
                 (grp["id"], grp["name"], grp["primary_language"], grp["created_at"]),
             )
+            self._ensure_group_invites_locked(grp["id"], cur=cur)
 
         for m in SEED_MEMBERS:
             cur.execute(
@@ -2947,6 +2994,7 @@ class UnnatiDatabase:
                 """,
                 (gid, payload.name, payload.primaryLanguage, json.dumps(weights), now),
             )
+            self._ensure_group_invites_locked(gid)
             self._write_audit_event(
                 group_id=ctx.group_id,
                 entity_type="group",
@@ -2964,6 +3012,341 @@ class UnnatiDatabase:
                 primaryLanguage=payload.primaryLanguage,
                 fairnessWeights=weights,
                 createdAt=now,
+            )
+
+    def _invite_suffix_for_group_locked(self, group_id: str, cur: sqlite3.Cursor) -> str:
+        if group_id == GROUP_1_ID:
+            return "482"
+        if group_id == GROUP_2_ID:
+            return "202"
+        digest = hashlib.sha256(group_id.encode("utf-8")).hexdigest()
+        base = 100 + (int(digest[:6], 16) % 900)
+        for offset in range(900):
+            candidate = str(100 + ((base - 100 + offset) % 900))
+            taken = cur.execute(
+                "SELECT 1 FROM group_invite_codes WHERE code IN (?, ?) AND group_id != ?",
+                (f"UNNATI-QC-{candidate}", f"UNNATI-MEM-{candidate}", group_id),
+            ).fetchone()
+            if not taken:
+                return candidate
+        return digest[:6].upper()
+
+    def _ensure_group_invites_locked(
+        self,
+        group_id: str,
+        *,
+        cur: sqlite3.Cursor | None = None,
+    ) -> list[InviteCodeItem]:
+        own_cursor = cur is None
+        cursor = cur or self._conn.cursor()
+        existing_rows = cursor.execute(
+            "SELECT code, group_id, role, created_at FROM group_invite_codes WHERE group_id = ?",
+            (group_id,),
+        ).fetchall()
+        by_role: dict[str, InviteCodeItem] = {
+            str(r["role"]): InviteCodeItem(
+                code=str(r["code"]),
+                groupId=str(r["group_id"]),
+                role=str(r["role"]),  # type: ignore[arg-type]
+                createdAt=str(r["created_at"]),
+            )
+            for r in existing_rows
+        }
+        if "quality_checker" not in by_role or "member" not in by_role:
+            suffix = self._invite_suffix_for_group_locked(group_id, cursor)
+            now = _utc_now()
+            defaults = (
+                ("quality_checker", f"UNNATI-QC-{suffix}"),
+                ("member", f"UNNATI-MEM-{suffix}"),
+            )
+            for role_key, code_val in defaults:
+                if role_key not in by_role:
+                    cursor.execute(
+                        """
+                        INSERT INTO group_invite_codes (code, group_id, role, created_at)
+                        VALUES (?, ?, ?, ?)
+                        """,
+                        (code_val, group_id, role_key, now),
+                    )
+                    by_role[role_key] = InviteCodeItem(
+                        code=code_val,
+                        groupId=group_id,
+                        role=role_key,  # type: ignore[arg-type]
+                        createdAt=now,
+                    )
+            if own_cursor:
+                self._conn.commit()
+        ordered: list[InviteCodeItem] = []
+        for role_key in ("quality_checker", "member"):
+            if role_key in by_role:
+                ordered.append(by_role[role_key])
+        return ordered
+
+    def create_group_with_invites(
+        self, payload: CreateGroupInput, *, ctx: RequestContext
+    ) -> GroupCreateWithInvitesResponse:
+        group = self.create_group(payload, ctx=ctx)
+        with self._lock:
+            codes = self._ensure_group_invites_locked(group.id)
+        return GroupCreateWithInvitesResponse(
+            id=group.id,
+            groupId=group.id,
+            name=group.name,
+            primaryLanguage=group.primaryLanguage,
+            fairnessWeights=group.fairnessWeights,
+            inviteCodes={item.role: item.code for item in codes},
+            codes=codes,
+            createdAt=group.createdAt,
+        )
+
+    def get_group_invites(
+        self, *, group_id: str, ctx: RequestContext
+    ) -> GroupInvitesResponse:
+        if ctx.group_id != group_id:
+            raise CrossGroupAccessError("Cannot view invite codes for another SHG group.")
+        if ctx.role != "leader":
+            raise RolePermissionError("Only an SHG leader can view group invite codes.")
+        with self._lock:
+            grp_row = self._conn.execute(
+                "SELECT id, name FROM groups WHERE id = ?",
+                (group_id,),
+            ).fetchone()
+            if not grp_row:
+                raise DomainValidationError("SHG group not found.")
+            codes = self._ensure_group_invites_locked(group_id)
+            members = self.list_member_schemas(group_id=group_id)
+            kp_rows = self._conn.execute(
+                "SELECT * FROM keypad_members WHERE group_id = ? ORDER BY created_at DESC, id ASC",
+                (group_id,),
+            ).fetchall()
+        keypad_members = [
+            KeypadMemberSchema(
+                id=str(r["id"]),
+                groupId=str(r["group_id"]),
+                memberName=str(r["member_name"]),
+                phone=str(r["phone_10"]),
+                phoneE164=str(r["phone_e164"]),
+                preferredLanguage=str(r["preferred_language"]),  # type: ignore[arg-type]
+                createdAt=str(r["created_at"]),
+            )
+            for r in kp_rows
+        ]
+        return GroupInvitesResponse(
+            groupId=str(grp_row["id"]),
+            groupName=str(grp_row["name"]),
+            inviteCodes={item.role: item.code for item in codes},
+            codes=codes,
+            members=members,
+            keypadMembers=keypad_members,
+        )
+
+    def join_by_invite(
+        self,
+        *,
+        invite_code: str,
+        member_name: str,
+        phone: str,
+        preferred_language: str = "mr",
+    ) -> JoinInviteResponse:
+        normalized_code = (invite_code or "").strip().upper()
+        clean_name = (member_name or "").strip()
+        if not normalized_code:
+            raise DomainValidationError("Invite code is required.")
+        if not clean_name:
+            raise DomainValidationError("Member name is required.")
+        if preferred_language not in {"en", "mr", "hi"}:
+            raise DomainValidationError("Preferred language must be en, mr, or hi.")
+        phone_e164, phone_10 = normalize_indian_mobile(phone)
+
+        with self._lock:
+            code_row = self._conn.execute(
+                """
+                SELECT c.code, c.group_id, c.role, g.name AS group_name
+                FROM group_invite_codes c
+                JOIN groups g ON g.id = c.group_id
+                WHERE UPPER(c.code) = ?
+                """,
+                (normalized_code,),
+            ).fetchone()
+            if not code_row:
+                raise DomainValidationError(
+                    "Invalid invite code. Please check the code shared by your SHG Leader."
+                )
+
+            group_id = str(code_row["group_id"])
+            group_name = str(code_row["group_name"])
+            invite_role = str(code_row["role"])
+            canonical_role = normalize_role(invite_role)
+            now = _utc_now()
+
+            existing = self._conn.execute(
+                "SELECT id FROM members WHERE group_id = ? AND phone = ? LIMIT 1",
+                (group_id, phone_e164),
+            ).fetchone()
+
+            if existing:
+                member_id = str(existing["id"])
+                self._conn.execute(
+                    """
+                    UPDATE members
+                    SET name = ?, role = ?, language = ?, is_available = 1,
+                        consent_recorded = 1, consent_recorded_at = ?
+                    WHERE id = ?
+                    """,
+                    (clean_name, canonical_role, preferred_language, now, member_id),
+                )
+            else:
+                member_id = str(uuid.uuid4())
+                default_skills = (
+                    ["quality_check", "inspection"]
+                    if canonical_role == "checker"
+                    else ["stitching", "packaging"]
+                )
+                self._conn.execute(
+                    """
+                    INSERT INTO members (
+                        id, group_id, name, role, skills_json, available_capacity,
+                        current_assigned_load, is_available, language, phone,
+                        consent_recorded, consent_recorded_at, created_at
+                    ) VALUES (?, ?, ?, ?, ?, 30, 0, 1, ?, ?, 1, ?, ?)
+                    """,
+                    (
+                        member_id,
+                        group_id,
+                        clean_name,
+                        canonical_role,
+                        json.dumps(default_skills),
+                        preferred_language,
+                        phone_e164,
+                        now,
+                        now,
+                    ),
+                )
+
+            self._write_audit_event(
+                group_id=group_id,
+                entity_type="member",
+                entity_id=member_id,
+                action="member_joined_via_invite",
+                actor_id=member_id,
+                actor_role=canonical_role,
+                details={
+                    "inviteCode": str(code_row["code"]),
+                    "inviteRole": invite_role,
+                    "memberName": clean_name,
+                    "preferredLanguage": preferred_language,
+                },
+                timestamp=now,
+            )
+            self._conn.commit()
+
+        token = create_session_token(
+            user_id=member_id,
+            group_id=group_id,
+            role=canonical_role,
+            display_name=clean_name,
+        )
+        return JoinInviteResponse(
+            group_id=group_id,
+            group_name=group_name,
+            member_id=member_id,
+            member_name=clean_name,
+            role=invite_role,  # type: ignore[arg-type]
+            canonical_role=canonical_role,  # type: ignore[arg-type]
+            preferred_language=preferred_language,  # type: ignore[arg-type]
+            phone=phone_10,
+            accessToken=token,
+        )
+
+    def add_keypad_member(
+        self,
+        *,
+        group_id: str,
+        member_name: str,
+        phone: str,
+        preferred_language: str,
+        ctx: RequestContext,
+    ) -> KeypadMemberSchema:
+        if ctx.group_id != group_id:
+            raise CrossGroupAccessError("Cannot register keypad members in another SHG group.")
+        if ctx.role != "leader":
+            raise RolePermissionError("Only an SHG leader can add keypad-phone members.")
+        clean_name = (member_name or "").strip()
+        if not clean_name:
+            raise DomainValidationError("Member name is required.")
+        if preferred_language not in {"en", "mr", "hi"}:
+            raise DomainValidationError("Preferred language must be en, mr, or hi.")
+        phone_e164, phone_10 = normalize_indian_mobile(phone)
+
+        with self._lock:
+            grp_row = self._conn.execute(
+                "SELECT id FROM groups WHERE id = ?",
+                (group_id,),
+            ).fetchone()
+            if not grp_row:
+                raise DomainValidationError("SHG group not found.")
+
+            now = _utc_now()
+            existing = self._conn.execute(
+                "SELECT id, created_at FROM keypad_members WHERE group_id = ? AND phone_e164 = ?",
+                (group_id, phone_e164),
+            ).fetchone()
+            if existing:
+                kid = str(existing["id"])
+                created_at = str(existing["created_at"])
+                self._conn.execute(
+                    """
+                    UPDATE keypad_members
+                    SET member_name = ?, phone_10 = ?, preferred_language = ?
+                    WHERE id = ?
+                    """,
+                    (clean_name, phone_10, preferred_language, kid),
+                )
+            else:
+                kid = str(uuid.uuid4())
+                created_at = now
+                self._conn.execute(
+                    """
+                    INSERT INTO keypad_members (
+                        id, group_id, member_name, phone_e164, phone_10,
+                        preferred_language, created_by, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        kid,
+                        group_id,
+                        clean_name,
+                        phone_e164,
+                        phone_10,
+                        preferred_language,
+                        ctx.user_id,
+                        created_at,
+                    ),
+                )
+
+            self._write_audit_event(
+                group_id=group_id,
+                entity_type="keypad_member",
+                entity_id=kid,
+                action="keypad_member_registered",
+                actor_id=ctx.user_id,
+                actor_role=ctx.role,
+                details={
+                    "memberName": clean_name,
+                    "phone10": phone_10,
+                    "preferredLanguage": preferred_language,
+                },
+                timestamp=now,
+            )
+            self._conn.commit()
+            return KeypadMemberSchema(
+                id=kid,
+                groupId=group_id,
+                memberName=clean_name,
+                phone=phone_10,
+                phoneE164=phone_e164,
+                preferredLanguage=preferred_language,  # type: ignore[arg-type]
+                createdAt=created_at,
             )
 
     def list_member_schemas(self, *, group_id: str) -> list[MemberSchema]:

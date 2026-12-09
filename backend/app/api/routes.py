@@ -76,6 +76,7 @@ from app.schemas.api import (
     CostingSnapshotCreateInput,
     CostingSnapshotResponse,
     CreateGroupInput,
+    CreateKeypadMemberInput,
     CreateMemberInput,
     CreateOrderInput,
     CreateProposalInput,
@@ -88,8 +89,13 @@ from app.schemas.api import (
     EvidenceCreateInput,
     EvidenceProofRecord,
     EvidenceResponse,
+    GroupCreateWithInvitesResponse,
+    GroupInvitesResponse,
     GroupSchema,
     HealthResponse,
+    JoinInviteRequest,
+    JoinInviteResponse,
+    KeypadMemberSchema,
     MaterialStockItemSchema,
     MaterialStockPatchInput,
     MaterialStockUpsertInput,
@@ -364,6 +370,25 @@ def verify_login_otp(
     )
 
 
+@router.post("/auth/join-invite", response_model=JoinInviteResponse, tags=["auth"])
+def join_group_by_invite(
+    payload: JoinInviteRequest,
+    db: UnnatiDatabase = Depends(get_db),
+) -> JoinInviteResponse:
+    try:
+        return db.join_by_invite(
+            invite_code=payload.invite_code,
+            member_name=payload.member_name,
+            phone=payload.phone,
+            preferred_language=payload.preferred_language,
+        )
+    except (DomainValidationError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+
 @router.get("/categories", response_model=list[EnterpriseCategoryConfig], tags=["setup"])
 def list_categories() -> list[EnterpriseCategoryConfig]:
     return _DEFAULT_CATEGORIES
@@ -392,6 +417,64 @@ def create_group(
         return db.create_group(payload, ctx=ctx)
     except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
         raise _handle_domain_error(exc) from exc
+
+
+@router.post(
+    "/groups/create",
+    response_model=GroupCreateWithInvitesResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["setup"],
+)
+def create_group_with_invites(
+    payload: CreateGroupInput,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> GroupCreateWithInvitesResponse:
+    try:
+        return db.create_group_with_invites(payload, ctx=ctx)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
+        raise _handle_domain_error(exc) from exc
+
+
+@router.get("/groups/{group_id}/invites", response_model=GroupInvitesResponse, tags=["setup"])
+def get_group_invites(
+    group_id: str,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> GroupInvitesResponse:
+    try:
+        return db.get_group_invites(group_id=group_id, ctx=ctx)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
+        raise _handle_domain_error(exc) from exc
+
+
+@router.post(
+    "/groups/{group_id}/keypad-members",
+    response_model=KeypadMemberSchema,
+    status_code=status.HTTP_201_CREATED,
+    tags=["setup"],
+)
+def add_keypad_member(
+    group_id: str,
+    payload: CreateKeypadMemberInput,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> KeypadMemberSchema:
+    try:
+        return db.add_keypad_member(
+            group_id=group_id,
+            member_name=payload.member_name,
+            phone=payload.phone,
+            preferred_language=payload.preferred_language,
+            ctx=ctx,
+        )
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
+        raise _handle_domain_error(exc) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
 
 
 @router.get("/members", response_model=list[MemberSchema], tags=["setup"])

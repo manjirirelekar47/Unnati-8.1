@@ -18,6 +18,7 @@ import { AsymmetricPhotoFrame } from "@/components/design-system/AsymmetricPhoto
 import { EditorialCard } from "@/components/design-system/EditorialCard";
 import { ProgressMetric } from "@/components/design-system/ProgressMetric";
 import { WaveDivider } from "@/components/design-system/WaveDivider";
+import { GroupInviteRosterCard } from "@/components/group/GroupInviteRosterCard";
 import { apiClient, isMockModeEnabled } from "@/lib/api";
 import { useTranslatedTextLookup } from "@/lib/dynamic-translate";
 import { useI18n } from "@/lib/i18n";
@@ -327,6 +328,9 @@ export default function LandingPage() {
         </div>
         <WaveDivider to="ivory" />
       </section>
+
+      {/* 3.5 Leader Group Invite & Keypad Roster Card */}
+      <GroupInviteRosterCard />
 
       {/* 4. Ivory (#FFFBF8) — Order Readiness (wired to live order data from api.ts) */}
       <section aria-labelledby="readiness-heading" className="bg-surface-ivory">

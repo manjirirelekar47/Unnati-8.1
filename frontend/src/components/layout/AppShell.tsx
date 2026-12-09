@@ -46,6 +46,7 @@ import {
 import { LOCALE_OPTIONS, type Locale, useI18n } from "@/lib/i18n";
 import { NAV_GROUP_ORDER } from "@/lib/navigation";
 import { useIsClientHydrated } from "@/lib/persisted-store";
+import { getInviteOnboardingCopy } from "@/lib/invite-onboarding-i18n";
 import {
   canRoleAccessPath,
   getLoginHeaderTagline,
@@ -66,6 +67,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setRole,
     isAuthenticated,
     isHydrated,
+    demoAccountName,
+    groupName,
+    joinedViaInvite,
     logout,
     canSwitchRole,
   } = useRole();
@@ -101,6 +105,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isSignedInSession = readyForClientRole && isAuthenticated;
   const switchCopy = getSwitchAccountCopy(locale, isSignedInSession);
   const guardCopy = getRouteGuardCopy(locale);
+  const inviteCopy = getInviteOnboardingCopy(locale);
   const loginHeaderTagline = getLoginHeaderTagline(locale);
   const allowedRoleLabels = getRolesForPath(pathname)
     .map((candidate) => t.roles[toDemoRole(candidate)])
@@ -354,6 +359,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
 
             {!hideWorkspaceChrome && <PolicyAssistantDrawer />}
+
+            {!hideWorkspaceChrome && readyForClientRole && joinedViaInvite && demoAccountName && (
+              <div
+                data-testid="header-invite-badge"
+                className="inline-flex h-9 max-w-[175px] items-center gap-1.5 rounded-full border border-border-warm bg-canvas-peach/75 px-2.5 text-xs font-semibold text-ink-plum sm:h-10 sm:max-w-[260px] sm:px-3"
+              >
+                <UserCheck className="size-3.5 shrink-0 text-accent-terracotta" aria-hidden="true" />
+                <span className="truncate">
+                  {demoAccountName}
+                  {` · ${groupName || inviteCopy.header.inviteGroupFallback}`}
+                </span>
+              </div>
+            )}
 
             {!hideWorkspaceChrome && readyForClientRole && canSwitchRole && (
               <Select

@@ -324,3 +324,73 @@ export type DisputeRecord = {
   createdAt: ISODateTimeString;
   resolvedAt?: ISODateTimeString | null;
 };
+
+export type InviteCodeRole = "quality_checker" | "member";
+
+export type InviteCodeItem = {
+  code: string;
+  groupId: UUID;
+  role: InviteCodeRole;
+  createdAt: ISODateTimeString;
+};
+
+export type GroupMemberSummary = {
+  id: UUID;
+  groupId: UUID;
+  name: string;
+  role: "leader" | "member" | "checker";
+  skills: string[];
+  availableCapacity: number;
+  currentAssignedLoad: number;
+  remainingCapacity: number;
+  isAvailable: boolean;
+  language: string;
+  consentRecorded: boolean;
+  createdAt: ISODateTimeString;
+};
+
+export type KeypadMember = {
+  id: UUID;
+  groupId: UUID;
+  memberName: string;
+  phone: string;
+  phoneE164: string;
+  preferredLanguage: "en" | "mr" | "hi";
+  createdAt: ISODateTimeString;
+};
+
+export type GroupInvitesResponse = {
+  groupId: UUID;
+  groupName: string;
+  inviteCodes: Record<string, string>;
+  codes: InviteCodeItem[];
+  members: GroupMemberSummary[];
+  keypadMembers: KeypadMember[];
+};
+
+export type JoinInviteRequest = {
+  invite_code: string;
+  member_name: string;
+  phone: string;
+  preferred_language: "en" | "mr" | "hi";
+};
+
+export type JoinInviteResponse = {
+  group_id: UUID;
+  group_name: string;
+  member_id: UUID;
+  member_name: string;
+  role: InviteCodeRole;
+  canonical_role: "checker" | "member";
+  preferred_language: "en" | "mr" | "hi";
+  phone: string;
+  accessToken: string;
+  tokenType: string;
+  expiresIn: number;
+};
+
+export type CreateKeypadMemberInput = {
+  member_name: string;
+  phone: string;
+  preferred_language: "en" | "mr" | "hi";
+};
