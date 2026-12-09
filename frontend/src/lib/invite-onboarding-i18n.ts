@@ -23,7 +23,6 @@ export interface InviteOnboardingCopy {
     leaderNamePlaceholder: string;
     phoneLabel: string;
     phonePlaceholder: string;
-    langLabel: string;
     submitCta: string;
     submittingCta: string;
     emptyGroupError: string;
@@ -38,7 +37,6 @@ export interface InviteOnboardingCopy {
     namePlaceholder: string;
     phoneLabel: string;
     phonePlaceholder: string;
-    langLabel: string;
     codeLabel: string;
     codePlaceholder: string;
     sampleHintLabel: string;
@@ -120,8 +118,7 @@ const INVITE_COPY: Record<Locale, InviteOnboardingCopy> = {
       leaderNameLabel: "Leader Full Name",
       leaderNamePlaceholder: "e.g. Sunita Deshmukh",
       phoneLabel: "Leader Mobile Number",
-      phonePlaceholder: "10-digit mobile (e.g. 9823011223)",
-      langLabel: "Preferred Language",
+      phonePlaceholder: "10-digit mobile",
       submitCta: "Create SHG & Open Workspace",
       submittingCta: "Creating SHG...",
       emptyGroupError: "Please enter your SHG group name.",
@@ -137,8 +134,7 @@ const INVITE_COPY: Record<Locale, InviteOnboardingCopy> = {
       nameLabel: "Your Full Name",
       namePlaceholder: "e.g. Sunita Patil",
       phoneLabel: "Mobile Number",
-      phonePlaceholder: "10-digit mobile (e.g. 9823011223)",
-      langLabel: "Preferred Language",
+      phonePlaceholder: "10-digit mobile",
       codeLabel: "Group Invite Code",
       codePlaceholder: "e.g. UNNATI-QC-482 or UNNATI-MEM-482",
       sampleHintLabel: "Try a sample code:",
@@ -222,8 +218,7 @@ const INVITE_COPY: Record<Locale, InviteOnboardingCopy> = {
       leaderNameLabel: "गट प्रमुखाचे पूर्ण नाव",
       leaderNamePlaceholder: "उदा. सुनीता देशमुख",
       phoneLabel: "प्रमुखाचा मोबाईल नंबर",
-      phonePlaceholder: "१० अंकी नंबर (उदा. 9823011223)",
-      langLabel: "पसंतीची भाषा",
+      phonePlaceholder: "१० अंकी नंबर",
       submitCta: "बचत गट तयार करा आणि पुढे जा",
       submittingCta: "बचत गट तयार होत आहे...",
       emptyGroupError: "कृपया बचत गटाचे नाव लिहा.",
@@ -239,8 +234,7 @@ const INVITE_COPY: Record<Locale, InviteOnboardingCopy> = {
       nameLabel: "तुमचे पूर्ण नाव",
       namePlaceholder: "उदा. सुनीता पाटील",
       phoneLabel: "मोबाईल नंबर",
-      phonePlaceholder: "१० अंकी नंबर (उदा. 9823011223)",
-      langLabel: "पसंतीची भाषा",
+      phonePlaceholder: "१० अंकी नंबर",
       codeLabel: "गट आमंत्रण कोड",
       codePlaceholder: "उदा. UNNATI-QC-482 किंवा UNNATI-MEM-482",
       sampleHintLabel: "नमुना कोड वापरून पहा:",
@@ -324,8 +318,7 @@ const INVITE_COPY: Record<Locale, InviteOnboardingCopy> = {
       leaderNameLabel: "प्रमुख का पूरा नाम",
       leaderNamePlaceholder: "उदा. सुनीता देशमुख",
       phoneLabel: "प्रमुख का मोबाइल नंबर",
-      phonePlaceholder: "10 अंकों का नंबर (उदा. 9823011223)",
-      langLabel: "पसंदीदा भाषा",
+      phonePlaceholder: "10 अंकों का नंबर",
       submitCta: "समूह बनाएं और आगे बढ़ें",
       submittingCta: "समूह बन रहा है...",
       emptyGroupError: "कृपया समूह का नाम लिखें।",
@@ -341,8 +334,7 @@ const INVITE_COPY: Record<Locale, InviteOnboardingCopy> = {
       nameLabel: "आपका पूरा नाम",
       namePlaceholder: "उदा. सुनीता पाटिल",
       phoneLabel: "मोबाइल नंबर",
-      phonePlaceholder: "10 अंकों का नंबर (उदा. 9823011223)",
-      langLabel: "पसंदीदा भाषा",
+      phonePlaceholder: "10 अंकों का नंबर",
       codeLabel: "समूह आमंत्रण कोड",
       codePlaceholder: "उदा. UNNATI-QC-482 या UNNATI-MEM-482",
       sampleHintLabel: "नमूना कोड आज़माएं:",

@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 import { apiClient, isValidOptionalIndianMobile } from "@/lib/api";
-import { type Locale, useI18n } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18n";
 import {
   getInviteOnboardingCopy,
   getRoleSampleInviteCode,
@@ -93,7 +93,7 @@ const EASE_EDITORIAL = [0.22, 1, 0.36, 1] as const;
 export default function DemoLoginPage() {
   const router = useRouter();
   const prefersReducedMotion = useReducedMotion();
-  const { locale, setLocale } = useI18n();
+  const { locale } = useI18n();
   const {
     role,
     isHydrated,
@@ -108,7 +108,6 @@ export default function DemoLoginPage() {
   const [subMode, setSubMode] = useState<LoginRoleSubMode>("direct");
   const [inviteName, setInviteName] = useState("");
   const [invitePhone, setInvitePhone] = useState("");
-  const [inviteLang, setInviteLang] = useState<Locale>(locale);
   const [inviteCode, setInviteCode] = useState("");
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [isJoiningInvite, setIsJoiningInvite] = useState(false);
@@ -116,7 +115,6 @@ export default function DemoLoginPage() {
   const [shgGroupName, setShgGroupName] = useState("");
   const [shgLeaderName, setShgLeaderName] = useState("");
   const [shgPhone, setShgPhone] = useState("");
-  const [shgLang, setShgLang] = useState<Locale>(locale);
   const [createShgError, setCreateShgError] = useState<string | null>(null);
   const [isCreatingShg, setIsCreatingShg] = useState(false);
   const [pickedRole, setPickedRole] = useState<CanonicalRole | null>(null);
@@ -337,10 +335,9 @@ export default function DemoLoginPage() {
         invite_code: trimmedCode,
         member_name: trimmedName,
         phone: trimmedPhone,
-        preferred_language: inviteLang,
+        preferred_language: locale,
         expected_role: expectedInviteRole,
       });
-      setLocale(res.preferred_language);
       joinWithInviteSession({
         role: res.role,
         memberName: res.member_name,
@@ -385,9 +382,8 @@ export default function DemoLoginPage() {
         group_name: trimmedGroup,
         leader_name: trimmedLeader,
         phone: trimmedPhone,
-        preferred_language: shgLang,
+        preferred_language: locale,
       });
-      setLocale(res.preferred_language);
       startCreatedLeaderSession({
         leaderName: res.leader_name,
         groupId: res.group_id,
@@ -868,27 +864,27 @@ export default function DemoLoginPage() {
                       </p>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      <div>
-                        <label
-                          htmlFor="create-shg-group-name"
-                          className="mb-1 block text-xs font-bold text-ink-plum"
-                        >
-                          {inviteCopy.createShgForm.groupNameLabel}
-                        </label>
-                        <input
-                          id="create-shg-group-name"
-                          type="text"
-                          value={shgGroupName}
-                          onChange={(e) => {
-                            setShgGroupName(e.target.value);
-                            if (createShgError) setCreateShgError(null);
-                          }}
-                          placeholder={inviteCopy.createShgForm.groupNamePlaceholder}
-                          className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
-                        />
-                      </div>
+                    <div>
+                      <label
+                        htmlFor="create-shg-group-name"
+                        className="mb-1 block text-xs font-bold text-ink-plum"
+                      >
+                        {inviteCopy.createShgForm.groupNameLabel}
+                      </label>
+                      <input
+                        id="create-shg-group-name"
+                        type="text"
+                        value={shgGroupName}
+                        onChange={(e) => {
+                          setShgGroupName(e.target.value);
+                          if (createShgError) setCreateShgError(null);
+                        }}
+                        placeholder={inviteCopy.createShgForm.groupNamePlaceholder}
+                        className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
+                      />
+                    </div>
 
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                       <div>
                         <label
                           htmlFor="create-shg-leader-name"
@@ -908,9 +904,7 @@ export default function DemoLoginPage() {
                           className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
                         />
                       </div>
-                    </div>
 
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                       <div>
                         <label
                           htmlFor="create-shg-phone"
@@ -930,25 +924,6 @@ export default function DemoLoginPage() {
                           placeholder={inviteCopy.createShgForm.phonePlaceholder}
                           className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
                         />
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="create-shg-lang"
-                          className="mb-1 block text-xs font-bold text-ink-plum"
-                        >
-                          {inviteCopy.createShgForm.langLabel}
-                        </label>
-                        <select
-                          id="create-shg-lang"
-                          value={shgLang}
-                          onChange={(e) => setShgLang(e.target.value as Locale)}
-                          className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum focus:border-accent-terracotta focus:outline-none"
-                        >
-                          <option value="mr">मराठी</option>
-                          <option value="hi">हिंदी</option>
-                          <option value="en">English</option>
-                        </select>
                       </div>
                     </div>
 
@@ -1039,45 +1014,24 @@ export default function DemoLoginPage() {
                     </div>
 
                     <div className="space-y-1.5">
-                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                        <div>
-                          <label
-                            htmlFor="invite-member-lang"
-                            className="mb-1 block text-xs font-bold text-ink-plum"
-                          >
-                            {inviteCopy.inviteForm.langLabel}
-                          </label>
-                          <select
-                            id="invite-member-lang"
-                            value={inviteLang}
-                            onChange={(e) => setInviteLang(e.target.value as Locale)}
-                            className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum focus:border-accent-terracotta focus:outline-none"
-                          >
-                            <option value="mr">मराठी</option>
-                            <option value="hi">हिंदी</option>
-                            <option value="en">English</option>
-                          </select>
-                        </div>
-
-                        <div>
-                          <label
-                            htmlFor="invite-code-input"
-                            className="mb-1 block text-xs font-bold text-ink-plum"
-                          >
-                            {inviteCopy.inviteForm.codeLabel}
-                          </label>
-                          <input
-                            id="invite-code-input"
-                            type="text"
-                            value={inviteCode}
-                            onChange={(e) => {
-                              setInviteCode(e.target.value.toUpperCase());
-                              if (inviteError) setInviteError(null);
-                            }}
-                            placeholder={roleSampleInviteCode}
-                            className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 font-mono text-sm font-semibold tracking-wide text-ink-plum uppercase placeholder:font-sans placeholder:font-normal placeholder:normal-case placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
-                          />
-                        </div>
+                      <div>
+                        <label
+                          htmlFor="invite-code-input"
+                          className="mb-1 block text-xs font-bold text-ink-plum"
+                        >
+                          {inviteCopy.inviteForm.codeLabel}
+                        </label>
+                        <input
+                          id="invite-code-input"
+                          type="text"
+                          value={inviteCode}
+                          onChange={(e) => {
+                            setInviteCode(e.target.value.toUpperCase());
+                            if (inviteError) setInviteError(null);
+                          }}
+                          placeholder={roleSampleInviteCode}
+                          className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 font-mono text-sm font-semibold tracking-wide text-ink-plum uppercase placeholder:font-sans placeholder:font-normal placeholder:normal-case placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
+                        />
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-[11px] font-medium text-ink-body">
