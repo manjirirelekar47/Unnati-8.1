@@ -90,6 +90,7 @@ from app.schemas.api import (
     CreateMemberInput,
     CreateOrderInput,
     CreateProposalInput,
+    CreateShgGroupRequest,
     DefectRecord,
     DemoResetResponse,
     DisputeCreateInput,
@@ -3023,6 +3024,8 @@ class UnnatiDatabase:
         base = 100 + (int(digest[:6], 16) % 900)
         for offset in range(900):
             candidate = str(100 + ((base - 100 + offset) % 900))
+            if candidate in {"482", "202"}:
+                continue
             taken = cur.execute(
                 "SELECT 1 FROM group_invite_codes WHERE code IN (?, ?) AND group_id != ?",
                 (f"UNNATI-QC-{candidate}", f"UNNATI-MEM-{candidate}", group_id),
@@ -3083,21 +3086,168 @@ class UnnatiDatabase:
         return ordered
 
     def create_group_with_invites(
-        self, payload: CreateGroupInput, *, ctx: RequestContext
+        self, payload: CreateShgGroupRequest
     ) -> GroupCreateWithInvitesResponse:
-        group = self.create_group(payload, ctx=ctx)
+        clean_group = (payload.group_name or "").strip()
+        clean_leader = (payload.leader_name or "").strip()
+        if not clean_group:
+            raise DomainValidationError("SHG group name is required.")
+        if not clean_leader:
+            raise DomainValidationError("Leader name is required.")
+        if payload.preferred_language not in {"en", "mr", "hi"}:
+            raise DomainValidationError("Preferred language must be en, mr, or hi.")
+        phone_e164, phone_10 = normalize_indian_mobile(payload.phone)
+
         with self._lock:
-            codes = self._ensure_group_invites_locked(group.id)
-        return GroupCreateWithInvitesResponse(
-            id=group.id,
-            groupId=group.id,
-            name=group.name,
-            primaryLanguage=group.primaryLanguage,
-            fairnessWeights=group.fairnessWeights,
-            inviteCodes={item.role: item.code for item in codes},
-            codes=codes,
-            createdAt=group.createdAt,
+            gid = str(uuid.uuid4())
+            leader_id = str(uuid.uuid4())
+            now = _utc_now()
+            weights = {
+                "skill_weight": 0.4,
+                "capacity_weight": 0.35,
+                "balance_weight": 0.25,
+            }
+            self._conn.execute(
+                """
+                INSERT INTO groups (id, name, primary_language, fairness_weights_json, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (gid, clean_group, payload.preferred_language, json.dumps(weights), now),
+            )
+            self._conn.execute(
+                """
+                INSERT INTO members (
+                    id, group_id, name, role, skills_json, available_capacity,
+                    current_assigned_load, is_available, language, phone,
+                    consent_recorded, consent_recorded_at, created_at
+                ) VALUES (?, ?, ?, 'leader', ?, 30, 0, 1, ?, ?, 1, ?, ?)
+                """,
+                (
+                    leader_id,
+                    gid,
+                    clean_leader,
+                    json.dumps(["costing", "coordination"]),
+                    payload.preferred_language,
+                    phone_e164,
+                    now,
+                    now,
+                ),
+            )
+            codes = self._ensure_group_invites_locked(gid)
+            invites_map = {item.role: item.code for item in codes}
+            self._write_audit_event(
+                group_id=gid,
+                entity_type="group",
+                entity_id=gid,
+                action="shg_group_created",
+                actor_id=leader_id,
+                actor_role="leader",
+                details={
+                    "groupName": clean_group,
+                    "leaderName": clean_leader,
+                    "preferredLanguage": payload.preferred_language,
+                    "invites": invites_map,
+                },
+                timestamp=now,
+            )
+            self._conn.commit()
+
+        token = create_session_token(
+            user_id=leader_id,
+            group_id=gid,
+            role="leader",
+            display_name=clean_leader,
         )
+        return GroupCreateWithInvitesResponse(
+            group_id=gid,
+            group_name=clean_group,
+            leader_id=leader_id,
+            leader_name=clean_leader,
+            role="leader",
+            preferred_language=payload.preferred_language,
+            phone=phone_10,
+            invites=invites_map,
+            inviteCodes=invites_map,
+            codes=codes,
+            accessToken=token,
+            createdAt=now,
+        )
+
+    def rotate_group_invites(
+        self, *, group_id: str, ctx: RequestContext
+    ) -> GroupInvitesResponse:
+        if ctx.group_id != group_id:
+            raise CrossGroupAccessError("Cannot rotate invite codes for another SHG group.")
+        if ctx.role != "leader":
+            raise RolePermissionError("Only an SHG leader can generate new invite codes.")
+
+        with self._lock:
+            grp_row = self._conn.execute(
+                "SELECT id, name FROM groups WHERE id = ?",
+                (group_id,),
+            ).fetchone()
+            if not grp_row:
+                raise DomainValidationError("SHG group not found.")
+
+            cur = self._conn.cursor()
+            prev_rows = cur.execute(
+                "SELECT code FROM group_invite_codes WHERE group_id = ?",
+                (group_id,),
+            ).fetchall()
+            previous_codes = {str(r["code"]) for r in prev_rows}
+
+            start = 100 + secrets.randbelow(900)
+            chosen_suffix: str | None = None
+            for offset in range(900):
+                candidate = str(100 + ((start - 100 + offset) % 900))
+                qc_code = f"UNNATI-QC-{candidate}"
+                mem_code = f"UNNATI-MEM-{candidate}"
+                if qc_code in previous_codes or mem_code in previous_codes:
+                    continue
+                taken = cur.execute(
+                    "SELECT 1 FROM group_invite_codes WHERE code IN (?, ?)",
+                    (qc_code, mem_code),
+                ).fetchone()
+                if not taken:
+                    chosen_suffix = candidate
+                    break
+            if chosen_suffix is None:
+                chosen_suffix = uuid.uuid4().hex[:5].upper()
+
+            now = _utc_now()
+            new_qc_code = f"UNNATI-QC-{chosen_suffix}"
+            new_mem_code = f"UNNATI-MEM-{chosen_suffix}"
+
+            cur.execute("DELETE FROM group_invite_codes WHERE group_id = ?", (group_id,))
+            cur.execute(
+                """
+                INSERT INTO group_invite_codes (code, group_id, role, created_at)
+                VALUES (?, ?, 'quality_checker', ?)
+                """,
+                (new_qc_code, group_id, now),
+            )
+            cur.execute(
+                """
+                INSERT INTO group_invite_codes (code, group_id, role, created_at)
+                VALUES (?, ?, 'member', ?)
+                """,
+                (new_mem_code, group_id, now),
+            )
+            self._write_audit_event(
+                group_id=group_id,
+                entity_type="group",
+                entity_id=group_id,
+                action="group_invites_rotated",
+                actor_id=ctx.user_id,
+                actor_role=ctx.role,
+                details={
+                    "previousCodes": sorted(previous_codes),
+                    "newCodes": [new_qc_code, new_mem_code],
+                },
+                timestamp=now,
+            )
+            self._conn.commit()
+        return self.get_group_invites(group_id=group_id, ctx=ctx)
 
     def get_group_invites(
         self, *, group_id: str, ctx: RequestContext

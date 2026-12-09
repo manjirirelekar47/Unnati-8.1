@@ -1357,14 +1357,27 @@ class GroupInvitesResponse(BaseModel):
     keypadMembers: list[KeypadMemberSchema] = Field(default_factory=list)
 
 
+class CreateShgGroupRequest(BaseModel):
+    group_name: str = Field(..., min_length=1)
+    leader_name: str = Field(..., min_length=1)
+    phone: str = Field(..., min_length=1)
+    preferred_language: Literal["en", "mr", "hi"] = "mr"
+
+
 class GroupCreateWithInvitesResponse(BaseModel):
-    id: str
-    groupId: str
-    name: str
-    primaryLanguage: Literal["en", "mr", "hi"] = "en"
-    fairnessWeights: dict[str, float] = Field(default_factory=dict)
+    group_id: str
+    group_name: str
+    leader_id: str
+    leader_name: str
+    role: Literal["leader"] = "leader"
+    preferred_language: Literal["en", "mr", "hi"] = "mr"
+    phone: str
+    invites: dict[str, str] = Field(default_factory=dict)
     inviteCodes: dict[str, str] = Field(default_factory=dict)
     codes: list[InviteCodeItem] = Field(default_factory=list)
+    accessToken: str
+    tokenType: str = "bearer"
+    expiresIn: int = 86400
     createdAt: str
 
 
