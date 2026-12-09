@@ -5,6 +5,9 @@ export type EvidenceProofCategory =
   | "packaging"
   | "dispatch_receipt";
 
+export const IMAGE_COMPRESSION_THRESHOLD_BYTES = 100 * 1024;
+export const DEFAULT_MAX_IMAGE_DIMENSION = 1280;
+
 export interface CompressedPhotoResult {
   fileName: string;
   mimeType: string;
@@ -16,6 +19,8 @@ export interface CompressedPhotoResult {
   width: number;
   height: number;
   dataUrl: string;
+  keptOriginal?: boolean;
+  keptOriginalReason?: "below_threshold" | "no_reduction";
 }
 
 export function computeCompressionStats(
@@ -30,11 +35,40 @@ export function computeCompressionStats(
   const safeComp = Math.max(1, Math.round(compressedBytes));
   const originalKb = Math.max(1, Math.round(safeOrig / 1024));
   const compressedKb = Math.max(1, Math.round(safeComp / 1024));
-  const savingsPercent = Math.max(
-    0,
-    Math.min(99, Math.round(((safeOrig - safeComp) / safeOrig) * 100))
-  );
+  const rawSavings = Math.round(((safeOrig - safeComp) / safeOrig) * 100);
+  const savingsPercent = Math.max(0, Math.min(99, rawSavings)) || 0;
   return { originalKb, compressedKb, savingsPercent };
+}
+
+export function formatBandwidthSaved(savingsPercent: number): string {
+  const clamped = Math.max(0, Math.min(99, Math.round(savingsPercent || 0))) || 0;
+  return clamped === 0 ? "0%" : `-${clamped}%`;
+}
+
+export function readFileAsDataUrl(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (typeof FileReader !== "undefined") {
+      const reader = new FileReader();
+      reader.onload = () =>
+        resolve(typeof reader.result === "string" ? reader.result : "");
+      reader.onerror = () =>
+        reject(new Error("Could not read selected image file."));
+      reader.readAsDataURL(file);
+      return;
+    }
+    file
+      .arrayBuffer()
+      .then((buf) => {
+        const bytes = new Uint8Array(buf);
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += 1) {
+          binary += String.fromCharCode(bytes[i]);
+        }
+        const mime = file.type || "image/jpeg";
+        resolve(`data:${mime};base64,${btoa(binary)}`);
+      })
+      .catch(reject);
+  });
 }
 
 export function estimateDataUrlBytes(dataUrl: string): number {
@@ -46,7 +80,7 @@ export function estimateDataUrlBytes(dataUrl: string): number {
 export function scaleDimensions(
   width: number,
   height: number,
-  maxDimension = 1024
+  maxDimension = DEFAULT_MAX_IMAGE_DIMENSION
 ): { width: number; height: number } {
   if (width <= 0 || height <= 0) {
     return { width: maxDimension, height: Math.round(maxDimension * 0.75) };
@@ -66,7 +100,24 @@ export async function compressImageOnCanvas(
   file: File,
   options?: { maxDimension?: number; quality?: number }
 ): Promise<CompressedPhotoResult> {
-  const maxDimension = options?.maxDimension ?? 1024;
+  if (file.size <= IMAGE_COMPRESSION_THRESHOLD_BYTES) {
+    const originalDataUrl = await readFileAsDataUrl(file);
+    const stats = computeCompressionStats(file.size, file.size);
+    return {
+      fileName: file.name,
+      mimeType: file.type || "image/jpeg",
+      originalBytes: file.size,
+      compressedBytes: file.size,
+      ...stats,
+      width: 0,
+      height: 0,
+      dataUrl: originalDataUrl,
+      keptOriginal: true,
+      keptOriginalReason: "below_threshold",
+    };
+  }
+
+  const maxDimension = options?.maxDimension ?? DEFAULT_MAX_IMAGE_DIMENSION;
   const quality = options?.quality ?? 0.72;
 
   const objectUrl = URL.createObjectURL(file);
@@ -93,8 +144,40 @@ export async function compressImageOnCanvas(
     }
     ctx.drawImage(img, 0, 0, target.width, target.height);
 
-    const dataUrl = canvas.toDataURL("image/jpeg", quality);
-    const compressedBytes = estimateDataUrlBytes(dataUrl);
+    const blob =
+      typeof canvas.toBlob === "function"
+        ? await new Promise<Blob | null>((resolve) =>
+            canvas.toBlob((result) => resolve(result), "image/jpeg", quality)
+          )
+        : null;
+
+    let dataUrl: string;
+    let compressedBytes: number;
+    if (blob) {
+      compressedBytes = blob.size;
+      dataUrl = await readFileAsDataUrl(blob);
+    } else {
+      dataUrl = canvas.toDataURL("image/jpeg", quality);
+      compressedBytes = estimateDataUrlBytes(dataUrl);
+    }
+
+    if (compressedBytes >= file.size) {
+      const originalDataUrl = await readFileAsDataUrl(file);
+      const stats = computeCompressionStats(file.size, file.size);
+      return {
+        fileName: file.name,
+        mimeType: file.type || "image/jpeg",
+        originalBytes: file.size,
+        compressedBytes: file.size,
+        ...stats,
+        width: target.width,
+        height: target.height,
+        dataUrl: originalDataUrl,
+        keptOriginal: true,
+        keptOriginalReason: "no_reduction",
+      };
+    }
+
     const stats = computeCompressionStats(file.size, compressedBytes);
 
     return {
@@ -106,6 +189,7 @@ export async function compressImageOnCanvas(
       width: target.width,
       height: target.height,
       dataUrl,
+      keptOriginal: false,
     };
   } finally {
     URL.revokeObjectURL(objectUrl);
@@ -224,6 +308,9 @@ export interface EvidencePageCopy {
   demoSampleBtn: string;
   originalSizeLabel: string;
   compressedSizeLabel: string;
+  keptOriginalSizeLabel: string;
+  keptOriginalThresholdNote: string;
+  keptOriginalNoReductionNote: string;
   savingsLabel: string;
   captionLabel: string;
   captionPlaceholder: string;
@@ -284,6 +371,9 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
     demoSampleBtn: "Generate Sample Compressed Photo",
     originalSizeLabel: "Original Size",
     compressedSizeLabel: "Compressed (<canvas>)",
+    keptOriginalSizeLabel: "Kept Original",
+    keptOriginalThresholdNote: "Kept original (already < 100 KB)",
+    keptOriginalNoReductionNote: "Kept original (already optimal)",
     savingsLabel: "Bandwidth Saved",
     captionLabel: "Photo Note / Receipt Reference",
     captionPlaceholder: "e.g. 100 tote sets sealed in 4 waterproof cartons, LR #4021",
@@ -342,6 +432,9 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
     demoSampleBtn: "नमुना कॉम्प्रेस्ड फोटो तयार करा",
     originalSizeLabel: "मूळ आकार",
     compressedSizeLabel: "कॉम्प्रेस्ड (<canvas>)",
+    keptOriginalSizeLabel: "मूळ फोटो कायम",
+    keptOriginalThresholdNote: "मूळ फोटो कायम (आधीच < 100 KB)",
+    keptOriginalNoReductionNote: "मूळ फोटो कायम (आधीच अनुकूल आकार)",
     savingsLabel: "डेटा बचत",
     captionLabel: "फोटो टीप / पावती क्रमांक",
     captionPlaceholder: "उदा. १०० बॅग सेट ४ बॉक्समध्ये पॅक केले, पावती #4021",
@@ -400,6 +493,9 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
     demoSampleBtn: "नमूना कंप्रेस्ड फोटो बनाएं",
     originalSizeLabel: "मूल आकार",
     compressedSizeLabel: "कंप्रेस्ड (<canvas>)",
+    keptOriginalSizeLabel: "मूल फ़ोटो रखा गया",
+    keptOriginalThresholdNote: "मूल फ़ोटो रखा गया (पहले से < 100 KB)",
+    keptOriginalNoReductionNote: "मूल फ़ोटो रखा गया (पहले से उपयुक्त आकार)",
     savingsLabel: "डेटा बचत",
     captionLabel: "फोटो टिप्पणी / रसीद नंबर",
     captionPlaceholder: "जैसे 100 टोट सेट 4 कार्टन में पैक, रसीद #4021",
