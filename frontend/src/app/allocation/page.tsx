@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   History,
+  MessageSquare,
   SlidersHorizontal,
   UserCheck,
   UserX,
@@ -37,6 +38,16 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { enqueueOfflineItem } from "@/lib/offline-queue";
 import { useRole } from "@/lib/role-context";
+import {
+  buildTaskAssignmentSmsText,
+  resolveMemberPhone,
+  triggerSmsShare,
+} from "@/lib/sms-share";
+import {
+  localizeOrderTitle,
+  localizeUnitLabel,
+  SMS_SHARE_COPY,
+} from "@/lib/workspace-pages-i18n";
 import type { Order } from "@/types/api";
 
 interface AuditEditEntry {
@@ -264,6 +275,11 @@ export default function AllocationPage() {
     }
   };
 
+  const [smsNotice, setSmsNotice] = useState<string | null>(null);
+  const smsCopy = SMS_SHARE_COPY[locale];
+  const activeAllocationOrder =
+    orders.find((o) => o.id === selectedOrderId) ?? orders[0];
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -320,6 +336,17 @@ export default function AllocationPage() {
         >
           <CheckCircle2 className="size-4 shrink-0" />
           <span>{statusMessage}</span>
+        </div>
+      )}
+
+      {smsNotice && (
+        <div
+          role="status"
+          data-testid="allocation-sms-feedback"
+          className="flex items-center gap-2 rounded-xl border border-[#BDD3B9] bg-[#E6EFE4] px-4 py-3 text-sm font-medium text-[#244D32]"
+        >
+          <CheckCircle2 className="size-4 shrink-0" />
+          <span>{smsNotice}</span>
         </div>
       )}
 
@@ -564,6 +591,45 @@ export default function AllocationPage() {
                     )}
 
                     <p className="text-xs leading-relaxed text-muted-foreground">{card.reason}</p>
+
+                    <div className="pt-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        data-testid={`send-task-sms-${card.memberId}`}
+                        onClick={async () => {
+                          const phone = resolveMemberPhone(card.memberId, card.memberName);
+                          const unit = localizeUnitLabel(
+                            activeAllocationOrder?.items?.[0]?.unit?.label ?? "units",
+                            locale
+                          );
+                          const smsBody = buildTaskAssignmentSmsText(
+                            {
+                              memberName: card.memberName,
+                              orderTitle: localizeOrderTitle(
+                                activeAllocationOrder?.title ?? requiredSkill,
+                                locale
+                              ),
+                              taskName: requiredSkill,
+                              quantity: card.finalQty,
+                              unitLabel: unit,
+                              dueDate,
+                            },
+                            locale
+                          );
+                          await triggerSmsShare({ body: smsBody, phone });
+                          setSmsNotice(
+                            smsCopy.smsReadyForRecipientToast(card.memberName, phone)
+                          );
+                          setTimeout(() => setSmsNotice(null), 3200);
+                        }}
+                        className="h-9 w-full rounded-full border-border-warm bg-[#FBF2DB] px-3.5 text-xs font-semibold text-ink-plum hover:bg-[#F5E7C3]"
+                      >
+                        <MessageSquare className="size-3.5 text-accent-terracotta" />
+                        {smsCopy.sendTaskSms}
+                      </Button>
+                    </div>
                   </CardContent>
                 </Card>
               ))}
