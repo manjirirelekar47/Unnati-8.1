@@ -9,6 +9,7 @@ import {
   ChevronDown,
   LockKeyhole,
   LogIn,
+  LogOut,
   Menu,
   UserCheck,
 } from "lucide-react";
@@ -97,7 +98,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, [isAuthenticated, readyForClientRole, requiresAuth, router]);
 
-  const switchCopy = getSwitchAccountCopy(locale);
+  const isSignedInSession = readyForClientRole && isAuthenticated;
+  const switchCopy = getSwitchAccountCopy(locale, isSignedInSession);
   const guardCopy = getRouteGuardCopy(locale);
   const loginHeaderTagline = getLoginHeaderTagline(locale);
   const allowedRoleLabels = getRolesForPath(pathname)
@@ -302,7 +304,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       }}
                       className="flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-ink-plum transition-colors hover:bg-canvas-peach/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
                     >
-                      <LogIn className="size-4 shrink-0 text-accent-terracotta" />
+                      {isSignedInSession ? (
+                        <LogOut className="size-4 shrink-0 text-accent-terracotta" />
+                      ) : (
+                        <LogIn className="size-4 shrink-0 text-accent-terracotta" />
+                      )}
                       <span>{switchCopy.menuLabel}</span>
                     </Link>
                   </div>
@@ -380,18 +386,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Select>
             )}
 
-            {!hideWorkspaceChrome && (
-              <Link
-                href="/login"
-                onClick={() => logout()}
-                title={switchCopy.menuLabel}
-                aria-label={switchCopy.menuLabel}
-                className="hidden h-10 items-center gap-1.5 rounded-full border border-border-warm bg-surface-ivory px-3 text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum xl:inline-flex"
-              >
-                <LogIn className="size-3.5 text-accent-terracotta" />
-                <span>{switchCopy.shortLabel}</span>
-              </Link>
-            )}
+            {!hideWorkspaceChrome &&
+              (isSignedInSession ? (
+                <button
+                  type="button"
+                  data-testid="header-auth-btn"
+                  onClick={() => {
+                    logout();
+                    router.push("/login");
+                  }}
+                  title={switchCopy.menuLabel}
+                  aria-label={switchCopy.menuLabel}
+                  className="hidden h-10 cursor-pointer items-center gap-1.5 rounded-full border border-border-warm bg-surface-ivory px-3 text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum xl:inline-flex"
+                >
+                  <LogOut className="size-3.5 text-accent-terracotta" />
+                  <span>{switchCopy.shortLabel}</span>
+                </button>
+              ) : (
+                <Link
+                  href="/login"
+                  data-testid="header-auth-btn"
+                  title={switchCopy.menuLabel}
+                  aria-label={switchCopy.menuLabel}
+                  className="hidden h-10 items-center gap-1.5 rounded-full border border-border-warm bg-surface-ivory px-3 text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum xl:inline-flex"
+                >
+                  <LogIn className="size-3.5 text-accent-terracotta" />
+                  <span>{switchCopy.shortLabel}</span>
+                </Link>
+              ))}
 
             {/* Tablet Drawer Trigger (mobile <md uses bottom nav Menu button to avoid duplicates) */}
             {!hideWorkspaceChrome && (
@@ -442,7 +464,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           }}
                           className="inline-flex min-h-9 w-full items-center justify-center gap-2 rounded-full border border-border-warm bg-surface-ivory px-3 py-1.5 text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
                         >
-                          <LogIn className="size-3.5 text-accent-terracotta" />
+                          {isSignedInSession ? (
+                            <LogOut className="size-3.5 text-accent-terracotta" />
+                          ) : (
+                            <LogIn className="size-3.5 text-accent-terracotta" />
+                          )}
                           <span>{switchCopy.menuLabel}</span>
                         </Link>
                       </div>

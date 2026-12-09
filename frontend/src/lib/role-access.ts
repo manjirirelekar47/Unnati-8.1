@@ -163,7 +163,28 @@ export function getRolesForPath(pathname: string): CanonicalRole[] {
   return roles.filter((candidate) => canRoleAccessPath(candidate, pathname));
 }
 
-export function getSwitchAccountCopy(locale: Locale) {
+export function getSwitchAccountCopy(
+  locale: Locale,
+  isAuthenticated: boolean = false
+) {
+  if (isAuthenticated) {
+    if (locale === "mr") {
+      return {
+        menuLabel: "लॉगआउट / भूमिका बदला",
+        shortLabel: "लॉगआउट",
+      };
+    }
+    if (locale === "hi") {
+      return {
+        menuLabel: "लॉगआउट / भूमिका बदलें",
+        shortLabel: "लॉगआउट",
+      };
+    }
+    return {
+      menuLabel: "Logout / Switch Role",
+      shortLabel: "Logout",
+    };
+  }
   if (locale === "mr") {
     return {
       menuLabel: "खाते बदला / लॉगिन",

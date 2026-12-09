@@ -142,29 +142,29 @@ const CATEGORY_SUGGESTIONS: Record<TopicId, Record<Locale, string[]>> = {
 
 const CATEGORY_PLACEHOLDERS: Record<TopicId, Record<Locale, string>> = {
   all: {
-    en: "e.g. What is quality check or minimum daily wage?",
-    mr: "उदा. गुणवत्ता तपासणी किंवा किमान मजुरी किती?",
-    hi: "जैसे गुणवत्ता जांच या न्यूनतम मजदूरी क्या है?",
+    en: "Ask a policy question...",
+    mr: "धोरणाबद्दल प्रश्न विचारा...",
+    hi: "नीति से जुड़ा प्रश्न पूछें...",
   },
   wage_notification: {
-    en: "Ask about MH-MWA-2026 floors, markup vs margin…",
-    mr: "MH-MWA-2026 दर, मार्कअप किंवा खर्चाबद्दल विचारा…",
-    hi: "MH-MWA-2026 दर, मार्कअप या लागत के बारे में पूछें…",
+    en: "Ask about wage floors...",
+    mr: "किमान मजुरीबद्दल विचारा...",
+    hi: "न्यूनतम मजदूरी पूछें...",
   },
   group_rules: {
-    en: "Ask about YES/NO quorum, allocation weights, disputes…",
-    mr: "गट कोरम (YES/NO), वाटप नियम किंवा तक्रारीबद्दल विचारा…",
-    hi: "कोरम (YES/NO), कार्य बंटवारा या विवाद के बारे में पूछें…",
+    en: "Ask about group rules...",
+    mr: "गट नियमांबद्दल विचारा...",
+    hi: "समूह नियमों पर पूछें...",
   },
   buyer_spec: {
-    en: "Ask about Grade A, rework, cotton bag GSM/SPI checks…",
-    mr: "Grade A, पुनर्काम किंवा कापड तपासणीबद्दल विचारा…",
-    hi: "Grade A, रीवर्क या गुणवत्ता जांच मानकों के बारे में पूछें…",
+    en: "Ask about quality specs...",
+    mr: "गुणवत्ता निकषांबद्दल विचारा...",
+    hi: "गुणवत्ता मानकों पर पूछें...",
   },
   faq: {
-    en: "Ask about offline sync, voice logs, buyer portal, roles…",
-    mr: "ऑफलाइन सिंक, आवाज नोंद किंवा भूमिकांबद्दल विचारा…",
-    hi: "ऑफ़लाइन सिंक, वॉइस लॉग या भूमिकाओं के बारे में पूछें…",
+    en: "Ask a how-to question...",
+    mr: "वापराबाबत प्रश्न विचारा...",
+    hi: "उपयोग से जुड़ा प्रश्न पूछें...",
   },
 };
 
@@ -193,7 +193,7 @@ const DRAWER_COPY: Record<
     subtitle:
       "Ask about minimum wage floors (MH-MWA-2026), quality specs, costing rules, or group quorum — answered from official SHG docs.",
     inputLabel: "Ask a policy or costing question",
-    placeholder: "e.g. What is the daily floor for skilled tailors?",
+    placeholder: "Ask a policy question...",
     sendLabel: "Ask",
     askingLabel: "Searching SHG docs…",
     sourcesLabel: "Cited Sources",
@@ -210,7 +210,7 @@ const DRAWER_COPY: Record<
     subtitle:
       "किमान वेतन दर (MH-MWA-2026), गुणवत्ता तपासणी, खर्च हिशोब किंवा गट कोरमबद्दल प्रश्न विचारा.",
     inputLabel: "नियम किंवा खर्चाबद्दल प्रश्न विचारा",
-    placeholder: "उदा. अर्ध-कुशल कामासाठी किमान मजुरी किती?",
+    placeholder: "धोरणाबद्दल प्रश्न विचारा...",
     sendLabel: "विचारा",
     askingLabel: "दस्तऐवज तपासत आहे…",
     sourcesLabel: "संदर्भ स्रोत",
@@ -226,7 +226,7 @@ const DRAWER_COPY: Record<
     subtitle:
       "न्यूनतम मजदूरी (MH-MWA-2026), गुणवत्ता मानक, लागत नियम या समूह कोरम के बारे में पूछें।",
     inputLabel: "नीति या लागत से जुड़ा प्रश्न पूछें",
-    placeholder: "जैसे अर्ध-कुशल कार्य के लिए न्यूनतम दैनिक मजदूरी क्या है?",
+    placeholder: "नीति से जुड़ा प्रश्न पूछें...",
     sendLabel: "पूछें",
     askingLabel: "दस्तावेज़ खोजे जा रहे हैं…",
     sourcesLabel: "उद्धृत स्रोत",
@@ -500,7 +500,7 @@ export function PolicyAssistantDrawer() {
                 }
               }}
               placeholder={activePlaceholder}
-              className="min-h-11 flex-1 rounded-full border border-border-warm bg-canvas-peach/40 px-4 text-sm text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
+              className="min-h-11 min-w-0 flex-1 rounded-full border border-border-warm bg-canvas-peach/40 px-4 text-sm text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
             />
             <Button
               type="submit"
