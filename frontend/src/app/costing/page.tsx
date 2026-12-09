@@ -84,6 +84,17 @@ const EMPTY_PRESET: CostCalculatorInput = {
   skillLevel: "semi_skilled",
 };
 
+function findPreferredGoldenOrderId(orderList: Order[]): string {
+  const preferred =
+    orderList.find(
+      (o) =>
+        o.code === "ORD-2026-101" ||
+        o.id === "10000000-0000-4000-8000-000000000101" ||
+        /cotton tote/i.test(o.title)
+    ) ?? orderList[0];
+  return preferred?.id ?? "";
+}
+
 export default function CostingPage() {
   const { locale } = useI18n();
   const { role } = useRole();
@@ -124,7 +135,9 @@ export default function CostingPage() {
         setOrders(fetchedOrders);
         if (fetchedOrders.length > 0) {
           setSelectedOrderId((prev) =>
-            prev && fetchedOrders.some((o) => o.id === prev) ? prev : fetchedOrders[0].id
+            prev && fetchedOrders.some((o) => o.id === prev)
+              ? prev
+              : findPreferredGoldenOrderId(fetchedOrders)
           );
         }
       })
@@ -330,7 +343,11 @@ export default function CostingPage() {
             variant="outline"
             size="lg"
             className="h-11 rounded-xl"
-            onClick={() => setForm(GOLDEN_COST_PRESET)}
+            onClick={() => {
+              setForm(GOLDEN_COST_PRESET);
+              const preferredId = findPreferredGoldenOrderId(orders);
+              if (preferredId) setSelectedOrderId(preferredId);
+            }}
             data-testid="load-golden-preset-btn"
           >
             {copy.loadGolden}
@@ -340,7 +357,11 @@ export default function CostingPage() {
             variant="ghost"
             size="lg"
             className="h-11 rounded-xl"
-            onClick={() => setForm(EMPTY_PRESET)}
+            onClick={() => {
+              setForm(EMPTY_PRESET);
+              const preferredId = findPreferredGoldenOrderId(orders);
+              if (preferredId) setSelectedOrderId(preferredId);
+            }}
           >
             <RotateCcw className="size-4" />
             {copy.resetBlank}

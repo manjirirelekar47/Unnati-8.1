@@ -7,6 +7,7 @@ import {
 import {
   addLocalMaterialLot,
   analyzeMultiOrderCapacity,
+  resolveSkillForOrder,
   updateLocalMaterialLot,
 } from "../material-capacity";
 import { queryMockRag } from "../rag-mock";
@@ -212,5 +213,33 @@ describe("RAG Assistant, Buyer Route Access, Material Stock & Capacity Conflicts
       consumedQty: 110,
     });
     expect(updatedLot?.remainingQty).toBe(-10);
+  });
+
+  it("matches default skills by order and keeps allocation prior load aligned with other-order capacity", () => {
+    expect(resolveSkillForOrder({ code: "ORD-2026-101", title: "Handloom Cotton Tote Sets", categoryLabel: "Garments" })).toBe("stitching");
+    expect(resolveSkillForOrder({ code: "ORD-2026-102", title: "Mango Pickle Jars & Spice Blends", categoryLabel: "Food products" })).toBe("packaging");
+    expect(resolveSkillForOrder({ code: "ORD-2026-103", title: "Hand-Painted Terracotta Planters", categoryLabel: "Handmade crafts" })).toBe("finishing");
+
+    const order101Id = "10000000-0000-4000-8000-000000000101";
+    const otherSummary = analyzeMultiOrderCapacity({
+      members: SEEDED_SHG_MEMBERS,
+      draftAssignments: [],
+      targetDueDate: "2026-12-16",
+      requiredSkill: "stitching",
+      excludeOrderId: order101Id,
+    });
+    const concurrentById = Object.fromEntries(
+      otherSummary.memberRows.map((r) => [r.memberId, r.concurrentUnits])
+    );
+    const syncedMembers = SEEDED_SHG_MEMBERS.map((m) => ({
+      ...m,
+      currentAssignedLoad: concurrentById[m.memberId] ?? 0,
+    }));
+    const plan = computeAllocationRecommendation("stitching", 100, syncedMembers, 0.5);
+    expect(plan.isFeasible).toBe(true);
+    expect(plan.allocatedQuantity).toBe(100);
+    for (const card of plan.assignments) {
+      expect(card.reason).toContain(`prior load ${concurrentById[card.memberId]} units`);
+    }
   });
 });

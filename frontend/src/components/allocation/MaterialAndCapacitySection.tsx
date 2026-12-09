@@ -33,6 +33,7 @@ interface MaterialAndCapacitySectionProps {
   draftAssignments: Array<{ memberId: string; assignedQty: number }>;
   dueDate: string;
   requiredSkill?: string;
+  activeOrderId?: string;
 }
 
 const MATERIAL_UNIT_SINGULAR: Record<string, string> = {
@@ -232,6 +233,7 @@ export function MaterialAndCapacitySection({
   draftAssignments,
   dueDate,
   requiredSkill,
+  activeOrderId,
 }: MaterialAndCapacitySectionProps) {
   const { locale } = useI18n();
   const { role } = useRole();
@@ -259,9 +261,10 @@ export function MaterialAndCapacitySection({
         draftAssignments,
         targetDueDate: dueDate,
         requiredSkill,
+        excludeOrderId: activeOrderId,
         locale,
       }),
-    [draftAssignments, dueDate, locale, members, requiredSkill]
+    [activeOrderId, draftAssignments, dueDate, locale, members, requiredSkill]
   );
 
   const visibleMemberRows = useMemo(() => {
@@ -398,7 +401,9 @@ export function MaterialAndCapacitySection({
         <CardContent className="space-y-5">
           {/* Active Overlapping Order Timeline Chips */}
           <div className="grid gap-3 md:grid-cols-3">
-            {SEEDED_CONCURRENT_COMMITMENTS.map((ord) => {
+            {SEEDED_CONCURRENT_COMMITMENTS.filter(
+              (ord) => ord.orderId !== activeOrderId
+            ).map((ord) => {
               const totalCommitted = ord.memberAllocations.reduce(
                 (s, a) => s + a.units,
                 0
