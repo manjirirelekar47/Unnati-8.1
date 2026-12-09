@@ -38,6 +38,11 @@ interface RoleContextValue {
     groupId: string;
     groupName: string;
   }) => DemoRole;
+  startCreatedLeaderSession: (session: {
+    leaderName: string;
+    groupId: string;
+    groupName: string;
+  }) => DemoRole;
   logout: () => void;
   isMockMode: boolean;
   canSwitchRole: boolean;
@@ -278,6 +283,45 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const startCreatedLeaderSession = useCallback(
+    (session: {
+      leaderName: string;
+      groupId: string;
+      groupName: string;
+    }): DemoRole => {
+      const trimmedLeader = session.leaderName.trim();
+      const targetGroupId = session.groupId.trim() || DEFAULT_GROUP_ID;
+      const targetGroupName = session.groupName.trim();
+      setRoleState("leader");
+      setIsAuthenticated(true);
+      setDemoAccountName(trimmedLeader);
+      setGroupId(targetGroupId);
+      setGroupName(targetGroupName);
+      setJoinedViaInvite(false);
+      setHasAuthToken(Boolean(getAuthToken()));
+
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(STORAGE_KEY, "leader");
+          window.sessionStorage.setItem(LOGGED_IN_KEY, "true");
+          window.sessionStorage.setItem(LEGACY_SESSION_KEY, "active");
+          window.sessionStorage.removeItem(INVITE_SESSION_KEY);
+          window.localStorage.setItem(GROUP_ID_STORAGE_KEY, targetGroupId);
+          if (targetGroupName) {
+            window.localStorage.setItem(GROUP_NAME_STORAGE_KEY, targetGroupName);
+          }
+          if (trimmedLeader) {
+            window.localStorage.setItem(ACCOUNT_NAME_STORAGE_KEY, trimmedLeader);
+          }
+        } catch {
+          // Ignore storage access errors in restricted browsers
+        }
+      }
+      return "leader";
+    },
+    []
+  );
+
   const logout = useCallback(() => {
     setIsAuthenticated(false);
     setDemoAccountName("");
@@ -324,6 +368,7 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
       joinedViaInvite,
       loginWithRole,
       joinWithInviteSession,
+      startCreatedLeaderSession,
       logout,
       isMockMode,
       canSwitchRole,
@@ -342,6 +387,7 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
       logout,
       role,
       setRole,
+      startCreatedLeaderSession,
     ]
   );
 

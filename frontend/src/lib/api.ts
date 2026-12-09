@@ -44,6 +44,8 @@ import type {
   BuyerPaymentLinkResponse,
   CreateKeypadMemberInput,
   CreateOrderInput,
+  CreateShgGroupRequest,
+  CreateShgGroupResponse,
   DisputeCreateInput,
   DisputeRecord,
   EnterpriseCategoryConfig,
@@ -103,9 +105,81 @@ export function isValidOptionalIndianMobile(
 
 const MOCK_JOINED_MEMBERS_KEY = "unnati_mock_joined_members";
 const MOCK_KEYPAD_MEMBERS_KEY = "unnati_mock_keypad_members";
+const MOCK_GROUP_INVITES_MAP_KEY = "unnati_mock_group_invites_map";
+
+interface MockGroupInviteState {
+  groupId: string;
+  groupName: string;
+  qcCode: string;
+  memCode: string;
+  createdAt: string;
+}
+
+const DEFAULT_MOCK_GROUP_INVITES: Record<string, MockGroupInviteState> = {
+  "11111111-1111-4111-8111-000000000001": {
+    groupId: "11111111-1111-4111-8111-000000000001",
+    groupName: "Savitribai Mahila Bachat Gat",
+    qcCode: "UNNATI-QC-482",
+    memCode: "UNNATI-MEM-482",
+    createdAt: "2026-11-20T08:05:00Z",
+  },
+  "11111111-1111-4111-8111-000000000002": {
+    groupId: "11111111-1111-4111-8111-000000000002",
+    groupName: "Sahyadri Udyogini SHG",
+    qcCode: "UNNATI-QC-202",
+    memCode: "UNNATI-MEM-202",
+    createdAt: "2026-11-20T08:05:00Z",
+  },
+};
+
+let memoryMockGroupInvitesMap: Record<string, MockGroupInviteState> | null = null;
+const memoryMockLists: Record<string, unknown[]> = {};
+
+function readMockGroupInvitesMap(): Record<string, MockGroupInviteState> {
+  if (typeof window === "undefined") {
+    return memoryMockGroupInvitesMap ?? { ...DEFAULT_MOCK_GROUP_INVITES };
+  }
+  try {
+    const raw = window.localStorage.getItem(MOCK_GROUP_INVITES_MAP_KEY);
+    if (!raw) return { ...DEFAULT_MOCK_GROUP_INVITES };
+    const parsed = JSON.parse(raw) as Record<string, MockGroupInviteState>;
+    return { ...DEFAULT_MOCK_GROUP_INVITES, ...parsed };
+  } catch {
+    return { ...DEFAULT_MOCK_GROUP_INVITES };
+  }
+}
+
+function writeMockGroupInvitesMap(map: Record<string, MockGroupInviteState>): void {
+  memoryMockGroupInvitesMap = { ...map };
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(MOCK_GROUP_INVITES_MAP_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+function generateDistinctMockSuffix(
+  existingStates: MockGroupInviteState[],
+  excludedCodes: Set<string> = new Set()
+): string {
+  for (let i = 0; i < 40; i += 1) {
+    const candidate = String(Math.floor(100 + Math.random() * 900));
+    const qc = `UNNATI-QC-${candidate}`;
+    const mem = `UNNATI-MEM-${candidate}`;
+    const collides =
+      excludedCodes.has(qc) ||
+      excludedCodes.has(mem) ||
+      existingStates.some((st) => st.qcCode === qc || st.memCode === mem);
+    if (!collides) return candidate;
+  }
+  return String(Math.floor(1000 + Math.random() * 8999));
+}
 
 function readStoredMockList<T>(key: string): T[] {
-  if (typeof window === "undefined") return [];
+  if (typeof window === "undefined") {
+    return (memoryMockLists[key] as T[] | undefined) ?? [];
+  }
   try {
     const raw = window.localStorage.getItem(key);
     if (!raw) return [];
@@ -117,6 +191,7 @@ function readStoredMockList<T>(key: string): T[] {
 }
 
 function writeStoredMockList<T>(key: string, rows: T[]): void {
+  memoryMockLists[key] = rows;
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(key, JSON.stringify(rows));
@@ -128,11 +203,16 @@ function writeStoredMockList<T>(key: string, rows: T[]): void {
 async function clearClientMockDemoState(): Promise<void> {
   clearAllMockStoreData();
   resetStoredMaterialStock();
+  memoryMockGroupInvitesMap = null;
+  for (const key of Object.keys(memoryMockLists)) {
+    delete memoryMockLists[key];
+  }
   if (typeof window !== "undefined") {
     try {
       window.localStorage.removeItem("unnati_demo_mobile");
       window.localStorage.removeItem(MOCK_JOINED_MEMBERS_KEY);
       window.localStorage.removeItem(MOCK_KEYPAD_MEMBERS_KEY);
+      window.localStorage.removeItem(MOCK_GROUP_INVITES_MAP_KEY);
     } catch {
       // Ignore storage access errors
     }
@@ -1482,74 +1562,95 @@ export const apiClient = {
     opts?: { role?: string; locale?: string }
   ): Promise<GroupInvitesResponse> => {
     if (isMockModeEnabled()) {
-      const joined = readStoredMockList<GroupMemberSummary>(MOCK_JOINED_MEMBERS_KEY);
-      const keypad = readStoredMockList<KeypadMember>(MOCK_KEYPAD_MEMBERS_KEY);
-      const baseMembers: GroupMemberSummary[] = [
-        {
-          id: "22222222-2222-4222-8222-000000000001",
-          groupId,
-          name: "Sunita Deshmukh (Leader)",
-          role: "leader",
-          skills: ["costing", "coordination"],
-          availableCapacity: 30,
-          currentAssignedLoad: 10,
-          remainingCapacity: 20,
-          isAvailable: true,
-          language: "mr",
-          consentRecorded: true,
-          createdAt: "2026-11-20T08:05:00Z",
-        },
-        {
-          id: "22222222-2222-4222-8222-000000000002",
-          groupId,
-          name: "Member A (Demo)",
-          role: "member",
-          skills: ["stitching", "packaging"],
-          availableCapacity: 30,
-          currentAssignedLoad: 15,
-          remainingCapacity: 15,
-          isAvailable: true,
-          language: "mr",
-          consentRecorded: true,
-          createdAt: "2026-11-20T08:05:00Z",
-        },
-        {
-          id: "22222222-2222-4222-8222-000000000003",
-          groupId,
-          name: "Meena Kulkarni (Checker)",
-          role: "checker",
-          skills: ["quality_check"],
-          availableCapacity: 30,
-          currentAssignedLoad: 0,
-          remainingCapacity: 30,
-          isAvailable: true,
-          language: "mr",
-          consentRecorded: true,
-          createdAt: "2026-11-20T08:05:00Z",
-        },
-      ];
-      return {
+      const groupMap = readMockGroupInvitesMap();
+      const groupState = groupMap[groupId] ?? {
         groupId,
         groupName: "Savitribai Mahila Bachat Gat",
+        qcCode: "UNNATI-QC-482",
+        memCode: "UNNATI-MEM-482",
+        createdAt: "2026-11-20T08:05:00Z",
+      };
+      const joined = readStoredMockList<GroupMemberSummary>(MOCK_JOINED_MEMBERS_KEY).filter(
+        (m) => m.groupId === groupId
+      );
+      const keypad = readStoredMockList<KeypadMember>(MOCK_KEYPAD_MEMBERS_KEY).filter(
+        (k) => k.groupId === groupId
+      );
+      const defaultDemoMembers: GroupMemberSummary[] =
+        groupId === "11111111-1111-4111-8111-000000000001"
+          ? [
+              {
+                id: "22222222-2222-4222-8222-000000000001",
+                groupId,
+                name: "Sunita Deshmukh (Leader)",
+                role: "leader",
+                skills: ["costing", "coordination"],
+                availableCapacity: 30,
+                currentAssignedLoad: 10,
+                remainingCapacity: 20,
+                isAvailable: true,
+                language: "mr",
+                consentRecorded: true,
+                createdAt: "2026-11-20T08:05:00Z",
+              },
+              {
+                id: "22222222-2222-4222-8222-000000000002",
+                groupId,
+                name: "Member A (Demo)",
+                role: "member",
+                skills: ["stitching", "packaging"],
+                availableCapacity: 30,
+                currentAssignedLoad: 15,
+                remainingCapacity: 15,
+                isAvailable: true,
+                language: "mr",
+                consentRecorded: true,
+                createdAt: "2026-11-20T08:05:00Z",
+              },
+              {
+                id: "22222222-2222-4222-8222-000000000003",
+                groupId,
+                name: "Meena Kulkarni (Checker)",
+                role: "checker",
+                skills: ["quality_check"],
+                availableCapacity: 30,
+                currentAssignedLoad: 0,
+                remainingCapacity: 30,
+                isAvailable: true,
+                language: "mr",
+                consentRecorded: true,
+                createdAt: "2026-11-20T08:05:00Z",
+              },
+            ]
+          : [];
+      const seenIds = new Set<string>();
+      const mergedMembers = [...defaultDemoMembers, ...joined].filter((m) => {
+        if (seenIds.has(m.id)) return false;
+        seenIds.add(m.id);
+        return true;
+      });
+      return {
+        groupId,
+        groupName: groupState.groupName,
         inviteCodes: {
-          quality_checker: "UNNATI-QC-482",
-          member: "UNNATI-MEM-482",
+          quality_checker: groupState.qcCode,
+          member: groupState.memCode,
         },
         codes: [
           {
-            code: "UNNATI-QC-482",
+            code: groupState.qcCode,
             groupId,
             role: "quality_checker",
-            createdAt: "2026-11-20T08:05:00Z",
+            createdAt: groupState.createdAt,
           },
           {
-            code: "UNNATI-MEM-482",
+            code: groupState.memCode,
             groupId,
             role: "member",
-            createdAt: "2026-11-20T08:05:00Z",
+            createdAt: groupState.createdAt,
           },
         ],
-        members: [...baseMembers, ...joined],
+        members: mergedMembers,
         keypadMembers: keypad,
       };
     }
@@ -1557,6 +1658,146 @@ export const apiClient = {
       method: "GET",
       ...opts,
     });
+  },
+
+  createShgGroup: async (
+    input: CreateShgGroupRequest
+  ): Promise<CreateShgGroupResponse> => {
+    const cleanGroup = input.group_name.trim();
+    const cleanLeader = input.leader_name.trim();
+    const digits = input.phone.replace(/\D/g, "");
+    const tenDigit =
+      digits.length === 12 && digits.startsWith("91")
+        ? digits.slice(2)
+        : digits.length === 11 && digits.startsWith("0")
+        ? digits.slice(1)
+        : digits;
+
+    if (!cleanGroup) {
+      throw new ApiError("SHG group name is required.", 400);
+    }
+    if (!cleanLeader) {
+      throw new ApiError("Leader name is required.", 400);
+    }
+    if (tenDigit.length !== 10 || !/^[6-9]/.test(tenDigit)) {
+      throw new ApiError(
+        "Please enter a valid 10-digit Indian mobile number (e.g. 9823011223).",
+        400
+      );
+    }
+
+    if (isMockModeEnabled()) {
+      const groupId = createIdempotencyKey();
+      const leaderId = createIdempotencyKey();
+      const now = new Date().toISOString();
+      const groupMap = readMockGroupInvitesMap();
+      const suffix = generateDistinctMockSuffix(Object.values(groupMap));
+      const qcCode = `UNNATI-QC-${suffix}`;
+      const memCode = `UNNATI-MEM-${suffix}`;
+
+      groupMap[groupId] = {
+        groupId,
+        groupName: cleanGroup,
+        qcCode,
+        memCode,
+        createdAt: now,
+      };
+      writeMockGroupInvitesMap(groupMap);
+
+      const existingMembers = readStoredMockList<GroupMemberSummary>(
+        MOCK_JOINED_MEMBERS_KEY
+      );
+      existingMembers.push({
+        id: leaderId,
+        groupId,
+        name: cleanLeader,
+        role: "leader",
+        skills: ["costing", "coordination"],
+        availableCapacity: 30,
+        currentAssignedLoad: 0,
+        remainingCapacity: 30,
+        isAvailable: true,
+        language: input.preferred_language,
+        consentRecorded: true,
+        createdAt: now,
+      });
+      writeStoredMockList(MOCK_JOINED_MEMBERS_KEY, existingMembers);
+
+      const mockToken = `demo.${btoa(
+        JSON.stringify({ sub: leaderId, group_id: groupId, role: "leader" })
+      )}.demo`;
+      setAuthToken(mockToken);
+
+      const invites = {
+        quality_checker: qcCode,
+        member: memCode,
+      };
+      return {
+        group_id: groupId,
+        group_name: cleanGroup,
+        leader_id: leaderId,
+        leader_name: cleanLeader,
+        role: "leader",
+        preferred_language: input.preferred_language,
+        phone: tenDigit,
+        invites,
+        inviteCodes: invites,
+        codes: [
+          { code: qcCode, groupId, role: "quality_checker", createdAt: now },
+          { code: memCode, groupId, role: "member", createdAt: now },
+        ],
+        accessToken: mockToken,
+        tokenType: "bearer",
+        expiresIn: 86400,
+        createdAt: now,
+      };
+    }
+
+    const res = await apiRequest<CreateShgGroupResponse>("/api/groups/create", {
+      method: "POST",
+      body: {
+        group_name: cleanGroup,
+        leader_name: cleanLeader,
+        phone: tenDigit,
+        preferred_language: input.preferred_language,
+      },
+    });
+    setAuthToken(res.accessToken);
+    return res;
+  },
+
+  rotateGroupInvites: async (
+    groupId: string,
+    opts?: { role?: string; locale?: string }
+  ): Promise<GroupInvitesResponse> => {
+    if (isMockModeEnabled()) {
+      const groupMap = readMockGroupInvitesMap();
+      const current = groupMap[groupId] ?? {
+        groupId,
+        groupName: "Savitribai Mahila Bachat Gat",
+        qcCode: "UNNATI-QC-482",
+        memCode: "UNNATI-MEM-482",
+        createdAt: "2026-11-20T08:05:00Z",
+      };
+      const excluded = new Set<string>([current.qcCode, current.memCode]);
+      const suffix = generateDistinctMockSuffix(Object.values(groupMap), excluded);
+      const now = new Date().toISOString();
+      groupMap[groupId] = {
+        ...current,
+        qcCode: `UNNATI-QC-${suffix}`,
+        memCode: `UNNATI-MEM-${suffix}`,
+        createdAt: now,
+      };
+      writeMockGroupInvitesMap(groupMap);
+      return apiClient.getGroupInvites(groupId, opts);
+    }
+    return apiRequest<GroupInvitesResponse>(
+      `/api/groups/${groupId}/invites/rotate`,
+      {
+        method: "POST",
+        ...opts,
+      }
+    );
   },
 
   joinWithInvite: async (input: JoinInviteRequest): Promise<JoinInviteResponse> => {
@@ -1584,35 +1825,31 @@ export const apiClient = {
     }
 
     if (isMockModeEnabled()) {
-      const codeMap: Record<
-        string,
-        { groupId: string; groupName: string; role: "quality_checker" | "member" }
-      > = {
-        "UNNATI-QC-482": {
-          groupId: "11111111-1111-4111-8111-000000000001",
-          groupName: "Savitribai Mahila Bachat Gat",
-          role: "quality_checker",
-        },
-        "UNNATI-MEM-482": {
-          groupId: "11111111-1111-4111-8111-000000000001",
-          groupName: "Savitribai Mahila Bachat Gat",
-          role: "member",
-        },
-        "UNNATI-QC-202": {
-          groupId: "11111111-1111-4111-8111-000000000002",
-          groupName: "Sahyadri Udyogini SHG",
-          role: "quality_checker",
-        },
-        "UNNATI-MEM-202": {
-          groupId: "11111111-1111-4111-8111-000000000002",
-          groupName: "Sahyadri Udyogini SHG",
-          role: "member",
-        },
-      };
-      const match = codeMap[cleanCode];
+      const groupMap = readMockGroupInvitesMap();
+      let match:
+        | { groupId: string; groupName: string; role: "quality_checker" | "member" }
+        | undefined;
+      for (const state of Object.values(groupMap)) {
+        if (state.qcCode.toUpperCase() === cleanCode) {
+          match = {
+            groupId: state.groupId,
+            groupName: state.groupName,
+            role: "quality_checker",
+          };
+          break;
+        }
+        if (state.memCode.toUpperCase() === cleanCode) {
+          match = {
+            groupId: state.groupId,
+            groupName: state.groupName,
+            role: "member",
+          };
+          break;
+        }
+      }
       if (!match) {
         throw new ApiError(
-          "Invalid invite code. Try UNNATI-QC-482 or UNNATI-MEM-482.",
+          "Invalid invite code. Ask your SHG Leader for the current active code.",
           400
         );
       }

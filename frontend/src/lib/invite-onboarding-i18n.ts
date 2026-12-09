@@ -4,6 +4,24 @@ export interface InviteOnboardingCopy {
   loginTabs: {
     demo: string;
     invite: string;
+    createShg: string;
+  };
+  createShgForm: {
+    heading: string;
+    subtitle: string;
+    groupNameLabel: string;
+    groupNamePlaceholder: string;
+    leaderNameLabel: string;
+    leaderNamePlaceholder: string;
+    phoneLabel: string;
+    phonePlaceholder: string;
+    langLabel: string;
+    submitCta: string;
+    submittingCta: string;
+    emptyGroupError: string;
+    emptyLeaderError: string;
+    invalidPhoneError: string;
+    createFailedError: string;
   };
   inviteForm: {
     heading: string;
@@ -53,6 +71,10 @@ export interface InviteOnboardingCopy {
     keypadErrorFallback: string;
     noKeypadMembers: string;
     loadingRoster: string;
+    generateNewCodesBtn: string;
+    generatingCodesBtn: string;
+    codesRotatedSuccess: string;
+    rotateCodesError: string;
     roleNames: {
       leader: string;
       member: string;
@@ -69,6 +91,26 @@ const INVITE_COPY: Record<Locale, InviteOnboardingCopy> = {
     loginTabs: {
       demo: "Quick Demo Role",
       invite: "Join with Invite Code",
+      createShg: "Create SHG (Leader)",
+    },
+    createShgForm: {
+      heading: "Start a new SHG workspace",
+      subtitle:
+        "Create your Self-Help Group and get fresh Quality Checker and Member invite codes.",
+      groupNameLabel: "SHG Group Name",
+      groupNamePlaceholder: "e.g. Tejaswini Mahila Bachat Gat",
+      leaderNameLabel: "Leader Full Name",
+      leaderNamePlaceholder: "e.g. Sunita Deshmukh",
+      phoneLabel: "Leader Mobile Number",
+      phonePlaceholder: "10-digit mobile (e.g. 9823011223)",
+      langLabel: "Preferred Language",
+      submitCta: "Create SHG & Open Workspace",
+      submittingCta: "Creating SHG...",
+      emptyGroupError: "Please enter your SHG group name.",
+      emptyLeaderError: "Please enter the Leader's full name.",
+      invalidPhoneError:
+        "Please enter a valid 10-digit Indian mobile number (e.g. 9823011223).",
+      createFailedError: "Could not create SHG right now. Please try again.",
     },
     inviteForm: {
       heading: "Join your SHG workspace",
@@ -121,6 +163,10 @@ const INVITE_COPY: Record<Locale, InviteOnboardingCopy> = {
       keypadErrorFallback: "Could not save keypad member. Check name and 10-digit number.",
       noKeypadMembers: "No keypad-only members added yet.",
       loadingRoster: "Loading SHG invite codes and roster...",
+      generateNewCodesBtn: "Generate New Codes",
+      generatingCodesBtn: "Generating...",
+      codesRotatedSuccess: "Fresh Quality Checker and Member invite codes generated.",
+      rotateCodesError: "Could not generate new codes right now. Please try again.",
       roleNames: {
         leader: "Leader",
         member: "Member",
@@ -133,8 +179,28 @@ const INVITE_COPY: Record<Locale, InviteOnboardingCopy> = {
   },
   mr: {
     loginTabs: {
-      demo: "झटपट डेमो भूमिका",
-      invite: "आमंत्रण कोडने जोडा",
+      demo: "डेमो भूमिका",
+      invite: "कोडने जोडा",
+      createShg: "नवीन गट (प्रमुख)",
+    },
+    createShgForm: {
+      heading: "नवीन बचत गट सुरू करा",
+      subtitle:
+        "तुमचा महिला बचत गट तयार करा आणि गुणवत्ता तपासनीस व सदस्यांसाठी नवीन आमंत्रण कोड मिळवा.",
+      groupNameLabel: "बचत गटाचे नाव",
+      groupNamePlaceholder: "उदा. तेजस्विनी महिला बचत गट",
+      leaderNameLabel: "गट प्रमुखाचे पूर्ण नाव",
+      leaderNamePlaceholder: "उदा. सुनीता देशमुख",
+      phoneLabel: "प्रमुखाचा मोबाईल नंबर",
+      phonePlaceholder: "१० अंकी नंबर (उदा. 9823011223)",
+      langLabel: "पसंतीची भाषा",
+      submitCta: "बचत गट तयार करा आणि पुढे जा",
+      submittingCta: "बचत गट तयार होत आहे...",
+      emptyGroupError: "कृपया बचत गटाचे नाव लिहा.",
+      emptyLeaderError: "कृपया गट प्रमुखाचे पूर्ण नाव लिहा.",
+      invalidPhoneError:
+        "कृपया वैध १० अंकी भारतीय मोबाईल नंबर लिहा (उदा. 9823011223).",
+      createFailedError: "सध्या नवीन बचत गट तयार करता आला नाही. कृपया पुन्हा प्रयत्न करा.",
     },
     inviteForm: {
       heading: "तुमच्या बचत गटात सहभागी व्हा",
@@ -187,6 +253,10 @@ const INVITE_COPY: Record<Locale, InviteOnboardingCopy> = {
       keypadErrorFallback: "सदस्य जतन करता आला नाही. नाव व १० अंकी नंबर तपासा.",
       noKeypadMembers: "अद्याप कीपॅड सदस्य नोंदवलेले नाहीत.",
       loadingRoster: "गट आमंत्रण कोड व सदस्य यादी लोड होत आहे...",
+      generateNewCodesBtn: "नवीन कोड तयार करा",
+      generatingCodesBtn: "तयार होत आहे...",
+      codesRotatedSuccess: "गुणवत्ता तपासनीस व सदस्यांसाठी नवीन आमंत्रण कोड तयार झाले.",
+      rotateCodesError: "सध्या नवीन कोड तयार करता आले नाहीत. कृपया पुन्हा प्रयत्न करा.",
       roleNames: {
         leader: "प्रमुख",
         member: "सदस्य",
@@ -199,8 +269,28 @@ const INVITE_COPY: Record<Locale, InviteOnboardingCopy> = {
   },
   hi: {
     loginTabs: {
-      demo: "त्वरित डेमो भूमिका",
-      invite: "आमंत्रण कोड से जुड़ें",
+      demo: "डेमो भूमिका",
+      invite: "कोड से जुड़ें",
+      createShg: "नया समूह (प्रमुख)",
+    },
+    createShgForm: {
+      heading: "नया स्वयं सहायता समूह शुरू करें",
+      subtitle:
+        "अपना समूह बनाएं और गुणवत्ता निरीक्षक व सदस्यों के लिए नए आमंत्रण कोड प्राप्त करें।",
+      groupNameLabel: "समूह का नाम",
+      groupNamePlaceholder: "उदा. तेजस्विनी महिला बचत गट",
+      leaderNameLabel: "प्रमुख का पूरा नाम",
+      leaderNamePlaceholder: "उदा. सुनीता देशमुख",
+      phoneLabel: "प्रमुख का मोबाइल नंबर",
+      phonePlaceholder: "10 अंकों का नंबर (उदा. 9823011223)",
+      langLabel: "पसंदीदा भाषा",
+      submitCta: "समूह बनाएं और आगे बढ़ें",
+      submittingCta: "समूह बन रहा है...",
+      emptyGroupError: "कृपया समूह का नाम लिखें।",
+      emptyLeaderError: "कृपया समूह प्रमुख का पूरा नाम लिखें।",
+      invalidPhoneError:
+        "कृपया सही 10 अंकों का भारतीय मोबाइल नंबर लिखें (उदा. 9823011223)।",
+      createFailedError: "अभी नया समूह नहीं बन सका। कृपया पुनः प्रयास करें।",
     },
     inviteForm: {
       heading: "अपने स्वयं सहायता समूह से जुड़ें",
@@ -253,6 +343,10 @@ const INVITE_COPY: Record<Locale, InviteOnboardingCopy> = {
       keypadErrorFallback: "सदस्य सहेजा नहीं जा सका। नाम और 10 अंकों का नंबर जांचें।",
       noKeypadMembers: "अभी तक कोई कीपैड सदस्य नहीं जोड़ा गया है।",
       loadingRoster: "आमंत्रण कोड और समूह सूची लोड हो रही है...",
+      generateNewCodesBtn: "नए कोड बनाएं",
+      generatingCodesBtn: "बन रहे हैं...",
+      codesRotatedSuccess: "गुणवत्ता निरीक्षक और सदस्यों के लिए नए आमंत्रण कोड बन गए।",
+      rotateCodesError: "अभी नए कोड नहीं बन सके। कृपया पुनः प्रयास करें।",
       roleNames: {
         leader: "प्रमुख",
         member: "सदस्य",

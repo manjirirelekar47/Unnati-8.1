@@ -88,18 +88,31 @@ export default function DemoLoginPage() {
   const router = useRouter();
   const prefersReducedMotion = useReducedMotion();
   const { locale, setLocale } = useI18n();
-  const { role, isHydrated, loginWithRole, joinWithInviteSession } = useRole();
+  const {
+    role,
+    isHydrated,
+    loginWithRole,
+    joinWithInviteSession,
+    startCreatedLeaderSession,
+  } = useRole();
   const copy = useMemo(() => getLoginPageCopy(locale), [locale]);
   const inviteCopy = useMemo(() => getInviteOnboardingCopy(locale), [locale]);
 
   const pageHydrated = useIsClientHydrated();
-  const [loginMode, setLoginMode] = useState<"demo" | "invite">("demo");
+  const [loginMode, setLoginMode] = useState<"demo" | "invite" | "create_shg">("demo");
   const [inviteName, setInviteName] = useState("");
   const [invitePhone, setInvitePhone] = useState("");
   const [inviteLang, setInviteLang] = useState<Locale>(locale);
   const [inviteCode, setInviteCode] = useState("");
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [isJoiningInvite, setIsJoiningInvite] = useState(false);
+
+  const [shgGroupName, setShgGroupName] = useState("");
+  const [shgLeaderName, setShgLeaderName] = useState("");
+  const [shgPhone, setShgPhone] = useState("");
+  const [shgLang, setShgLang] = useState<Locale>(locale);
+  const [createShgError, setCreateShgError] = useState<string | null>(null);
+  const [isCreatingShg, setIsCreatingShg] = useState(false);
   const [pickedRole, setPickedRole] = useState<CanonicalRole | null>(null);
   const selectedRole: CanonicalRole =
     pickedRole ??
@@ -307,6 +320,51 @@ export default function DemoLoginPage() {
         err instanceof Error ? err.message : inviteCopy.inviteForm.joinFailedError
       );
       setIsJoiningInvite(false);
+    }
+  };
+
+  const handleCreateShg = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isCreatingShg) return;
+    setCreateShgError(null);
+
+    const trimmedGroup = shgGroupName.trim();
+    const trimmedLeader = shgLeaderName.trim();
+    const trimmedPhone = shgPhone.trim();
+
+    if (!trimmedGroup) {
+      setCreateShgError(inviteCopy.createShgForm.emptyGroupError);
+      return;
+    }
+    if (!trimmedLeader) {
+      setCreateShgError(inviteCopy.createShgForm.emptyLeaderError);
+      return;
+    }
+    if (!trimmedPhone || !isValidOptionalIndianMobile(trimmedPhone)) {
+      setCreateShgError(inviteCopy.createShgForm.invalidPhoneError);
+      return;
+    }
+
+    setIsCreatingShg(true);
+    try {
+      const res = await apiClient.createShgGroup({
+        group_name: trimmedGroup,
+        leader_name: trimmedLeader,
+        phone: trimmedPhone,
+        preferred_language: shgLang,
+      });
+      setLocale(res.preferred_language);
+      startCreatedLeaderSession({
+        leaderName: res.leader_name,
+        groupId: res.group_id,
+        groupName: res.group_name,
+      });
+      router.push("/");
+    } catch (err) {
+      setCreateShgError(
+        err instanceof Error ? err.message : inviteCopy.createShgForm.createFailedError
+      );
+      setIsCreatingShg(false);
     }
   };
 
@@ -598,16 +656,17 @@ export default function DemoLoginPage() {
                     <span>{copy.demoModeBadge}</span>
                   </span>
                 </div>
-                <div className="mt-2.5 grid grid-cols-2 gap-1 rounded-full border border-border-warm bg-canvas-peach/70 p-1">
+                <div className="mt-2.5 grid grid-cols-3 gap-1 rounded-2xl border border-border-warm bg-canvas-peach/70 p-1">
                   <button
                     type="button"
                     data-testid="login-mode-demo-tab"
                     onClick={() => {
                       setLoginMode("demo");
                       setInviteError(null);
+                      setCreateShgError(null);
                     }}
                     className={cn(
-                      "min-h-8.5 cursor-pointer rounded-full px-3 text-xs font-semibold transition-colors",
+                      "min-h-8.5 cursor-pointer truncate rounded-xl px-2 text-[11px] font-semibold transition-colors sm:text-xs",
                       loginMode === "demo"
                         ? "bg-surface-ivory text-ink-plum shadow-xs"
                         : "text-ink-body hover:text-ink-plum"
@@ -621,21 +680,165 @@ export default function DemoLoginPage() {
                     onClick={() => {
                       setLoginMode("invite");
                       setLoginError(null);
+                      setCreateShgError(null);
                     }}
                     className={cn(
-                      "inline-flex min-h-8.5 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors",
+                      "inline-flex min-h-8.5 cursor-pointer items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-semibold transition-colors sm:text-xs",
                       loginMode === "invite"
                         ? "bg-surface-ivory text-ink-plum shadow-xs"
                         : "text-ink-body hover:text-ink-plum"
                     )}
                   >
-                    <KeyRound className="size-3.5 text-accent-terracotta" aria-hidden="true" />
+                    <KeyRound className="size-3 shrink-0 text-accent-terracotta" aria-hidden="true" />
                     <span className="truncate">{inviteCopy.loginTabs.invite}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="login-mode-create-tab"
+                    onClick={() => {
+                      setLoginMode("create_shg");
+                      setLoginError(null);
+                      setInviteError(null);
+                    }}
+                    className={cn(
+                      "inline-flex min-h-8.5 cursor-pointer items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-semibold transition-colors sm:text-xs",
+                      loginMode === "create_shg"
+                        ? "bg-surface-ivory text-ink-plum shadow-xs"
+                        : "text-ink-body hover:text-ink-plum"
+                    )}
+                  >
+                    <Users className="size-3 shrink-0 text-accent-terracotta" aria-hidden="true" />
+                    <span className="truncate">{inviteCopy.loginTabs.createShg}</span>
                   </button>
                 </div>
               </div>
 
-              {loginMode === "invite" ? (
+              {loginMode === "create_shg" ? (
+                <form
+                  onSubmit={handleCreateShg}
+                  className="mt-3.5 space-y-3"
+                  data-testid="create-shg-form"
+                >
+                  <div className="rounded-xl border border-border-warm/80 bg-canvas-peach/50 px-3 py-2">
+                    <p className="text-xs font-bold text-ink-plum">
+                      {inviteCopy.createShgForm.heading}
+                    </p>
+                    <p className="mt-0.5 text-[11.5px] leading-snug text-ink-body">
+                      {inviteCopy.createShgForm.subtitle}
+                    </p>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="create-shg-group-name"
+                      className="mb-1 block text-xs font-bold text-ink-plum"
+                    >
+                      {inviteCopy.createShgForm.groupNameLabel}
+                    </label>
+                    <input
+                      id="create-shg-group-name"
+                      type="text"
+                      value={shgGroupName}
+                      onChange={(e) => {
+                        setShgGroupName(e.target.value);
+                        if (createShgError) setCreateShgError(null);
+                      }}
+                      placeholder={inviteCopy.createShgForm.groupNamePlaceholder}
+                      className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="create-shg-leader-name"
+                      className="mb-1 block text-xs font-bold text-ink-plum"
+                    >
+                      {inviteCopy.createShgForm.leaderNameLabel}
+                    </label>
+                    <input
+                      id="create-shg-leader-name"
+                      type="text"
+                      value={shgLeaderName}
+                      onChange={(e) => {
+                        setShgLeaderName(e.target.value);
+                        if (createShgError) setCreateShgError(null);
+                      }}
+                      placeholder={inviteCopy.createShgForm.leaderNamePlaceholder}
+                      className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="create-shg-phone"
+                        className="mb-1 block text-xs font-bold text-ink-plum"
+                      >
+                        {inviteCopy.createShgForm.phoneLabel}
+                      </label>
+                      <input
+                        id="create-shg-phone"
+                        type="tel"
+                        inputMode="tel"
+                        value={shgPhone}
+                        onChange={(e) => {
+                          setShgPhone(e.target.value);
+                          if (createShgError) setCreateShgError(null);
+                        }}
+                        placeholder={inviteCopy.createShgForm.phonePlaceholder}
+                        className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="create-shg-lang"
+                        className="mb-1 block text-xs font-bold text-ink-plum"
+                      >
+                        {inviteCopy.createShgForm.langLabel}
+                      </label>
+                      <select
+                        id="create-shg-lang"
+                        value={shgLang}
+                        onChange={(e) => setShgLang(e.target.value as Locale)}
+                        className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum focus:border-accent-terracotta focus:outline-none"
+                      >
+                        <option value="mr">मराठी</option>
+                        <option value="hi">हिंदी</option>
+                        <option value="en">English</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {createShgError && (
+                    <p
+                      role="alert"
+                      className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
+                    >
+                      {createShgError}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={isCreatingShg}
+                    data-testid="create-shg-submit-btn"
+                    className="inline-flex h-11.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-accent-terracotta px-6 text-[15px] font-semibold text-white shadow-sm transition-all duration-200 hover:bg-[#B8615B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum focus-visible:ring-offset-2 disabled:opacity-75"
+                  >
+                    {isCreatingShg ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                        <span>{inviteCopy.createShgForm.submittingCta}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>{inviteCopy.createShgForm.submitCta}</span>
+                        <ArrowRight className="size-4" aria-hidden="true" />
+                      </>
+                    )}
+                  </button>
+                </form>
+              ) : loginMode === "invite" ? (
                 <form
                   onSubmit={handleJoinInvite}
                   className="mt-3.5 space-y-3"

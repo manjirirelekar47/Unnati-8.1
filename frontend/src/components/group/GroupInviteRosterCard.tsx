@@ -8,6 +8,7 @@ import {
   MessageSquare,
   Phone,
   Plus,
+  RefreshCw,
   Share2,
   ShieldCheck,
   Users,
@@ -34,6 +35,11 @@ export function GroupInviteRosterCard() {
   const [loading, setLoading] = useState(true);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [shareToast, setShareToast] = useState<string | null>(null);
+  const [isRotating, setIsRotating] = useState(false);
+  const [rotateFeedback, setRotateFeedback] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
 
   const [showKeypadForm, setShowKeypadForm] = useState(false);
   const [keypadName, setKeypadName] = useState("");
@@ -117,6 +123,30 @@ export function GroupInviteRosterCard() {
     await triggerSmsShare({ body });
     setShareToast(copy.leaderCard.smsCopiedToast);
     window.setTimeout(() => setShareToast(null), 2600);
+  };
+
+  const handleRotateCodes = async () => {
+    if (isRotating) return;
+    setIsRotating(true);
+    setRotateFeedback(null);
+    try {
+      const updated = await apiClient.rotateGroupInvites(groupId, {
+        role,
+        locale,
+      });
+      setData(updated);
+      setRotateFeedback({
+        kind: "success",
+        text: copy.leaderCard.codesRotatedSuccess,
+      });
+    } catch (err) {
+      setRotateFeedback({
+        kind: "error",
+        text: err instanceof Error ? err.message : copy.leaderCard.rotateCodesError,
+      });
+    } finally {
+      setIsRotating(false);
+    }
   };
 
   const handleAddKeypad = async (e: React.FormEvent) => {
@@ -271,19 +301,59 @@ export function GroupInviteRosterCard() {
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setShowKeypadForm((prev) => !prev);
-                setKeypadFeedback(null);
-              }}
-              data-testid="toggle-keypad-member-btn"
-              className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-border-warm bg-surface-ivory px-4 text-xs font-semibold text-ink-plum shadow-xs transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:text-sm"
-            >
-              <Plus className="size-4 text-accent-terracotta" aria-hidden="true" />
-              <span>{copy.leaderCard.addKeypadToggle}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleRotateCodes()}
+                disabled={isRotating}
+                data-testid="rotate-invite-codes-btn"
+                className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-border-warm bg-surface-ivory px-4 text-xs font-semibold text-ink-plum shadow-xs transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum disabled:cursor-wait disabled:opacity-65 sm:text-sm"
+              >
+                <RefreshCw
+                  className={cn(
+                    "size-3.5 text-accent-terracotta",
+                    isRotating && "animate-spin motion-reduce:animate-none"
+                  )}
+                  aria-hidden="true"
+                />
+                <span>
+                  {isRotating
+                    ? copy.leaderCard.generatingCodesBtn
+                    : copy.leaderCard.generateNewCodesBtn}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowKeypadForm((prev) => !prev);
+                  setKeypadFeedback(null);
+                }}
+                data-testid="toggle-keypad-member-btn"
+                className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-border-warm bg-surface-ivory px-4 text-xs font-semibold text-ink-plum shadow-xs transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:text-sm"
+              >
+                <Plus className="size-4 text-accent-terracotta" aria-hidden="true" />
+                <span>{copy.leaderCard.addKeypadToggle}</span>
+              </button>
+            </div>
           </div>
+
+          {rotateFeedback && (
+            <div
+              role={rotateFeedback.kind === "error" ? "alert" : "status"}
+              aria-live="polite"
+              data-testid="rotate-codes-feedback"
+              className={cn(
+                "mt-4 inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold",
+                rotateFeedback.kind === "success"
+                  ? "border-[#BDD3B9] bg-[#E6EFE4] text-[#244D32]"
+                  : "border-[#E5A9A6] bg-[#FDECEC] text-[#8E1E1B]"
+              )}
+            >
+              <Check className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>{rotateFeedback.text}</span>
+            </div>
+          )}
 
           {shareToast && (
             <div
