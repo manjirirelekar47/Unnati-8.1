@@ -270,3 +270,104 @@ def test_keypad_member_registration_and_permissions() -> None:
     # Demo reset restores clean invite state without foreign key errors
     reset_res = client.post("/api/demo/reset", headers={"X-Demo-Role": "leader"})
     assert reset_res.status_code == 200
+
+
+def test_expected_role_mismatch_and_sqlite_file_persistence(tmp_path) -> None:
+    db_file = str(tmp_path / "unnati_persist_test.db")
+    db1 = UnnatiDatabase(db_path=db_file)
+    app1 = create_app()
+    app1.dependency_overrides[get_db] = lambda: db1
+    client1 = TestClient(app1)
+
+    # Mismatch: member role submitting QC code must return HTTP 400
+    mismatch_qc_for_member = client1.post(
+        "/api/auth/join-invite",
+        json={
+            "invite_code": "UNNATI-QC-482",
+            "member_name": "Kavita",
+            "phone": "9823011223",
+            "preferred_language": "mr",
+            "expected_role": "member",
+        },
+    )
+    assert mismatch_qc_for_member.status_code == 400
+    assert "Quality Checker" in mismatch_qc_for_member.json()["detail"]
+
+    # Mismatch: quality_checker role submitting Member code must return HTTP 400
+    mismatch_mem_for_qc = client1.post(
+        "/api/auth/join-invite",
+        json={
+            "invite_code": "UNNATI-MEM-482",
+            "member_name": "Meena",
+            "phone": "9823011224",
+            "preferred_language": "hi",
+            "expected_role": "quality_checker",
+        },
+    )
+    assert mismatch_mem_for_qc.status_code == 400
+    assert "Member" in mismatch_mem_for_qc.json()["detail"]
+
+    # Full lifecycle persisted to disk: create -> join -> get invites -> rotate -> keypad
+    created = client1.post(
+        "/api/groups/create",
+        json={
+            "group_name": "Asmita Mahila SHG",
+            "leader_name": "Vandana Kulkarni",
+            "phone": "9823055667",
+            "preferred_language": "mr",
+        },
+    )
+    assert created.status_code == 201
+    cbody = created.json()
+    gid = cbody["group_id"]
+    token = cbody["accessToken"]
+    qc_code = cbody["invites"]["quality_checker"]
+
+    joined_qc = client1.post(
+        "/api/auth/join-invite",
+        json={
+            "invite_code": qc_code,
+            "member_name": "Shraddha Joshi",
+            "phone": "9823055668",
+            "preferred_language": "mr",
+            "expected_role": "quality_checker",
+        },
+    )
+    assert joined_qc.status_code == 200
+
+    rotated = client1.post(
+        f"/api/groups/{gid}/invites/rotate",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert rotated.status_code == 200
+    rotated_qc = rotated.json()["inviteCodes"]["quality_checker"]
+    rotated_mem = rotated.json()["inviteCodes"]["member"]
+
+    kp = client1.post(
+        f"/api/groups/{gid}/keypad-members",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"member_name": "Kamal Tai", "phone": "9823055669", "preferred_language": "mr"},
+    )
+    assert kp.status_code == 201
+
+    db1._conn.close()
+
+    # Re-open SQLite file with a brand new UnnatiDatabase instance
+    db2 = UnnatiDatabase(db_path=db_file)
+    app2 = create_app()
+    app2.dependency_overrides[get_db] = lambda: db2
+    client2 = TestClient(app2)
+
+    persisted_roster = client2.get(
+        f"/api/groups/{gid}/invites",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert persisted_roster.status_code == 200
+    pbody = persisted_roster.json()
+    assert pbody["groupName"] == "Asmita Mahila SHG"
+    assert pbody["inviteCodes"]["quality_checker"] == rotated_qc
+    assert pbody["inviteCodes"]["member"] == rotated_mem
+    assert {m["name"] for m in pbody["members"]} >= {"Vandana Kulkarni", "Shraddha Joshi"}
+    assert [k["memberName"] for k in pbody["keypadMembers"]] == ["Kamal Tai"]
+
+    db2._conn.close()

@@ -3297,6 +3297,7 @@ class UnnatiDatabase:
         member_name: str,
         phone: str,
         preferred_language: str = "mr",
+        expected_role: str | None = None,
     ) -> JoinInviteResponse:
         normalized_code = (invite_code or "").strip().upper()
         clean_name = (member_name or "").strip()
@@ -3327,6 +3328,16 @@ class UnnatiDatabase:
             group_name = str(code_row["group_name"])
             invite_role = str(code_row["role"])
             canonical_role = normalize_role(invite_role)
+            if expected_role is not None:
+                expected_canonical = normalize_role(expected_role)
+                if expected_canonical != canonical_role:
+                    if canonical_role == "checker":
+                        raise DomainValidationError(
+                            "This invite code is for a Quality Checker. Please switch your role to Quality Checker or enter a Member invite code."
+                        )
+                    raise DomainValidationError(
+                        "This invite code is for an SHG Member. Please switch your role to Member or enter a Quality Checker invite code."
+                    )
             now = _utc_now()
 
             existing = self._conn.execute(

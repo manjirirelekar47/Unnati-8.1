@@ -1386,6 +1386,7 @@ class JoinInviteRequest(BaseModel):
     member_name: str = Field(..., min_length=1)
     phone: str = Field(..., min_length=1)
     preferred_language: Literal["en", "mr", "hi"] = "mr"
+    expected_role: Literal["member", "quality_checker", "checker"] | None = None
 
 
 class JoinInviteResponse(BaseModel):

@@ -382,6 +382,7 @@ def join_group_by_invite(
             member_name=payload.member_name,
             phone=payload.phone,
             preferred_language=payload.preferred_language,
+            expected_role=payload.expected_role,
         )
     except (DomainValidationError, ValueError) as exc:
         raise HTTPException(
