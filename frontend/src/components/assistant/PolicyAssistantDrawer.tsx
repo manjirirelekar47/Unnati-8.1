@@ -89,17 +89,17 @@ const CATEGORY_SUGGESTIONS: Record<TopicId, Record<Locale, string[]>> = {
   },
   group_rules: {
     en: [
-      "How does group quorum (YES 1 / NO 2) work?",
+      "How does group quorum (YES / NO) work?",
       "Who approves orders and payouts?",
       "How do member disputes and work allocation work?",
     ],
     mr: [
-      "गट मंजुरी व कोरम (YES 1 / NO 2) कसे काम करते?",
+      "गट मंजुरी व कोरम (YES / NO) कसे काम करते?",
       "ऑर्डर आणि पेमेंटला कोण मंजुरी देते?",
       "काम वाटप नियम व मोबदला तक्रार कशी चालते?",
     ],
     hi: [
-      "समूह कोरम (YES 1 / NO 2) कैसे काम करता है?",
+      "समूह कोरम (YES / NO) कैसे काम करता है?",
       "ऑर्डर और भुगतान को कौन मंजूरी देता है?",
       "कार्य बंटवारा नियम और विवाद दर्ज कैसे होते हैं?",
     ],
@@ -152,9 +152,9 @@ const CATEGORY_PLACEHOLDERS: Record<TopicId, Record<Locale, string>> = {
     hi: "MH-MWA-2026 दर, मार्कअप या लागत के बारे में पूछें…",
   },
   group_rules: {
-    en: "Ask about YES 1/NO 2 quorum, allocation weights, disputes…",
-    mr: "गट कोरम (YES 1/NO 2), वाटप नियम किंवा तक्रारीबद्दल विचारा…",
-    hi: "कोरम (YES 1/NO 2), कार्य बंटवारा या विवाद के बारे में पूछें…",
+    en: "Ask about YES/NO quorum, allocation weights, disputes…",
+    mr: "गट कोरम (YES/NO), वाटप नियम किंवा तक्रारीबद्दल विचारा…",
+    hi: "कोरम (YES/NO), कार्य बंटवारा या विवाद के बारे में पूछें…",
   },
   buyer_spec: {
     en: "Ask about Grade A, rework, cotton bag GSM/SPI checks…",

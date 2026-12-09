@@ -74,13 +74,13 @@ const POLICY_CHUNKS: SeedPolicyChunk[] = [
       "नहीं",
     ],
     excerpt:
-      "Silence is never consent: A quote or payout passes only when strictly >50% of eligible members explicitly reply YES 1 within the approval window. Non-replies and expired windows never auto-approve.",
+      "Silence is never consent: A quote or payout passes only when strictly >50% of eligible members explicitly reply YES within the approval window. Non-replies and expired windows never auto-approve.",
     answerEn:
-      "Silence is never consent. Orders and payouts are never auto-approved by AI: the Leader opens the proposal, and strictly >50% of eligible members must reply YES 1 (or NO 2 to object) via app or SMS within the approval window. Non-replies never count as yes.",
+      "Silence is never consent. Orders and payouts are never auto-approved by AI: the Leader opens the proposal, and strictly >50% of eligible members must reply YES (or NO to object) via app or SMS within the approval window. Non-replies never count as yes.",
     answerMr:
-      "मौन म्हणजे कधीही संमती नाही. ऑर्डर व पेमेंटसाठी प्रमुखाने प्रस्ताव मांडल्यानंतर पात्र सदस्यांपैकी ५०% पेक्षा जास्त सदस्यांनी अ‍ॅप किंवा SMS ('YES 1' / 'होय') द्वारे स्पष्ट संमती देणे आवश्यक आहे. उत्तर न दिल्यास प्रस्ताव मंजूर होत नाही.",
+      "मौन म्हणजे कधीही संमती नाही. ऑर्डर व पेमेंटसाठी प्रमुखाने प्रस्ताव मांडल्यानंतर पात्र सदस्यांपैकी ५०% पेक्षा जास्त सदस्यांनी अ‍ॅप किंवा SMS ('YES' / 'होय') द्वारे स्पष्ट संमती देणे आवश्यक आहे. उत्तर न दिल्यास प्रस्ताव मंजूर होत नाही.",
     answerHi:
-      "चुप्पी को कभी सहमति नहीं माना जाता। ऑर्डर और भुगतान एआई द्वारा स्वतः स्वीकृत नहीं होते: प्रमुख प्रस्ताव खोलते हैं और पात्र सदस्यों में से 50% से अधिक को ऐप या SMS ('YES 1' / 'हां') से स्पष्ट स्वीकृति देनी होती है।",
+      "चुप्पी को कभी सहमति नहीं माना जाता। ऑर्डर और भुगतान एआई द्वारा स्वतः स्वीकृत नहीं होते: प्रमुख प्रस्ताव खोलते हैं और पात्र सदस्यों में से 50% से अधिक को ऐप या SMS ('YES' / 'हां') से स्पष्ट स्वीकृति देनी होती है।",
   },
   {
     doc_id: "doc_group_rules",
@@ -173,13 +173,13 @@ const POLICY_CHUNKS: SeedPolicyChunk[] = [
       "निरीक्षक",
     ],
     excerpt:
-      "Three SHG roles share live data: Leader coordinates orders/costing/payouts, Member logs work and votes YES 1/NO 2, Checker inspects quality. Buyers confirm payment via /buyer/{orderId}.",
+      "Three SHG roles share live data: Leader coordinates orders/costing/payouts, Member logs work and votes YES/NO, Checker inspects quality. Buyers confirm payment via /buyer/{orderId}.",
     answerEn:
-      "UNNATI has 3 SHG roles: Leader (orders, fair costing, allocation, payout release), Member (voice/keypad work logs, payout breakdown, YES 1/NO 2 votes & disputes), and Quality Checker (batch inspection & dispatch gate). Buyers get a read-only Milestone Portal (/buyer/{orderId}) to track progress and confirm payment.",
+      "UNNATI has 3 SHG roles: Leader (orders, fair costing, allocation, payout release), Member (voice/keypad work logs, payout breakdown, YES/NO votes & disputes), and Quality Checker (batch inspection & dispatch gate). Buyers get a read-only Milestone Portal (/buyer/{orderId}) to track progress and confirm payment.",
     answerMr:
       "उन्नतीमध्ये ३ भूमिका आहेत: प्रमुख (ऑर्डर, खर्च हिशोब, काम वाटप व पेमेंट), सदस्य (आवाज/कीपॅड काम नोंद, मोबदला व मत), आणि गुणवत्ता तपासणीस (तपासणी व पाठवण्याची तयारी). खरेदीदार /buyer/{orderId} पोर्टलवरून प्रगती पाहून पेमेंट पुष्टी करू शकतात.",
     answerHi:
-      "उन्नति में 3 भूमिकाएं हैं: प्रमुख (ऑर्डर, लागत, बंटवारा व भुगतान), सदस्य (वॉइस/कीपैड कार्य लॉग, भुगतान व YES 1/NO 2 वोट), और गुणवत्ता निरीक्षक (जांच व डिस्पैच गेट)। खरीदार /buyer/{orderId} पोर्टल से प्रगति देख सकते हैं और भुगतान की पुष्टि कर सकते हैं।",
+      "उन्नति में 3 भूमिकाएं हैं: प्रमुख (ऑर्डर, लागत, बंटवारा व भुगतान), सदस्य (वॉइस/कीपैड कार्य लॉग, भुगतान व YES/NO वोट), और गुणवत्ता निरीक्षक (जांच व डिस्पैच गेट)। खरीदार /buyer/{orderId} पोर्टल से प्रगति देख सकते हैं और भुगतान की पुष्टि कर सकते हैं।",
   },
   {
     doc_id: "doc_unnati_platform_faq",

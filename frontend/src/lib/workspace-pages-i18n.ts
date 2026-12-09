@@ -644,6 +644,10 @@ export interface OrdersPageCopy {
     openCostCalc: string;
     shareQuote: string;
     buyerMilestoneLink: string;
+    openBuyerPortal: string;
+    sendLinkViaSms: string;
+    copyBuyerLink: string;
+    linkCopiedToast: string;
     viewPayoutStatus: string;
     statusPrefix: string;
   };
@@ -715,8 +719,12 @@ export const ORDERS_PAGE_COPY: Record<Locale, OrdersPageCopy> = {
       itemsTitle: "Items & Supplied Quality Checks",
       requiredTag: "(Required)",
       openCostCalc: "Open Cost Calculator",
-      shareQuote: "Share Quote (WhatsApp / PDF)",
+      shareQuote: "Share Quote",
       buyerMilestoneLink: "Buyer Milestone Link",
+      openBuyerPortal: "Open Buyer Portal",
+      sendLinkViaSms: "Send Link via SMS",
+      copyBuyerLink: "Copy Link",
+      linkCopiedToast: "Buyer tracking link copied",
       viewPayoutStatus: "View Payout Status",
       statusPrefix: "Status",
     },
@@ -786,8 +794,12 @@ export const ORDERS_PAGE_COPY: Record<Locale, OrdersPageCopy> = {
       itemsTitle: "वस्तू आणि गुणवत्ता तपासणी मुद्दे",
       requiredTag: "(आवश्यक)",
       openCostCalc: "खर्च हिशोब उघडा",
-      shareQuote: "दरपत्रक पाठवा (WhatsApp / PDF)",
+      shareQuote: "दरपत्रक पाठवा",
       buyerMilestoneLink: "खरेदीदार प्रगती लिंक",
+      openBuyerPortal: "खरेदीदार पोर्टल उघडा",
+      sendLinkViaSms: "लिंक SMS ने पाठवा",
+      copyBuyerLink: "लिंक कॉपी करा",
+      linkCopiedToast: "खरेदीदार लिंक कॉपी केली",
       viewPayoutStatus: "पेमेंट स्थिती पहा",
       statusPrefix: "स्थिती",
     },
@@ -857,8 +869,12 @@ export const ORDERS_PAGE_COPY: Record<Locale, OrdersPageCopy> = {
       itemsTitle: "आइटम और गुणवत्ता जांच बिंदु",
       requiredTag: "(आवश्यक)",
       openCostCalc: "लागत कैलकुलेटर खोलें",
-      shareQuote: "कोटेशन साझा करें (WhatsApp / PDF)",
+      shareQuote: "कोटेशन साझा करें",
       buyerMilestoneLink: "खरीदार प्रगति लिंक",
+      openBuyerPortal: "खरीदार पोर्टल खोलें",
+      sendLinkViaSms: "लिंक SMS से भेजें",
+      copyBuyerLink: "लिंक कॉपी करें",
+      linkCopiedToast: "खरीदार लिंक कॉपी हो गई",
       viewPayoutStatus: "भुगतान स्थिति देखें",
       statusPrefix: "स्थिति",
     },
@@ -1065,7 +1081,7 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
   en: {
     pageTitle: "Payout Ledger & Stepper",
     pageSubtitle:
-      "Group approves via YES 1 / NO 2 quorum → every member sees 'Why I got this'.",
+      "Group approves via YES / NO quorum → every member sees 'Why I got this'.",
     selectOrderLabel: "Select order",
     chooseOrderPlaceholder: "Choose an order",
     refresh: "Refresh",
@@ -1149,7 +1165,7 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
   mr: {
     pageTitle: "मोबदला नोंदवही व टप्पे",
     pageSubtitle:
-      "गट YES 1 / NO 2 बहुमताने मंजुरी देतो → प्रत्येक सदस्याला 'हा मोबदला का मिळाला' दिसते.",
+      "गट YES / NO बहुमताने मंजुरी देतो → प्रत्येक सदस्याला 'हा मोबदला का मिळाला' दिसते.",
     selectOrderLabel: "ऑर्डर निवडा",
     chooseOrderPlaceholder: "ऑर्डर निवडा",
     refresh: "रिफ्रेश",
@@ -1233,7 +1249,7 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
   hi: {
     pageTitle: "भुगतान बही और चरण",
     pageSubtitle:
-      "समूह YES 1 / NO 2 बहुमत से मंजूरी देता है → हर सदस्य को 'यह राशि क्यों मिली' दिखता है।",
+      "समूह YES / NO बहुमत से मंजूरी देता है → हर सदस्य को 'यह राशि क्यों मिली' दिखता है।",
     selectOrderLabel: "ऑर्डर चुनें",
     chooseOrderPlaceholder: "ऑर्डर चुनें",
     refresh: "रीफ्रेश",
@@ -1357,8 +1373,72 @@ export interface ShareSlipModalCopy {
   copied: string;
   copySummary: string;
   whatsapp: string;
+  sms: string;
+  smsKeypad: string;
+  smsCopiedNotice: string;
   printPdf: string;
 }
+
+export interface SmsShareCopy {
+  shareViaSms: string;
+  shareQuoteSms: string;
+  shareLinkSms: string;
+  sendTaskSms: string;
+  sendQuorumSms: string;
+  sendPaySms: string;
+  sendReworkSms: string;
+  reworkMemberLabel: string;
+  smsReadyToast: string;
+  smsReadyForRecipientToast: (recipient: string, phone?: string) => string;
+}
+
+export const SMS_SHARE_COPY: Record<Locale, SmsShareCopy> = {
+  en: {
+    shareViaSms: "Share via SMS",
+    shareQuoteSms: "Share Quote via SMS",
+    shareLinkSms: "Share Link via SMS",
+    sendTaskSms: "Send Task via SMS",
+    sendQuorumSms: "Send Quorum Reminder via SMS",
+    sendPaySms: "Send Pay via SMS",
+    sendReworkSms: "Send Rework SMS",
+    reworkMemberLabel: "Notify Member via SMS",
+    smsReadyToast: "SMS ready & copied",
+    smsReadyForRecipientToast: (recipient, phone) =>
+      phone
+        ? `SMS ready & copied for ${recipient} (${phone})`
+        : `SMS ready & copied for ${recipient}`,
+  },
+  mr: {
+    shareViaSms: "SMS द्वारे पाठवा",
+    shareQuoteSms: "दरपत्रक SMS ने पाठवा",
+    shareLinkSms: "लिंक SMS ने पाठवा",
+    sendTaskSms: "काम SMS ने पाठवा",
+    sendQuorumSms: "बहुमत आठवण SMS ने पाठवा",
+    sendPaySms: "मोबदला SMS ने पाठवा",
+    sendReworkSms: "दुरुस्ती SMS पाठवा",
+    reworkMemberLabel: "सदस्याला SMS ने कळवा",
+    smsReadyToast: "SMS तयार आणि कॉपी केला",
+    smsReadyForRecipientToast: (recipient, phone) =>
+      phone
+        ? `${recipient} (${phone}) साठी SMS तयार आणि कॉपी केला`
+        : `${recipient} साठी SMS तयार आणि कॉपी केला`,
+  },
+  hi: {
+    shareViaSms: "SMS से भेजें",
+    shareQuoteSms: "कोटेशन SMS से भेजें",
+    shareLinkSms: "लिंक SMS से भेजें",
+    sendTaskSms: "कार्य SMS से भेजें",
+    sendQuorumSms: "बहुमत अनुस्मारक SMS से भेजें",
+    sendPaySms: "भुगतान SMS से भेजें",
+    sendReworkSms: "सुधार SMS भेजें",
+    reworkMemberLabel: "सदस्य को SMS से सूचित करें",
+    smsReadyToast: "SMS तैयार और कॉपी किया गया",
+    smsReadyForRecipientToast: (recipient, phone) =>
+      phone
+        ? `${recipient} (${phone}) के लिए SMS तैयार और कॉपी किया गया`
+        : `${recipient} के लिए SMS तैयार और कॉपी किया गया`,
+  },
+};
 
 export const SHARE_SLIP_MODAL_COPY: Record<Locale, ShareSlipModalCopy> = {
   en: {
@@ -1403,7 +1483,10 @@ export const SHARE_SLIP_MODAL_COPY: Record<Locale, ShareSlipModalCopy> = {
     copied: "Copied!",
     copySummary: "Copy Summary",
     whatsapp: "WhatsApp",
-    printPdf: "Print / Save PDF",
+    sms: "SMS",
+    smsKeypad: "SMS (Keypad Phone)",
+    smsCopiedNotice: "SMS ready & copied",
+    printPdf: "Save PDF",
   },
   mr: {
     quoteHeading: "दरपत्रक पाठवा (WhatsApp / PDF)",
@@ -1447,7 +1530,10 @@ export const SHARE_SLIP_MODAL_COPY: Record<Locale, ShareSlipModalCopy> = {
     copied: "कॉपी केले!",
     copySummary: "सारांश कॉपी करा",
     whatsapp: "WhatsApp",
-    printPdf: "प्रिंट / PDF जतन करा",
+    sms: "SMS",
+    smsKeypad: "SMS (साधा फोन)",
+    smsCopiedNotice: "SMS तयार आणि कॉपी केला",
+    printPdf: "PDF जतन करा",
   },
   hi: {
     quoteHeading: "खरीदार कोटेशन साझा करें (WhatsApp / PDF)",
@@ -1491,6 +1577,9 @@ export const SHARE_SLIP_MODAL_COPY: Record<Locale, ShareSlipModalCopy> = {
     copied: "कॉपी हो गया!",
     copySummary: "सारांश कॉपी करें",
     whatsapp: "WhatsApp",
-    printPdf: "प्रिंट / PDF सहेजें",
+    sms: "SMS",
+    smsKeypad: "SMS (कीपैड फोन)",
+    smsCopiedNotice: "SMS तैयार और कॉपी किया गया",
+    printPdf: "PDF सहेजें",
   },
 };
