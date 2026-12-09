@@ -42,7 +42,7 @@ describe("SMS share formatting, phone normalization, and sms: URIs", () => {
     expect(resolveMemberPhone(null, "Nonexistent Member")).toBe("");
   });
 
-  it("strips Markdown formatting so keypad phones receive clean plain text", () => {
+  it("strips Markdown formatting so basic phones receive clean plain text", () => {
     const raw =
       "## **UNNATI Quote**\n*Total:* `₹17,000.00`\n__Reply__ **YES** or **NO**";
     const cleaned = stripMarkdownForSms(raw);
@@ -170,7 +170,8 @@ describe("SMS share formatting, phone normalization, and sms: URIs", () => {
 
       expect(SMS_SHARE_COPY[locale].sendPaySms.length).toBeGreaterThan(3);
       expect(SHARE_SLIP_MODAL_COPY[locale].sms).toBe("SMS");
-      expect(SHARE_SLIP_MODAL_COPY[locale].smsKeypad.length).toBeGreaterThan(3);
+      expect(SHARE_SLIP_MODAL_COPY[locale].quoteHeading).not.toContain("(WhatsApp / PDF)");
+      expect(SHARE_SLIP_MODAL_COPY[locale].payoutHeading).not.toContain("(WhatsApp / PDF)");
       expect(ORDERS_PAGE_COPY[locale].details.openBuyerPortal.length).toBeGreaterThan(3);
       expect(ORDERS_PAGE_COPY[locale].details.sendLinkViaSms.length).toBeGreaterThan(3);
       expect(ORDERS_PAGE_COPY[locale].details.copyBuyerLink.length).toBeGreaterThan(3);
