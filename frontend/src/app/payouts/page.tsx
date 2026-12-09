@@ -32,7 +32,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { apiClient, isMockModeEnabled } from "@/lib/api";
+import { apiClient, getAuthToken, isMockModeEnabled } from "@/lib/api";
+import { resolveActiveMemberIdentity } from "@/lib/approvals-quorum";
 import { useTranslatedTextLookup } from "@/lib/dynamic-translate";
 import { formatInrAmount, formatTimeAgoOrClock } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
@@ -60,8 +61,12 @@ const STAGE_INDEX: Record<PayoutStage, number> = {
 
 export default function PayoutsPage() {
   const { locale } = useI18n();
-  const { role } = useRole();
+  const { role, demoAccountName, isHydrated } = useRole();
   const copy = PAYOUTS_PAGE_COPY[locale];
+
+  const [demoAccounts, setDemoAccounts] = useState<
+    Array<{ memberId: string; role: string; displayName: string }>
+  >([]);
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [selectedOrderId, setSelectedOrderId] = useState<string>("");
@@ -141,14 +146,26 @@ export default function PayoutsPage() {
     let active = true;
     const init = async () => {
       try {
-        const { orderList, resolvedId, payoutData, disputeList } =
-          await fetchPayoutBundle();
+        const [{ orderList, resolvedId, payoutData, disputeList }, accountsRes] =
+          await Promise.all([
+            fetchPayoutBundle(),
+            apiClient.getDemoAccounts().catch(() => null),
+          ]);
         if (!active) return;
         setError(null);
         setOrders(orderList);
         if (resolvedId) setSelectedOrderId(resolvedId);
         setSummary(payoutData);
         setDisputes(disputeList);
+        if (accountsRes?.accounts?.length) {
+          setDemoAccounts(
+            accountsRes.accounts.map((acc) => ({
+              memberId: acc.memberId,
+              role: acc.role,
+              displayName: acc.displayName,
+            }))
+          );
+        }
       } catch (err) {
         if (!active) return;
         setError(
@@ -165,6 +182,17 @@ export default function PayoutsPage() {
       stopTtsPlayback();
     };
   }, [clearSpeechTimer, copy.loadError, fetchPayoutBundle]);
+
+  const activeMember = useMemo(
+    () =>
+      resolveActiveMemberIdentity({
+        role,
+        demoAccountName,
+        authToken: isHydrated ? getAuthToken() : null,
+        demoAccounts,
+      }),
+    [demoAccountName, demoAccounts, isHydrated, role]
+  );
 
   const handleOrderSelect = async (orderId: string) => {
     setSelectedOrderId(orderId);
@@ -553,18 +581,40 @@ export default function PayoutsPage() {
                     unitLabel,
                     locale
                   );
+                  const isOwnPayout =
+                    role === "member" &&
+                    (item.member_id === activeMember.memberId ||
+                      item.member_name.trim().toLowerCase() ===
+                        activeMember.displayName.trim().toLowerCase());
+                  const canShareSlip = role !== "member" || isOwnPayout;
 
                   return (
                     <Card
                       key={item.member_id}
-                      className="bg-surface-ivory shadow-none"
+                      data-testid={`payout-member-card-${item.member_id}`}
+                      className={
+                        isOwnPayout
+                          ? "border-accent-terracotta/70 bg-surface-ivory ring-2 ring-accent-terracotta/20 shadow-xs"
+                          : "bg-surface-ivory shadow-none"
+                      }
                     >
                       <CardHeader className="pb-1">
                         <div className="flex items-start justify-between gap-3">
                           <div>
-                            <CardTitle className="font-sans text-lg font-bold text-ink-plum">
-                              {item.member_name}
-                            </CardTitle>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <CardTitle className="font-sans text-lg font-bold text-ink-plum">
+                                {item.member_name}
+                              </CardTitle>
+                              {isOwnPayout && (
+                                <Badge
+                                  variant="outline"
+                                  data-testid="your-payout-badge"
+                                  className="border-accent-terracotta/40 bg-[#F9EBEC] px-2.5 py-0.5 text-[11px] font-semibold text-ink-plum"
+                                >
+                                  {copy.yourPayoutBadge}
+                                </Badge>
+                              )}
+                            </div>
                             <CardDescription className="text-ink-body">
                               {item.task_name}
                             </CardDescription>
@@ -606,55 +656,57 @@ export default function PayoutsPage() {
                               {copy.whyHeading}
                             </span>
                             <div className="flex flex-wrap items-center gap-2">
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                data-testid={`share-payout-slip-${item.member_id}`}
-                                onClick={() => {
-                                  const selectedOrder = orders.find(
-                                    (o) => o.id === selectedOrderId
-                                  );
-                                  const stageStep = copy.steps.find(
-                                    (s) => s.key === summary.stage
-                                  );
-                                  const memberPhone = resolveMemberPhone(
-                                    item.member_id,
-                                    item.member_name
-                                  );
-                                  setActiveSlip({
-                                    kind: "payout",
-                                    orderTitle:
-                                      summary.order_title ||
-                                      selectedOrder?.title ||
-                                      "SHG Order",
-                                    orderCode: selectedOrder?.code,
-                                    memberId: item.member_id,
-                                    memberName: item.member_name,
-                                    memberPhone,
-                                    taskName: item.task_name,
-                                    acceptedUnits: item.accepted_quantity,
-                                    reworkUnits: item.rework_quantity,
-                                    unitLabel,
-                                    pieceRateInr: formatInrAmount(item.piece_rate),
-                                    grossAmountInr: formatInrAmount(
-                                      item.gross_piece_earnings
-                                    ),
-                                    bonusInr: formatInrAmount(item.bonus),
-                                    deductionsInr: formatInrAmount(item.deductions),
-                                    netPayoutInr: formatInrAmount(item.net_payout),
-                                    stageLabel: stageStep?.title ?? summary.stage,
-                                    explanation,
-                                    qualityPassed: summary.quality_passed,
-                                    buyerPaid: summary.buyer_paid,
-                                    quorumApproved: summary.quorum_approved,
-                                  });
-                                }}
-                                className="h-9 rounded-full border-border-warm bg-surface-ivory px-3.5 text-ink-plum hover:bg-canvas-peach"
-                              >
-                                <Share2 className="size-4" />
-                                {copy.shareSlipBtn}
-                              </Button>
+                              {canShareSlip && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  data-testid={`share-payout-slip-${item.member_id}`}
+                                  onClick={() => {
+                                    const selectedOrder = orders.find(
+                                      (o) => o.id === selectedOrderId
+                                    );
+                                    const stageStep = copy.steps.find(
+                                      (s) => s.key === summary.stage
+                                    );
+                                    const memberPhone = resolveMemberPhone(
+                                      item.member_id,
+                                      item.member_name
+                                    );
+                                    setActiveSlip({
+                                      kind: "payout",
+                                      orderTitle:
+                                        summary.order_title ||
+                                        selectedOrder?.title ||
+                                        "SHG Order",
+                                      orderCode: selectedOrder?.code,
+                                      memberId: item.member_id,
+                                      memberName: item.member_name,
+                                      memberPhone,
+                                      taskName: item.task_name,
+                                      acceptedUnits: item.accepted_quantity,
+                                      reworkUnits: item.rework_quantity,
+                                      unitLabel,
+                                      pieceRateInr: formatInrAmount(item.piece_rate),
+                                      grossAmountInr: formatInrAmount(
+                                        item.gross_piece_earnings
+                                      ),
+                                      bonusInr: formatInrAmount(item.bonus),
+                                      deductionsInr: formatInrAmount(item.deductions),
+                                      netPayoutInr: formatInrAmount(item.net_payout),
+                                      stageLabel: stageStep?.title ?? summary.stage,
+                                      explanation,
+                                      qualityPassed: summary.quality_passed,
+                                      buyerPaid: summary.buyer_paid,
+                                      quorumApproved: summary.quorum_approved,
+                                    });
+                                  }}
+                                  className="h-9 rounded-full border-border-warm bg-surface-ivory px-3.5 text-ink-plum hover:bg-canvas-peach"
+                                >
+                                  <Share2 className="size-4" />
+                                  {copy.shareSlipBtn}
+                                </Button>
+                              )}
                               <Button
                                 type="button"
                                 variant="outline"

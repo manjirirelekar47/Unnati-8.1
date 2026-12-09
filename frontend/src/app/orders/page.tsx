@@ -69,6 +69,7 @@ import type {
 export default function OrdersPage() {
   const { locale } = useI18n();
   const { role } = useRole();
+  const isChecker = role === "quality_checker";
   const copy = ORDERS_PAGE_COPY[locale];
 
   const [orders, setOrders] = useState<Order[]>([]);
@@ -384,14 +385,17 @@ export default function OrdersPage() {
             <RefreshCw className="size-4" />
             {copy.refresh}
           </Button>
-          <Button
-            size="lg"
-            onClick={() => setShowForm((v) => !v)}
-            className="h-11 rounded-full bg-accent-terracotta px-5 text-white hover:opacity-95"
-          >
-            <Plus className="size-4" />
-            {showForm ? copy.closeForm : copy.recordNewOrder}
-          </Button>
+          {!isChecker && (
+            <Button
+              size="lg"
+              data-testid="record-new-order-btn"
+              onClick={() => setShowForm((v) => !v)}
+              className="h-11 rounded-full bg-accent-terracotta px-5 text-white hover:opacity-95"
+            >
+              <Plus className="size-4" />
+              {showForm ? copy.closeForm : copy.recordNewOrder}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -415,7 +419,7 @@ export default function OrdersPage() {
         </div>
       )}
 
-      {showForm && (
+      {!isChecker && showForm && (
         <Card className="border-border-warm bg-surface-ivory shadow-none">
           <CardHeader className="space-y-1">
             <CardTitle className="font-sans text-xl font-semibold text-ink-plum">
@@ -664,12 +668,14 @@ export default function OrdersPage() {
                 {copy.empty.description}
               </p>
             </div>
-            <Button
-              onClick={() => setShowForm(true)}
-              className="h-11 rounded-full bg-accent-terracotta px-6 text-white"
-            >
-              {copy.empty.cta}
-            </Button>
+            {!isChecker && (
+              <Button
+                onClick={() => setShowForm(true)}
+                className="h-11 rounded-full bg-accent-terracotta px-6 text-white"
+              >
+                {copy.empty.cta}
+              </Button>
+            )}
           </CardContent>
         </Card>
       ) : (
@@ -848,49 +854,63 @@ export default function OrdersPage() {
                 </div>
 
                 <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2">
-                  <Button
-                    variant="outline"
-                    className="h-11 w-full rounded-full border-border-warm px-5 text-ink-plum hover:bg-canvas-peach"
-                    nativeButton={false}
-                    render={<Link href="/costing" />}
-                  >
-                    {copy.details.openCostCalc}
-                  </Button>
-                  <Button
-                    className="h-11 w-full rounded-full bg-accent-terracotta px-5 text-white hover:opacity-95"
-                    nativeButton={false}
-                    render={<Link href="/payouts" />}
-                  >
-                    {copy.details.viewPayoutStatus}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    data-testid="share-order-quote-btn"
-                    onClick={() =>
-                      setActiveSlip({
-                        kind: "quote",
-                        orderCode: selectedOrder.code,
-                        title: tx(selectedOrder.title),
-                        buyerName: tx(selectedOrder.buyerName),
-                        categoryLabel: localizeCategoryLabel(selectedOrder.categoryLabel, locale),
-                        dueDate: formatShortDate(selectedOrder.dueDate, locale),
-                        quantitySummary: selectedOrder.items
-                          .map((it) => `${it.quantity} ${localizeUnitLabel(it.unit.label, locale)}`)
-                          .join(" + "),
-                        totalAmountInr: formatInrAmount(selectedOrder.totalAmount),
-                        lines: selectedOrder.items.map((it) => ({
-                          label: tx(it.productName),
-                          value: `${it.quantity} ${localizeUnitLabel(it.unit.label, locale)}`,
-                        })),
-                        footerNote: `${copy.details.statusPrefix}: ${copy.statusLabels[selectedOrder.status]}.`,
-                      })
-                    }
-                    className="h-11 w-full rounded-full border-border-warm px-5 text-ink-plum hover:bg-canvas-peach"
-                  >
-                    <Share2 className="size-4 shrink-0" />
-                    {copy.details.shareQuote}
-                  </Button>
+                  {isChecker ? (
+                    <Button
+                      data-testid="open-quality-inspection-btn"
+                      className="h-11 w-full rounded-full bg-accent-terracotta px-5 text-white hover:opacity-95"
+                      nativeButton={false}
+                      render={<Link href="/quality" />}
+                    >
+                      <CheckSquare className="size-4 shrink-0" />
+                      {copy.details.openQualityInspection}
+                    </Button>
+                  ) : (
+                    <>
+                      <Button
+                        variant="outline"
+                        className="h-11 w-full rounded-full border-border-warm px-5 text-ink-plum hover:bg-canvas-peach"
+                        nativeButton={false}
+                        render={<Link href="/costing" />}
+                      >
+                        {copy.details.openCostCalc}
+                      </Button>
+                      <Button
+                        className="h-11 w-full rounded-full bg-accent-terracotta px-5 text-white hover:opacity-95"
+                        nativeButton={false}
+                        render={<Link href="/payouts" />}
+                      >
+                        {copy.details.viewPayoutStatus}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        data-testid="share-order-quote-btn"
+                        onClick={() =>
+                          setActiveSlip({
+                            kind: "quote",
+                            orderCode: selectedOrder.code,
+                            title: tx(selectedOrder.title),
+                            buyerName: tx(selectedOrder.buyerName),
+                            categoryLabel: localizeCategoryLabel(selectedOrder.categoryLabel, locale),
+                            dueDate: formatShortDate(selectedOrder.dueDate, locale),
+                            quantitySummary: selectedOrder.items
+                              .map((it) => `${it.quantity} ${localizeUnitLabel(it.unit.label, locale)}`)
+                              .join(" + "),
+                            totalAmountInr: formatInrAmount(selectedOrder.totalAmount),
+                            lines: selectedOrder.items.map((it) => ({
+                              label: tx(it.productName),
+                              value: `${it.quantity} ${localizeUnitLabel(it.unit.label, locale)}`,
+                            })),
+                            footerNote: `${copy.details.statusPrefix}: ${copy.statusLabels[selectedOrder.status]}.`,
+                          })
+                        }
+                        className="h-11 w-full rounded-full border-border-warm px-5 text-ink-plum hover:bg-canvas-peach"
+                      >
+                        <Share2 className="size-4 shrink-0" />
+                        {copy.details.shareQuote}
+                      </Button>
+                    </>
+                  )}
                   <div ref={buyerMenuRef} className="relative">
                     <Button
                       type="button"

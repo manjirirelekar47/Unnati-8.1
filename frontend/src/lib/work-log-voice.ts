@@ -1,4 +1,5 @@
 import type { Locale } from "./i18n";
+import type { Order } from "../types/api";
 
 export interface ExtractedWorkLog {
   task_name: string;
@@ -110,6 +111,34 @@ export const QUICK_TASK_OPTIONS: QuickTaskOption[] = [
       hi: "आज 6 टोकरी बुनी",
     },
   },
+  {
+    taskName: "tote_bag_stitching",
+    unit: "sets",
+    labels: {
+      en: "Tote Bag Stitching",
+      mr: "टोट बॅग शिवणकाम",
+      hi: "टोट बैग सिलाई",
+    },
+    samplePhrase: {
+      en: "Stitched 15 tote bag sets today",
+      mr: "आज १५ टोट बॅग सेट्स शिवले",
+      hi: "आज 15 टोट बैग सेट सिले",
+    },
+  },
+  {
+    taskName: "terracotta_finishing",
+    unit: "pieces",
+    labels: {
+      en: "Terracotta Finishing",
+      mr: "टेराकोटा फिनिशिंग",
+      hi: "टेराकोटा फिनिशिंग",
+    },
+    samplePhrase: {
+      en: "Finished 15 terracotta planters today",
+      mr: "आज १५ टेराकोटा कुंड्या पूर्ण केल्या",
+      hi: "आज 15 टेराकोटा गमले तैयार किए",
+    },
+  },
 ];
 
 const DEVANAGARI_DIGITS: Record<string, string> = {
@@ -178,6 +207,36 @@ const NUMBER_WORDS: Record<string, number> = {
 
 const TASK_SPECS: Array<{ taskName: string; defaultUnit: string; keywords: string[] }> = [
   {
+    taskName: "tote_bag_stitching",
+    defaultUnit: "sets",
+    keywords: [
+      "tote bag stitching",
+      "tote bag sets",
+      "tote bag set",
+      "tote sets",
+      "tote set",
+      "टोट बॅग सेट्स",
+      "टोट बॅग सेट",
+      "टोट बॅग",
+      "टोट बैग सेट",
+      "टोट बैग",
+    ],
+  },
+  {
+    taskName: "terracotta_finishing",
+    defaultUnit: "pieces",
+    keywords: [
+      "terracotta finishing",
+      "terracotta planters",
+      "terracotta planter",
+      "terracotta",
+      "टेराकोटा फिनिशिंग",
+      "टेराकोटा कुंड्या",
+      "टेराकोटा गमले",
+      "टेराकोटा",
+    ],
+  },
+  {
     taskName: "cotton_bag_stitching",
     defaultUnit: "bags",
     keywords: [
@@ -186,7 +245,6 @@ const TASK_SPECS: Array<{ taskName: string; defaultUnit: string; keywords: strin
       "cotton bag",
       "cloth bags",
       "cloth bag",
-      "tote sets",
       "tote bags",
       "tote bag",
       "bags",
@@ -299,12 +357,22 @@ const UNIT_KEYWORDS: Array<{ unit: string; keywords: string[] }> = [
   { unit: "packets", keywords: ["packets", "packet", "packs", "pack", "पाकीटे", "पॅकेट", "पैकेट"] },
   { unit: "jars", keywords: ["jars", "jar", "बरण्या", "बरणी", "जार"] },
   { unit: "boxes", keywords: ["boxes", "box", "डब्बे", "बॉक्स"] },
+  { unit: "sets", keywords: ["sets", "set", "सेट्स", "सेट"] },
   { unit: "bags", keywords: ["bags", "bag", "पिशव्या", "पिशवी", "थैले", "थैला", "बैग"] },
-  { unit: "sets", keywords: ["sets", "set", "सेट"] },
   { unit: "pieces", keywords: ["pieces", "piece", "pcs", "नग"] },
 ];
 
 const TASK_LABELS: Record<string, Record<Locale, string>> = {
+  tote_bag_stitching: {
+    en: "tote bag stitching",
+    hi: "टोट बैग सिलाई",
+    mr: "टोट बॅग शिवणकाम",
+  },
+  terracotta_finishing: {
+    en: "terracotta finishing",
+    hi: "टेराकोटा फिनिशिंग",
+    mr: "टेराकोटा फिनिशिंग",
+  },
   cotton_bag_stitching: {
     en: "cotton bag stitching",
     hi: "कपड़े के थैले की सिलाई",
@@ -401,6 +469,64 @@ export function localizeTaskName(taskName: string, locale: Locale): string {
 export function localizeUnitName(unit: string, locale: Locale): string {
   const key = (unit || "units").trim().toLowerCase();
   return UNIT_LABELS[key]?.[locale] ?? key;
+}
+
+export function getDefaultWorkLogPresetForOrder(
+  order: Pick<Order, "code" | "title" | "categoryLabel"> | undefined,
+  locale: Locale
+): {
+  taskName: string;
+  unit: string;
+  quantity: number;
+  samplePhrase: string;
+} {
+  const text = `${order?.code ?? ""} ${order?.title ?? ""} ${order?.categoryLabel ?? ""}`.toLowerCase();
+
+  if (
+    order?.code === "ORD-2026-102" ||
+    /pickle|spice|jar|food/.test(text)
+  ) {
+    return {
+      taskName: "pickle_packaging",
+      unit: "jars",
+      quantity: 15,
+      samplePhrase:
+        locale === "mr"
+          ? "आज १५ लोणच्याच्या बरण्या भरल्या"
+          : locale === "hi"
+          ? "आज 15 अचार के जार पैक किए"
+          : "Packed 15 pickle jars today",
+    };
+  }
+
+  if (
+    order?.code === "ORD-2026-103" ||
+    /terracotta|planter|clay|pottery|craft/.test(text)
+  ) {
+    return {
+      taskName: "terracotta_finishing",
+      unit: "pieces",
+      quantity: 15,
+      samplePhrase:
+        locale === "mr"
+          ? "आज १५ टेराकोटा कुंड्या पूर्ण केल्या"
+          : locale === "hi"
+          ? "आज 15 टेराकोटा गमले तैयार किए"
+          : "Finished 15 terracotta planters today",
+    };
+  }
+
+  return {
+    taskName: "tote_bag_stitching",
+    unit: "sets",
+    quantity: 15,
+    samplePhrase:
+      locale === "mr"
+        ? "आज १५ टोट बॅग सेट्स शिवले"
+        : locale === "hi"
+        ? "आज 15 टोट बैग सेट सिले"
+        : "Stitched 15 tote bag sets today",
+  };
 }
 
 export function buildWorkLogReadback(

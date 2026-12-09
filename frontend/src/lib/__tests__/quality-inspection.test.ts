@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildQualityVerdictReadback,
   evaluateQualityGate,
+  getOrderDefectNotesPlaceholder,
   QUALITY_COPY,
   reconcileBatchQuantities,
 } from "../quality-inspection";
@@ -82,6 +83,22 @@ describe("Quality Inspection Checklist & Gate Helpers", () => {
       });
       expect(sentence).toContain("100");
       expect(QUALITY_COPY[locale].listenButton.length).toBeGreaterThan(0);
+
+      const totePlaceholder = getOrderDefectNotesPlaceholder(
+        { code: "ORD-2026-101", title: "Handloom Cotton Tote Sets", categoryLabel: "Garments" },
+        locale
+      );
+      const picklePlaceholder = getOrderDefectNotesPlaceholder(
+        { code: "ORD-2026-102", title: "Mango Pickle Jars & Spice Blends", categoryLabel: "Food products" },
+        locale
+      );
+      const planterPlaceholder = getOrderDefectNotesPlaceholder(
+        { code: "ORD-2026-103", title: "Hand-Painted Terracotta Planters", categoryLabel: "Handmade crafts" },
+        locale
+      );
+      expect(totePlaceholder).not.toBe(picklePlaceholder);
+      expect(picklePlaceholder).not.toBe(planterPlaceholder);
+      expect(totePlaceholder.length).toBeGreaterThan(10);
     }
   });
 });

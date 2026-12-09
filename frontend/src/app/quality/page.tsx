@@ -50,6 +50,7 @@ import {
   buildQualityVerdictReadback,
   DEFECT_CATEGORY_TAGS,
   evaluateQualityGate,
+  getOrderDefectNotesPlaceholder,
   QUALITY_COPY,
   type CheckpointStage,
   type DefectSeverity,
@@ -1163,7 +1164,7 @@ export default function QualityPage() {
                   rows={3}
                   value={activeDraft.notes}
                   onChange={(e) => updateDraft({ notes: e.target.value })}
-                  placeholder={copy.notesPlaceholder}
+                  placeholder={getOrderDefectNotesPlaceholder(selectedOrder, locale)}
                   className="w-full rounded-xl border border-border-warm bg-canvas-peach/40 px-3.5 py-2.5 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none focus:ring-2 focus:ring-ink-plum/20"
                 />
               </div>

@@ -1,5 +1,5 @@
 import type { Locale } from "./i18n";
-import type { QualityCheck } from "../types/api";
+import type { Order, QualityCheck } from "../types/api";
 
 export type CheckpointStage =
   | "before_production"
@@ -605,3 +605,52 @@ export const QUALITY_COPY: Record<Locale, QualityPageCopy> = {
     invalidBatchMsg: "जांची गई इकाइयां 0 से अधिक और बैच मात्रा से कम या बराबर होनी चाहिए।",
   },
 };
+
+export function getOrderDefectNotesPlaceholder(
+  order: Pick<Order, "code" | "title" | "categoryLabel"> | undefined,
+  locale: Locale
+): string {
+  if (!order) return QUALITY_COPY[locale].notesPlaceholder;
+  const text = `${order.code} ${order.title} ${order.categoryLabel}`.toLowerCase();
+
+  if (
+    order.code === "ORD-2026-101" ||
+    /tote|cotton|bag|garment/.test(text)
+  ) {
+    if (locale === "mr") {
+      return "उदा. ५ कापडी पिशव्यांची हँडल शिलाई सैल आहे; मजबूत शिलाई करून पुन्हा तपासा.";
+    }
+    if (locale === "hi") {
+      return "जैसे 5 थैलों के हैंडल की सिलाई ढीली है; सिलाई मजबूत करके दोबारा जांचें।";
+    }
+    return "e.g. 5 tote bags have loose handle stitching; reinforce handles and recheck.";
+  }
+
+  if (
+    order.code === "ORD-2026-103" ||
+    /terracotta|planter|clay|pottery|craft/.test(text)
+  ) {
+    if (locale === "mr") {
+      return "उदा. ४ कुंड्यांवर रंग असमान आहे किंवा बारीक तडा दिसतो; दुरुस्त करून पुन्हा तपासा.";
+    }
+    if (locale === "hi") {
+      return "जैसे 4 गमलों पर रंग असमान है या हल्की दरार दिख रही है; ठीक करके दोबारा जांचें।";
+    }
+    return "e.g. 4 planters show uneven paint glaze or hairline kiln marks; touch up and recheck.";
+  }
+
+  if (
+    order.code === "ORD-2026-102" ||
+    /pickle|spice|jar|food/.test(text)
+  ) {
+    if (locale === "mr") {
+      return "उदा. ६ बरण्यांवर तारखेचे लेबल पुसट आहे किंवा झाकण सैल आहे; पुन्हा तपासा.";
+    }
+    if (locale === "hi") {
+      return "जैसे 6 जार पर तारीख का लेबल धुंधला है या ढक्कन ढीला है; ठीक करके दोबारा जांचें।";
+    }
+    return "e.g. 6 jars have smudged batch date stickers or loose lids; re-seal and recheck.";
+  }
+
+  return QUALITY_COPY[locale].notesPlaceholder;
+}
