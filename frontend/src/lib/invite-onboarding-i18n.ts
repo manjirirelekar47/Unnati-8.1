@@ -1,10 +1,18 @@
 import type { Locale } from "./i18n";
 
+export type LoginRoleSubMode = "direct" | "create_shg" | "invite";
+
 export interface InviteOnboardingCopy {
   loginTabs: {
     demo: string;
     invite: string;
     createShg: string;
+  };
+  roleSubModes: {
+    openWorkspace: string;
+    createNewShg: string;
+    directLogin: string;
+    joinWithInvite: string;
   };
   createShgForm: {
     heading: string;
@@ -93,6 +101,12 @@ const INVITE_COPY: Record<Locale, InviteOnboardingCopy> = {
       invite: "Join with Invite Code",
       createShg: "Create SHG (Leader)",
     },
+    roleSubModes: {
+      openWorkspace: "Open Workspace",
+      createNewShg: "Create New SHG",
+      directLogin: "Direct Login",
+      joinWithInvite: "Join with Invite Code",
+    },
     createShgForm: {
       heading: "Start a new SHG workspace",
       subtitle:
@@ -126,7 +140,7 @@ const INVITE_COPY: Record<Locale, InviteOnboardingCopy> = {
       sampleHintLabel: "Try a sample code:",
       sampleQcLabel: "Quality Checker (UNNATI-QC-482)",
       sampleMemLabel: "SHG Member (UNNATI-MEM-482)",
-      submitCta: "Join Group & Continue",
+      submitCta: "Join Group Workspace",
       submittingCta: "Joining workspace...",
       emptyNameError: "Please enter your full name.",
       emptyCodeError: "Please enter the group invite code shared by your Leader.",
@@ -183,6 +197,12 @@ const INVITE_COPY: Record<Locale, InviteOnboardingCopy> = {
       invite: "कोडने जोडा",
       createShg: "नवीन गट (प्रमुख)",
     },
+    roleSubModes: {
+      openWorkspace: "कार्यक्षेत्र उघडा",
+      createNewShg: "नवीन गट तयार करा",
+      directLogin: "थेट लॉगिन",
+      joinWithInvite: "आमंत्रण कोडने जोडा",
+    },
     createShgForm: {
       heading: "नवीन बचत गट सुरू करा",
       subtitle:
@@ -216,7 +236,7 @@ const INVITE_COPY: Record<Locale, InviteOnboardingCopy> = {
       sampleHintLabel: "नमुना कोड वापरून पहा:",
       sampleQcLabel: "गुणवत्ता तपासनीस (UNNATI-QC-482)",
       sampleMemLabel: "बचत गट सदस्य (UNNATI-MEM-482)",
-      submitCta: "गटात सामील व्हा आणि पुढे जा",
+      submitCta: "गट कार्यक्षेत्रात सामील व्हा",
       submittingCta: "गटाशी जोडत आहे...",
       emptyNameError: "कृपया तुमचे पूर्ण नाव लिहा.",
       emptyCodeError: "कृपया गट प्रमुखांनी दिलेला आमंत्रण कोड टाका.",
@@ -273,6 +293,12 @@ const INVITE_COPY: Record<Locale, InviteOnboardingCopy> = {
       invite: "कोड से जुड़ें",
       createShg: "नया समूह (प्रमुख)",
     },
+    roleSubModes: {
+      openWorkspace: "कार्यक्षेत्र खोलें",
+      createNewShg: "नया समूह बनाएं",
+      directLogin: "सीधा लॉगिन",
+      joinWithInvite: "आमंत्रण कोड से जुड़ें",
+    },
     createShgForm: {
       heading: "नया स्वयं सहायता समूह शुरू करें",
       subtitle:
@@ -306,7 +332,7 @@ const INVITE_COPY: Record<Locale, InviteOnboardingCopy> = {
       sampleHintLabel: "नमूना कोड आज़माएं:",
       sampleQcLabel: "गुणवत्ता निरीक्षक (UNNATI-QC-482)",
       sampleMemLabel: "समूह सदस्य (UNNATI-MEM-482)",
-      submitCta: "समूह से जुड़ें और आगे बढ़ें",
+      submitCta: "समूह कार्यक्षेत्र से जुड़ें",
       submittingCta: "समूह से जोड़ रहे हैं...",
       emptyNameError: "कृपया अपना पूरा नाम लिखें।",
       emptyCodeError: "कृपया समूह प्रमुख द्वारा साझा किया गया आमंत्रण कोड लिखें।",
@@ -361,4 +387,28 @@ const INVITE_COPY: Record<Locale, InviteOnboardingCopy> = {
 
 export function getInviteOnboardingCopy(locale: Locale): InviteOnboardingCopy {
   return INVITE_COPY[locale] ?? INVITE_COPY.en;
+}
+
+export function getRoleSampleInviteCode(
+  role: "leader" | "member" | "checker" | "quality_checker"
+): string {
+  return role === "checker" || role === "quality_checker"
+    ? "UNNATI-QC-482"
+    : "UNNATI-MEM-482";
+}
+
+export function resolveSubModeForRoleSwitch(
+  previousRole: "leader" | "member" | "checker",
+  nextRole: "leader" | "member" | "checker",
+  currentSubMode: LoginRoleSubMode
+): LoginRoleSubMode {
+  if (nextRole === "leader") {
+    return previousRole === "leader" && currentSubMode === "create_shg"
+      ? "create_shg"
+      : "direct";
+  }
+  if (previousRole === "leader") {
+    return "direct";
+  }
+  return currentSubMode === "invite" ? "invite" : "direct";
 }

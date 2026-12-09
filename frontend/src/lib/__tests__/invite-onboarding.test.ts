@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { apiClient } from "../api";
 import type { Locale } from "../i18n";
-import { getInviteOnboardingCopy } from "../invite-onboarding-i18n";
+import {
+  getInviteOnboardingCopy,
+  getRoleSampleInviteCode,
+  resolveSubModeForRoleSwitch,
+} from "../invite-onboarding-i18n";
 import {
   buildInviteShareSmsText,
   buildInviteShareWhatsAppText,
@@ -14,22 +18,38 @@ describe("Invite-code onboarding copy and share helpers", () => {
   it("provides localized invite copy across en, mr, and hi", () => {
     for (const locale of LOCALES) {
       const copy = getInviteOnboardingCopy(locale);
-      expect(copy.loginTabs.demo.length).toBeGreaterThan(3);
-      expect(copy.loginTabs.invite.length).toBeGreaterThan(3);
-      expect(copy.loginTabs.createShg.length).toBeGreaterThan(3);
+      expect(copy.roleSubModes.openWorkspace.length).toBeGreaterThan(3);
+      expect(copy.roleSubModes.createNewShg.length).toBeGreaterThan(3);
+      expect(copy.roleSubModes.directLogin.length).toBeGreaterThan(3);
+      expect(copy.roleSubModes.joinWithInvite.length).toBeGreaterThan(3);
       expect(copy.createShgForm.submitCta.length).toBeGreaterThan(3);
       expect(copy.inviteForm.submitCta.length).toBeGreaterThan(3);
       expect(copy.leaderCard.qcCodeLabel.length).toBeGreaterThan(3);
       expect(copy.leaderCard.memCodeLabel.length).toBeGreaterThan(3);
       expect(copy.leaderCard.generateNewCodesBtn.length).toBeGreaterThan(3);
       if (locale !== "en") {
-        expect(HAS_DEVANAGARI.test(copy.loginTabs.invite)).toBe(true);
-        expect(HAS_DEVANAGARI.test(copy.loginTabs.createShg)).toBe(true);
+        expect(HAS_DEVANAGARI.test(copy.roleSubModes.openWorkspace)).toBe(true);
+        expect(HAS_DEVANAGARI.test(copy.roleSubModes.createNewShg)).toBe(true);
+        expect(HAS_DEVANAGARI.test(copy.roleSubModes.directLogin)).toBe(true);
+        expect(HAS_DEVANAGARI.test(copy.roleSubModes.joinWithInvite)).toBe(true);
         expect(HAS_DEVANAGARI.test(copy.createShgForm.submitCta)).toBe(true);
         expect(HAS_DEVANAGARI.test(copy.leaderCard.title)).toBe(true);
         expect(HAS_DEVANAGARI.test(copy.leaderCard.generateNewCodesBtn)).toBe(true);
       }
     }
+  });
+
+  it("maps role-matched sample invite codes and resets invalid sub-modes on role switch", () => {
+    expect(getRoleSampleInviteCode("member")).toBe("UNNATI-MEM-482");
+    expect(getRoleSampleInviteCode("quality_checker")).toBe("UNNATI-QC-482");
+    expect(getRoleSampleInviteCode("checker")).toBe("UNNATI-QC-482");
+
+    expect(resolveSubModeForRoleSwitch("leader", "member", "create_shg")).toBe("direct");
+    expect(resolveSubModeForRoleSwitch("member", "leader", "invite")).toBe("direct");
+    expect(resolveSubModeForRoleSwitch("member", "checker", "invite")).toBe("invite");
+    expect(resolveSubModeForRoleSwitch("leader", "leader", "create_shg")).toBe(
+      "create_shg"
+    );
   });
 
   it("formats plain-text SMS and bold WhatsApp invites across locales", () => {

@@ -22,7 +22,12 @@ import {
 import { cn } from "cn";
 import { apiClient, isValidOptionalIndianMobile } from "@/lib/api";
 import { type Locale, useI18n } from "@/lib/i18n";
-import { getInviteOnboardingCopy } from "@/lib/invite-onboarding-i18n";
+import {
+  getInviteOnboardingCopy,
+  getRoleSampleInviteCode,
+  type LoginRoleSubMode,
+  resolveSubModeForRoleSwitch,
+} from "@/lib/invite-onboarding-i18n";
 import { useIsClientHydrated } from "@/lib/persisted-store";
 import {
   type CanonicalRole,
@@ -99,7 +104,7 @@ export default function DemoLoginPage() {
   const inviteCopy = useMemo(() => getInviteOnboardingCopy(locale), [locale]);
 
   const pageHydrated = useIsClientHydrated();
-  const [loginMode, setLoginMode] = useState<"demo" | "invite" | "create_shg">("demo");
+  const [subMode, setSubMode] = useState<LoginRoleSubMode>("direct");
   const [inviteName, setInviteName] = useState("");
   const [invitePhone, setInvitePhone] = useState("");
   const [inviteLang, setInviteLang] = useState<Locale>(locale);
@@ -117,6 +122,20 @@ export default function DemoLoginPage() {
   const selectedRole: CanonicalRole =
     pickedRole ??
     (isHydrated && pageHydrated ? normalizeRoleKey(role) : "leader");
+  const effectiveSubMode: LoginRoleSubMode = resolveSubModeForRoleSwitch(
+    selectedRole,
+    selectedRole,
+    subMode
+  );
+  const roleSampleInviteCode = getRoleSampleInviteCode(selectedRole);
+
+  const handleSelectRole = (nextRole: CanonicalRole) => {
+    setPickedRole(nextRole);
+    setSubMode((prev) => resolveSubModeForRoleSwitch(selectedRole, nextRole, prev));
+    setLoginError(null);
+    setInviteError(null);
+    setCreateShgError(null);
+  };
   const mobileInputRef = useRef<HTMLInputElement>(null);
   const [mobileNumber, setMobileNumber] = useState("");
   const [otpChallengeId, setOtpChallengeId] = useState<string | null>(null);
@@ -656,341 +675,10 @@ export default function DemoLoginPage() {
                     <span>{copy.demoModeBadge}</span>
                   </span>
                 </div>
-                <div className="mt-2.5 grid grid-cols-3 gap-1 rounded-2xl border border-border-warm bg-canvas-peach/70 p-1">
-                  <button
-                    type="button"
-                    data-testid="login-mode-demo-tab"
-                    onClick={() => {
-                      setLoginMode("demo");
-                      setInviteError(null);
-                      setCreateShgError(null);
-                    }}
-                    className={cn(
-                      "min-h-8.5 cursor-pointer truncate rounded-xl px-2 text-[11px] font-semibold transition-colors sm:text-xs",
-                      loginMode === "demo"
-                        ? "bg-surface-ivory text-ink-plum shadow-xs"
-                        : "text-ink-body hover:text-ink-plum"
-                    )}
-                  >
-                    {inviteCopy.loginTabs.demo}
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="login-mode-invite-tab"
-                    onClick={() => {
-                      setLoginMode("invite");
-                      setLoginError(null);
-                      setCreateShgError(null);
-                    }}
-                    className={cn(
-                      "inline-flex min-h-8.5 cursor-pointer items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-semibold transition-colors sm:text-xs",
-                      loginMode === "invite"
-                        ? "bg-surface-ivory text-ink-plum shadow-xs"
-                        : "text-ink-body hover:text-ink-plum"
-                    )}
-                  >
-                    <KeyRound className="size-3 shrink-0 text-accent-terracotta" aria-hidden="true" />
-                    <span className="truncate">{inviteCopy.loginTabs.invite}</span>
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="login-mode-create-tab"
-                    onClick={() => {
-                      setLoginMode("create_shg");
-                      setLoginError(null);
-                      setInviteError(null);
-                    }}
-                    className={cn(
-                      "inline-flex min-h-8.5 cursor-pointer items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-semibold transition-colors sm:text-xs",
-                      loginMode === "create_shg"
-                        ? "bg-surface-ivory text-ink-plum shadow-xs"
-                        : "text-ink-body hover:text-ink-plum"
-                    )}
-                  >
-                    <Users className="size-3 shrink-0 text-accent-terracotta" aria-hidden="true" />
-                    <span className="truncate">{inviteCopy.loginTabs.createShg}</span>
-                  </button>
-                </div>
               </div>
 
-              {loginMode === "create_shg" ? (
-                <form
-                  onSubmit={handleCreateShg}
-                  className="mt-3.5 space-y-3"
-                  data-testid="create-shg-form"
-                >
-                  <div className="rounded-xl border border-border-warm/80 bg-canvas-peach/50 px-3 py-2">
-                    <p className="text-xs font-bold text-ink-plum">
-                      {inviteCopy.createShgForm.heading}
-                    </p>
-                    <p className="mt-0.5 text-[11.5px] leading-snug text-ink-body">
-                      {inviteCopy.createShgForm.subtitle}
-                    </p>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="create-shg-group-name"
-                      className="mb-1 block text-xs font-bold text-ink-plum"
-                    >
-                      {inviteCopy.createShgForm.groupNameLabel}
-                    </label>
-                    <input
-                      id="create-shg-group-name"
-                      type="text"
-                      value={shgGroupName}
-                      onChange={(e) => {
-                        setShgGroupName(e.target.value);
-                        if (createShgError) setCreateShgError(null);
-                      }}
-                      placeholder={inviteCopy.createShgForm.groupNamePlaceholder}
-                      className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="create-shg-leader-name"
-                      className="mb-1 block text-xs font-bold text-ink-plum"
-                    >
-                      {inviteCopy.createShgForm.leaderNameLabel}
-                    </label>
-                    <input
-                      id="create-shg-leader-name"
-                      type="text"
-                      value={shgLeaderName}
-                      onChange={(e) => {
-                        setShgLeaderName(e.target.value);
-                        if (createShgError) setCreateShgError(null);
-                      }}
-                      placeholder={inviteCopy.createShgForm.leaderNamePlaceholder}
-                      className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    <div>
-                      <label
-                        htmlFor="create-shg-phone"
-                        className="mb-1 block text-xs font-bold text-ink-plum"
-                      >
-                        {inviteCopy.createShgForm.phoneLabel}
-                      </label>
-                      <input
-                        id="create-shg-phone"
-                        type="tel"
-                        inputMode="tel"
-                        value={shgPhone}
-                        onChange={(e) => {
-                          setShgPhone(e.target.value);
-                          if (createShgError) setCreateShgError(null);
-                        }}
-                        placeholder={inviteCopy.createShgForm.phonePlaceholder}
-                        className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
-                      />
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="create-shg-lang"
-                        className="mb-1 block text-xs font-bold text-ink-plum"
-                      >
-                        {inviteCopy.createShgForm.langLabel}
-                      </label>
-                      <select
-                        id="create-shg-lang"
-                        value={shgLang}
-                        onChange={(e) => setShgLang(e.target.value as Locale)}
-                        className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum focus:border-accent-terracotta focus:outline-none"
-                      >
-                        <option value="mr">मराठी</option>
-                        <option value="hi">हिंदी</option>
-                        <option value="en">English</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  {createShgError && (
-                    <p
-                      role="alert"
-                      className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
-                    >
-                      {createShgError}
-                    </p>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={isCreatingShg}
-                    data-testid="create-shg-submit-btn"
-                    className="inline-flex h-11.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-accent-terracotta px-6 text-[15px] font-semibold text-white shadow-sm transition-all duration-200 hover:bg-[#B8615B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum focus-visible:ring-offset-2 disabled:opacity-75"
-                  >
-                    {isCreatingShg ? (
-                      <>
-                        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                        <span>{inviteCopy.createShgForm.submittingCta}</span>
-                      </>
-                    ) : (
-                      <>
-                        <span>{inviteCopy.createShgForm.submitCta}</span>
-                        <ArrowRight className="size-4" aria-hidden="true" />
-                      </>
-                    )}
-                  </button>
-                </form>
-              ) : loginMode === "invite" ? (
-                <form
-                  onSubmit={handleJoinInvite}
-                  className="mt-3.5 space-y-3"
-                  data-testid="invite-join-form"
-                >
-                  <div className="rounded-xl border border-border-warm/80 bg-canvas-peach/50 px-3 py-2">
-                    <p className="text-xs font-bold text-ink-plum">
-                      {inviteCopy.inviteForm.heading}
-                    </p>
-                    <p className="mt-0.5 text-[11.5px] leading-snug text-ink-body">
-                      {inviteCopy.inviteForm.subtitle}
-                    </p>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="invite-member-name"
-                      className="mb-1 block text-xs font-bold text-ink-plum"
-                    >
-                      {inviteCopy.inviteForm.nameLabel}
-                    </label>
-                    <input
-                      id="invite-member-name"
-                      type="text"
-                      value={inviteName}
-                      onChange={(e) => {
-                        setInviteName(e.target.value);
-                        if (inviteError) setInviteError(null);
-                      }}
-                      placeholder={inviteCopy.inviteForm.namePlaceholder}
-                      className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    <div>
-                      <label
-                        htmlFor="invite-member-phone"
-                        className="mb-1 block text-xs font-bold text-ink-plum"
-                      >
-                        {inviteCopy.inviteForm.phoneLabel}
-                      </label>
-                      <input
-                        id="invite-member-phone"
-                        type="tel"
-                        inputMode="tel"
-                        value={invitePhone}
-                        onChange={(e) => {
-                          setInvitePhone(e.target.value);
-                          if (inviteError) setInviteError(null);
-                        }}
-                        placeholder={inviteCopy.inviteForm.phonePlaceholder}
-                        className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
-                      />
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="invite-member-lang"
-                        className="mb-1 block text-xs font-bold text-ink-plum"
-                      >
-                        {inviteCopy.inviteForm.langLabel}
-                      </label>
-                      <select
-                        id="invite-member-lang"
-                        value={inviteLang}
-                        onChange={(e) => setInviteLang(e.target.value as Locale)}
-                        className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum focus:border-accent-terracotta focus:outline-none"
-                      >
-                        <option value="mr">मराठी</option>
-                        <option value="hi">हिंदी</option>
-                        <option value="en">English</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="invite-code-input"
-                      className="mb-1 block text-xs font-bold text-ink-plum"
-                    >
-                      {inviteCopy.inviteForm.codeLabel}
-                    </label>
-                    <input
-                      id="invite-code-input"
-                      type="text"
-                      value={inviteCode}
-                      onChange={(e) => {
-                        setInviteCode(e.target.value.toUpperCase());
-                        if (inviteError) setInviteError(null);
-                      }}
-                      placeholder={inviteCopy.inviteForm.codePlaceholder}
-                      className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 font-mono text-sm font-semibold tracking-wide text-ink-plum uppercase placeholder:font-sans placeholder:font-normal placeholder:normal-case placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
-                    />
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                      <span className="text-[11px] font-medium text-ink-body">
-                        {inviteCopy.inviteForm.sampleHintLabel}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setInviteCode("UNNATI-QC-482");
-                          if (inviteError) setInviteError(null);
-                        }}
-                        className="cursor-pointer rounded-full border border-border-warm bg-canvas-peach/70 px-2 py-0.5 text-[11px] font-semibold text-ink-plum hover:bg-canvas-peach"
-                      >
-                        {inviteCopy.inviteForm.sampleQcLabel}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setInviteCode("UNNATI-MEM-482");
-                          if (inviteError) setInviteError(null);
-                        }}
-                        className="cursor-pointer rounded-full border border-border-warm bg-canvas-peach/70 px-2 py-0.5 text-[11px] font-semibold text-ink-plum hover:bg-canvas-peach"
-                      >
-                        {inviteCopy.inviteForm.sampleMemLabel}
-                      </button>
-                    </div>
-                  </div>
-
-                  {inviteError && (
-                    <p
-                      role="alert"
-                      className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
-                    >
-                      {inviteError}
-                    </p>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={isJoiningInvite}
-                    data-testid="invite-submit-btn"
-                    className="inline-flex h-11.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-accent-terracotta px-6 text-[15px] font-semibold text-white shadow-sm transition-all duration-200 hover:bg-[#B8615B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum focus-visible:ring-offset-2 disabled:opacity-75"
-                  >
-                    {isJoiningInvite ? (
-                      <>
-                        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                        <span>{inviteCopy.inviteForm.submittingCta}</span>
-                      </>
-                    ) : (
-                      <>
-                        <span>{inviteCopy.inviteForm.submitCta}</span>
-                        <ArrowRight className="size-4" aria-hidden="true" />
-                      </>
-                    )}
-                  </button>
-                </form>
-              ) : (
-                <form onSubmit={handleContinue} className="mt-3.5 space-y-3.5">
-                {/* Role Selection Radio Group */}
+              <div className="mt-3.5 space-y-3.5">
+                {/* 1. Role Selection Radio Group (always visible) */}
                 <div>
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <span
@@ -1020,7 +708,7 @@ export default function DemoLoginPage() {
                           type="button"
                           role="radio"
                           aria-checked={isSelected}
-                          onClick={() => setPickedRole(roleKey)}
+                          onClick={() => handleSelectRole(roleKey)}
                           className={cn(
                             "group flex w-full cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum motion-reduce:transition-none",
                             isSelected
@@ -1071,172 +759,521 @@ export default function DemoLoginPage() {
                   </div>
                 </div>
 
-                {/* Mobile Number Input & SMS OTP Verification */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="login-mobile-input"
-                      className="text-sm font-bold text-ink-plum"
-                    >
-                      {copy.mobileLabel}
-                    </label>
-                    <span className="text-[11px] font-medium text-muted-foreground">
-                      {copy.mobileOptionalHint}
-                    </span>
-                  </div>
-
-                  <div
+                {/* 2. Contextual 2-Option Segmented Toggle for the Chosen Role */}
+                <div
+                  role="tablist"
+                  aria-label={copy.selectRoleLabel}
+                  className="grid grid-cols-2 gap-1 rounded-full border border-border-warm bg-canvas-peach/70 p-1"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={effectiveSubMode === "direct"}
+                    data-testid="role-submode-primary"
+                    onClick={() => {
+                      setSubMode("direct");
+                      setInviteError(null);
+                      setCreateShgError(null);
+                    }}
                     className={cn(
-                      "flex h-10.5 items-center gap-2.5 rounded-xl border bg-white px-3.5 transition-all focus-within:ring-2",
-                      loginError
-                        ? "border-destructive focus-within:border-destructive focus-within:ring-destructive/25"
-                        : "border-border-warm focus-within:border-accent-terracotta focus-within:ring-accent-terracotta/25"
+                      "min-h-9 cursor-pointer rounded-full px-3 text-xs font-semibold transition-colors sm:text-[13px]",
+                      effectiveSubMode === "direct"
+                        ? "bg-surface-ivory text-ink-plum shadow-xs"
+                        : "text-ink-body hover:text-ink-plum"
                     )}
                   >
-                    <Smartphone
-                      className="size-4 shrink-0 text-accent-terracotta"
-                      aria-hidden="true"
-                    />
-                    <input
-                      ref={mobileInputRef}
-                      id="login-mobile-input"
-                      type="tel"
-                      inputMode="tel"
-                      autoComplete="tel"
-                      disabled={Boolean(otpChallengeId)}
-                      aria-invalid={Boolean(loginError)}
-                      aria-describedby={loginError ? "login-mobile-error" : undefined}
-                      value={mobileNumber}
-                      onChange={(e) => {
-                        setMobileNumber(e.target.value);
-                        if (loginError) setLoginError(null);
+                    {selectedRole === "leader"
+                      ? inviteCopy.roleSubModes.openWorkspace
+                      : inviteCopy.roleSubModes.directLogin}
+                  </button>
+
+                  {selectedRole === "leader" ? (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={effectiveSubMode === "create_shg"}
+                      data-testid="role-submode-secondary"
+                      onClick={() => {
+                        setSubMode("create_shg");
+                        setLoginError(null);
                       }}
-                      placeholder={copy.mobilePlaceholder}
-                      className="h-full w-full bg-transparent text-sm text-ink-plum placeholder:text-muted-foreground focus:outline-none disabled:opacity-70"
-                    />
-                  </div>
-
-                  <p className="text-[11px] leading-snug text-ink-body/90">
-                    {copy.mobileOtpHelper}
-                  </p>
-
-                  {otpChallengeId && (
-                    <div className="space-y-2 rounded-xl border border-border-warm bg-canvas-peach/45 p-3">
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-medium text-ink-plum">
-                          {copy.otpSentNote(otpMaskedMobile)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOtpChallengeId(null);
-                            setOtpCode("");
-                            setOtpDevHint(null);
-                            setLoginError(null);
-                          }}
-                          className="cursor-pointer font-semibold text-accent-terracotta underline underline-offset-2"
-                        >
-                          {copy.changeNumberCta}
-                        </button>
-                      </div>
-
-                      {otpDevHint && (
-                        <p
-                          data-testid="login-dev-otp-hint"
-                          className="rounded-lg bg-white/85 px-2.5 py-1.5 text-[11px] font-medium text-ink-plum"
-                        >
-                          {copy.otpMockNote(otpDevHint)}
-                        </p>
+                      className={cn(
+                        "inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors sm:text-[13px]",
+                        effectiveSubMode === "create_shg"
+                          ? "bg-surface-ivory text-ink-plum shadow-xs"
+                          : "text-ink-body hover:text-ink-plum"
                       )}
-
-                      <div>
-                        <label
-                          htmlFor="login-otp-input"
-                          className="text-xs font-semibold text-ink-plum"
-                        >
-                          {copy.otpLabel}
-                        </label>
-                        <div className="mt-1 flex flex-col gap-2 sm:flex-row sm:items-center">
-                          <input
-                            id="login-otp-input"
-                            data-testid="login-otp-input"
-                            type="text"
-                            inputMode="numeric"
-                            autoComplete="one-time-code"
-                            maxLength={6}
-                            value={otpCode}
-                            onChange={(e) => {
-                              setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6));
-                              if (loginError) setLoginError(null);
-                            }}
-                            placeholder={copy.otpPlaceholder}
-                            className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 font-mono text-sm tracking-widest text-ink-plum placeholder:tracking-normal focus:border-accent-terracotta focus:outline-none sm:flex-1"
-                          />
-                          <button
-                            type="button"
-                            disabled={otpCooldown > 0 || isSendingOtp}
-                            onClick={() => void handleSendOtp()}
-                            className="h-10 w-full shrink-0 cursor-pointer rounded-xl border border-border-warm bg-white px-3 text-xs font-semibold text-ink-plum hover:bg-canvas-peach disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
-                          >
-                            {otpCooldown > 0
-                              ? `${copy.resendOtpCta} (${otpCooldown}s)`
-                              : copy.resendOtpCta}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
+                    >
+                      <Users
+                        className="size-3.5 shrink-0 text-accent-terracotta"
+                        aria-hidden="true"
+                      />
+                      <span>{inviteCopy.roleSubModes.createNewShg}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={effectiveSubMode === "invite"}
+                      data-testid="role-submode-secondary"
+                      onClick={() => {
+                        setSubMode("invite");
+                        setLoginError(null);
+                      }}
+                      className={cn(
+                        "inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors sm:text-[13px]",
+                        effectiveSubMode === "invite"
+                          ? "bg-surface-ivory text-ink-plum shadow-xs"
+                          : "text-ink-body hover:text-ink-plum"
+                      )}
+                    >
+                      <KeyRound
+                        className="size-3.5 shrink-0 text-accent-terracotta"
+                        aria-hidden="true"
+                      />
+                      <span>{inviteCopy.roleSubModes.joinWithInvite}</span>
+                    </button>
                   )}
                 </div>
 
-                {loginError && (
-                  <p
-                    id="login-mobile-error"
-                    role="alert"
-                    className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
+                {/* 3. Role + Sub-Mode Specific Form */}
+                {selectedRole === "leader" && effectiveSubMode === "create_shg" ? (
+                  <form
+                    onSubmit={handleCreateShg}
+                    className="space-y-3"
+                    data-testid="create-shg-form"
                   >
-                    {loginError}
-                  </p>
-                )}
+                    <div className="rounded-xl border border-border-warm/80 bg-canvas-peach/50 px-3 py-2">
+                      <p className="text-xs font-bold text-ink-plum">
+                        {inviteCopy.createShgForm.heading}
+                      </p>
+                      <p className="mt-0.5 text-[11.5px] leading-snug text-ink-body">
+                        {inviteCopy.createShgForm.subtitle}
+                      </p>
+                    </div>
 
-                {/* Full-Width Terracotta Continue / Send OTP / Verify OTP CTA */}
-                <button
-                  type="submit"
-                  disabled={isRedirecting || isSendingOtp}
-                  className="inline-flex h-11.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-accent-terracotta px-6 text-[15px] font-semibold text-white shadow-sm transition-all duration-200 hover:bg-[#B8615B] active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-85 motion-reduce:transition-none motion-reduce:active:scale-100"
-                >
-                  {isSendingOtp ? (
-                    <>
-                      <Loader2
-                        className="size-4 animate-spin motion-reduce:animate-none"
-                        aria-hidden="true"
+                    <div>
+                      <label
+                        htmlFor="create-shg-group-name"
+                        className="mb-1 block text-xs font-bold text-ink-plum"
+                      >
+                        {inviteCopy.createShgForm.groupNameLabel}
+                      </label>
+                      <input
+                        id="create-shg-group-name"
+                        type="text"
+                        value={shgGroupName}
+                        onChange={(e) => {
+                          setShgGroupName(e.target.value);
+                          if (createShgError) setCreateShgError(null);
+                        }}
+                        placeholder={inviteCopy.createShgForm.groupNamePlaceholder}
+                        className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
                       />
-                      <span>{copy.sendingOtpCta}</span>
-                    </>
-                  ) : isRedirecting ? (
-                    <>
-                      <Loader2
-                        className="size-4 animate-spin motion-reduce:animate-none"
-                        aria-hidden="true"
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="create-shg-leader-name"
+                        className="mb-1 block text-xs font-bold text-ink-plum"
+                      >
+                        {inviteCopy.createShgForm.leaderNameLabel}
+                      </label>
+                      <input
+                        id="create-shg-leader-name"
+                        type="text"
+                        value={shgLeaderName}
+                        onChange={(e) => {
+                          setShgLeaderName(e.target.value);
+                          if (createShgError) setCreateShgError(null);
+                        }}
+                        placeholder={inviteCopy.createShgForm.leaderNamePlaceholder}
+                        className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
                       />
-                      <span>
-                        {otpChallengeId ? copy.verifyingOtpCta : copy.continuingCta}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span>
-                        {otpChallengeId
-                          ? copy.verifyOtpCta
-                          : mobileNumber.trim()
-                          ? copy.sendOtpCta
-                          : copy.roleCards[selectedRole].cta}
-                      </span>
-                      <ArrowRight className="size-4" aria-hidden="true" />
-                    </>
-                  )}
-                </button>
-              </form>
-              )}
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <div>
+                        <label
+                          htmlFor="create-shg-phone"
+                          className="mb-1 block text-xs font-bold text-ink-plum"
+                        >
+                          {inviteCopy.createShgForm.phoneLabel}
+                        </label>
+                        <input
+                          id="create-shg-phone"
+                          type="tel"
+                          inputMode="tel"
+                          value={shgPhone}
+                          onChange={(e) => {
+                            setShgPhone(e.target.value);
+                            if (createShgError) setCreateShgError(null);
+                          }}
+                          placeholder={inviteCopy.createShgForm.phonePlaceholder}
+                          className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="create-shg-lang"
+                          className="mb-1 block text-xs font-bold text-ink-plum"
+                        >
+                          {inviteCopy.createShgForm.langLabel}
+                        </label>
+                        <select
+                          id="create-shg-lang"
+                          value={shgLang}
+                          onChange={(e) => setShgLang(e.target.value as Locale)}
+                          className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum focus:border-accent-terracotta focus:outline-none"
+                        >
+                          <option value="mr">मराठी</option>
+                          <option value="hi">हिंदी</option>
+                          <option value="en">English</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    {createShgError && (
+                      <p
+                        role="alert"
+                        className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
+                      >
+                        {createShgError}
+                      </p>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={isCreatingShg}
+                      data-testid="create-shg-submit-btn"
+                      className="inline-flex h-11.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-accent-terracotta px-6 text-[15px] font-semibold text-white shadow-sm transition-all duration-200 hover:bg-[#B8615B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum focus-visible:ring-offset-2 disabled:opacity-75"
+                    >
+                      {isCreatingShg ? (
+                        <>
+                          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                          <span>{inviteCopy.createShgForm.submittingCta}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>{inviteCopy.createShgForm.submitCta}</span>
+                          <ArrowRight className="size-4" aria-hidden="true" />
+                        </>
+                      )}
+                    </button>
+                  </form>
+                ) : selectedRole !== "leader" && effectiveSubMode === "invite" ? (
+                  <form
+                    onSubmit={handleJoinInvite}
+                    className="space-y-3"
+                    data-testid="invite-join-form"
+                  >
+                    <div className="rounded-xl border border-border-warm/80 bg-canvas-peach/50 px-3 py-2">
+                      <p className="text-xs font-bold text-ink-plum">
+                        {inviteCopy.inviteForm.heading}
+                      </p>
+                      <p className="mt-0.5 text-[11.5px] leading-snug text-ink-body">
+                        {inviteCopy.inviteForm.subtitle}
+                      </p>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="invite-member-name"
+                        className="mb-1 block text-xs font-bold text-ink-plum"
+                      >
+                        {inviteCopy.inviteForm.nameLabel}
+                      </label>
+                      <input
+                        id="invite-member-name"
+                        type="text"
+                        value={inviteName}
+                        onChange={(e) => {
+                          setInviteName(e.target.value);
+                          if (inviteError) setInviteError(null);
+                        }}
+                        placeholder={inviteCopy.inviteForm.namePlaceholder}
+                        className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <div>
+                        <label
+                          htmlFor="invite-member-phone"
+                          className="mb-1 block text-xs font-bold text-ink-plum"
+                        >
+                          {inviteCopy.inviteForm.phoneLabel}
+                        </label>
+                        <input
+                          id="invite-member-phone"
+                          type="tel"
+                          inputMode="tel"
+                          value={invitePhone}
+                          onChange={(e) => {
+                            setInvitePhone(e.target.value);
+                            if (inviteError) setInviteError(null);
+                          }}
+                          placeholder={inviteCopy.inviteForm.phonePlaceholder}
+                          className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="invite-member-lang"
+                          className="mb-1 block text-xs font-bold text-ink-plum"
+                        >
+                          {inviteCopy.inviteForm.langLabel}
+                        </label>
+                        <select
+                          id="invite-member-lang"
+                          value={inviteLang}
+                          onChange={(e) => setInviteLang(e.target.value as Locale)}
+                          className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum focus:border-accent-terracotta focus:outline-none"
+                        >
+                          <option value="mr">मराठी</option>
+                          <option value="hi">हिंदी</option>
+                          <option value="en">English</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="invite-code-input"
+                        className="mb-1 block text-xs font-bold text-ink-plum"
+                      >
+                        {inviteCopy.inviteForm.codeLabel}
+                      </label>
+                      <input
+                        id="invite-code-input"
+                        type="text"
+                        value={inviteCode}
+                        onChange={(e) => {
+                          setInviteCode(e.target.value.toUpperCase());
+                          if (inviteError) setInviteError(null);
+                        }}
+                        placeholder={roleSampleInviteCode}
+                        className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 font-mono text-sm font-semibold tracking-wide text-ink-plum uppercase placeholder:font-sans placeholder:font-normal placeholder:normal-case placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
+                      />
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] font-medium text-ink-body">
+                          {inviteCopy.inviteForm.sampleHintLabel}
+                        </span>
+                        <button
+                          type="button"
+                          data-testid="invite-sample-code-chip"
+                          onClick={() => {
+                            setInviteCode(roleSampleInviteCode);
+                            if (inviteError) setInviteError(null);
+                          }}
+                          className="cursor-pointer rounded-full border border-border-warm bg-canvas-peach/70 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-ink-plum hover:bg-canvas-peach"
+                        >
+                          {selectedRole === "checker"
+                            ? inviteCopy.inviteForm.sampleQcLabel
+                            : inviteCopy.inviteForm.sampleMemLabel}
+                        </button>
+                      </div>
+                    </div>
+
+                    {inviteError && (
+                      <p
+                        role="alert"
+                        className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
+                      >
+                        {inviteError}
+                      </p>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={isJoiningInvite}
+                      data-testid="invite-submit-btn"
+                      className="inline-flex h-11.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-accent-terracotta px-6 text-[15px] font-semibold text-white shadow-sm transition-all duration-200 hover:bg-[#B8615B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum focus-visible:ring-offset-2 disabled:opacity-75"
+                    >
+                      {isJoiningInvite ? (
+                        <>
+                          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                          <span>{inviteCopy.inviteForm.submittingCta}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>{inviteCopy.inviteForm.submitCta}</span>
+                          <ArrowRight className="size-4" aria-hidden="true" />
+                        </>
+                      )}
+                    </button>
+                  </form>
+                ) : (
+                  <form onSubmit={handleContinue} className="space-y-3.5">
+                    {/* Mobile Number Input & SMS OTP Verification */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="login-mobile-input"
+                          className="text-sm font-bold text-ink-plum"
+                        >
+                          {copy.mobileLabel}
+                        </label>
+                        <span className="text-[11px] font-medium text-muted-foreground">
+                          {copy.mobileOptionalHint}
+                        </span>
+                      </div>
+
+                      <div
+                        className={cn(
+                          "flex h-10.5 items-center gap-2.5 rounded-xl border bg-white px-3.5 transition-all focus-within:ring-2",
+                          loginError
+                            ? "border-destructive focus-within:border-destructive focus-within:ring-destructive/25"
+                            : "border-border-warm focus-within:border-accent-terracotta focus-within:ring-accent-terracotta/25"
+                        )}
+                      >
+                        <Smartphone
+                          className="size-4 shrink-0 text-accent-terracotta"
+                          aria-hidden="true"
+                        />
+                        <input
+                          ref={mobileInputRef}
+                          id="login-mobile-input"
+                          type="tel"
+                          inputMode="tel"
+                          autoComplete="tel"
+                          disabled={Boolean(otpChallengeId)}
+                          aria-invalid={Boolean(loginError)}
+                          aria-describedby={loginError ? "login-mobile-error" : undefined}
+                          value={mobileNumber}
+                          onChange={(e) => {
+                            setMobileNumber(e.target.value);
+                            if (loginError) setLoginError(null);
+                          }}
+                          placeholder={copy.mobilePlaceholder}
+                          className="h-full w-full bg-transparent text-sm text-ink-plum placeholder:text-muted-foreground focus:outline-none disabled:opacity-70"
+                        />
+                      </div>
+
+                      <p className="text-[11px] leading-snug text-ink-body/90">
+                        {copy.mobileOtpHelper}
+                      </p>
+
+                      {otpChallengeId && (
+                        <div className="space-y-2 rounded-xl border border-border-warm bg-canvas-peach/45 p-3">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-medium text-ink-plum">
+                              {copy.otpSentNote(otpMaskedMobile)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOtpChallengeId(null);
+                                setOtpCode("");
+                                setOtpDevHint(null);
+                                setLoginError(null);
+                              }}
+                              className="cursor-pointer font-semibold text-accent-terracotta underline underline-offset-2"
+                            >
+                              {copy.changeNumberCta}
+                            </button>
+                          </div>
+
+                          {otpDevHint && (
+                            <p
+                              data-testid="login-dev-otp-hint"
+                              className="rounded-lg bg-white/85 px-2.5 py-1.5 text-[11px] font-medium text-ink-plum"
+                            >
+                              {copy.otpMockNote(otpDevHint)}
+                            </p>
+                          )}
+
+                          <div>
+                            <label
+                              htmlFor="login-otp-input"
+                              className="text-xs font-semibold text-ink-plum"
+                            >
+                              {copy.otpLabel}
+                            </label>
+                            <div className="mt-1 flex flex-col gap-2 sm:flex-row sm:items-center">
+                              <input
+                                id="login-otp-input"
+                                data-testid="login-otp-input"
+                                type="text"
+                                inputMode="numeric"
+                                autoComplete="one-time-code"
+                                maxLength={6}
+                                value={otpCode}
+                                onChange={(e) => {
+                                  setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6));
+                                  if (loginError) setLoginError(null);
+                                }}
+                                placeholder={copy.otpPlaceholder}
+                                className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 font-mono text-sm tracking-widest text-ink-plum placeholder:tracking-normal focus:border-accent-terracotta focus:outline-none sm:flex-1"
+                              />
+                              <button
+                                type="button"
+                                disabled={otpCooldown > 0 || isSendingOtp}
+                                onClick={() => void handleSendOtp()}
+                                className="h-10 w-full shrink-0 cursor-pointer rounded-xl border border-border-warm bg-white px-3 text-xs font-semibold text-ink-plum hover:bg-canvas-peach disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+                              >
+                                {otpCooldown > 0
+                                  ? `${copy.resendOtpCta} (${otpCooldown}s)`
+                                  : copy.resendOtpCta}
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {loginError && (
+                      <p
+                        id="login-mobile-error"
+                        role="alert"
+                        className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
+                      >
+                        {loginError}
+                      </p>
+                    )}
+
+                    {/* Full-Width Terracotta Continue / Send OTP / Verify OTP CTA */}
+                    <button
+                      type="submit"
+                      disabled={isRedirecting || isSendingOtp}
+                      className="inline-flex h-11.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-accent-terracotta px-6 text-[15px] font-semibold text-white shadow-sm transition-all duration-200 hover:bg-[#B8615B] active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-85 motion-reduce:transition-none motion-reduce:active:scale-100"
+                    >
+                      {isSendingOtp ? (
+                        <>
+                          <Loader2
+                            className="size-4 animate-spin motion-reduce:animate-none"
+                            aria-hidden="true"
+                          />
+                          <span>{copy.sendingOtpCta}</span>
+                        </>
+                      ) : isRedirecting ? (
+                        <>
+                          <Loader2
+                            className="size-4 animate-spin motion-reduce:animate-none"
+                            aria-hidden="true"
+                          />
+                          <span>
+                            {otpChallengeId ? copy.verifyingOtpCta : copy.continuingCta}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span>
+                            {otpChallengeId
+                              ? copy.verifyOtpCta
+                              : mobileNumber.trim()
+                              ? copy.sendOtpCta
+                              : copy.roleCards[selectedRole].cta}
+                          </span>
+                          <ArrowRight className="size-4" aria-hidden="true" />
+                        </>
+                      )}
+                    </button>
+                  </form>
+                )}
+              </div>
 
               {/* Footer Leader Contact & Sample Data Reset */}
               <div className="mt-3.5 space-y-2 text-center">
