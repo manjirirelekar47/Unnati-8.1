@@ -50,6 +50,8 @@ export interface InviteOnboardingCopy {
     emptyCodeError: string;
     invalidPhoneError: string;
     joinFailedError: string;
+    roleMismatchQcForMember: string;
+    roleMismatchMemForChecker: string;
   };
   leaderCard: {
     title: string;
@@ -83,6 +85,8 @@ export interface InviteOnboardingCopy {
     generatingCodesBtn: string;
     codesRotatedSuccess: string;
     rotateCodesError: string;
+    rosterLoadError: string;
+    retryBtn: string;
     roleNames: {
       leader: string;
       member: string;
@@ -147,6 +151,10 @@ const INVITE_COPY: Record<Locale, InviteOnboardingCopy> = {
       invalidPhoneError:
         "Please enter a valid 10-digit Indian mobile number (e.g. 9823011223).",
       joinFailedError: "Could not join with that invite code. Please verify and try again.",
+      roleMismatchQcForMember:
+        "This code belongs to the Quality Checker role. Select Quality Checker above or enter a Member code (UNNATI-MEM-...).",
+      roleMismatchMemForChecker:
+        "This code belongs to the SHG Member role. Select Member above or enter a Quality Checker code (UNNATI-QC-...).",
     },
     leaderCard: {
       title: "Invite Your Team & Keypad Roster",
@@ -181,6 +189,8 @@ const INVITE_COPY: Record<Locale, InviteOnboardingCopy> = {
       generatingCodesBtn: "Generating...",
       codesRotatedSuccess: "Fresh Quality Checker and Member invite codes generated.",
       rotateCodesError: "Could not generate new codes right now. Please try again.",
+      rosterLoadError: "Could not load SHG invite codes from the backend.",
+      retryBtn: "Retry",
       roleNames: {
         leader: "Leader",
         member: "Member",
@@ -243,6 +253,10 @@ const INVITE_COPY: Record<Locale, InviteOnboardingCopy> = {
       invalidPhoneError:
         "कृपया वैध १० अंकी भारतीय मोबाईल नंबर लिहा (उदा. 9823011223).",
       joinFailedError: "हा आमंत्रण कोड वैध नाही. कृपया पुन्हा तपासा.",
+      roleMismatchQcForMember:
+        "हा कोड गुणवत्ता तपासनीस भूमिकेचा आहे. वर गुणवत्ता तपासनीस निवडा किंवा सदस्य कोड (UNNATI-MEM-...) टाका.",
+      roleMismatchMemForChecker:
+        "हा कोड सदस्य भूमिकेचा आहे. वर सदस्य निवडा किंवा गुणवत्ता तपासनीस कोड (UNNATI-QC-...) टाका.",
     },
     leaderCard: {
       title: "टीम आमंत्रण आणि कीपॅड फोन यादी",
@@ -277,6 +291,8 @@ const INVITE_COPY: Record<Locale, InviteOnboardingCopy> = {
       generatingCodesBtn: "तयार होत आहे...",
       codesRotatedSuccess: "गुणवत्ता तपासनीस व सदस्यांसाठी नवीन आमंत्रण कोड तयार झाले.",
       rotateCodesError: "सध्या नवीन कोड तयार करता आले नाहीत. कृपया पुन्हा प्रयत्न करा.",
+      rosterLoadError: "बचत गटाचे आमंत्रण कोड लोड करता आले नाहीत.",
+      retryBtn: "पुन्हा प्रयत्न करा",
       roleNames: {
         leader: "प्रमुख",
         member: "सदस्य",
@@ -339,6 +355,10 @@ const INVITE_COPY: Record<Locale, InviteOnboardingCopy> = {
       invalidPhoneError:
         "कृपया सही 10 अंकों का भारतीय मोबाइल नंबर लिखें (उदा. 9823011223)।",
       joinFailedError: "आमंत्रण कोड मान्य नहीं है। कृपया कोड जांच कर पुनः प्रयास करें।",
+      roleMismatchQcForMember:
+        "यह कोड गुणवत्ता निरीक्षक भूमिका का है। ऊपर गुणवत्ता निरीक्षक चुनें या सदस्य कोड (UNNATI-MEM-...) डालें।",
+      roleMismatchMemForChecker:
+        "यह कोड समूह सदस्य भूमिका का है। ऊपर सदस्य चुनें या गुणवत्ता निरीक्षक कोड (UNNATI-QC-...) डालें।",
     },
     leaderCard: {
       title: "टीम आमंत्रण और कीपैड सदस्य सूची",
@@ -373,6 +393,8 @@ const INVITE_COPY: Record<Locale, InviteOnboardingCopy> = {
       generatingCodesBtn: "बन रहे हैं...",
       codesRotatedSuccess: "गुणवत्ता निरीक्षक और सदस्यों के लिए नए आमंत्रण कोड बन गए।",
       rotateCodesError: "अभी नए कोड नहीं बन सके। कृपया पुनः प्रयास करें।",
+      rosterLoadError: "समूह के आमंत्रण कोड लोड नहीं हो सके।",
+      retryBtn: "पुनः प्रयास करें",
       roleNames: {
         leader: "प्रमुख",
         member: "सदस्य",
@@ -411,4 +433,26 @@ export function resolveSubModeForRoleSwitch(
     return "direct";
   }
   return currentSubMode === "invite" ? "invite" : "direct";
+}
+
+export function validateInviteCodeForRole(
+  selectedRole: "member" | "checker" | "quality_checker",
+  inviteCode: string,
+  locale: Locale
+): string | null {
+  const normalized = inviteCode.trim().toUpperCase();
+  const copy = getInviteOnboardingCopy(locale);
+  const isQcCode = normalized.includes("-QC-");
+  const isMemCode = normalized.includes("-MEM-");
+
+  if (selectedRole === "member" && isQcCode) {
+    return copy.inviteForm.roleMismatchQcForMember;
+  }
+  if (
+    (selectedRole === "checker" || selectedRole === "quality_checker") &&
+    isMemCode
+  ) {
+    return copy.inviteForm.roleMismatchMemForChecker;
+  }
+  return null;
 }

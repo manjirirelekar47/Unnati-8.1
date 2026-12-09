@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
-import { apiClient } from "../api";
+import { describe, expect, it, vi } from "vitest";
+import { apiClient, ApiError, getAuthToken, setAuthToken } from "../api";
 import type { Locale } from "../i18n";
 import {
   getInviteOnboardingCopy,
   getRoleSampleInviteCode,
   resolveSubModeForRoleSwitch,
+  validateInviteCodeForRole,
 } from "../invite-onboarding-i18n";
 import {
   buildInviteShareSmsText,
@@ -50,6 +51,13 @@ describe("Invite-code onboarding copy and share helpers", () => {
     expect(resolveSubModeForRoleSwitch("leader", "leader", "create_shg")).toBe(
       "create_shg"
     );
+
+    for (const locale of LOCALES) {
+      expect(validateInviteCodeForRole("member", "UNNATI-QC-482", locale)).toBeTruthy();
+      expect(validateInviteCodeForRole("checker", "UNNATI-MEM-482", locale)).toBeTruthy();
+      expect(validateInviteCodeForRole("member", "UNNATI-MEM-482", locale)).toBeNull();
+      expect(validateInviteCodeForRole("checker", "UNNATI-QC-482", locale)).toBeNull();
+    }
   });
 
   it("formats plain-text SMS and bold WhatsApp invites across locales", () => {
@@ -201,6 +209,152 @@ describe("Invite-code onboarding copy and share helpers", () => {
       expect(joinedNew.group_id).toBe(created.group_id);
       expect(joinedNew.role).toBe("member");
     } finally {
+      if (prevMock === undefined) {
+        delete process.env.NEXT_PUBLIC_MOCK_MODE;
+      } else {
+        process.env.NEXT_PUBLIC_MOCK_MODE = prevMock;
+      }
+    }
+  });
+
+  it("calls live backend fetch with bearer tokens and propagates 4xx errors when mock mode is false", async () => {
+    const prevMock = process.env.NEXT_PUBLIC_MOCK_MODE;
+    const prevFetch = globalThis.fetch;
+    process.env.NEXT_PUBLIC_MOCK_MODE = "false";
+    setAuthToken(null);
+
+    const calls: Array<{ url: string; method: string; auth: string | null; body: string | null }> = [];
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      const url = typeof input === "string" ? input : input.toString();
+      calls.push({
+        url,
+        method: init?.method || "GET",
+        auth: headers.get("Authorization"),
+        body: typeof init?.body === "string" ? init.body : null,
+      });
+
+      if (url.endsWith("/api/groups/create")) {
+        return new Response(
+          JSON.stringify({
+            group_id: "g-live-1",
+            group_name: "Live SHG",
+            leader_id: "l-live-1",
+            leader_name: "Sunita",
+            role: "leader",
+            preferred_language: "mr",
+            phone: "9823011223",
+            invites: { quality_checker: "UNNATI-QC-777", member: "UNNATI-MEM-777" },
+            inviteCodes: { quality_checker: "UNNATI-QC-777", member: "UNNATI-MEM-777" },
+            codes: [],
+            accessToken: "jwt-live-leader-token",
+            tokenType: "bearer",
+            expiresIn: 86400,
+            createdAt: "2026-12-09T10:00:00Z",
+          }),
+          { status: 201, headers: { "content-type": "application/json" } }
+        );
+      }
+
+      if (url.endsWith("/api/groups/g-live-1/invites")) {
+        return new Response(
+          JSON.stringify({
+            groupId: "g-live-1",
+            groupName: "Live SHG",
+            inviteCodes: { quality_checker: "UNNATI-QC-777", member: "UNNATI-MEM-777" },
+            codes: [],
+            members: [],
+            keypadMembers: [],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+
+      if (url.endsWith("/api/groups/g-live-1/invites/rotate")) {
+        return new Response(
+          JSON.stringify({
+            groupId: "g-live-1",
+            groupName: "Live SHG",
+            inviteCodes: { quality_checker: "UNNATI-QC-888", member: "UNNATI-MEM-888" },
+            codes: [],
+            members: [],
+            keypadMembers: [],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+
+      if (url.endsWith("/api/groups/g-live-1/keypad-members")) {
+        return new Response(
+          JSON.stringify({
+            id: "kp-1",
+            groupId: "g-live-1",
+            memberName: "Lata Bai",
+            phone: "9811122233",
+            phoneE164: "+919811122233",
+            preferredLanguage: "mr",
+            createdAt: "2026-12-09T10:05:00Z",
+          }),
+          { status: 201, headers: { "content-type": "application/json" } }
+        );
+      }
+
+      if (url.endsWith("/api/auth/join-invite")) {
+        return new Response(
+          JSON.stringify({
+            detail: "This invite code is for a Quality Checker.",
+          }),
+          { status: 400, headers: { "content-type": "application/json" } }
+        );
+      }
+
+      return new Response("Not found", { status: 404 });
+    }) as unknown as typeof fetch;
+
+    try {
+      const created = await apiClient.createShgGroup({
+        group_name: "Live SHG",
+        leader_name: "Sunita",
+        phone: "9823011223",
+        preferred_language: "mr",
+      });
+      expect(created.group_id).toBe("g-live-1");
+      expect(getAuthToken()).toBe("jwt-live-leader-token");
+
+      await apiClient.getGroupInvites("g-live-1");
+      await apiClient.rotateGroupInvites("g-live-1");
+      await apiClient.addKeypadMember("g-live-1", {
+        member_name: "Lata Bai",
+        phone: "9811122233",
+        preferred_language: "mr",
+      });
+
+      expect(calls[1].auth).toBe("Bearer jwt-live-leader-token");
+      expect(calls[2].auth).toBe("Bearer jwt-live-leader-token");
+      expect(calls[3].auth).toBe("Bearer jwt-live-leader-token");
+
+      await expect(
+        apiClient.joinWithInvite({
+          invite_code: "UNNATI-QC-777",
+          member_name: "Kavita",
+          phone: "9823011224",
+          preferred_language: "mr",
+          expected_role: "member",
+        })
+      ).rejects.toThrow(/Quality Checker/i);
+      expect(calls[4].body).toContain('"expected_role":"member"');
+      await expect(
+        apiClient.joinWithInvite({
+          invite_code: "UNNATI-QC-777",
+          member_name: "Kavita",
+          phone: "9823011224",
+          preferred_language: "mr",
+          expected_role: "member",
+        })
+      ).rejects.toBeInstanceOf(ApiError);
+    } finally {
+      setAuthToken(null);
+      globalThis.fetch = prevFetch;
       if (prevMock === undefined) {
         delete process.env.NEXT_PUBLIC_MOCK_MODE;
       } else {

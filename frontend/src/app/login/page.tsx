@@ -27,6 +27,7 @@ import {
   getRoleSampleInviteCode,
   type LoginRoleSubMode,
   resolveSubModeForRoleSwitch,
+  validateInviteCodeForRole,
 } from "@/lib/invite-onboarding-i18n";
 import { useIsClientHydrated } from "@/lib/persisted-store";
 import {
@@ -318,6 +319,18 @@ export default function DemoLoginPage() {
       return;
     }
 
+    const expectedInviteRole: "member" | "quality_checker" =
+      selectedRole === "checker" ? "quality_checker" : "member";
+    const mismatchMsg = validateInviteCodeForRole(
+      selectedRole === "checker" ? "checker" : "member",
+      trimmedCode,
+      locale
+    );
+    if (mismatchMsg) {
+      setInviteError(mismatchMsg);
+      return;
+    }
+
     setIsJoiningInvite(true);
     try {
       const res = await apiClient.joinWithInvite({
@@ -325,6 +338,7 @@ export default function DemoLoginPage() {
         member_name: trimmedName,
         phone: trimmedPhone,
         preferred_language: inviteLang,
+        expected_role: expectedInviteRole,
       });
       setLocale(res.preferred_language);
       joinWithInviteSession({
@@ -332,6 +346,7 @@ export default function DemoLoginPage() {
         memberName: res.member_name,
         groupId: res.group_id,
         groupName: res.group_name,
+        accessToken: res.accessToken,
       });
       router.push(res.role === "quality_checker" ? "/quality" : "/work-log");
     } catch (err) {
@@ -377,6 +392,7 @@ export default function DemoLoginPage() {
         leaderName: res.leader_name,
         groupId: res.group_id,
         groupName: res.group_name,
+        accessToken: res.accessToken,
       });
       router.push("/");
     } catch (err) {
@@ -496,9 +512,9 @@ export default function DemoLoginPage() {
           />
         </svg>
 
-        <div className="relative z-10 mx-auto grid w-full max-w-7xl flex-1 items-center gap-6 px-4 pt-3 pb-4 sm:px-6 lg:grid-cols-[1.15fr_0.85fr] lg:items-stretch lg:gap-8 lg:px-8 lg:pt-5 lg:pb-0">
+        <div className="relative z-10 mx-auto grid w-full max-w-7xl flex-1 items-start gap-6 px-4 pt-3 pb-4 sm:px-6 lg:grid-cols-[1.15fr_0.85fr] lg:gap-8 lg:px-8 lg:pt-5 lg:pb-0">
           {/* LEFT EDITORIAL COLUMN */}
-          <div className="flex flex-col justify-between lg:pt-2">
+          <div className="flex flex-col justify-between lg:sticky lg:top-6 lg:h-[calc(100vh-3rem)] lg:self-start lg:pt-2">
             <div className="relative z-20 max-w-[540px]">
               <motion.div {...fadeUp(0)} className="space-y-3">
                 <h1 className="font-serif text-[2.1rem] leading-[1.06] font-bold tracking-tight text-ink-plum sm:text-5xl lg:text-[3.3rem]">
@@ -852,44 +868,46 @@ export default function DemoLoginPage() {
                       </p>
                     </div>
 
-                    <div>
-                      <label
-                        htmlFor="create-shg-group-name"
-                        className="mb-1 block text-xs font-bold text-ink-plum"
-                      >
-                        {inviteCopy.createShgForm.groupNameLabel}
-                      </label>
-                      <input
-                        id="create-shg-group-name"
-                        type="text"
-                        value={shgGroupName}
-                        onChange={(e) => {
-                          setShgGroupName(e.target.value);
-                          if (createShgError) setCreateShgError(null);
-                        }}
-                        placeholder={inviteCopy.createShgForm.groupNamePlaceholder}
-                        className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
-                      />
-                    </div>
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <div>
+                        <label
+                          htmlFor="create-shg-group-name"
+                          className="mb-1 block text-xs font-bold text-ink-plum"
+                        >
+                          {inviteCopy.createShgForm.groupNameLabel}
+                        </label>
+                        <input
+                          id="create-shg-group-name"
+                          type="text"
+                          value={shgGroupName}
+                          onChange={(e) => {
+                            setShgGroupName(e.target.value);
+                            if (createShgError) setCreateShgError(null);
+                          }}
+                          placeholder={inviteCopy.createShgForm.groupNamePlaceholder}
+                          className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
+                        />
+                      </div>
 
-                    <div>
-                      <label
-                        htmlFor="create-shg-leader-name"
-                        className="mb-1 block text-xs font-bold text-ink-plum"
-                      >
-                        {inviteCopy.createShgForm.leaderNameLabel}
-                      </label>
-                      <input
-                        id="create-shg-leader-name"
-                        type="text"
-                        value={shgLeaderName}
-                        onChange={(e) => {
-                          setShgLeaderName(e.target.value);
-                          if (createShgError) setCreateShgError(null);
-                        }}
-                        placeholder={inviteCopy.createShgForm.leaderNamePlaceholder}
-                        className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
-                      />
+                      <div>
+                        <label
+                          htmlFor="create-shg-leader-name"
+                          className="mb-1 block text-xs font-bold text-ink-plum"
+                        >
+                          {inviteCopy.createShgForm.leaderNameLabel}
+                        </label>
+                        <input
+                          id="create-shg-leader-name"
+                          type="text"
+                          value={shgLeaderName}
+                          onChange={(e) => {
+                            setShgLeaderName(e.target.value);
+                            if (createShgError) setCreateShgError(null);
+                          }}
+                          placeholder={inviteCopy.createShgForm.leaderNamePlaceholder}
+                          className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
+                        />
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -977,27 +995,27 @@ export default function DemoLoginPage() {
                       </p>
                     </div>
 
-                    <div>
-                      <label
-                        htmlFor="invite-member-name"
-                        className="mb-1 block text-xs font-bold text-ink-plum"
-                      >
-                        {inviteCopy.inviteForm.nameLabel}
-                      </label>
-                      <input
-                        id="invite-member-name"
-                        type="text"
-                        value={inviteName}
-                        onChange={(e) => {
-                          setInviteName(e.target.value);
-                          if (inviteError) setInviteError(null);
-                        }}
-                        placeholder={inviteCopy.inviteForm.namePlaceholder}
-                        className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
-                      />
-                    </div>
-
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <div>
+                        <label
+                          htmlFor="invite-member-name"
+                          className="mb-1 block text-xs font-bold text-ink-plum"
+                        >
+                          {inviteCopy.inviteForm.nameLabel}
+                        </label>
+                        <input
+                          id="invite-member-name"
+                          type="text"
+                          value={inviteName}
+                          onChange={(e) => {
+                            setInviteName(e.target.value);
+                            if (inviteError) setInviteError(null);
+                          }}
+                          placeholder={inviteCopy.inviteForm.namePlaceholder}
+                          className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
+                        />
+                      </div>
+
                       <div>
                         <label
                           htmlFor="invite-member-phone"
@@ -1018,46 +1036,50 @@ export default function DemoLoginPage() {
                           className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
                         />
                       </div>
-
-                      <div>
-                        <label
-                          htmlFor="invite-member-lang"
-                          className="mb-1 block text-xs font-bold text-ink-plum"
-                        >
-                          {inviteCopy.inviteForm.langLabel}
-                        </label>
-                        <select
-                          id="invite-member-lang"
-                          value={inviteLang}
-                          onChange={(e) => setInviteLang(e.target.value as Locale)}
-                          className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum focus:border-accent-terracotta focus:outline-none"
-                        >
-                          <option value="mr">मराठी</option>
-                          <option value="hi">हिंदी</option>
-                          <option value="en">English</option>
-                        </select>
-                      </div>
                     </div>
 
-                    <div>
-                      <label
-                        htmlFor="invite-code-input"
-                        className="mb-1 block text-xs font-bold text-ink-plum"
-                      >
-                        {inviteCopy.inviteForm.codeLabel}
-                      </label>
-                      <input
-                        id="invite-code-input"
-                        type="text"
-                        value={inviteCode}
-                        onChange={(e) => {
-                          setInviteCode(e.target.value.toUpperCase());
-                          if (inviteError) setInviteError(null);
-                        }}
-                        placeholder={roleSampleInviteCode}
-                        className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 font-mono text-sm font-semibold tracking-wide text-ink-plum uppercase placeholder:font-sans placeholder:font-normal placeholder:normal-case placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
-                      />
-                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <div className="space-y-1.5">
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <div>
+                          <label
+                            htmlFor="invite-member-lang"
+                            className="mb-1 block text-xs font-bold text-ink-plum"
+                          >
+                            {inviteCopy.inviteForm.langLabel}
+                          </label>
+                          <select
+                            id="invite-member-lang"
+                            value={inviteLang}
+                            onChange={(e) => setInviteLang(e.target.value as Locale)}
+                            className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum focus:border-accent-terracotta focus:outline-none"
+                          >
+                            <option value="mr">मराठी</option>
+                            <option value="hi">हिंदी</option>
+                            <option value="en">English</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="invite-code-input"
+                            className="mb-1 block text-xs font-bold text-ink-plum"
+                          >
+                            {inviteCopy.inviteForm.codeLabel}
+                          </label>
+                          <input
+                            id="invite-code-input"
+                            type="text"
+                            value={inviteCode}
+                            onChange={(e) => {
+                              setInviteCode(e.target.value.toUpperCase());
+                              if (inviteError) setInviteError(null);
+                            }}
+                            placeholder={roleSampleInviteCode}
+                            className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 font-mono text-sm font-semibold tracking-wide text-ink-plum uppercase placeholder:font-sans placeholder:font-normal placeholder:normal-case placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-[11px] font-medium text-ink-body">
                           {inviteCopy.inviteForm.sampleHintLabel}
                         </span>

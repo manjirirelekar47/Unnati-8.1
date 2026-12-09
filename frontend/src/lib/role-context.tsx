@@ -37,11 +37,13 @@ interface RoleContextValue {
     memberName: string;
     groupId: string;
     groupName: string;
+    accessToken?: string;
   }) => DemoRole;
   startCreatedLeaderSession: (session: {
     leaderName: string;
     groupId: string;
     groupName: string;
+    accessToken?: string;
   }) => DemoRole;
   logout: () => void;
   isMockMode: boolean;
@@ -248,7 +250,11 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
       memberName: string;
       groupId: string;
       groupName: string;
+      accessToken?: string;
     }): DemoRole => {
+      if (session.accessToken) {
+        setAuthToken(session.accessToken);
+      }
       const normalized = toDemoRole(session.role);
       const trimmedName = session.memberName.trim();
       const targetGroupId = session.groupId.trim() || DEFAULT_GROUP_ID;
@@ -288,7 +294,11 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
       leaderName: string;
       groupId: string;
       groupName: string;
+      accessToken?: string;
     }): DemoRole => {
+      if (session.accessToken) {
+        setAuthToken(session.accessToken);
+      }
       const trimmedLeader = session.leaderName.trim();
       const targetGroupId = session.groupId.trim() || DEFAULT_GROUP_ID;
       const targetGroupName = session.groupName.trim();

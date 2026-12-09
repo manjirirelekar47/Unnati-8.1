@@ -298,21 +298,30 @@ export function getApiConfig(): ApiClientConfig {
   };
 }
 
+let memoryAuthToken: string | null = null;
+
 export function getAuthToken(): string | null {
-  if (typeof window === "undefined") return null;
+  if (typeof window === "undefined") return memoryAuthToken;
   try {
-    return window.localStorage.getItem(AUTH_TOKEN_KEY);
+    return (
+      window.sessionStorage.getItem(AUTH_TOKEN_KEY) ??
+      window.localStorage.getItem(AUTH_TOKEN_KEY) ??
+      memoryAuthToken
+    );
   } catch {
-    return null;
+    return memoryAuthToken;
   }
 }
 
 export function setAuthToken(token: string | null): void {
+  memoryAuthToken = token;
   if (typeof window === "undefined") return;
   try {
     if (token) {
+      window.sessionStorage.setItem(AUTH_TOKEN_KEY, token);
       window.localStorage.setItem(AUTH_TOKEN_KEY, token);
     } else {
+      window.sessionStorage.removeItem(AUTH_TOKEN_KEY);
       window.localStorage.removeItem(AUTH_TOKEN_KEY);
     }
   } catch {
@@ -1854,6 +1863,21 @@ export const apiClient = {
         );
       }
       const canonicalRole = match.role === "quality_checker" ? "checker" : "member";
+      if (input.expected_role) {
+        const expectedCanonical =
+          input.expected_role === "quality_checker" ||
+          input.expected_role === "checker"
+            ? "checker"
+            : "member";
+        if (expectedCanonical !== canonicalRole) {
+          throw new ApiError(
+            canonicalRole === "checker"
+              ? "This invite code is for a Quality Checker. Please switch your role to Quality Checker or enter a Member invite code."
+              : "This invite code is for an SHG Member. Please switch your role to Member or enter a Quality Checker invite code.",
+            400
+          );
+        }
+      }
       const memberId = createIdempotencyKey();
       const now = new Date().toISOString();
       const existing = readStoredMockList<GroupMemberSummary>(
@@ -1903,6 +1927,7 @@ export const apiClient = {
         member_name: cleanName,
         phone: tenDigit,
         preferred_language: input.preferred_language,
+        ...(input.expected_role ? { expected_role: input.expected_role } : {}),
       },
     });
     setAuthToken(res.accessToken);

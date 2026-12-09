@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import {
+  AlertCircle,
   Check,
   Copy,
   KeyRound,
@@ -33,6 +34,8 @@ export function GroupInviteRosterCard() {
 
   const [data, setData] = useState<GroupInvitesResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [shareToast, setShareToast] = useState<string | null>(null);
   const [isRotating, setIsRotating] = useState(false);
@@ -59,34 +62,14 @@ export function GroupInviteRosterCard() {
       .then((res) => {
         if (!active) return;
         setData(res);
+        setLoadError(null);
       })
-      .catch(() => {
+      .catch((err) => {
         if (!active) return;
-        setData((prev) =>
-          prev ?? {
-            groupId,
-            groupName: "Savitribai Mahila Bachat Gat",
-            inviteCodes: {
-              quality_checker: "UNNATI-QC-482",
-              member: "UNNATI-MEM-482",
-            },
-            codes: [
-              {
-                code: "UNNATI-QC-482",
-                groupId,
-                role: "quality_checker",
-                createdAt: "",
-              },
-              {
-                code: "UNNATI-MEM-482",
-                groupId,
-                role: "member",
-                createdAt: "",
-              },
-            ],
-            members: [],
-            keypadMembers: [],
-          }
+        setLoadError(
+          err instanceof Error && err.message
+            ? err.message
+            : copy.leaderCard.rosterLoadError
         );
       })
       .finally(() => {
@@ -95,7 +78,7 @@ export function GroupInviteRosterCard() {
     return () => {
       active = false;
     };
-  }, [groupId, locale, role]);
+  }, [copy.leaderCard.rosterLoadError, groupId, locale, reloadNonce, role]);
 
   if (role !== "leader") {
     return null;
@@ -337,6 +320,30 @@ export function GroupInviteRosterCard() {
               </button>
             </div>
           </div>
+
+          {loadError && (
+            <div
+              role="alert"
+              data-testid="roster-load-error"
+              className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5A9A6] bg-[#FDECEC] px-3.5 py-2 text-xs font-semibold text-[#8E1E1B]"
+            >
+              <span className="inline-flex items-center gap-2">
+                <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>{loadError}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoadError(null);
+                  setLoading(true);
+                  setReloadNonce((n) => n + 1);
+                }}
+                className="cursor-pointer rounded-full border border-[#8E1E1B]/30 bg-white px-3 py-1 text-[11px] font-semibold text-[#8E1E1B] hover:bg-[#FFF5F5]"
+              >
+                {copy.leaderCard.retryBtn}
+              </button>
+            </div>
+          )}
 
           {rotateFeedback && (
             <div

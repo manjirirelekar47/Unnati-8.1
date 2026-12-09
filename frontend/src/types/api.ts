@@ -373,6 +373,7 @@ export type JoinInviteRequest = {
   member_name: string;
   phone: string;
   preferred_language: "en" | "mr" | "hi";
+  expected_role?: "member" | "quality_checker" | "checker";
 };
 
 export type JoinInviteResponse = {
