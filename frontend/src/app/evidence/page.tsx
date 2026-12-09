@@ -43,7 +43,9 @@ import {
   compressImageOnCanvas,
   computeCompressionStats,
   createDemoCompressedPhoto,
+  DEFAULT_MAX_IMAGE_DIMENSION,
   EVIDENCE_COPY,
+  formatBandwidthSaved,
   resolveProofUploaderRole,
   type CompressedPhotoResult,
   type EvidenceProofCategory,
@@ -464,7 +466,7 @@ export default function EvidencePage() {
     setCompressing(true);
     try {
       const result = await compressImageOnCanvas(file, {
-        maxDimension: 1024,
+        maxDimension: DEFAULT_MAX_IMAGE_DIMENSION,
         quality: 0.72,
       });
       setCompressedPhoto(result);
@@ -664,7 +666,6 @@ export default function EvidencePage() {
           title={copy.rules[0].title}
           subtitle={copy.rules[0].subtitle}
           icon={<Camera className="size-7" />}
-          active
         />
         <EditorialCard
           title={copy.rules[1].title}
@@ -953,7 +954,9 @@ export default function EvidencePage() {
                     </div>
                     <div className="rounded-lg border border-[#BDD3B9] bg-[#E6EFE4] p-2">
                       <p className="text-[11px] text-[#244D32]">
-                        {copy.compressedSizeLabel}
+                        {compressedPhoto.keptOriginal
+                          ? copy.keptOriginalSizeLabel
+                          : copy.compressedSizeLabel}
                       </p>
                       <p className="mt-0.5 font-mono font-bold text-[#244D32]">
                         {compressedPhoto.compressedKb} KB
@@ -963,11 +966,24 @@ export default function EvidencePage() {
                       <p className="text-[11px] text-muted-foreground">
                         {copy.savingsLabel}
                       </p>
-                      <p className="mt-0.5 font-mono font-bold text-accent-terracotta">
-                        -{compressedPhoto.savingsPercent}%
+                      <p
+                        data-testid="compression-savings-value"
+                        className="mt-0.5 font-mono font-bold text-accent-terracotta"
+                      >
+                        {formatBandwidthSaved(compressedPhoto.savingsPercent)}
                       </p>
                     </div>
                   </div>
+                  {compressedPhoto.keptOriginal && (
+                    <p
+                      data-testid="kept-original-note"
+                      className="text-center text-xs font-medium text-[#244D32]"
+                    >
+                      {compressedPhoto.keptOriginalReason === "below_threshold"
+                        ? copy.keptOriginalThresholdNote
+                        : copy.keptOriginalNoReductionNote}
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -1099,8 +1115,8 @@ export default function EvidencePage() {
                         data-testid="compression-metric-badge"
                         className="border-border-warm bg-surface-ivory font-mono text-[11px] text-ink-plum"
                       >
-                        {item.photo.originalKb} KB → {item.photo.compressedKb} KB (-
-                        {item.photo.savingsPercent}%)
+                        {item.photo.originalKb} KB → {item.photo.compressedKb} KB (
+                        {formatBandwidthSaved(item.photo.savingsPercent)})
                       </Badge>
                     </div>
                   </div>
