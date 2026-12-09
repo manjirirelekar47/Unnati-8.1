@@ -369,7 +369,7 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
       `Effective daily wage: ₹${daily}/day (₹${hourly}/hr) vs floor ₹${floor}/day.${
         shortfall ? ` Shortfall: ₹${shortfall} total.` : ""
       }`,
-    shareQuoteBtn: "Share Quote (WhatsApp / PDF)",
+    shareQuoteBtn: "Share Quote",
     slipUnitsSuffix: "units",
     slipLineMaterials: "Raw Materials",
     slipLineLabour: "Fair Labour",
@@ -461,7 +461,7 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
       `प्रत्यक्ष दैनिक मजुरी: ₹${daily}/दिवस (₹${hourly}/तास) विरुद्ध किमान दर ₹${floor}/दिवस.${
         shortfall ? ` एकूण कमतरता: ₹${shortfall}.` : ""
       }`,
-    shareQuoteBtn: "दर पत्रक शेअर करा (WhatsApp / PDF)",
+    shareQuoteBtn: "दर पत्रक शेअर करा",
     slipUnitsSuffix: "नग",
     slipLineMaterials: "कच्चा माल",
     slipLineLabour: "योग्य मजुरी",
@@ -552,7 +552,7 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
       `प्रभावी दैनिक मजदूरी: ₹${daily}/दिन (₹${hourly}/घंटा) बनाम न्यूनतम ₹${floor}/दिन।${
         shortfall ? ` कुल कमी: ₹${shortfall}।` : ""
       }`,
-    shareQuoteBtn: "कोटेशन साझा करें (WhatsApp / PDF)",
+    shareQuoteBtn: "कोटेशन साझा करें",
     slipUnitsSuffix: "इकाई",
     slipLineMaterials: "कच्चा माल",
     slipLineLabour: "उचित मजदूरी",

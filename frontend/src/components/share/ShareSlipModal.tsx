@@ -530,11 +530,7 @@ function ShareSlipDialogContent({
           >
             <MessageSquare className="size-4 shrink-0 text-accent-terracotta" />
             <span className="truncate">
-              {smsCopied
-                ? copy.smsCopiedNotice
-                : slip.kind === "quote"
-                ? copy.smsKeypad
-                : copy.sms}
+              {smsCopied ? copy.smsCopiedNotice : copy.sms}
             </span>
           </Button>
 

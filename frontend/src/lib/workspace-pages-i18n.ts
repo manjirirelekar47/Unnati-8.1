@@ -1135,7 +1135,7 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
     ratePerUnitLabel: "Rate / unit",
     reworkLabel: "Rework",
     whyHeading: "Why you got this amount",
-    shareSlipBtn: "Share Slip / PDF",
+    shareSlipBtn: "Share Slip",
     stopSpeechBtn: "Stop",
     readAloudBtn: "Read Aloud",
     disputes: {
@@ -1219,7 +1219,7 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
     ratePerUnitLabel: "दर / नग",
     reworkLabel: "दुरुस्ती",
     whyHeading: "हा मोबदला का मिळाला",
-    shareSlipBtn: "पावती / PDF पाठवा",
+    shareSlipBtn: "पावती पाठवा",
     stopSpeechBtn: "थांबवा",
     readAloudBtn: "ऐका",
     disputes: {
@@ -1303,7 +1303,7 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
     ratePerUnitLabel: "दर / इकाई",
     reworkLabel: "सुधार",
     whyHeading: "आपको यह राशि क्यों मिली",
-    shareSlipBtn: "स्लिप / PDF साझा करें",
+    shareSlipBtn: "स्लिप साझा करें",
     stopSpeechBtn: "रोकें",
     readAloudBtn: "सुनें",
     disputes: {
@@ -1374,7 +1374,6 @@ export interface ShareSlipModalCopy {
   copySummary: string;
   whatsapp: string;
   sms: string;
-  smsKeypad: string;
   smsCopiedNotice: string;
   printPdf: string;
 }
@@ -1442,10 +1441,10 @@ export const SMS_SHARE_COPY: Record<Locale, SmsShareCopy> = {
 
 export const SHARE_SLIP_MODAL_COPY: Record<Locale, ShareSlipModalCopy> = {
   en: {
-    quoteHeading: "Share Buyer Quote (WhatsApp / PDF)",
-    payoutHeading: "Share Member Payout Slip (WhatsApp / PDF)",
+    quoteHeading: "Share Buyer Quote",
+    payoutHeading: "Share Member Payout Slip",
     subtitle:
-      "Add an optional UPI ID or payment reference, then share on WhatsApp or save as PDF.",
+      "Add an optional UPI ID or payment reference, then share or save below.",
     closeAria: "Close slip preview",
     upiLabel: "UPI ID for QR (optional)",
     upiPlaceholder: "e.g. unnati.shg@upi",
@@ -1484,15 +1483,14 @@ export const SHARE_SLIP_MODAL_COPY: Record<Locale, ShareSlipModalCopy> = {
     copySummary: "Copy Summary",
     whatsapp: "WhatsApp",
     sms: "SMS",
-    smsKeypad: "SMS (Keypad Phone)",
     smsCopiedNotice: "SMS ready & copied",
     printPdf: "Save PDF",
   },
   mr: {
-    quoteHeading: "दरपत्रक पाठवा (WhatsApp / PDF)",
-    payoutHeading: "सदस्य मोबदला पावती पाठवा (WhatsApp / PDF)",
+    quoteHeading: "दरपत्रक पाठवा",
+    payoutHeading: "सदस्य मोबदला पावती पाठवा",
     subtitle:
-      "ऐच्छिक UPI आयडी किंवा पेमेंट संदर्भ जोडा, नंतर WhatsApp वर पाठवा किंवा PDF जतन करा.",
+      "ऐच्छिक UPI आयडी किंवा पेमेंट संदर्भ जोडा, नंतर खालील पर्यायातून पाठवा किंवा जतन करा.",
     closeAria: "पावती बंद करा",
     upiLabel: "QR साठी UPI आयडी (ऐच्छिक)",
     upiPlaceholder: "उदा. unnati.shg@upi",
@@ -1531,15 +1529,14 @@ export const SHARE_SLIP_MODAL_COPY: Record<Locale, ShareSlipModalCopy> = {
     copySummary: "सारांश कॉपी करा",
     whatsapp: "WhatsApp",
     sms: "SMS",
-    smsKeypad: "SMS (साधा फोन)",
     smsCopiedNotice: "SMS तयार आणि कॉपी केला",
     printPdf: "PDF जतन करा",
   },
   hi: {
-    quoteHeading: "खरीदार कोटेशन साझा करें (WhatsApp / PDF)",
-    payoutHeading: "सदस्य भुगतान स्लिप साझा करें (WhatsApp / PDF)",
+    quoteHeading: "खरीदार कोटेशन साझा करें",
+    payoutHeading: "सदस्य भुगतान स्लिप साझा करें",
     subtitle:
-      "वैकल्पिक UPI आईडी या भुगतान संदर्भ जोड़ें, फिर WhatsApp पर भेजें या PDF सहेजें।",
+      "वैकल्पिक UPI आईडी या भुगतान संदर्भ जोड़ें, फिर नीचे से साझा करें या सहेजें।",
     closeAria: "स्लिप पूर्वावलोकन बंद करें",
     upiLabel: "QR के लिए UPI आईडी (वैकल्पिक)",
     upiPlaceholder: "उदा. unnati.shg@upi",
@@ -1578,7 +1575,6 @@ export const SHARE_SLIP_MODAL_COPY: Record<Locale, ShareSlipModalCopy> = {
     copySummary: "सारांश कॉपी करें",
     whatsapp: "WhatsApp",
     sms: "SMS",
-    smsKeypad: "SMS (कीपैड फोन)",
     smsCopiedNotice: "SMS तैयार और कॉपी किया गया",
     printPdf: "PDF सहेजें",
   },
