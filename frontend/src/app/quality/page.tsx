@@ -688,7 +688,6 @@ export default function QualityPage() {
           title={copy.rules[0].title}
           subtitle={copy.rules[0].subtitle}
           icon={<ClipboardCheck className="size-7" />}
-          active
         />
         <EditorialCard
           title={copy.rules[1].title}
