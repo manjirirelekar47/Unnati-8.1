@@ -6,8 +6,10 @@ import {
   DEFAULT_ELIGIBLE_MEMBERS,
   evaluateQuorumLocally,
   parseApprovalSmsLocally,
+  pickDefaultOpenProposalId,
   resolveActiveMemberIdentity,
 } from "../approvals-quorum";
+import { MOCK_PROPOSALS } from "../mock-data";
 import type { Proposal } from "../../types/api";
 
 describe("Approvals Quorum & Single-Member Voting Helpers", () => {
@@ -109,6 +111,9 @@ describe("Approvals Quorum & Single-Member Voting Helpers", () => {
       expect(sentence.length).toBeGreaterThan(20);
       expect(sentence).not.toContain("YES 1");
       expect(sentence).not.toContain("NO 2");
+      expect(sentence).not.toContain("Hand-Printed Cotton Tote Sets");
+      expect(APPROVALS_COPY[locale].votingClosedExpiredNotice.length).toBeGreaterThan(5);
+      expect(APPROVALS_COPY[locale].votingClosedApprovedNotice.length).toBeGreaterThan(5);
       expect(APPROVALS_COPY[locale].votingAsLabel.length).toBeGreaterThan(0);
       expect(APPROVALS_COPY[locale].approveButton).not.toContain("YES 1");
       expect(APPROVALS_COPY[locale].rejectButton).not.toContain("NO 2");
@@ -128,5 +133,13 @@ describe("Approvals Quorum & Single-Member Voting Helpers", () => {
     expect(APPROVALS_COPY.mr.rejectButton).toBe("नकार द्या");
     expect(APPROVALS_COPY.hi.approveButton).toBe("मंजूर करें");
     expect(APPROVALS_COPY.hi.rejectButton).toBe("अस्वीकार करें");
+  });
+
+  it("defaults to an open pending-quorum proposal instead of an expired or approved one", () => {
+    const picked = pickDefaultOpenProposalId(
+      MOCK_PROPOSALS,
+      new Date("2026-12-09T12:00:00Z")
+    );
+    expect(picked).toBe("30000000-0000-4000-8000-000000000302");
   });
 });

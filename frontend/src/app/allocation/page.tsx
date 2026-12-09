@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -39,6 +39,10 @@ import { useI18n } from "@/lib/i18n";
 import { enqueueOfflineItem } from "@/lib/offline-queue";
 import { useRole } from "@/lib/role-context";
 import {
+  analyzeMultiOrderCapacity,
+  resolveSkillForOrder,
+} from "@/lib/material-capacity";
+import {
   buildTaskAssignmentSmsText,
   resolveMemberPhone,
   triggerSmsShare,
@@ -72,6 +76,17 @@ interface BackendMemberItem {
 
 const AVAILABLE_SKILLS = ["stitching", "cutting", "overlock", "finishing", "packaging", "embroidery"];
 
+function findPreferredAllocationOrder(orderList: Order[]): Order | undefined {
+  return (
+    orderList.find(
+      (o) =>
+        o.code === "ORD-2026-101" ||
+        o.id === "10000000-0000-4000-8000-000000000101" ||
+        /cotton tote/i.test(o.title)
+    ) ?? orderList[0]
+  );
+}
+
 export default function AllocationPage() {
   const { locale } = useI18n();
   const { role } = useRole();
@@ -93,6 +108,7 @@ export default function AllocationPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState<number>(0);
   const [approving, setApproving] = useState<boolean>(false);
+  const initializedOrderRef = useRef<boolean>(false);
 
   useEffect(() => {
     let active = true;
@@ -102,10 +118,16 @@ export default function AllocationPage() {
         if (!active) return;
         setLoadError(null);
         setOrders(fetchedOrders);
-        if (fetchedOrders.length > 0) {
-          setSelectedOrderId((prev) =>
-            prev && fetchedOrders.some((o) => o.id === prev) ? prev : fetchedOrders[0].id
-          );
+        if (fetchedOrders.length > 0 && !initializedOrderRef.current) {
+          const chosen = findPreferredAllocationOrder(fetchedOrders);
+          if (chosen) {
+            initializedOrderRef.current = true;
+            setSelectedOrderId(chosen.id);
+            setRequiredSkill(resolveSkillForOrder(chosen));
+            const qty = chosen.items.reduce((s, it) => s + it.quantity, 0);
+            if (qty > 0) setQuantityRequired(qty);
+            if (chosen.dueDate) setDueDate(chosen.dueDate.slice(0, 10));
+          }
         }
       })
       .catch((err) => {
@@ -161,20 +183,37 @@ export default function AllocationPage() {
     return Array.from(set);
   }, [members]);
 
+  const syncedMembers = useMemo(() => {
+    const concurrentSummary = analyzeMultiOrderCapacity({
+      members,
+      draftAssignments: [],
+      targetDueDate: dueDate,
+      requiredSkill,
+      excludeOrderId: selectedOrderId || undefined,
+    });
+    const concurrentByMember = new Map(
+      concurrentSummary.memberRows.map((row) => [row.memberId, row.concurrentUnits])
+    );
+    return members.map((member) => ({
+      ...member,
+      currentAssignedLoad: concurrentByMember.get(member.memberId) ?? 0,
+    }));
+  }, [dueDate, members, requiredSkill, selectedOrderId]);
+
   const recommendation = useMemo(
     () =>
       computeAllocationRecommendation(
         requiredSkill,
         quantityRequired,
-        members,
+        syncedMembers,
         fairnessVsSpeed
       ),
-    [fairnessVsSpeed, members, quantityRequired, requiredSkill]
+    [fairnessVsSpeed, quantityRequired, requiredSkill, syncedMembers]
   );
 
   const memberMap = useMemo(
-    () => Object.fromEntries(members.map((m) => [m.memberId, m])),
-    [members]
+    () => Object.fromEntries(syncedMembers.map((m) => [m.memberId, m])),
+    [syncedMembers]
   );
 
   const effectiveCards = useMemo(() => {
@@ -372,6 +411,8 @@ export default function AllocationPage() {
                   setSelectedOrderId(nextId);
                   const ord = orders.find((o) => o.id === nextId);
                   if (ord) {
+                    setRequiredSkill(resolveSkillForOrder(ord));
+                    setManualOverrides({});
                     const qty = ord.items.reduce((s, it) => s + it.quantity, 0);
                     if (qty > 0) setQuantityRequired(qty);
                     if (ord.dueDate) setDueDate(ord.dueDate.slice(0, 10));
@@ -725,13 +766,14 @@ export default function AllocationPage() {
       </div>
 
       <MaterialAndCapacitySection
-        members={members}
+        members={syncedMembers}
         draftAssignments={effectiveCards.map((c) => ({
           memberId: c.memberId,
           assignedQty: c.finalQty,
         }))}
         dueDate={dueDate}
         requiredSkill={requiredSkill}
+        activeOrderId={selectedOrderId || undefined}
       />
     </div>
   );

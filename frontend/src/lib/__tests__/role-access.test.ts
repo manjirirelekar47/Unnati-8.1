@@ -8,6 +8,7 @@ import {
   getRoleNavigation,
   getRolesForPath,
   getRouteGuardCopy,
+  getSwitchAccountCopy,
   normalizeRoleKey,
   toDemoRole,
 } from "../role-access";
@@ -111,6 +112,12 @@ describe("Role-Based Access & Navigation", () => {
       expect(loginCopy.roleCards.checker.cta.length).toBeGreaterThan(0);
       expect(guardCopy.workspaceCta.length).toBeGreaterThan(0);
       expect(guardCopy.switchRoleCta.length).toBeGreaterThan(0);
+
+      const signedOutCopy = getSwitchAccountCopy(locale, false);
+      const signedInCopy = getSwitchAccountCopy(locale, true);
+      expect(signedOutCopy.shortLabel).toBe(locale === "en" ? "Login" : "लॉगिन");
+      expect(signedInCopy.shortLabel).toBe(locale === "en" ? "Logout" : "लॉगआउट");
+      expect(signedInCopy.menuLabel.length).toBeGreaterThan(0);
     }
   });
 

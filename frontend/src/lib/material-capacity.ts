@@ -1,5 +1,5 @@
 import type { ShgMemberProfile } from "./engines";
-import type { MaterialStockInput, MaterialStockItem } from "../types/api";
+import type { MaterialStockInput, MaterialStockItem, Order } from "../types/api";
 
 export interface ConcurrentOrderCommitment {
   orderId: string;
@@ -48,7 +48,7 @@ export const SEEDED_CONCURRENT_COMMITMENTS: ConcurrentOrderCommitment[] = [
     dueDate: "2026-12-16",
     skill: "stitching",
     memberAllocations: [
-      { memberId: "m-01", units: 10 },
+      { memberId: "m-01", units: 6 },
       { memberId: "m-03", units: 8 },
       { memberId: "m-05", units: 9 },
       { memberId: "m-06", units: 6 },
@@ -62,9 +62,10 @@ export const SEEDED_CONCURRENT_COMMITMENTS: ConcurrentOrderCommitment[] = [
     dueDate: "2026-12-12",
     skill: "packaging",
     memberAllocations: [
-      { memberId: "m-02", units: 6 },
-      { memberId: "m-04", units: 6 },
-      { memberId: "m-07", units: 8 },
+      { memberId: "m-01", units: 4 },
+      { memberId: "m-02", units: 4 },
+      { memberId: "m-04", units: 4 },
+      { memberId: "m-07", units: 5 },
       { memberId: "m-09", units: 8 },
     ],
   },
@@ -76,8 +77,8 @@ export const SEEDED_CONCURRENT_COMMITMENTS: ConcurrentOrderCommitment[] = [
     dueDate: "2026-12-18",
     skill: "finishing",
     memberAllocations: [
-      { memberId: "m-03", units: 7 },
-      { memberId: "m-08", units: 6 },
+      { memberId: "m-03", units: 5 },
+      { memberId: "m-08", units: 4 },
       { memberId: "m-10", units: 6 },
     ],
   },
@@ -291,17 +292,34 @@ function datesOverlapWindow(
   return startMs <= targetMs && dueMs >= targetStartMs;
 }
 
+export function resolveSkillForOrder(
+  order?: Pick<Order, "code" | "title" | "categoryLabel">
+): string {
+  if (!order) return "stitching";
+  if (order.code === "ORD-2026-101") return "stitching";
+  if (order.code === "ORD-2026-102") return "packaging";
+  if (order.code === "ORD-2026-103") return "finishing";
+
+  const text = `${order.title} ${order.categoryLabel}`.toLowerCase();
+  if (/pickle|spice|food|jar|snack/.test(text)) return "packaging";
+  if (/terracotta|planter|craft|pottery|clay/.test(text)) return "finishing";
+  return "stitching";
+}
+
 export function analyzeMultiOrderCapacity(params: {
   members: ShgMemberProfile[];
   draftAssignments: Array<{ memberId: string; assignedQty: number }>;
   targetDueDate: string;
   requiredSkill?: string;
+  excludeOrderId?: string;
   commitments?: ConcurrentOrderCommitment[];
   locale?: "en" | "mr" | "hi";
 }): MultiOrderCapacitySummary {
   const commitments = params.commitments ?? SEEDED_CONCURRENT_COMMITMENTS;
-  const overlapping = commitments.filter((c) =>
-    datesOverlapWindow(c.startDate, c.dueDate, params.targetDueDate)
+  const overlapping = commitments.filter(
+    (c) =>
+      c.orderId !== params.excludeOrderId &&
+      datesOverlapWindow(c.startDate, c.dueDate, params.targetDueDate)
   );
   const draftMap = new Map<string, number>();
   for (const d of params.draftAssignments) {

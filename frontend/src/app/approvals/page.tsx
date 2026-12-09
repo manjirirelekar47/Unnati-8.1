@@ -43,13 +43,14 @@ import {
   DEFAULT_ELIGIBLE_MEMBERS,
   evaluateQuorumLocally,
   parseApprovalSmsLocally,
+  pickDefaultOpenProposalId,
   resolveActiveMemberIdentity,
   type ApprovalDecision,
 } from "@/lib/approvals-quorum";
 import { formatInrAmount, formatShortDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import {
-  localizeOrderTitle,
+  localizeProposalContent,
   SMS_SHARE_COPY,
 } from "@/lib/workspace-pages-i18n";
 import { buildQuorumReminderSmsText, triggerSmsShare } from "@/lib/sms-share";
@@ -132,8 +133,8 @@ export default function ApprovalsPage() {
   const [eligibleMembersCount, setEligibleMembersCount] = useState<number>(
     DEFAULT_ELIGIBLE_MEMBERS
   );
-  const [selectedProposalId, setSelectedProposalId] = useState<string>(
-    MOCK_PROPOSALS[0].id
+  const [selectedProposalId, setSelectedProposalId] = useState<string>(() =>
+    pickDefaultOpenProposalId(MOCK_PROPOSALS)
   );
   const [voteStates, setVoteStates] = useState<Record<string, ProposalVoteState>>(() =>
     buildInitialVoteMap(MOCK_PROPOSALS, DEFAULT_ELIGIBLE_MEMBERS)
@@ -196,7 +197,9 @@ export default function ApprovalsPage() {
         if (fetched.length > 0) {
           setProposals(fetched);
           setSelectedProposalId((prev) =>
-            fetched.some((p) => p.id === prev) ? prev : fetched[0].id
+            fetched.some((p) => p.id === prev)
+              ? prev
+              : pickDefaultOpenProposalId(fetched)
           );
           setVoteStates((prev) => {
             const base = buildInitialVoteMap(fetched, resolvedEligible);
@@ -232,7 +235,9 @@ export default function ApprovalsPage() {
       if (fetched.length > 0) {
         setProposals(fetched);
         setSelectedProposalId((prev) =>
-          fetched.some((p) => p.id === prev) ? prev : fetched[0].id
+          fetched.some((p) => p.id === prev)
+            ? prev
+            : pickDefaultOpenProposalId(fetched)
         );
           setVoteStates((prev) => {
             const base = buildInitialVoteMap(fetched, eligibleMembersCount);
@@ -263,10 +268,10 @@ export default function ApprovalsPage() {
     [demoAccountName, demoAccounts, role]
   );
 
-  const selectedProposal = useMemo(
-    () => proposals.find((p) => p.id === selectedProposalId) ?? proposals[0],
-    [proposals, selectedProposalId]
-  );
+  const selectedProposal = useMemo(() => {
+    const raw = proposals.find((p) => p.id === selectedProposalId) ?? proposals[0];
+    return raw ? localizeProposalContent(raw, locale) : undefined;
+  }, [locale, proposals, selectedProposalId]);
 
   const selectedVoteState: ProposalVoteState = useMemo(() => {
     if (!selectedProposal) {
@@ -323,6 +328,16 @@ export default function ApprovalsPage() {
     [selectedProposal?.expiresAt, selectedProposal?.status, selectedVoteState]
   );
 
+  const isVotingClosed =
+    quorum.isExpired || quorum.isApproved || quorum.status === "rejected";
+  const votingClosedNotice = quorum.isExpired
+    ? copy.votingClosedExpiredNotice
+    : quorum.isApproved
+    ? copy.votingClosedApprovedNotice
+    : quorum.status === "rejected"
+    ? copy.votingClosedRejectedNotice
+    : null;
+
   const listenSentence = useMemo(() => {
     if (!selectedProposal) return "";
     return buildApprovalListenSentence(selectedProposal, quorum, locale);
@@ -370,6 +385,17 @@ export default function ApprovalsPage() {
 
     if (quorum.isExpired) {
       setFeedback({ kind: "error", text: copy.expiredBlockNotice });
+      return;
+    }
+
+    if (quorum.isApproved || quorum.status === "rejected") {
+      setFeedback({
+        kind: "error",
+        text:
+          quorum.isApproved
+            ? copy.votingClosedApprovedNotice
+            : copy.votingClosedRejectedNotice,
+      });
       return;
     }
 
@@ -650,6 +676,7 @@ export default function ApprovalsPage() {
               forceExpired: state.forceExpired,
               initialStatus: proposal.status,
             });
+            const displayProposal = localizeProposalContent(proposal, locale);
             const isSelected = selectedProposal?.id === proposal.id;
             return (
               <button
@@ -684,10 +711,10 @@ export default function ApprovalsPage() {
                 </div>
 
                 <p className="mt-2.5 text-base font-bold text-ink-plum">
-                  {proposal.title}
+                  {displayProposal.title}
                 </p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  {localizeOrderTitle(proposal.orderName, locale)} •{" "}
+                  {displayProposal.orderName} •{" "}
                   {locale === "mr"
                     ? `मुदत ${formatShortDate(proposal.expiresAt, locale)}`
                     : locale === "hi"
@@ -872,7 +899,7 @@ export default function ApprovalsPage() {
                   {ttsNotice && (
                     <p className="text-xs text-muted-foreground">{ttsNotice}</p>
                   )}
-                  {selectedProposal.status === "pending" && !quorum.isExpired && (
+                  {quorum.status === "pending" && (
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
                       <Button
                         type="button"
@@ -933,16 +960,27 @@ export default function ApprovalsPage() {
                 </CardHeader>
 
                 <CardContent className="space-y-4">
+                  {votingClosedNotice && (
+                    <div
+                      role="status"
+                      data-testid="voting-closed-notice"
+                      className="flex items-center gap-2 rounded-xl border border-border-warm bg-canvas-peach/70 px-3.5 py-2.5 text-xs font-semibold text-ink-plum"
+                    >
+                      <Clock className="size-4 shrink-0 text-accent-terracotta" />
+                      <span>{votingClosedNotice}</span>
+                    </div>
+                  )}
+
                   {/* Clear Primary Approve / Reject Buttons */}
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <Button
                       type="button"
                       disabled={
-                        submittingVote || hasCurrentMemberVoted || quorum.isExpired
+                        submittingVote || hasCurrentMemberVoted || isVotingClosed
                       }
                       onClick={() => void handleCastOwnVote("YES")}
                       data-testid="decision-approve-btn"
-                      className="h-12 rounded-xl bg-[#244D32] text-sm font-bold text-white hover:bg-[#1a3824] disabled:opacity-55"
+                      className="h-12 rounded-xl bg-[#244D32] text-sm font-bold text-white hover:bg-[#1a3824] disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <CheckCircle2 className="size-4" />
                       <span>{copy.approveButton}</span>
@@ -951,11 +989,11 @@ export default function ApprovalsPage() {
                     <Button
                       type="button"
                       disabled={
-                        submittingVote || hasCurrentMemberVoted || quorum.isExpired
+                        submittingVote || hasCurrentMemberVoted || isVotingClosed
                       }
                       onClick={() => void handleCastOwnVote("NO")}
                       data-testid="decision-reject-btn"
-                      className="h-12 rounded-xl bg-destructive text-sm font-bold text-white hover:bg-destructive/90 disabled:opacity-55"
+                      className="h-12 rounded-xl bg-destructive text-sm font-bold text-white hover:bg-destructive/90 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <XCircle className="size-4" />
                       <span>{copy.rejectButton}</span>
@@ -1020,7 +1058,7 @@ export default function ApprovalsPage() {
                               disabled={
                                 submittingVote ||
                                 hasCurrentMemberVoted ||
-                                quorum.isExpired
+                                isVotingClosed
                               }
                               className="h-10 flex-1 rounded-xl border border-border-warm bg-surface-ivory px-3 text-sm font-medium text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none focus:ring-2 focus:ring-ink-plum/20"
                             />
@@ -1030,7 +1068,7 @@ export default function ApprovalsPage() {
                               disabled={
                                 submittingVote ||
                                 hasCurrentMemberVoted ||
-                                quorum.isExpired
+                                isVotingClosed
                               }
                               data-testid="send-sms-btn"
                               className="h-10 rounded-full border-border-warm bg-surface-ivory px-4 text-xs font-semibold text-ink-plum hover:bg-canvas-peach"

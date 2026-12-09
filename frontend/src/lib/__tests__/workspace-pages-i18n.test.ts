@@ -137,7 +137,7 @@ describe("Multilingual completeness across Orders, Proposals, Payouts & Agents",
       "Group profit: ₹3,150.00 after fair wages & costs"
     );
     expect(cleaned.warnings[0]).toBe(
-      "₹1,250.00 below target — still covers cost, but lowers group profit."
+      "Buyer offer is ₹1,250.00 below target — still covers cost, but lowers group profit."
     );
 
     const pills = extractCostBreakdownPills(MOCK_PROPOSALS[0].summary);

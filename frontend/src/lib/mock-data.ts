@@ -228,7 +228,7 @@ export const MOCK_PROPOSALS: Proposal[] = [
     quantity: 100,
     unitLabel: "sets",
     warnings: [
-      "₹1,400.00 below target — still covers cost, but lowers group profit.",
+      "Buyer offer is ₹1,400.00 below target — still covers cost, but lowers group profit.",
     ],
     status: "pending",
     approvalsReceived: 2,
@@ -252,7 +252,7 @@ export const MOCK_PROPOSALS: Proposal[] = [
     quantity: 90,
     unitLabel: "pieces",
     warnings: [
-      "₹1,250.00 below target — still covers cost, but lowers group profit.",
+      "Buyer offer is ₹1,250.00 below target — still covers cost, but lowers group profit.",
     ],
     status: "pending",
     approvalsReceived: 1,

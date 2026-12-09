@@ -340,9 +340,9 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
     pieceRateInput: "Piece Rate / Unit (₹)",
     totalHoursInput: "Total Hours",
     hourlyRateInput: "Hourly Rate (₹)",
-    skillUnskilled: "Unskilled (Floor ₹420/day)",
-    skillSemiSkilled: "Semi-Skilled (Floor ₹480/day)",
-    skillSkilled: "Skilled (Floor ₹540/day)",
+    skillUnskilled: "Unskilled (₹420/day)",
+    skillSemiSkilled: "Semi-Skilled (₹480/day)",
+    skillSkilled: "Skilled (₹540/day)",
     pricingSubtitle:
       "Markup adds % on cost; Margin ensures % of final selling price is profit.",
     targetPctLabel: (isMarkup) =>
@@ -432,9 +432,9 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
     pieceRateInput: "प्रति नग मजुरी (₹)",
     totalHoursInput: "एकूण तास",
     hourlyRateInput: "तासाचा दर (₹)",
-    skillUnskilled: "अकुशल (किमान ₹४२०/दिवस)",
-    skillSemiSkilled: "अर्ध-कुशल (किमान ₹४८०/दिवस)",
-    skillSkilled: "कुशल (किमान ₹५४०/दिवस)",
+    skillUnskilled: "अकुशल (₹४२०/दिवस)",
+    skillSemiSkilled: "अर्ध-कुशल (₹४८०/दिवस)",
+    skillSkilled: "कुशल (₹५४०/दिवस)",
     pricingSubtitle:
       "मार्कअप म्हणजे खर्चावर नफा %; मार्जिन म्हणजे विक्री किमतीतील नफ्याचा वाटा %.",
     targetPctLabel: (isMarkup) =>
@@ -523,9 +523,9 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
     pieceRateInput: "प्रति इकाई दर (₹)",
     totalHoursInput: "कुल घंटे",
     hourlyRateInput: "प्रति घंटा दर (₹)",
-    skillUnskilled: "अकुशल (न्यूनतम ₹420/दिन)",
-    skillSemiSkilled: "अर्ध-कुशल (न्यूनतम ₹480/दिन)",
-    skillSkilled: "कुशल (न्यूनतम ₹540/दिन)",
+    skillUnskilled: "अकुशल (₹420/दिन)",
+    skillSemiSkilled: "अर्ध-कुशल (₹480/दिन)",
+    skillSkilled: "कुशल (₹540/दिन)",
     pricingSubtitle:
       "मार्कअप लागत पर % जोड़ता है; मार्जिन बिक्री मूल्य में लाभ का % तय करता है।",
     targetPctLabel: (isMarkup) =>

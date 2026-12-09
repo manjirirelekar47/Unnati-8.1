@@ -286,7 +286,7 @@ const MOCK_PROPOSAL_TRANSLATIONS: Record<
       plainExplanation:
         "Group profit: ₹3,400.00 after fair wages & costs (₹204.00/set at 20% markup).",
       warnings: [
-        "₹1,400.00 below target — still covers cost, but lowers group profit.",
+        "Buyer offer is ₹1,400.00 below target — still covers cost, but lowers group profit.",
       ],
     },
     mr: {
@@ -296,7 +296,7 @@ const MOCK_PROPOSAL_TRANSLATIONS: Record<
       plainExplanation:
         "रास्त मजुरी व खर्चानंतर गटाचा नफा: ₹3,400.00 (₹204.00/सेट).",
       warnings: [
-        "लक्ष्य दरापेक्षा ₹1,400.00 कमी — खर्च भागतो, पण गटाचा नफा कमी होतो.",
+        "खरेदीदाराची ऑफर लक्ष्य दरापेक्षा ₹1,400.00 कमी आहे — खर्च भागतो, पण गटाचा नफा कमी होतो.",
       ],
     },
     hi: {
@@ -306,7 +306,7 @@ const MOCK_PROPOSAL_TRANSLATIONS: Record<
       plainExplanation:
         "उचित मजदूरी और लागत के बाद समूह लाभ: ₹3,400.00 (₹204.00/सेट)।",
       warnings: [
-        "लक्ष्य कीमत से ₹1,400.00 कम — लागत निकल आती है, पर समूह लाभ घटता है।",
+        "खरीदार का ऑफर लक्ष्य कीमत से ₹1,400.00 कम है — लागत निकल आती है, पर समूह लाभ घटता है।",
       ],
     },
   },
@@ -317,7 +317,7 @@ const MOCK_PROPOSAL_TRANSLATIONS: Record<
         "90 pieces: Clay & natural pigments, Kiln fuel, Packaging, Fair wages (6 members).",
       plainExplanation: "Group profit: ₹3,150.00 after fair wages & costs",
       warnings: [
-        "₹1,250.00 below target — still covers cost, but lowers group profit.",
+        "Buyer offer is ₹1,250.00 below target — still covers cost, but lowers group profit.",
       ],
     },
     mr: {
@@ -326,7 +326,7 @@ const MOCK_PROPOSAL_TRANSLATIONS: Record<
         "९० नग: माती व नैसर्गिक रंग, भट्टीचे इंधन, पॅकिंग, रास्त मजुरी (६ सदस्य).",
       plainExplanation: "रास्त मजुरी व खर्चानंतर गटाचा नफा: ₹3,150.00",
       warnings: [
-        "लक्ष्य दरापेक्षा ₹1,250.00 कमी — खर्च भागतो, पण गटाचा नफा कमी होतो.",
+        "खरेदीदाराची ऑफर लक्ष्य दरापेक्षा ₹1,250.00 कमी आहे — खर्च भागतो, पण गटाचा नफा कमी होतो.",
       ],
     },
     hi: {
@@ -335,7 +335,7 @@ const MOCK_PROPOSAL_TRANSLATIONS: Record<
         "90 पीस: मिट्टी व प्राकृतिक रंग, भट्ठी ईंधन, पैकिंग, उचित मजदूरी (6 सदस्य)।",
       plainExplanation: "उचित मजदूरी और लागत के बाद समूह लाभ: ₹3,150.00",
       warnings: [
-        "लक्ष्य कीमत से ₹1,250.00 कम — लागत निकल आती है, पर समूह लाभ घटता है।",
+        "खरीदार का ऑफर लक्ष्य कीमत से ₹1,250.00 कम है — लागत निकल आती है, पर समूह लाभ घटता है।",
       ],
     },
   },
@@ -398,7 +398,7 @@ const MOCK_PROPOSAL_TRANSLATIONS: Record<
         "90 pieces: Clay & natural pigments, Kiln fuel, Safe packaging, Fair wages (6 members).",
       plainExplanation: "Group profit: ₹3,150.00 after fair wages & costs",
       warnings: [
-        "₹1,250.00 below target — still covers cost, but lowers group profit.",
+        "Buyer offer is ₹1,250.00 below target — still covers cost, but lowers group profit.",
       ],
     },
     mr: {
@@ -407,7 +407,7 @@ const MOCK_PROPOSAL_TRANSLATIONS: Record<
         "९० नग: माती व नैसर्गिक रंग, भट्टीचे इंधन, सुरक्षित पॅकिंग, रास्त मजुरी (६ सदस्य).",
       plainExplanation: "रास्त मजुरी व खर्चानंतर गटाचा नफा: ₹3,150.00",
       warnings: [
-        "लक्ष्य दरापेक्षा ₹1,250.00 कमी — खर्च भागतो, पण गटाचा नफा कमी होतो.",
+        "खरेदीदाराची ऑफर लक्ष्य दरापेक्षा ₹1,250.00 कमी आहे — खर्च भागतो, पण गटाचा नफा कमी होतो.",
       ],
     },
     hi: {
@@ -416,7 +416,7 @@ const MOCK_PROPOSAL_TRANSLATIONS: Record<
         "90 पीस: मिट्टी व प्राकृतिक रंग, भट्ठी ईंधन, सुरक्षित पैकिंग, उचित मजदूरी (6 सदस्य)।",
       plainExplanation: "उचित मजदूरी और लागत के बाद समूह लाभ: ₹3,150.00",
       warnings: [
-        "लक्ष्य कीमत से ₹1,250.00 कम — लागत निकल आती है, पर समूह लाभ घटता है।",
+        "खरीदार का ऑफर लक्ष्य कीमत से ₹1,250.00 कम है — लागत निकल आती है, पर समूह लाभ घटता है।",
       ],
     },
   },
@@ -498,12 +498,12 @@ function cleanProposalWarning(
   if (isLowOffer && Number.isFinite(cost) && offer >= cost) {
     const gap = formatInrAmount(rec - offer);
     if (locale === "mr") {
-      return `लक्ष्य दरापेक्षा ${gap} कमी — खर्च भागतो, पण गटाचा नफा कमी होतो.`;
+      return `खरेदीदाराची ऑफर लक्ष्य दरापेक्षा ${gap} कमी आहे — खर्च भागतो, पण गटाचा नफा कमी होतो.`;
     }
     if (locale === "hi") {
-      return `लक्ष्य कीमत से ${gap} कम — लागत निकल आती है, पर समूह लाभ घटता है।`;
+      return `खरीदार का ऑफर लक्ष्य कीमत से ${gap} कम है — लागत निकल आती है, पर समूह लाभ घटता है।`;
     }
-    return `${gap} below target — still covers cost, but lowers group profit.`;
+    return `Buyer offer is ${gap} below target — still covers cost, but lowers group profit.`;
   }
 
   return formatInrAmountsInText(warning);
