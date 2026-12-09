@@ -430,7 +430,29 @@ CREATE TABLE IF NOT EXISTS otp_challenges (
     created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS group_invite_codes (
+    code TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN ('quality_checker', 'member')),
+    created_at TEXT NOT NULL,
+    UNIQUE (group_id, role)
+);
+
+CREATE TABLE IF NOT EXISTS keypad_members (
+    id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+    member_name TEXT NOT NULL,
+    phone_e164 TEXT NOT NULL,
+    phone_10 TEXT NOT NULL,
+    preferred_language TEXT NOT NULL DEFAULT 'mr' CHECK (preferred_language IN ('en', 'mr', 'hi')),
+    created_by TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE (group_id, phone_e164)
+);
+
 CREATE INDEX IF NOT EXISTS idx_orders_group_id ON orders (group_id);
+CREATE INDEX IF NOT EXISTS idx_group_invite_codes_group_id ON group_invite_codes (group_id);
+CREATE INDEX IF NOT EXISTS idx_keypad_members_group_id ON keypad_members (group_id);
 CREATE INDEX IF NOT EXISTS idx_proposals_group_id ON proposals (group_id);
 CREATE INDEX IF NOT EXISTS idx_work_logs_group_order ON work_logs (group_id, order_id);
 CREATE INDEX IF NOT EXISTS idx_payout_items_group_order ON payout_items (group_id, order_id);

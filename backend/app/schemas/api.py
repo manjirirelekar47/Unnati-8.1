@@ -1329,3 +1329,67 @@ class TranslateRequest(BaseModel):
 
 class TranslateResponse(BaseModel):
     translations: dict[str, str] = Field(default_factory=dict)
+
+
+class InviteCodeItem(BaseModel):
+    code: str
+    groupId: str
+    role: Literal["quality_checker", "member"]
+    createdAt: str
+
+
+class KeypadMemberSchema(BaseModel):
+    id: str
+    groupId: str
+    memberName: str
+    phone: str
+    phoneE164: str
+    preferredLanguage: Literal["en", "mr", "hi"] = "mr"
+    createdAt: str
+
+
+class GroupInvitesResponse(BaseModel):
+    groupId: str
+    groupName: str
+    inviteCodes: dict[str, str] = Field(default_factory=dict)
+    codes: list[InviteCodeItem] = Field(default_factory=list)
+    members: list[MemberSchema] = Field(default_factory=list)
+    keypadMembers: list[KeypadMemberSchema] = Field(default_factory=list)
+
+
+class GroupCreateWithInvitesResponse(BaseModel):
+    id: str
+    groupId: str
+    name: str
+    primaryLanguage: Literal["en", "mr", "hi"] = "en"
+    fairnessWeights: dict[str, float] = Field(default_factory=dict)
+    inviteCodes: dict[str, str] = Field(default_factory=dict)
+    codes: list[InviteCodeItem] = Field(default_factory=list)
+    createdAt: str
+
+
+class JoinInviteRequest(BaseModel):
+    invite_code: str = Field(..., min_length=1)
+    member_name: str = Field(..., min_length=1)
+    phone: str = Field(..., min_length=1)
+    preferred_language: Literal["en", "mr", "hi"] = "mr"
+
+
+class JoinInviteResponse(BaseModel):
+    group_id: str
+    group_name: str
+    member_id: str
+    member_name: str
+    role: Literal["quality_checker", "member"]
+    canonical_role: Literal["checker", "member"]
+    preferred_language: Literal["en", "mr", "hi"]
+    phone: str
+    accessToken: str
+    tokenType: str = "bearer"
+    expiresIn: int = 86400
+
+
+class CreateKeypadMemberInput(BaseModel):
+    member_name: str = Field(..., min_length=1)
+    phone: str = Field(..., min_length=1)
+    preferred_language: Literal["en", "mr", "hi"] = "mr"
