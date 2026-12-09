@@ -33,14 +33,103 @@ def test_get_seeded_group_invites_and_create_new_group_invites() -> None:
 
     created = client.post(
         "/api/groups/create",
-        headers={"X-Demo-Role": "leader"},
-        json={"name": "Sakhi Mahila Bachat Gat", "primaryLanguage": "mr"},
+        json={
+            "group_name": "Sakhi Mahila Bachat Gat",
+            "leader_name": "Rekha Deshmukh",
+            "phone": "9822001122",
+            "preferred_language": "mr",
+        },
     )
     assert created.status_code == 201
     cbody = created.json()
-    assert cbody["inviteCodes"]["quality_checker"].startswith("UNNATI-QC-")
-    assert cbody["inviteCodes"]["member"].startswith("UNNATI-MEM-")
-    assert cbody["inviteCodes"]["quality_checker"] != "UNNATI-QC-482"
+    assert cbody["group_name"] == "Sakhi Mahila Bachat Gat"
+    assert cbody["leader_name"] == "Rekha Deshmukh"
+    assert cbody["role"] == "leader"
+    assert cbody["invites"]["quality_checker"].startswith("UNNATI-QC-")
+    assert cbody["invites"]["member"].startswith("UNNATI-MEM-")
+    assert cbody["invites"]["quality_checker"] != "UNNATI-QC-482"
+    assert cbody["accessToken"]
+
+    # Leader of newly created SHG can inspect their own invites using the returned bearer token
+    new_gid = cbody["group_id"]
+    own_invites = client.get(
+        f"/api/groups/{new_gid}/invites",
+        headers={"Authorization": f"Bearer {cbody['accessToken']}"},
+    )
+    assert own_invites.status_code == 200
+    assert own_invites.json()["groupName"] == "Sakhi Mahila Bachat Gat"
+
+
+def test_rotate_group_invites_and_reject_old_codes() -> None:
+    client, _ = _make_client()
+
+    created = client.post(
+        "/api/groups/create",
+        json={
+            "group_name": "Tejaswini Bachat Gat",
+            "leader_name": "Anjali Kale",
+            "phone": "9823099887",
+            "preferred_language": "hi",
+        },
+    ).json()
+    gid = created["group_id"]
+    token = created["accessToken"]
+    old_qc = created["invites"]["quality_checker"]
+    old_mem = created["invites"]["member"]
+
+    # Non-leader cannot rotate codes
+    forbidden_rotate = client.post(
+        f"/api/groups/{GROUP_1_ID}/invites/rotate",
+        headers={"X-Demo-Role": "member"},
+    )
+    assert forbidden_rotate.status_code == 403
+
+    # Cross-group leader cannot rotate another group's codes
+    cross_rotate = client.post(
+        f"/api/groups/{GROUP_2_ID}/invites/rotate",
+        headers={"X-Demo-Role": "leader"},
+    )
+    assert cross_rotate.status_code == 403
+
+    # Leader rotates codes for their own SHG
+    rotated = client.post(
+        f"/api/groups/{gid}/invites/rotate",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert rotated.status_code == 200
+    rbody = rotated.json()
+    new_qc = rbody["inviteCodes"]["quality_checker"]
+    new_mem = rbody["inviteCodes"]["member"]
+    assert new_qc.startswith("UNNATI-QC-")
+    assert new_mem.startswith("UNNATI-MEM-")
+    assert new_qc != old_qc
+    assert new_mem != old_mem
+
+    # Old rotated-out code must be rejected
+    old_join = client.post(
+        "/api/auth/join-invite",
+        json={
+            "invite_code": old_qc,
+            "member_name": "Meena",
+            "phone": "9812345678",
+            "preferred_language": "hi",
+        },
+    )
+    assert old_join.status_code == 400
+
+    # New rotated code works and joins the exact same group
+    new_join = client.post(
+        "/api/auth/join-invite",
+        json={
+            "invite_code": new_mem,
+            "member_name": "Pooja Pawar",
+            "phone": "9812345679",
+            "preferred_language": "hi",
+        },
+    )
+    assert new_join.status_code == 200
+    assert new_join.json()["group_id"] == gid
+    assert new_join.json()["role"] == "member"
 
 
 def test_join_invite_for_quality_checker_and_member() -> None:

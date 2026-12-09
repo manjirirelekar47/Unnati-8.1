@@ -80,6 +80,7 @@ from app.schemas.api import (
     CreateMemberInput,
     CreateOrderInput,
     CreateProposalInput,
+    CreateShgGroupRequest,
     DemoAccountItem,
     DemoAccountsResponse,
     DemoResetResponse,
@@ -426,14 +427,16 @@ def create_group(
     tags=["setup"],
 )
 def create_group_with_invites(
-    payload: CreateGroupInput,
-    ctx: RequestContext = Depends(get_request_context),
+    payload: CreateShgGroupRequest,
     db: UnnatiDatabase = Depends(get_db),
 ) -> GroupCreateWithInvitesResponse:
     try:
-        return db.create_group_with_invites(payload, ctx=ctx)
-    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
-        raise _handle_domain_error(exc) from exc
+        return db.create_group_with_invites(payload)
+    except (DomainValidationError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
 
 
 @router.get("/groups/{group_id}/invites", response_model=GroupInvitesResponse, tags=["setup"])
@@ -444,6 +447,22 @@ def get_group_invites(
 ) -> GroupInvitesResponse:
     try:
         return db.get_group_invites(group_id=group_id, ctx=ctx)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
+        raise _handle_domain_error(exc) from exc
+
+
+@router.post(
+    "/groups/{group_id}/invites/rotate",
+    response_model=GroupInvitesResponse,
+    tags=["setup"],
+)
+def rotate_group_invites(
+    group_id: str,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> GroupInvitesResponse:
+    try:
+        return db.rotate_group_invites(group_id=group_id, ctx=ctx)
     except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
         raise _handle_domain_error(exc) from exc
 

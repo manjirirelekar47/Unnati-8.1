@@ -360,7 +360,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             {!hideWorkspaceChrome && <PolicyAssistantDrawer />}
 
-            {!hideWorkspaceChrome && readyForClientRole && joinedViaInvite && demoAccountName && (
+            {!hideWorkspaceChrome &&
+              readyForClientRole &&
+              (joinedViaInvite || Boolean(groupName)) &&
+              demoAccountName && (
               <div
                 data-testid="header-invite-badge"
                 className="inline-flex h-9 max-w-[175px] items-center gap-1.5 rounded-full border border-border-warm bg-canvas-peach/75 px-2.5 text-xs font-semibold text-ink-plum sm:h-10 sm:max-w-[260px] sm:px-3"

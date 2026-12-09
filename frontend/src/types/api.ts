@@ -394,3 +394,27 @@ export type CreateKeypadMemberInput = {
   phone: string;
   preferred_language: "en" | "mr" | "hi";
 };
+
+export type CreateShgGroupRequest = {
+  group_name: string;
+  leader_name: string;
+  phone: string;
+  preferred_language: "en" | "mr" | "hi";
+};
+
+export type CreateShgGroupResponse = {
+  group_id: UUID;
+  group_name: string;
+  leader_id: UUID;
+  leader_name: string;
+  role: "leader";
+  preferred_language: "en" | "mr" | "hi";
+  phone: string;
+  invites: Record<string, string>;
+  inviteCodes: Record<string, string>;
+  codes: InviteCodeItem[];
+  accessToken: string;
+  tokenType: string;
+  expiresIn: number;
+  createdAt: ISODateTimeString;
+};
