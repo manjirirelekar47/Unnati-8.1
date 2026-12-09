@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Lock,
+  MessageSquare,
   Minus,
   Plus,
   RefreshCw,
@@ -54,6 +55,17 @@ import {
   type DefectSeverity,
 } from "@/lib/quality-inspection";
 import { useRole } from "@/lib/role-context";
+import { SEEDED_SHG_MEMBERS } from "@/lib/engines";
+import {
+  buildReworkSmsText,
+  resolveMemberPhone,
+  triggerSmsShare,
+} from "@/lib/sms-share";
+import {
+  localizeOrderTitle,
+  localizeUnitLabel,
+  SMS_SHARE_COPY,
+} from "@/lib/workspace-pages-i18n";
 import { playTtsReadback, stopTtsPlayback } from "@/lib/tts";
 import type { Order, OrderReadiness, QualityCheck } from "@/types/api";
 
@@ -296,6 +308,11 @@ export default function QualityPage() {
   }, [fetchOrdersAndReadiness, locale]);
 
   const effectiveOffline = simulatedOffline || !browserOnline;
+  const [reworkMemberId, setReworkMemberId] = useState<string>(
+    SEEDED_SHG_MEMBERS[0]?.memberId ?? "m-01"
+  );
+  const [reworkSmsNotice, setReworkSmsNotice] = useState<string | null>(null);
+  const smsCopy = SMS_SHARE_COPY[locale];
 
   const selectedOrder = useMemo(
     () => orders.find((o) => o.id === selectedOrderId) ?? orders[0],
@@ -1150,6 +1167,98 @@ export default function QualityPage() {
                   className="w-full rounded-xl border border-border-warm bg-canvas-peach/40 px-3.5 py-2.5 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none focus:ring-2 focus:ring-ink-plum/20"
                 />
               </div>
+
+              {activeDraft.rework > 0 && (
+                <div
+                  data-testid="quality-rework-sms-panel"
+                  className="space-y-2.5 rounded-2xl border border-border-warm bg-[#FBF2DB]/65 p-4"
+                >
+                  <label
+                    htmlFor="rework-member-select"
+                    className="block text-xs font-semibold tracking-wide text-ink-plum uppercase"
+                  >
+                    {smsCopy.reworkMemberLabel}
+                  </label>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_auto] sm:items-center">
+                    <select
+                      id="rework-member-select"
+                      data-testid="rework-member-select"
+                      value={reworkMemberId}
+                      onChange={(e) => setReworkMemberId(e.target.value)}
+                      className="h-10 w-full rounded-xl border border-border-warm bg-surface-ivory px-3 text-sm text-ink-plum"
+                    >
+                      {SEEDED_SHG_MEMBERS.map((member) => (
+                        <option key={member.memberId} value={member.memberId}>
+                          {member.name}
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      data-testid="send-rework-sms-btn"
+                      onClick={async () => {
+                        const targetMember =
+                          SEEDED_SHG_MEMBERS.find(
+                            (m) => m.memberId === reworkMemberId
+                          ) ?? SEEDED_SHG_MEMBERS[0];
+                        if (!targetMember) return;
+                        const tagLabels = activeDraft.defectTags
+                          .map(
+                            (tagId) =>
+                              DEFECT_CATEGORY_TAGS.find((t) => t.id === tagId)
+                                ?.labels[locale] ?? tagId
+                          )
+                          .filter(Boolean);
+                        const noteParts = [
+                          tagLabels.join(", "),
+                          activeDraft.notes.trim(),
+                        ].filter(Boolean);
+                        const defectNote =
+                          noteParts.join(" — ") || activeDraft.severity;
+                        const phone = resolveMemberPhone(
+                          targetMember.memberId,
+                          targetMember.name
+                        );
+                        const smsBody = buildReworkSmsText(
+                          {
+                            memberName: targetMember.name,
+                            orderTitle: localizeOrderTitle(
+                              selectedOrder?.title ?? "SHG Order",
+                              locale
+                            ),
+                            reworkQuantity: activeDraft.rework,
+                            unitLabel: localizeUnitLabel(unitLabel, locale),
+                            defectNote,
+                          },
+                          locale
+                        );
+                        await triggerSmsShare({ body: smsBody, phone });
+                        setReworkSmsNotice(
+                          smsCopy.smsReadyForRecipientToast(
+                            targetMember.name,
+                            phone
+                          )
+                        );
+                        setTimeout(() => setReworkSmsNotice(null), 3200);
+                      }}
+                      className="h-10 w-full shrink-0 rounded-full border-border-warm bg-surface-ivory px-4 text-xs font-semibold text-ink-plum hover:bg-canvas-peach sm:w-auto"
+                    >
+                      <MessageSquare className="size-4 shrink-0 text-accent-terracotta" />
+                      {smsCopy.sendReworkSms}
+                    </Button>
+                  </div>
+                  {reworkSmsNotice && (
+                    <p
+                      role="status"
+                      data-testid="quality-rework-sms-feedback"
+                      className="text-xs font-medium text-[#244D32]"
+                    >
+                      {reworkSmsNotice}
+                    </p>
+                  )}
+                </div>
+              )}
 
               <Separator className="bg-border-warm" />
 

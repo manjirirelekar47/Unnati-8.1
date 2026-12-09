@@ -48,7 +48,11 @@ import {
 } from "@/lib/approvals-quorum";
 import { formatInrAmount, formatShortDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
-import { localizeOrderTitle } from "@/lib/workspace-pages-i18n";
+import {
+  localizeOrderTitle,
+  SMS_SHARE_COPY,
+} from "@/lib/workspace-pages-i18n";
+import { buildQuorumReminderSmsText, triggerSmsShare } from "@/lib/sms-share";
 import { MOCK_PROPOSALS } from "@/lib/mock-data";
 import { readMockProposalDecisions } from "@/lib/mock-store";
 import { buildIdempotencyKey, enqueueOfflineItem } from "@/lib/offline-queue";
@@ -145,6 +149,8 @@ export default function ApprovalsPage() {
   const [submittingVote, setSubmittingVote] = useState<boolean>(false);
   const [speaking, setSpeaking] = useState<boolean>(false);
   const [ttsNotice, setTtsNotice] = useState<string | null>(null);
+  const [smsNotice, setSmsNotice] = useState<string | null>(null);
+  const smsCopy = SMS_SHARE_COPY[locale];
   const [feedback, setFeedback] = useState<{
     kind: "approved" | "rejected" | "invalid" | "offline" | "error";
     text: string;
@@ -653,6 +659,7 @@ export default function ApprovalsPage() {
                   setSelectedProposalId(proposal.id);
                   setFeedback(null);
                   setTtsNotice(null);
+                  setSmsNotice(null);
                 }}
                 data-testid={`proposal-card-${proposal.id}`}
                 className={`w-full rounded-2xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum ${
@@ -864,6 +871,42 @@ export default function ApprovalsPage() {
                   </div>
                   {ttsNotice && (
                     <p className="text-xs text-muted-foreground">{ttsNotice}</p>
+                  )}
+                  {selectedProposal.status === "pending" && !quorum.isExpired && (
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        data-testid="send-quorum-sms-btn"
+                        onClick={async () => {
+                          const smsBody = buildQuorumReminderSmsText(
+                            {
+                              proposalTitle: selectedProposal.title,
+                              summary: listenSentence,
+                              deadline: formatShortDate(selectedProposal.expiresAt, locale),
+                              yesCount: quorum.yesCount,
+                            },
+                            locale
+                          );
+                          await triggerSmsShare({ body: smsBody });
+                          setSmsNotice(smsCopy.smsReadyToast);
+                          setTimeout(() => setSmsNotice(null), 3200);
+                        }}
+                        className="h-10 w-full rounded-full border-border-warm bg-[#FBF2DB] px-4 text-xs font-semibold text-ink-plum hover:bg-[#F5E7C3] sm:w-auto"
+                      >
+                        <MessageSquare className="size-4 shrink-0 text-accent-terracotta" />
+                        {smsCopy.sendQuorumSms}
+                      </Button>
+                    </div>
+                  )}
+                  {smsNotice && (
+                    <p
+                      role="status"
+                      data-testid="approvals-sms-feedback"
+                      className="text-xs font-medium text-[#244D32]"
+                    >
+                      {smsNotice}
+                    </p>
                   )}
                 </CardContent>
               </Card>
