@@ -70,8 +70,12 @@ describe("Work-Log Voice Intake & Readback Helpers", () => {
 
     for (const locale of ["en", "mr", "hi"] as const) {
       expect(WORK_LOG_COPY[locale].readbackButton.length).toBeGreaterThan(0);
+      expect(WORK_LOG_COPY[locale].readbackPlayingLabel.length).toBeGreaterThan(0);
+      expect(WORK_LOG_COPY[locale].readbackStopButton.length).toBeGreaterThan(0);
       expect(WORK_LOG_COPY[locale].submitOnline.length).toBeGreaterThan(0);
     }
+    expect(WORK_LOG_COPY.en.readbackButton).toBe("Tap to Listen");
+    expect(WORK_LOG_COPY.en.readbackPlayingLabel).toBe("Playing...");
   });
 
   it("uses backend voice intake when online and falls back smoothly if offline or API fails", async () => {
