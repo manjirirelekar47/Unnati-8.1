@@ -280,7 +280,7 @@ export default function WorkOffersPage() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 rounded-2xl bg-[#FDF8F5] px-4 py-5 font-sans sm:px-6 sm:py-6">
+    <div className="mx-auto max-w-6xl space-y-6 rounded-2xl bg-[#FDF8F5] px-2.5 py-4 font-sans sm:px-6 sm:py-6">
       {/* Page Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-1.5">
@@ -325,7 +325,7 @@ export default function WorkOffersPage() {
             variant="outline"
             size="sm"
             onClick={handleRefresh}
-            className="rounded-full"
+            className="min-h-11 rounded-full sm:min-h-8"
           >
             Retry
           </Button>
@@ -376,24 +376,24 @@ export default function WorkOffersPage() {
               <Card
                 key={order.id}
                 data-testid={`work-offer-card-${order.id}`}
-                className="rounded-2xl border-[#E6D7CF] bg-[#FFFDFB] p-5 shadow-none sm:p-6"
+                className="rounded-2xl border-[#E6D7CF] bg-[#FFFDFB] p-4 shadow-none sm:p-6"
               >
                 <CardHeader className="p-0 pb-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="space-y-1.5">
+                    <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge
                           variant="outline"
-                          className="rounded-full border-[#E6D7CF] bg-[#FDF8F5] font-mono text-xs font-semibold text-ink-plum"
+                          className="h-auto rounded-full border-[#E6D7CF] bg-[#FDF8F5] text-left font-mono text-xs font-semibold whitespace-normal text-ink-plum"
                         >
                           {order.code}
                         </Badge>
                         {savedResponse?.status === "accepted" && (
                           <Badge
                             data-testid={`work-offer-status-badge-${order.id}`}
-                            className="gap-1 rounded-full bg-[#244D32] px-3 py-0.5 text-xs font-semibold text-white"
+                            className="h-auto max-w-full gap-1 rounded-full bg-[#244D32] px-3 py-1 text-left text-xs font-semibold whitespace-normal text-white"
                           >
-                            <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                            <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
                             <span>
                               {copy.committedBadge(
                                 savedResponse.committedUnits,
@@ -406,9 +406,9 @@ export default function WorkOffersPage() {
                           <Badge
                             variant="outline"
                             data-testid={`work-offer-status-badge-${order.id}`}
-                            className="gap-1 rounded-full border-[#E6D7CF] bg-canvas-peach px-3 py-0.5 text-xs font-semibold text-ink-plum"
+                            className="h-auto max-w-full gap-1 rounded-full border-[#E6D7CF] bg-canvas-peach px-3 py-1 text-left text-xs font-semibold whitespace-normal text-ink-plum"
                           >
-                            <XCircle className="size-3.5" aria-hidden="true" />
+                            <XCircle className="size-3.5 shrink-0" aria-hidden="true" />
                             <span>{copy.declinedBadge}</span>
                           </Badge>
                         )}
@@ -432,7 +432,7 @@ export default function WorkOffersPage() {
                         })
                       }
                       data-testid={`work-offer-listen-btn-${order.id}`}
-                      className={`h-10 shrink-0 rounded-full border-[#E6D7CF] px-4 text-xs font-semibold transition-colors ${
+                      className={`min-h-11 w-full shrink-0 rounded-full border-[#E6D7CF] px-4 text-xs font-semibold transition-colors sm:h-10 sm:min-h-0 sm:w-auto ${
                         isSpeaking
                           ? "border-accent-terracotta bg-accent-terracotta text-white hover:bg-ink-plum"
                           : "bg-[#FDF8F5] text-ink-plum hover:bg-canvas-peach"
@@ -465,36 +465,36 @@ export default function WorkOffersPage() {
 
                   {/* Core Metadata Grid */}
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    <div className="rounded-xl border border-[#E6D7CF] bg-[#FDF8F5] p-3.5">
+                    <div className="min-w-0 rounded-xl border border-[#E6D7CF] bg-[#FDF8F5] p-3.5">
                       <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
                         <UserCheck
-                          className="size-3.5 text-accent-terracotta"
+                          className="size-3.5 shrink-0 text-accent-terracotta"
                           aria-hidden="true"
                         />
                         <span>{copy.assignedByLabel}</span>
                       </p>
-                      <p className="mt-1 text-sm font-semibold text-ink-plum">
+                      <p className="mt-1 text-sm font-semibold break-words text-ink-plum">
                         {resolvedLeaderName}
                       </p>
                     </div>
 
-                    <div className="rounded-xl border border-[#E6D7CF] bg-[#FDF8F5] p-3.5">
+                    <div className="min-w-0 rounded-xl border border-[#E6D7CF] bg-[#FDF8F5] p-3.5">
                       <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
                         <Building2
-                          className="size-3.5 text-accent-terracotta"
+                          className="size-3.5 shrink-0 text-accent-terracotta"
                           aria-hidden="true"
                         />
                         <span>{copy.buyerLabel}</span>
                       </p>
-                      <p className="mt-1 text-sm font-semibold text-ink-plum">
+                      <p className="mt-1 text-sm font-semibold break-words text-ink-plum">
                         {buyerName}
                       </p>
                     </div>
 
-                    <div className="rounded-xl border border-[#E6D7CF] bg-[#FDF8F5] p-3.5">
+                    <div className="min-w-0 rounded-xl border border-[#E6D7CF] bg-[#FDF8F5] p-3.5">
                       <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
                         <Package
-                          className="size-3.5 text-accent-terracotta"
+                          className="size-3.5 shrink-0 text-accent-terracotta"
                           aria-hidden="true"
                         />
                         <span>{copy.totalUnitsLabel}</span>
@@ -507,10 +507,10 @@ export default function WorkOffersPage() {
                       </p>
                     </div>
 
-                    <div className="rounded-xl border border-[#E6D7CF] bg-[#FDF8F5] p-3.5">
+                    <div className="min-w-0 rounded-xl border border-[#E6D7CF] bg-[#FDF8F5] p-3.5">
                       <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
                         <CalendarClock
-                          className="size-3.5 text-accent-terracotta"
+                          className="size-3.5 shrink-0 text-accent-terracotta"
                           aria-hidden="true"
                         />
                         <span>{copy.deadlineLabel}</span>
@@ -523,10 +523,10 @@ export default function WorkOffersPage() {
 
                   {/* Quality Parameters & Required Skills */}
                   <div className="grid gap-4 md:grid-cols-2">
-                    <div className="space-y-2 rounded-xl border border-[#E6D7CF] bg-[#FDF8F5]/75 p-4">
+                    <div className="min-w-0 space-y-2 rounded-xl border border-[#E6D7CF] bg-[#FDF8F5]/75 p-4">
                       <p className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-ink-plum uppercase">
                         <ShieldCheck
-                          className="size-4 text-accent-terracotta"
+                          className="size-4 shrink-0 text-accent-terracotta"
                           aria-hidden="true"
                         />
                         <span>{copy.qualityParamsLabel}</span>
@@ -541,7 +541,7 @@ export default function WorkOffersPage() {
                       </ul>
                     </div>
 
-                    <div className="space-y-2.5 rounded-xl border border-[#E6D7CF] bg-[#FDF8F5]/75 p-4">
+                    <div className="min-w-0 space-y-2.5 rounded-xl border border-[#E6D7CF] bg-[#FDF8F5]/75 p-4">
                       <p className="text-xs font-bold tracking-wide text-ink-plum uppercase">
                         {copy.skillsLabel}
                       </p>
@@ -550,7 +550,7 @@ export default function WorkOffersPage() {
                           <Badge
                             key={skill}
                             variant="outline"
-                            className="rounded-full border-[#E6D7CF] bg-[#FFFDFB] px-3 py-1 text-xs font-semibold text-ink-plum"
+                            className="h-auto max-w-full rounded-full border-[#E6D7CF] bg-[#FFFDFB] px-3 py-1 text-left text-xs font-semibold whitespace-normal text-ink-plum"
                           >
                             {skill}
                           </Badge>
@@ -566,9 +566,9 @@ export default function WorkOffersPage() {
                       onClick={() => handleOpenAcceptPanel(order, remainingUnits)}
                       aria-expanded={isExpanded}
                       data-testid={`work-offer-accept-btn-${order.id}`}
-                      className="h-12 rounded-full bg-accent-terracotta px-5 text-sm font-semibold text-white hover:bg-ink-plum"
+                      className="min-h-12 h-auto rounded-full bg-accent-terracotta px-5 py-2.5 whitespace-normal text-center text-sm font-semibold text-white hover:bg-ink-plum"
                     >
-                      <CheckCircle2 className="size-4" aria-hidden="true" />
+                      <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
                       <span>{copy.acceptButton}</span>
                     </Button>
 
@@ -577,7 +577,7 @@ export default function WorkOffersPage() {
                       variant="outline"
                       onClick={() => handleDeclineOffer(order)}
                       data-testid={`work-offer-decline-btn-${order.id}`}
-                      className="h-12 rounded-full border-[#E6D7CF] bg-[#FFFDFB] px-5 text-sm font-semibold text-ink-plum hover:bg-canvas-peach"
+                      className="min-h-12 h-auto rounded-full border-[#E6D7CF] bg-[#FFFDFB] px-5 py-2.5 whitespace-normal text-center text-sm font-semibold text-ink-plum hover:bg-canvas-peach"
                     >
                       <XCircle className="size-4" aria-hidden="true" />
                       <span>{copy.declineButton}</span>
@@ -600,7 +600,7 @@ export default function WorkOffersPage() {
                       </div>
 
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex items-center gap-2.5">
+                        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
                           <Button
                             type="button"
                             variant="outline"
@@ -613,7 +613,7 @@ export default function WorkOffersPage() {
                             }
                             aria-label="Decrease committed units"
                             data-testid={`commitment-minus-btn-${order.id}`}
-                            className="size-11 rounded-full border-[#E6D7CF] bg-[#FFFDFB] p-0 text-ink-plum hover:bg-canvas-peach"
+                            className="size-11 shrink-0 rounded-full border-[#E6D7CF] bg-[#FFFDFB] p-0 text-ink-plum hover:bg-canvas-peach"
                           >
                             <Minus className="size-4" />
                           </Button>
@@ -633,7 +633,7 @@ export default function WorkOffersPage() {
                               }
                               aria-label={copy.commitmentPrompt(deadlineLabel)}
                               data-testid={`commitment-input-${order.id}`}
-                              className="h-11 w-24 rounded-xl border border-[#E6D7CF] bg-[#FFFDFB] px-3 text-center font-mono text-base font-bold text-ink-plum focus:border-accent-terracotta focus:outline-none focus:ring-2 focus:ring-ink-plum/20"
+                              className="h-11 w-[72px] rounded-xl border border-[#E6D7CF] bg-[#FFFDFB] px-2 text-center font-mono text-base font-bold text-ink-plum focus:border-accent-terracotta focus:outline-none focus:ring-2 focus:ring-ink-plum/20 sm:w-24 sm:px-3"
                             />
                             <span className="text-sm font-semibold text-ink-body">
                               {unitLabel}
@@ -652,18 +652,18 @@ export default function WorkOffersPage() {
                             }
                             aria-label="Increase committed units"
                             data-testid={`commitment-plus-btn-${order.id}`}
-                            className="size-11 rounded-full border-[#E6D7CF] bg-[#FFFDFB] p-0 text-ink-plum hover:bg-canvas-peach"
+                            className="size-11 shrink-0 rounded-full border-[#E6D7CF] bg-[#FFFDFB] p-0 text-ink-plum hover:bg-canvas-peach"
                           >
                             <Plus className="size-4" />
                           </Button>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
                           <Button
                             type="button"
                             variant="outline"
                             onClick={() => setExpandedOrderId(null)}
-                            className="h-11 rounded-full border-[#E6D7CF] bg-[#FFFDFB] px-4 text-xs font-semibold text-ink-plum hover:bg-canvas-peach"
+                            className="min-h-11 h-auto w-full rounded-full border-[#E6D7CF] bg-[#FFFDFB] px-4 py-2.5 whitespace-normal text-center text-xs font-semibold text-ink-plum hover:bg-canvas-peach sm:w-auto"
                           >
                             {copy.cancelButton}
                           </Button>
@@ -673,7 +673,7 @@ export default function WorkOffersPage() {
                               handleConfirmCommitment(order, remainingUnits)
                             }
                             data-testid={`confirm-commitment-btn-${order.id}`}
-                            className="h-11 rounded-full bg-accent-terracotta px-5 text-sm font-semibold text-white hover:bg-ink-plum"
+                            className="min-h-11 h-auto w-full rounded-full bg-accent-terracotta px-5 py-2.5 whitespace-normal text-center text-sm font-semibold text-white hover:bg-ink-plum sm:w-auto"
                           >
                             <CheckCircle2 className="size-4" aria-hidden="true" />
                             <span>{copy.confirmCommitmentButton}</span>

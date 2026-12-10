@@ -22,6 +22,7 @@ import { GroupInviteRosterCard } from "@/components/group/GroupInviteRosterCard"
 import { apiClient, isMockModeEnabled } from "@/lib/api";
 import { useTranslatedTextLookup } from "@/lib/dynamic-translate";
 import { useI18n } from "@/lib/i18n";
+import { useIsClientHydrated } from "@/lib/persisted-store";
 import { usePageReadAloud } from "@/lib/read-aloud-context";
 import { buildHomeReadAloudSummary } from "@/lib/read-aloud-summaries";
 import { useRole } from "@/lib/role-context";
@@ -55,6 +56,8 @@ const HERO_ITEM_VARIANTS = {
 export default function LandingPage() {
   const { t, locale } = useI18n();
   const { role, groupName, userProfile } = useRole();
+  const isClientHydrated = useIsClientHydrated();
+  const showLeaderInviteBand = isClientHydrated && role === "leader";
   const mockMode = isMockModeEnabled();
 
   const [activeOrder, setActiveOrder] = useState<Order | null>(null);
@@ -200,15 +203,15 @@ export default function LandingPage() {
   const heroTitleLines = t.landing.heroTitle.split(/(?<=[.।])\s+/);
 
   return (
-    <div className="bg-canvas-peach">
-      {/* 1. Peach (#F7EAE1) — Hero with 3-panel slanted/arched collage + 4 category pills */}
-      <section aria-labelledby="hero-heading" className="bg-canvas-peach">
+    <div className="bg-[#FAF3EE]">
+      {/* 1. Warm Cream (#FAF3EE) — Hero with 3-panel collage + 4 category pills */}
+      <section aria-labelledby="hero-heading" className="bg-[#FAF3EE]">
         <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-12 sm:px-6 md:py-16 lg:grid-cols-12 lg:gap-10 lg:px-8 lg:py-20">
           <motion.div
             variants={HERO_CONTAINER_VARIANTS}
             initial="hidden"
             animate="visible"
-            className="space-y-6 lg:col-span-5"
+            className="min-w-0 space-y-6 lg:col-span-5"
           >
             <motion.p
               variants={HERO_ITEM_VARIANTS}
@@ -253,7 +256,7 @@ export default function LandingPage() {
             </motion.div>
           </motion.div>
 
-          <div className="space-y-5 lg:col-span-7">
+          <div className="min-w-0 space-y-5 lg:col-span-7">
             <AsymmetricPhotoFrame
               panels={[
                 {
@@ -278,7 +281,7 @@ export default function LandingPage() {
                 return (
                   <div
                     key={pill.id}
-                    className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-border-warm bg-surface-ivory px-3 py-1.5 text-xs font-medium text-ink-plum"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-full border border-border-warm bg-surface-ivory px-3 py-1.5 text-center text-xs font-medium text-ink-plum lg:whitespace-nowrap"
                   >
                     <Icon
                       className="size-3.5 shrink-0 text-accent-terracotta"
@@ -292,14 +295,22 @@ export default function LandingPage() {
             </div>
           </div>
         </div>
-        <WaveDivider to="ivory" />
+        <WaveDivider to="white" />
       </section>
 
-      {/* Leader Group Invite & Keypad Roster Card (placed at top for Leader dashboard) */}
-      <GroupInviteRosterCard />
+      {/* 2 (Leader only). Warm White (#FFFDFB) — Group Invite & Keypad Roster Band */}
+      {showLeaderInviteBand && (
+        <div className="bg-[#FFFDFB]">
+          <GroupInviteRosterCard />
+          <WaveDivider to="cream" />
+        </div>
+      )}
 
-      {/* 2. Ivory (#FFFBF8) — How UNNATI Works (4 universal steps, no hardcoded spotlight) */}
-      <section aria-labelledby="how-heading" className="bg-surface-ivory">
+      {/* How UNNATI Works (Cream #FAF3EE for Leader, Warm White #FFFDFB for Member/QC) */}
+      <section
+        aria-labelledby="how-heading"
+        className={showLeaderInviteBand ? "bg-[#FAF3EE]" : "bg-[#FFFDFB]"}
+      >
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 md:py-24 lg:px-8">
           <div className="mx-auto max-w-2xl text-center">
             <h2
@@ -325,9 +336,19 @@ export default function LandingPage() {
                   delay: idx * 0.08,
                   ease: [0.22, 1, 0.36, 1],
                 }}
-                className="rounded-2xl border border-border-warm/60 bg-canvas-peach/50 p-7"
+                className={
+                  showLeaderInviteBand
+                    ? "rounded-2xl border border-[#EEDBD0] bg-white p-5 shadow-xs sm:p-7"
+                    : "rounded-2xl border border-[#E6CFC3] bg-[#FAF3EE]/70 p-5 sm:p-7"
+                }
               >
-                <span className="inline-flex rounded-full bg-surface-ivory px-3 py-1 font-sans text-xs font-bold text-ink-plum tabular-nums">
+                <span
+                  className={
+                    showLeaderInviteBand
+                      ? "inline-flex rounded-full bg-[#FAF3EE] px-3 py-1 font-sans text-xs font-bold text-ink-plum tabular-nums"
+                      : "inline-flex rounded-full bg-white px-3 py-1 font-sans text-xs font-bold text-ink-plum tabular-nums"
+                  }
+                >
                   {item.step}
                 </span>
                 <h3 className="mt-4 font-sans text-lg font-semibold text-ink-plum">
@@ -340,11 +361,14 @@ export default function LandingPage() {
             ))}
           </div>
         </div>
-        <WaveDivider to="peach" />
+        <WaveDivider to={showLeaderInviteBand ? "white" : "cream"} />
       </section>
 
-      {/* 3. Peach (#F7EAE1) — The Four Pillars of UNNATI */}
-      <section aria-labelledby="pillars-heading" className="bg-canvas-peach">
+      {/* The Four Pillars of UNNATI (Warm White #FFFDFB for Leader, Cream #FAF3EE for Member/QC) */}
+      <section
+        aria-labelledby="pillars-heading"
+        className={showLeaderInviteBand ? "bg-[#FFFDFB]" : "bg-[#FAF3EE]"}
+      >
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 md:py-24 lg:px-8">
           <div className="mx-auto max-w-2xl text-center">
             <h2
@@ -369,19 +393,33 @@ export default function LandingPage() {
                   title={pillar.title}
                   subtitle={pillar.subtitle}
                   icon={PILLAR_ICONS[index]}
+                  surfaceClassName={
+                    showLeaderInviteBand
+                      ? "border-[#E6CFC3] bg-[#FAF3EE]/70 shadow-xs"
+                      : "border-[#EEDBD0] bg-white shadow-xs"
+                  }
                 />
               </Link>
             ))}
           </div>
         </div>
-        <WaveDivider to="ivory" />
+        <WaveDivider to={showLeaderInviteBand ? "cream" : "white"} />
       </section>
 
-      {/* 4. Ivory (#FFFBF8) — Order Readiness (wired to live order data from api.ts) */}
-      <section aria-labelledby="readiness-heading" className="bg-surface-ivory">
+      {/* Order Readiness (Cream #FAF3EE for Leader, Warm White #FFFDFB for Member/QC) */}
+      <section
+        aria-labelledby="readiness-heading"
+        className={showLeaderInviteBand ? "bg-[#FAF3EE]" : "bg-[#FFFDFB]"}
+      >
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 md:py-24 lg:px-8">
-          <div className="grid items-center gap-8 rounded-3xl border border-border-warm/70 bg-canvas-peach/50 p-7 sm:p-10 lg:grid-cols-12 lg:gap-12">
-            <div className="space-y-3 lg:col-span-5">
+          <div
+            className={`grid items-center gap-8 rounded-3xl border p-5 sm:p-10 lg:grid-cols-12 lg:gap-12 ${
+              showLeaderInviteBand
+                ? "border-[#EEDBD0] bg-white shadow-xs"
+                : "border-[#E6CFC3] bg-[#FAF3EE]/75"
+            }`}
+          >
+            <div className="min-w-0 space-y-3 lg:col-span-5">
               <h2
                 id="readiness-heading"
                 className="font-sans text-3xl font-bold tracking-tight text-ink-plum"
@@ -411,7 +449,7 @@ export default function LandingPage() {
               )}
             </div>
 
-            <div className="space-y-5 lg:col-span-7">
+            <div className="min-w-0 space-y-5 lg:col-span-7">
               {loadingReadiness ? (
                 <div className="space-y-4">
                   <div className="h-6 w-full animate-pulse rounded-full bg-surface-ivory" />
@@ -427,7 +465,7 @@ export default function LandingPage() {
                   <button
                     type="button"
                     onClick={() => setReloadNonce((n) => n + 1)}
-                    className="cursor-pointer rounded-full border border-border-warm bg-canvas-peach px-4 py-1.5 text-xs font-semibold text-ink-plum hover:bg-canvas-peach/80"
+                    className="min-h-11 cursor-pointer rounded-full border border-border-warm bg-canvas-peach px-4 py-1.5 text-xs font-semibold text-ink-plum hover:bg-canvas-peach/80 sm:min-h-8"
                   >
                     {locale === "mr"
                       ? "पुन्हा प्रयत्न करा"

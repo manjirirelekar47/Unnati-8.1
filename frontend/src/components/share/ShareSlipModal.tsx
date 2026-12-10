@@ -227,7 +227,7 @@ function ShareSlipDialogContent({
   const modalContent = (
     <div
       id="unnati-print-portal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#393136]/55 p-4 backdrop-blur-[2px] print:static print:block print:bg-white print:p-0"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#393136]/55 p-3 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-[2px] sm:p-4 print:static print:block print:bg-white print:p-0"
       role="dialog"
       aria-modal="true"
       aria-labelledby="share-slip-heading"
@@ -235,10 +235,10 @@ function ShareSlipDialogContent({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-border-warm bg-surface-ivory p-5 shadow-xl sm:p-7 print:max-h-none print:max-w-none print:overflow-visible print:rounded-none print:border-0 print:bg-white print:p-0 print:shadow-none">
+      <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-border-warm bg-surface-ivory p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:p-7 print:max-h-none print:max-w-none print:overflow-visible print:rounded-none print:border-0 print:bg-white print:p-0 print:shadow-none">
         {/* Modal Header (hidden in PDF print) */}
         <div className="mb-4 flex items-center justify-between gap-3 border-b border-border-warm pb-3 print:hidden">
-          <div>
+          <div className="min-w-0 flex-1">
             <h2
               id="share-slip-heading"
               className="font-sans text-lg font-bold text-ink-plum"
@@ -257,7 +257,7 @@ function ShareSlipDialogContent({
             size="icon"
             aria-label={copy.closeAria}
             onClick={onClose}
-            className="size-9 rounded-full border-border-warm text-ink-plum"
+            className="size-11 shrink-0 rounded-full border-border-warm text-ink-plum sm:size-9"
           >
             <X className="size-4" />
           </Button>
@@ -278,7 +278,7 @@ function ShareSlipDialogContent({
               value={upiId}
               onChange={(e) => setUpiId(e.target.value)}
               placeholder={copy.upiPlaceholder}
-              className="h-10 w-full rounded-xl border border-border-warm bg-surface-ivory px-3 text-sm text-ink-plum"
+              className="h-11 w-full rounded-xl border border-border-warm bg-surface-ivory px-3 text-sm text-ink-plum sm:h-10"
             />
           </div>
           <div className="space-y-1">
@@ -294,7 +294,7 @@ function ShareSlipDialogContent({
               value={paymentRef}
               onChange={(e) => setPaymentRef(e.target.value)}
               placeholder={copy.refPlaceholder}
-              className="h-10 w-full rounded-xl border border-border-warm bg-surface-ivory px-3 text-sm text-ink-plum"
+              className="h-11 w-full rounded-xl border border-border-warm bg-surface-ivory px-3 text-sm text-ink-plum sm:h-10"
             />
           </div>
         </div>
@@ -302,13 +302,13 @@ function ShareSlipDialogContent({
         {/* Printable Document Body */}
         <article
           data-testid="printable-slip-card"
-          className="space-y-5 rounded-2xl border border-border-warm bg-white p-5 sm:p-6 print:border-border-warm/80"
+          className="space-y-5 rounded-2xl border border-border-warm bg-white p-3.5 sm:p-6 print:border-border-warm/80"
         >
           {/* Slip Header */}
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border-warm pb-4">
-            <div className="flex items-center gap-3">
+            <div className="flex min-w-0 items-center gap-3">
               <UnnatiMark size={36} />
-              <div>
+              <div className="min-w-0">
                 <p className="font-serif text-lg font-bold tracking-tight text-ink-plum">
                   {copy.brandTitle}
                 </p>
@@ -317,10 +317,10 @@ function ShareSlipDialogContent({
                 </p>
               </div>
             </div>
-            <div className="text-right">
+            <div className="text-left sm:text-right">
               <Badge
                 variant="outline"
-                className="border-accent-terracotta/50 bg-[#F9EBEC] text-[11px] font-bold tracking-wider text-ink-plum uppercase"
+                className="h-auto border-accent-terracotta/50 bg-[#F9EBEC] text-left text-[11px] font-bold tracking-wider whitespace-normal text-ink-plum uppercase"
               >
                 {slip.kind === "quote" ? copy.quoteBadge : copy.payoutBadge}
               </Badge>
@@ -366,15 +366,15 @@ function ShareSlipDialogContent({
                     key={line.label}
                     className="flex items-center justify-between gap-3"
                   >
-                    <span className="text-ink-body">{line.label}</span>
-                    <span className="font-mono font-semibold text-ink-plum tabular-nums">
+                    <span className="min-w-0 flex-1 text-ink-body">{line.label}</span>
+                    <span className="shrink-0 font-mono font-semibold text-ink-plum tabular-nums">
                       {line.value}
                     </span>
                   </div>
                 ))}
-                <div className="mt-2 flex items-center justify-between border-t border-border-warm pt-2.5 text-base font-bold text-ink-plum">
+                <div className="mt-2 flex items-center justify-between gap-3 border-t border-border-warm pt-2.5 text-base font-bold text-ink-plum">
                   <span>{copy.totalQuotedPrice}</span>
-                  <span className="font-mono text-lg tabular-nums">
+                  <span className="shrink-0 font-mono text-lg tabular-nums">
                     {slip.totalAmountInr}
                   </span>
                 </div>
@@ -413,40 +413,40 @@ function ShareSlipDialogContent({
               </div>
 
               <div className="space-y-2 rounded-xl border border-border-warm/80 bg-canvas-peach/25 p-4 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-ink-body">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="min-w-0 text-ink-body">
                     {copy.acceptedPrefix} ({slip.acceptedUnits} {slip.unitLabel} ×{" "}
                     {slip.pieceRateInr})
                   </span>
-                  <span className="font-mono font-semibold text-ink-plum tabular-nums">
+                  <span className="shrink-0 font-mono font-semibold text-ink-plum tabular-nums">
                     {slip.grossAmountInr}
                   </span>
                 </div>
                 {slip.bonusInr && slip.bonusInr !== "₹0.00" && (
-                  <div className="flex justify-between">
-                    <span className="text-ink-body">{copy.bonusLabel}</span>
-                    <span className="font-mono font-semibold text-ink-plum tabular-nums">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 text-ink-body">{copy.bonusLabel}</span>
+                    <span className="shrink-0 font-mono font-semibold text-ink-plum tabular-nums">
                       {slip.bonusInr}
                     </span>
                   </div>
                 )}
-                <div className="flex justify-between">
-                  <span className="text-ink-body">{copy.deductionsLabel}</span>
-                  <span className="font-mono font-semibold text-ink-plum tabular-nums">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="min-w-0 text-ink-body">{copy.deductionsLabel}</span>
+                  <span className="shrink-0 font-mono font-semibold text-ink-plum tabular-nums">
                     {slip.deductionsInr}
                   </span>
                 </div>
                 {slip.reworkUnits > 0 && (
-                  <div className="flex justify-between text-xs text-accent-terracotta">
-                    <span>{copy.pendingRework}</span>
-                    <span className="tabular-nums">
+                  <div className="flex items-baseline justify-between gap-3 text-xs text-accent-terracotta">
+                    <span className="min-w-0">{copy.pendingRework}</span>
+                    <span className="shrink-0 tabular-nums">
                       {slip.reworkUnits} {slip.unitLabel}
                     </span>
                   </div>
                 )}
-                <div className="mt-2 flex items-center justify-between border-t border-border-warm pt-2.5 text-base font-bold text-ink-plum">
+                <div className="mt-2 flex items-center justify-between gap-3 border-t border-border-warm pt-2.5 text-base font-bold text-ink-plum">
                   <span>{copy.netPayout}</span>
-                  <span className="font-mono text-lg tabular-nums">
+                  <span className="shrink-0 font-mono text-lg tabular-nums">
                     {slip.netPayoutInr}
                   </span>
                 </div>
@@ -460,13 +460,13 @@ function ShareSlipDialogContent({
               </div>
 
               <div className="flex flex-wrap gap-2 text-[11px]">
-                <Badge variant="outline">
+                <Badge variant="outline" className="h-auto whitespace-normal text-left">
                   {slip.qualityPassed ? copy.qualityPassed : copy.qualityPending}
                 </Badge>
-                <Badge variant="outline">
+                <Badge variant="outline" className="h-auto whitespace-normal text-left">
                   {slip.buyerPaid ? copy.buyerPaid : copy.buyerPending}
                 </Badge>
-                <Badge variant="outline">
+                <Badge variant="outline" className="h-auto whitespace-normal text-left">
                   {slip.quorumApproved
                     ? copy.groupApproved
                     : copy.groupPending}
@@ -478,18 +478,18 @@ function ShareSlipDialogContent({
           {/* Optional UPI QR + Payment Reference Footer */}
           {(qrDataUrl || paymentRef.trim()) && (
             <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border-warm pt-4">
-              <div className="space-y-1 text-xs">
+              <div className="min-w-0 space-y-1 text-xs">
                 <p className="flex items-center gap-1.5 font-semibold text-ink-plum">
-                  <QrCode className="size-4 text-accent-terracotta" />
+                  <QrCode className="size-4 shrink-0 text-accent-terracotta" />
                   {copy.upiRefTitle}
                 </p>
                 {upiId.trim() && (
-                  <p className="font-mono text-ink-body">
+                  <p className="font-mono break-all text-ink-body">
                     {copy.upiIdPrefix}: {upiId.trim()}
                   </p>
                 )}
                 {paymentRef.trim() && (
-                  <p className="font-mono text-ink-body">
+                  <p className="font-mono break-all text-ink-body">
                     {copy.refPrefix}: {paymentRef.trim()}
                   </p>
                 )}
@@ -518,7 +518,7 @@ function ShareSlipDialogContent({
             type="button"
             onClick={() => void handleCopy()}
             data-testid="copy-whatsapp-btn"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground underline-offset-4 hover:text-ink-plum hover:underline"
+            className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-muted-foreground underline-offset-4 hover:text-ink-plum hover:underline sm:min-h-8"
           >
             {copied ? (
               <>
@@ -588,7 +588,7 @@ function ShareSlipDialogContent({
             variant="outline"
             onClick={handleDownloadCsv}
             data-testid="download-csv-btn"
-            className="h-10 w-full rounded-full border-border-warm bg-white px-4 text-xs font-semibold text-ink-plum hover:bg-canvas-peach/40"
+            className="min-h-11 w-full rounded-full border-border-warm bg-white px-4 text-xs font-semibold text-ink-plum hover:bg-canvas-peach/40 sm:h-10 sm:min-h-0"
           >
             <FileSpreadsheet className="size-4 shrink-0 text-accent-terracotta" />
             <span className="truncate">{copy.downloadCsv}</span>
@@ -599,7 +599,7 @@ function ShareSlipDialogContent({
             variant="outline"
             onClick={handleDownloadPdf}
             data-testid="download-pdf-btn"
-            className="h-10 w-full rounded-full border-border-warm bg-white px-4 text-xs font-semibold text-ink-plum hover:bg-canvas-peach/40"
+            className="min-h-11 w-full rounded-full border-border-warm bg-white px-4 text-xs font-semibold text-ink-plum hover:bg-canvas-peach/40 sm:h-10 sm:min-h-0"
           >
             <Download className="size-4 shrink-0 text-accent-terracotta" />
             <span className="truncate">{copy.downloadPdf}</span>

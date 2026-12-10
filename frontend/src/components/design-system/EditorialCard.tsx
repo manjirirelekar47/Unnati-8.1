@@ -5,6 +5,7 @@ type EditorialCardProps = {
   subtitle: string;
   icon: ReactNode;
   active?: boolean;
+  surfaceClassName?: string;
 };
 
 export function EditorialCard({
@@ -12,13 +13,16 @@ export function EditorialCard({
   subtitle,
   icon,
   active = false,
+  surfaceClassName,
 }: EditorialCardProps) {
   return (
     <article
       className={`group h-full rounded-2xl border p-7 text-center transition-colors duration-200 ${
         active
           ? "border-accent-terracotta bg-accent-terracotta text-white"
-          : "border-border-warm bg-surface-ivory text-ink-plum hover:border-accent-terracotta hover:bg-accent-terracotta hover:text-white"
+          : surfaceClassName
+            ? `${surfaceClassName} text-ink-plum hover:border-accent-terracotta hover:bg-accent-terracotta hover:text-white`
+            : "border-border-warm bg-surface-ivory text-ink-plum hover:border-accent-terracotta hover:bg-accent-terracotta hover:text-white"
       }`}
     >
       <div

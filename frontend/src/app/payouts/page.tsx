@@ -606,7 +606,7 @@ export default function PayoutsPage() {
     if (status === "verified_paid") {
       return (
         <div className="flex flex-wrap items-center gap-1.5">
-          <Badge className="rounded-full bg-[#E6EFE4] px-2.5 py-0.5 text-[11px] font-semibold text-[#244D32] hover:bg-[#E6EFE4]">
+          <Badge className="h-auto rounded-full bg-[#E6EFE4] px-2.5 py-0.5 text-left text-[11px] font-semibold whitespace-normal text-[#244D32] hover:bg-[#E6EFE4]">
             ✓ {copy.tracker.statusVerifiedPaid} ·{" "}
             {mode === "upi" ? copy.tracker.modeUpi : copy.tracker.modeCash}
           </Badge>
@@ -620,7 +620,7 @@ export default function PayoutsPage() {
     }
     if (status === "awaiting_cash_confirm") {
       return (
-        <Badge className="rounded-full bg-[#FBF2DB] px-2.5 py-0.5 text-[11px] font-semibold text-[#7D510D] hover:bg-[#FBF2DB]">
+        <Badge className="h-auto rounded-full bg-[#FBF2DB] px-2.5 py-0.5 text-left text-[11px] font-semibold whitespace-normal text-[#7D510D] hover:bg-[#FBF2DB]">
           {copy.tracker.statusAwaitingCash}
         </Badge>
       );
@@ -628,7 +628,7 @@ export default function PayoutsPage() {
     return (
       <Badge
         variant="outline"
-        className="rounded-full border-border-warm bg-white px-2.5 py-0.5 text-[11px] font-medium text-ink-body"
+        className="h-auto rounded-full border-border-warm bg-white px-2.5 py-0.5 text-left text-[11px] font-medium whitespace-normal text-ink-body"
       >
         {copy.tracker.statusPending} ·{" "}
         {mode === "upi" ? copy.tracker.modeUpi : copy.tracker.modeCash}
@@ -662,7 +662,7 @@ export default function PayoutsPage() {
                 size="sm"
                 data-testid="export-batch-csv-btn"
                 onClick={() => handleExportPayrollCsv(ordersList, "unnati-group-payroll")}
-                className="h-10 rounded-full border-border-warm bg-white px-3.5 text-xs font-semibold text-ink-plum hover:bg-canvas-peach/40"
+                className="min-h-11 rounded-full border-border-warm bg-white px-3.5 text-xs font-semibold text-ink-plum hover:bg-canvas-peach/40 sm:h-10 sm:min-h-0"
               >
                 <FileSpreadsheet className="size-3.5 text-accent-terracotta" />
                 {copy.tracker.exportPayrollCsv}
@@ -673,7 +673,7 @@ export default function PayoutsPage() {
                 size="sm"
                 data-testid="export-batch-pdf-btn"
                 onClick={() => handleExportPayrollPdf(ordersList, "unnati-group-payroll")}
-                className="h-10 rounded-full border-border-warm bg-white px-3.5 text-xs font-semibold text-ink-plum hover:bg-canvas-peach/40"
+                className="min-h-11 rounded-full border-border-warm bg-white px-3.5 text-xs font-semibold text-ink-plum hover:bg-canvas-peach/40 sm:h-10 sm:min-h-0"
               >
                 <FileText className="size-3.5 text-accent-terracotta" />
                 {copy.tracker.exportPayrollPdf}
@@ -684,7 +684,7 @@ export default function PayoutsPage() {
             variant="outline"
             size="lg"
             onClick={() => void loadOverview(true)}
-            className="h-10 rounded-full border-border-warm bg-surface-ivory px-4 text-ink-plum hover:bg-surface-ivory/80"
+            className="min-h-11 rounded-full border-border-warm bg-surface-ivory px-4 text-ink-plum hover:bg-surface-ivory/80 sm:h-10 sm:min-h-0"
           >
             <RefreshCw className="size-4" />
             {copy.refresh}
@@ -705,7 +705,7 @@ export default function PayoutsPage() {
             variant="outline"
             size="sm"
             onClick={() => void loadOverview(true)}
-            className="rounded-full"
+            className="min-h-11 rounded-full sm:min-h-8"
           >
             {copy.tryAgain}
           </Button>
@@ -722,7 +722,7 @@ export default function PayoutsPage() {
               : "border-[#BDD3B9] bg-[#E6EFE4] text-[#244D32]"
           }`}
         >
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             {notice.kind === "error" ? (
               <AlertCircle className="size-4 shrink-0" />
             ) : (
@@ -733,7 +733,7 @@ export default function PayoutsPage() {
           <button
             type="button"
             onClick={() => setNotice(null)}
-            className="cursor-pointer opacity-70 hover:opacity-100"
+            className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center opacity-70 hover:opacity-100 sm:min-h-8 sm:min-w-8"
           >
             <X className="size-3.5" />
           </button>
@@ -780,21 +780,21 @@ export default function PayoutsPage() {
           }`}
           data-testid="payout-kpi-strip"
         >
-          <Card className="border-border-warm bg-surface-ivory shadow-none">
+          <Card className="min-w-0 border-border-warm bg-surface-ivory shadow-none">
             <CardContent className="p-4">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-body">
                 {isChecker ? copy.tracker.kpiQcPaid : copy.tracker.kpiPaidOut}
               </p>
               <p
                 data-testid="kpi-paid-out-value"
-                className="mt-1 font-mono text-2xl font-bold text-[#244D32]"
+                className="mt-1 font-mono text-2xl font-bold break-words text-[#244D32]"
               >
                 {formatInrAmount(overview.totalPaidOut)}
               </p>
             </CardContent>
           </Card>
 
-          <Card className="border-border-warm bg-surface-ivory shadow-none">
+          <Card className="min-w-0 border-border-warm bg-surface-ivory shadow-none">
             <CardContent className="p-4">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-body">
                 {isChecker
@@ -803,7 +803,7 @@ export default function PayoutsPage() {
               </p>
               <p
                 data-testid="kpi-pending-release-value"
-                className="mt-1 font-mono text-2xl font-bold text-ink-plum"
+                className="mt-1 font-mono text-2xl font-bold break-words text-ink-plum"
               >
                 {formatInrAmount(overview.pendingRelease)}
               </p>
@@ -811,7 +811,7 @@ export default function PayoutsPage() {
           </Card>
 
           {!isChecker && (
-            <Card className="border-border-warm bg-surface-ivory shadow-none">
+            <Card className="min-w-0 border-border-warm bg-surface-ivory shadow-none">
               <CardContent className="p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-body">
                   {isLeader
@@ -819,7 +819,7 @@ export default function PayoutsPage() {
                     : copy.tracker.kpiOrdersAssigned}
                 </p>
                 {isLeader ? (
-                  <p className="mt-1.5 font-mono text-sm font-semibold text-ink-plum">
+                  <p className="mt-1.5 font-mono text-sm font-semibold break-words text-ink-plum">
                     {copy.tracker.modeUpi} {formatInrAmount(overview.upiPaidTotal)} ·{" "}
                     {copy.tracker.modeCash} {formatInrAmount(overview.cashPaidTotal)}
                   </p>
@@ -920,7 +920,7 @@ export default function PayoutsPage() {
                           "quality_checker"
                         )
                       }
-                      className="h-10 w-full rounded-full bg-accent-terracotta px-5 text-white hover:opacity-95 sm:w-auto"
+                      className="min-h-11 h-auto w-full rounded-full bg-accent-terracotta px-5 py-2.5 whitespace-normal text-center text-white hover:opacity-95 sm:w-auto"
                     >
                       <Banknote className="size-4" />
                       {confirmingCashKey === cashKey
@@ -1027,9 +1027,9 @@ export default function PayoutsPage() {
                           "member"
                         )
                       }
-                      className="h-10 w-full rounded-full bg-accent-terracotta px-5 text-white hover:opacity-95 sm:w-auto"
+                      className="min-h-11 h-auto w-full rounded-full bg-accent-terracotta px-5 py-2.5 whitespace-normal text-center text-white hover:opacity-95 sm:w-auto"
                     >
-                      <Banknote className="size-4" />
+                      <Banknote className="size-4 shrink-0" />
                       {confirmingCashKey === cashKey
                         ? copy.tracker.confirmingCash
                         : copy.tracker.confirmCashBtn(formatInrAmount(netNow))}
@@ -1047,7 +1047,7 @@ export default function PayoutsPage() {
                           [detailKey]: !prev[detailKey],
                         }))
                       }
-                      className="h-9 rounded-full border-border-warm bg-white px-3.5 text-xs text-ink-plum"
+                      className="min-h-11 rounded-full border-border-warm bg-white px-3.5 text-xs text-ink-plum sm:h-9 sm:min-h-0"
                     >
                       {copy.whyHeading}
                       {detailsOpen ? (
@@ -1062,7 +1062,7 @@ export default function PayoutsPage() {
                       size="sm"
                       data-testid={`share-payout-slip-${ownItem.member_id}`}
                       onClick={() => openShareSlipForMember(ord, ownItem)}
-                      className="h-9 rounded-full border-border-warm bg-white px-3.5 text-xs text-ink-plum"
+                      className="min-h-11 rounded-full border-border-warm bg-white px-3.5 text-xs text-ink-plum sm:h-9 sm:min-h-0"
                     >
                       <Share2 className="size-3.5" />
                       {copy.shareSlipBtn}
@@ -1074,7 +1074,7 @@ export default function PayoutsPage() {
                       onClick={() =>
                         handleReadAloud(trackId, ownItem.member_name, explText)
                       }
-                      className="h-9 rounded-full border-border-warm bg-white px-3.5 text-xs text-ink-plum"
+                      className="min-h-11 rounded-full border-border-warm bg-white px-3.5 text-xs text-ink-plum sm:h-9 sm:min-h-0"
                     >
                       {isSpeakingThis ? (
                         <VolumeX className="size-3.5 text-accent-terracotta" />
@@ -1097,7 +1097,7 @@ export default function PayoutsPage() {
                           void loadDisputesForOrder(ord.order_id);
                         }
                       }}
-                      className="h-9 rounded-full px-3 text-xs text-ink-body hover:text-ink-plum"
+                      className="min-h-11 rounded-full px-3 text-xs text-ink-body hover:text-ink-plum sm:h-9 sm:min-h-0"
                     >
                       <Flag className="size-3.5 text-accent-terracotta" />
                       {copy.disputes.raiseBtn}
@@ -1124,7 +1124,7 @@ export default function PayoutsPage() {
                           variant="outline"
                           size="sm"
                           onClick={() => setExpandedDisputesOrderId(null)}
-                          className="h-8 rounded-full border-border-warm text-xs"
+                          className="min-h-11 rounded-full border-border-warm px-3.5 text-xs sm:h-8 sm:min-h-0"
                         >
                           {copy.disputes.cancelBtn}
                         </Button>
@@ -1132,7 +1132,7 @@ export default function PayoutsPage() {
                           type="submit"
                           size="sm"
                           disabled={submittingDispute}
-                          className="h-8 rounded-full bg-accent-terracotta px-4 text-xs text-white"
+                          className="min-h-11 rounded-full bg-accent-terracotta px-4 text-xs text-white sm:h-8 sm:min-h-0"
                         >
                           {submittingDispute
                             ? copy.disputes.submittingBtn
@@ -1237,9 +1237,9 @@ export default function PayoutsPage() {
                         utr: "",
                       });
                     }}
-                    className="h-8 rounded-full bg-accent-terracotta px-3 text-[11px] text-white hover:opacity-95"
+                    className="min-h-11 h-auto rounded-full bg-accent-terracotta px-4 py-2 whitespace-normal text-[11px] text-white hover:opacity-95 md:h-8 md:min-h-0 md:px-3 md:py-0"
                   >
-                    <Smartphone className="size-3" />
+                    <Smartphone className="size-3 shrink-0" />
                     {copy.tracker.payUpiBtn}
                   </Button>
                   {settlementStatus !== "awaiting_cash_confirm" && (
@@ -1257,7 +1257,7 @@ export default function PayoutsPage() {
                           upiId
                         )
                       }
-                      className="h-8 rounded-full border-border-warm bg-white px-3 text-[11px] text-ink-plum"
+                      className="min-h-11 h-auto rounded-full border-border-warm bg-white px-4 py-2 whitespace-normal text-[11px] text-ink-plum md:h-8 md:min-h-0 md:px-3 md:py-0"
                     >
                       <Banknote className="size-3" />
                       {settlingKey === rowKey
@@ -1287,14 +1287,14 @@ export default function PayoutsPage() {
                   }
                   className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-4 p-4 text-left hover:bg-canvas-peach/25 sm:p-5"
                 >
-                  <div className="min-w-0 flex-1 space-y-1">
+                  <div className="w-full min-w-0 space-y-1 sm:w-auto sm:flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       {ord.order_code && (
                         <span className="rounded-full bg-canvas-peach px-2.5 py-0.5 font-mono text-xs font-semibold text-ink-plum">
                           {ord.order_code}
                         </span>
                       )}
-                      <h2 className="truncate font-sans text-base font-bold text-ink-plum sm:text-lg">
+                      <h2 className="line-clamp-2 font-sans text-base font-bold text-ink-plum sm:truncate sm:text-lg">
                         {tx(ord.order_title || "SHG Order")}
                       </h2>
                       {renderSettlementBadge(
@@ -1308,7 +1308,7 @@ export default function PayoutsPage() {
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-5 sm:gap-7">
+                  <div className="flex w-full flex-wrap items-center justify-between gap-4 sm:w-auto sm:gap-7">
                     <div className="text-left sm:text-right">
                       <p className="text-[11px] font-medium text-ink-body">
                         {copy.tracker.totalOrderPayoutLabel}
@@ -1375,7 +1375,7 @@ export default function PayoutsPage() {
                               `payroll-${(ord.order_code || ord.order_id).toLowerCase()}`
                             )
                           }
-                          className="h-9 rounded-full border-border-warm bg-white px-3 text-xs font-semibold text-ink-plum"
+                          className="min-h-11 rounded-full border-border-warm bg-white px-3 text-xs font-semibold text-ink-plum sm:h-9 sm:min-h-0"
                         >
                           <FileSpreadsheet className="size-3.5 text-accent-terracotta" />
                           {copy.tracker.exportOrderCsv}
@@ -1391,7 +1391,7 @@ export default function PayoutsPage() {
                               `payroll-${(ord.order_code || ord.order_id).toLowerCase()}`
                             )
                           }
-                          className="h-9 rounded-full border-border-warm bg-white px-3 text-xs font-semibold text-ink-plum"
+                          className="min-h-11 rounded-full border-border-warm bg-white px-3 text-xs font-semibold text-ink-plum sm:h-9 sm:min-h-0"
                         >
                           <Download className="size-3.5 text-accent-terracotta" />
                           {copy.tracker.exportOrderPdf}
@@ -1399,7 +1399,7 @@ export default function PayoutsPage() {
                         {!ord.buyer_paid && (
                           <Link
                             href={buyerPath}
-                            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-accent-terracotta px-4 text-xs font-semibold text-white hover:opacity-95"
+                            className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-accent-terracotta px-4 text-xs font-semibold text-white hover:opacity-95 sm:h-9 sm:min-h-0"
                           >
                             <ExternalLink className="size-3.5" />
                             {copy.gates.openBuyerLink}
@@ -1416,7 +1416,7 @@ export default function PayoutsPage() {
                                 openDisputesCount > 0
                               }
                               onClick={() => void handleApproveRelease(ord.order_id)}
-                              className="h-9 rounded-full bg-accent-terracotta px-4 text-xs text-white hover:opacity-95 disabled:opacity-60"
+                              className="min-h-11 rounded-full bg-accent-terracotta px-4 text-xs text-white hover:opacity-95 disabled:opacity-60 sm:h-9 sm:min-h-0"
                             >
                               <ShieldCheck className="size-3.5" />
                               {approvingOrderId === ord.order_id
@@ -1852,11 +1852,11 @@ export default function PayoutsPage() {
                               {group.rows.map((row) => (
                                 <div key={`${row.role}-${row.id}`} className="space-y-2 p-3.5 text-xs">
                                   <div className="flex items-start justify-between gap-2">
-                                    <div>
+                                    <div className="min-w-0 flex-1">
                                       <p className="font-bold text-ink-plum">{row.name}</p>
                                       <p className="text-[11px] text-ink-body">{row.sub}</p>
                                     </div>
-                                    <p className="font-mono text-sm font-bold text-ink-plum">
+                                    <p className="shrink-0 font-mono text-sm font-bold text-ink-plum">
                                       {formatInrAmount(row.amount)}
                                     </p>
                                   </div>
@@ -1875,9 +1875,9 @@ export default function PayoutsPage() {
                               ))}
                             </React.Fragment>
                           ))}
-                        <div className="flex items-center justify-between bg-canvas-peach/45 p-3.5 text-xs font-bold text-ink-plum">
+                        <div className="flex items-center justify-between gap-2 bg-canvas-peach/45 p-3.5 text-xs font-bold text-ink-plum">
                           <span>{copy.tracker.totalOrderPayoutLabel}</span>
-                          <span className="font-mono">{formatInrAmount(totalOrderPayout)}</span>
+                          <span className="shrink-0 font-mono">{formatInrAmount(totalOrderPayout)}</span>
                         </div>
                       </div>
                     </div>
@@ -1892,7 +1892,7 @@ export default function PayoutsPage() {
                             setExpandedDisputesOrderId(next);
                             if (next) void loadDisputesForOrder(next);
                           }}
-                          className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink-plum"
+                          className="flex min-h-11 cursor-pointer items-center gap-2 text-xs font-semibold text-ink-plum sm:min-h-0"
                         >
                           <Flag className="size-3.5 text-accent-terracotta" />
                           <span>
@@ -1916,7 +1916,7 @@ export default function PayoutsPage() {
                             void loadDisputesForOrder(ord.order_id);
                             setShowDisputeForm((v) => !v);
                           }}
-                          className="h-8 rounded-full border-border-warm px-3 text-[11px] text-ink-plum"
+                          className="min-h-11 rounded-full border-border-warm px-3 text-[11px] text-ink-plum sm:h-8 sm:min-h-0"
                         >
                           <Flag className="size-3" />
                           {showDisputeForm
@@ -1936,7 +1936,7 @@ export default function PayoutsPage() {
                               <select
                                 value={disputeMemberId}
                                 onChange={(e) => setDisputeMemberId(e.target.value)}
-                                className="h-9 w-full rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum"
+                                className="h-11 w-full rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum sm:h-9"
                               >
                                 <option value="">
                                   {copy.disputes.generalOrderOption}
@@ -1963,7 +1963,7 @@ export default function PayoutsPage() {
                                   size="sm"
                                   disabled={submittingDispute}
                                   data-testid="submit-dispute-btn"
-                                  className="h-8 rounded-full bg-accent-terracotta px-4 text-xs text-white"
+                                  className="min-h-11 rounded-full bg-accent-terracotta px-4 text-xs text-white sm:h-8 sm:min-h-0"
                                 >
                                   {submittingDispute
                                     ? copy.disputes.submittingBtn
@@ -2052,7 +2052,7 @@ export default function PayoutsPage() {
                                               setResolveBonus("0.00");
                                               setResolveDeduction("0.00");
                                             }}
-                                            className="h-7 rounded-full border-border-warm bg-white px-3 text-[11px] text-ink-plum"
+                                            className="min-h-11 rounded-full border-border-warm bg-white px-3.5 text-[11px] text-ink-plum sm:h-7 sm:min-h-0 sm:px-3"
                                           >
                                             <CheckCircle2 className="size-3 text-accent-terracotta" />
                                             {copy.disputes.resolveBtn}
@@ -2081,10 +2081,10 @@ export default function PayoutsPage() {
                                                 placeholder={
                                                   copy.disputes.resolutionNotesPlaceholder
                                                 }
-                                                className="h-8 w-full rounded-lg border border-border-warm px-2.5 text-xs text-ink-plum"
+                                                className="h-11 w-full rounded-lg border border-border-warm px-2.5 text-xs text-ink-plum sm:h-8"
                                               />
                                             </label>
-                                            <div className="grid grid-cols-2 gap-2">
+                                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                               <label className="block space-y-1">
                                                 <span className="text-[11px] font-medium text-ink-plum">
                                                   {copy.disputes.bonusInputLabel}
@@ -2098,7 +2098,7 @@ export default function PayoutsPage() {
                                                   onChange={(e) =>
                                                     setResolveBonus(e.target.value)
                                                   }
-                                                  className="h-8 w-full rounded-lg border border-border-warm px-2.5 font-mono text-xs text-ink-plum"
+                                                  className="h-11 w-full rounded-lg border border-border-warm px-2.5 font-mono text-xs text-ink-plum sm:h-8"
                                                 />
                                               </label>
                                               <label className="block space-y-1">
@@ -2114,7 +2114,7 @@ export default function PayoutsPage() {
                                                   onChange={(e) =>
                                                     setResolveDeduction(e.target.value)
                                                   }
-                                                  className="h-8 w-full rounded-lg border border-border-warm px-2.5 font-mono text-xs text-ink-plum"
+                                                  className="h-11 w-full rounded-lg border border-border-warm px-2.5 font-mono text-xs text-ink-plum sm:h-8"
                                                 />
                                               </label>
                                             </div>
@@ -2124,7 +2124,7 @@ export default function PayoutsPage() {
                                                 size="sm"
                                                 variant="ghost"
                                                 onClick={() => setResolveTargetId(null)}
-                                                className="h-7 rounded-full px-3 text-[11px]"
+                                                className="min-h-11 rounded-full px-3 text-[11px] sm:h-7 sm:min-h-0"
                                               >
                                                 {copy.disputes.cancelBtn}
                                               </Button>
@@ -2133,7 +2133,7 @@ export default function PayoutsPage() {
                                                 size="sm"
                                                 disabled={resolvingDisputeId === d.id}
                                                 data-testid="submit-resolve-dispute-btn"
-                                                className="h-7 rounded-full bg-accent-terracotta px-3 text-[11px] text-white"
+                                                className="min-h-11 rounded-full bg-accent-terracotta px-3 text-[11px] text-white sm:h-7 sm:min-h-0"
                                               >
                                                 {resolvingDisputeId === d.id
                                                   ? copy.disputes.resolvingBtn
@@ -2170,14 +2170,14 @@ export default function PayoutsPage() {
         });
         return (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-4"
             role="dialog"
             aria-modal="true"
             data-testid="upi-settle-modal"
           >
-            <Card className="max-h-[90vh] w-full max-w-md overflow-y-auto border-border-warm bg-[#FFFDFB] shadow-xl">
+            <Card className="max-h-[90dvh] w-full max-w-md overflow-y-auto border-border-warm bg-[#FFFDFB] pb-[env(safe-area-inset-bottom)] shadow-xl">
               <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
-                <div>
+                <div className="min-w-0 flex-1">
                   <CardTitle className="font-sans text-lg font-bold text-ink-plum">
                     {copy.tracker.upiModalTitle}
                   </CardTitle>
@@ -2189,7 +2189,7 @@ export default function PayoutsPage() {
                 <button
                   type="button"
                   onClick={() => setUpiModal(null)}
-                  className="cursor-pointer rounded-full p-1.5 text-ink-body hover:bg-canvas-peach"
+                  className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-body hover:bg-canvas-peach sm:size-8"
                 >
                   <X className="size-4" />
                 </button>
@@ -2201,13 +2201,14 @@ export default function PayoutsPage() {
                   {upiUri ? (
                     <div
                       data-testid="upi-qr-card"
-                      className="flex flex-col items-center rounded-2xl border border-[#EEDBD0] bg-white p-4 text-center shadow-sm"
+                      className="flex flex-col items-center rounded-2xl border border-[#EEDBD0] bg-white p-3.5 text-center shadow-sm sm:p-4"
                     >
                       <QRCodeSVG
                         value={upiUri}
                         size={196}
                         level="M"
                         marginSize={4}
+                        className="mx-auto h-auto w-full max-w-[160px] sm:max-w-[196px]"
                         aria-label={`UPI QR code for ${upiModal.recipientName}`}
                       />
                       <p className="mt-2.5 text-xs font-bold text-ink-plum">
@@ -2219,7 +2220,7 @@ export default function PayoutsPage() {
                       <div className="mt-1.5 flex flex-wrap items-center justify-center gap-2">
                         <span
                           data-testid="upi-qr-id-caption"
-                          className="rounded-full bg-canvas-peach/50 px-2.5 py-0.5 font-mono text-[11px] text-ink-plum"
+                          className="max-w-full rounded-full bg-canvas-peach/50 px-2.5 py-0.5 font-mono text-[11px] break-all text-ink-plum"
                         >
                           {upiModal.upiId.trim()}
                         </span>
@@ -2232,7 +2233,7 @@ export default function PayoutsPage() {
                             setCopiedUpi(true);
                             setTimeout(() => setCopiedUpi(false), 1800);
                           }}
-                          className="h-7 rounded-full border-border-warm px-2.5 text-[11px]"
+                          className="min-h-11 rounded-full border-border-warm px-3 text-[11px] sm:h-7 sm:min-h-0 sm:px-2.5"
                         >
                           <Copy className="size-3" />
                           {copiedUpi ? copy.tracker.copiedUpi : copy.tracker.copyUpiBtn}
@@ -2261,7 +2262,7 @@ export default function PayoutsPage() {
                     <a
                       href={upiUri}
                       data-testid="open-upi-app-link"
-                      className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-border-warm bg-canvas-peach/45 text-xs font-semibold text-ink-plum hover:bg-canvas-peach"
+                      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border-warm bg-canvas-peach/45 text-xs font-semibold text-ink-plum hover:bg-canvas-peach sm:h-10 sm:min-h-0"
                     >
                       <ExternalLink className="size-3.5" />
                       {copy.tracker.openUpiAppBtn}
@@ -2284,7 +2285,7 @@ export default function PayoutsPage() {
                         setUpiModal((p) => (p ? { ...p, upiId: e.target.value } : p))
                       }
                       placeholder={copy.tracker.upiIdPlaceholder}
-                      className="mt-1 h-10 w-full rounded-xl border border-border-warm bg-white px-3 font-mono text-xs text-ink-plum"
+                      className="mt-1 h-11 w-full rounded-xl border border-border-warm bg-white px-3 font-mono text-xs text-ink-plum sm:h-10"
                     />
                   </div>
 
@@ -2306,16 +2307,16 @@ export default function PayoutsPage() {
                         setUpiModal((p) => (p ? { ...p, utr: e.target.value } : p))
                       }
                       placeholder={copy.tracker.utrInputPlaceholder}
-                      className="mt-1 h-10 w-full rounded-xl border border-border-warm bg-white px-3 font-mono text-xs text-ink-plum"
+                      className="mt-1 h-11 w-full rounded-xl border border-border-warm bg-white px-3 font-mono text-xs text-ink-plum sm:h-10"
                     />
                   </div>
 
-                  <div className="flex justify-end gap-2 pt-1">
+                  <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
                     <Button
                       type="button"
                       variant="outline"
                       onClick={() => setUpiModal(null)}
-                      className="h-10 rounded-full border-border-warm px-4 text-xs"
+                      className="min-h-11 w-full rounded-full border-border-warm px-4 text-xs sm:h-10 sm:min-h-0 sm:w-auto"
                     >
                       {copy.disputes.cancelBtn}
                     </Button>
@@ -2326,7 +2327,7 @@ export default function PayoutsPage() {
                         settlingKey ===
                         `${upiModal.orderId}::${upiModal.recipientRole}::${upiModal.recipientId}`
                       }
-                      className="h-10 rounded-full bg-accent-terracotta px-5 text-xs text-white hover:opacity-95"
+                      className="min-h-11 w-full rounded-full bg-accent-terracotta px-5 text-xs text-white hover:opacity-95 sm:h-10 sm:min-h-0 sm:w-auto"
                     >
                       {copy.tracker.confirmUpiPaidBtn}
                     </Button>

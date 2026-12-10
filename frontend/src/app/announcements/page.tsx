@@ -368,7 +368,7 @@ export default function AnnouncementsPage() {
             variant="outline"
             size="sm"
             onClick={() => void refreshFromBackend()}
-            className="rounded-full"
+            className="min-h-11 rounded-full sm:min-h-8"
           >
             Retry
           </Button>
@@ -408,7 +408,7 @@ export default function AnnouncementsPage() {
                         onClick={() => setCategory(cat)}
                         aria-pressed={selected}
                         data-testid={`announcement-cat-${cat}`}
-                        className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum ${
+                        className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:min-h-10 ${
                           selected
                             ? "border-accent-terracotta bg-accent-terracotta text-white"
                             : "border-border-warm bg-canvas-peach/55 text-ink-plum hover:bg-canvas-peach"
@@ -424,7 +424,7 @@ export default function AnnouncementsPage() {
 
               <div className="grid gap-4 md:grid-cols-12">
                 {/* Headline Input */}
-                <div className="space-y-1.5 md:col-span-7">
+                <div className="min-w-0 space-y-1.5 md:col-span-7">
                   <label
                     htmlFor="announcement-title-input"
                     className="block text-xs font-semibold tracking-wide text-muted-foreground uppercase"
@@ -443,7 +443,7 @@ export default function AnnouncementsPage() {
                 </div>
 
                 {/* Optional Linked Order */}
-                <div className="space-y-1.5 md:col-span-5">
+                <div className="min-w-0 space-y-1.5 md:col-span-5">
                   <label className="block text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                     {copy.orderLabel}
                   </label>
@@ -557,11 +557,11 @@ export default function AnnouncementsPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
             <button
               type="button"
               onClick={() => setFilterCategory("all")}
-              className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+              className={`min-h-11 shrink-0 rounded-full border px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors sm:min-h-8 sm:px-3 sm:py-1 ${
                 filterCategory === "all"
                   ? "border-ink-plum bg-ink-plum text-white"
                   : "border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
@@ -575,7 +575,7 @@ export default function AnnouncementsPage() {
                 key={cat}
                 type="button"
                 onClick={() => setFilterCategory(cat)}
-                className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                className={`min-h-11 shrink-0 rounded-full border px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors sm:min-h-8 sm:px-3 sm:py-1 ${
                   filterCategory === cat
                     ? "border-accent-terracotta bg-accent-terracotta text-white"
                     : "border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
@@ -613,7 +613,7 @@ export default function AnnouncementsPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge
                           variant="outline"
-                          className={`gap-1.5 rounded-full px-3 py-0.5 text-xs font-semibold ${
+                          className={`h-auto gap-1.5 rounded-full px-3 py-0.5 text-left text-xs font-semibold whitespace-normal ${
                             CATEGORY_BADGE_STYLES[item.category]
                           }`}
                         >
@@ -623,13 +623,13 @@ export default function AnnouncementsPage() {
                         {item.orderCode && (
                           <Badge
                             variant="outline"
-                            className="rounded-full border-border-warm bg-canvas-peach/50 font-mono text-[11px] font-semibold text-ink-plum"
+                            className="h-auto rounded-full border-border-warm bg-canvas-peach/50 text-left font-mono text-[11px] font-semibold whitespace-normal text-ink-plum"
                           >
                             {copy.orderChipPrefix}: {item.orderCode}
                           </Badge>
                         )}
                         {isUnseen && (
-                          <Badge className="rounded-full bg-ink-plum px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                          <Badge className="h-auto rounded-full bg-ink-plum px-2.5 py-0.5 text-[11px] font-semibold whitespace-normal text-white">
                             {copy.newBadge}
                           </Badge>
                         )}
@@ -662,7 +662,7 @@ export default function AnnouncementsPage() {
                         variant="outline"
                         onClick={() => handleSpeakAnnouncement(item)}
                         data-testid={`announcement-listen-btn-${item.id}`}
-                        className={`h-10 rounded-full border-border-warm px-4 text-xs font-semibold transition-colors ${
+                        className={`min-h-11 w-full rounded-full border-border-warm px-4 text-xs font-semibold transition-colors sm:h-10 sm:min-h-0 sm:w-auto ${
                           isSpeaking
                             ? "border-accent-terracotta bg-accent-terracotta text-white hover:bg-ink-plum"
                             : "bg-canvas-peach/50 text-ink-plum hover:bg-canvas-peach"
