@@ -49,6 +49,10 @@ export type Order = {
   totalCost?: MoneyString;
   fairQuote?: MoneyString;
   projectedGroupProfit?: MoneyString;
+  leaderCoordinationFee?: MoneyString;
+  qcInspectionFee?: MoneyString;
+  leader_coordination_fee?: MoneyString;
+  qc_inspection_fee?: MoneyString;
   buyerPaid: boolean;
   qualityPassed: boolean;
   quorumApproved: boolean;
@@ -158,12 +162,54 @@ export type MemberPayoutItem = {
   stage: PayoutStage;
   explanation_facts: Record<string, unknown>;
   plain_explanation?: string;
+  recipientRole?: "member" | "quality_checker" | "leader";
+  recipient_role?: "member" | "quality_checker" | "leader";
+  paymentMode?: "upi" | "cash";
+  payment_mode?: "upi" | "cash";
+  upiId?: string | null;
+  upi_id?: string | null;
+  utrReference?: string | null;
+  utr_reference?: string | null;
+  settlementStatus?: "pending" | "awaiting_cash_confirm" | "verified_paid";
+  settlement_status?: "pending" | "awaiting_cash_confirm" | "verified_paid";
+  paidAt?: string | null;
+  paid_at?: string | null;
+  confirmedAt?: string | null;
+  confirmed_at?: string | null;
+  coordinationFee?: MoneyString;
+  coordination_fee?: MoneyString;
+  productionPay?: MoneyString;
+  production_pay?: MoneyString;
+  inspectedUnits?: number;
+  inspected_units?: number;
+};
+
+export type PayoutFeeItem = {
+  recipientId: UUID;
+  recipientName: string;
+  recipientRole: "quality_checker" | "leader";
+  taskName: string;
+  amount: MoneyString;
+  coordinationFee: MoneyString;
+  productionPay: MoneyString;
+  inspectedUnits: number;
+  paymentMode: "upi" | "cash";
+  upiId?: string | null;
+  utrReference?: string | null;
+  settlementStatus: "pending" | "awaiting_cash_confirm" | "verified_paid";
+  paidAt?: string | null;
+  confirmedAt?: string | null;
+  explanationText?: string;
+  explanationFacts?: Record<string, unknown>;
 };
 
 /** Mirrors backend/app/engines/payout_engine.py OrderPayoutSummary */
 export type OrderPayoutSummary = {
   order_id: UUID;
+  order_code?: string;
   order_title?: string;
+  order_status?: string;
+  due_date?: ISODateTimeString;
   unit_label?: string;
   stage: PayoutStage;
   quality_passed: boolean;
@@ -179,6 +225,55 @@ export type OrderPayoutSummary = {
   total_net_payout: MoneyString;
   items: MemberPayoutItem[];
   profit_protection?: OverallQualitySummary | null;
+  leaderCoordinationFee?: MoneyString | null;
+  leader_coordination_fee?: MoneyString | null;
+  qcInspectionFee?: MoneyString | null;
+  qc_inspection_fee?: MoneyString | null;
+  totalOrderPayout?: MoneyString | null;
+  total_order_payout?: MoneyString | null;
+  inspectedUnits?: number | null;
+  inspected_units?: number | null;
+  qcFeeItem?: PayoutFeeItem | null;
+  qc_fee_item?: PayoutFeeItem | null;
+  leaderFeeItem?: PayoutFeeItem | null;
+  leader_fee_item?: PayoutFeeItem | null;
+  disputeCount?: number;
+  dispute_count?: number;
+};
+
+export type RolePayoutOverviewResponse = {
+  role: "leader" | "member" | "quality_checker";
+  totalPaidOut: MoneyString;
+  pendingRelease: MoneyString;
+  upiPaidTotal: MoneyString;
+  cashPaidTotal: MoneyString;
+  orders: OrderPayoutSummary[];
+};
+
+export type PayoutSettleInput = {
+  recipientId: UUID;
+  recipientRole: "member" | "quality_checker" | "leader";
+  paymentMode: "upi" | "cash";
+  upiId?: string | null;
+  utrReference?: string | null;
+};
+
+export type PayoutConfirmCashInput = {
+  recipientId?: UUID;
+  recipientRole?: "member" | "quality_checker" | "leader";
+};
+
+export type PayoutSettlementActionResponse = {
+  orderId: UUID;
+  recipientId: UUID;
+  recipientRole: "member" | "quality_checker" | "leader";
+  paymentMode: "upi" | "cash";
+  upiId?: string | null;
+  utrReference?: string | null;
+  settlementStatus: "pending" | "awaiting_cash_confirm" | "verified_paid";
+  paidAt?: string | null;
+  confirmedAt?: string | null;
+  summary: OrderPayoutSummary;
 };
 
 export type AgentEventStatus =
@@ -501,6 +596,8 @@ export type SimpleCostingPayload = {
   labour_hours: number;
   hourly_rate: number;
   overhead_cost: number;
+  leader_coordination_fee?: number;
+  qc_inspection_fee?: number;
   markup_percent: number;
   buyer_offer?: number | null;
   labour_total_override?: number | null;
@@ -514,6 +611,8 @@ export type SimpleCostingResult = {
   hourly_rate: MoneyString;
   total_labour_cost: MoneyString;
   overhead_cost: MoneyString;
+  leader_coordination_fee?: MoneyString;
+  qc_inspection_fee?: MoneyString;
   total_cost: MoneyString;
   markup_percent: string;
   markup_amount: MoneyString;

@@ -78,6 +78,8 @@ const EMPTY_PRESET: CostCalculatorInput = {
   transportCost: 300,
   utilitiesCost: 0,
   sharedOverheadCost: 500,
+  leaderCoordinationFee: 300,
+  qcInspectionFee: 200,
   expectedWastagePct: 0,
   pricingMode: "markup",
   targetPct: 20,
@@ -287,7 +289,18 @@ export default function CostingPage() {
             material_cost: result.totalMaterialCost,
             labour_hours: effHours,
             hourly_rate: effHourlyRate,
-            overhead_cost: Number((result.otherOrderExpenses + result.wastageBufferCost).toFixed(2)),
+            overhead_cost: Number(
+              (
+                Math.max(
+                  0,
+                  result.otherOrderExpenses -
+                    result.leaderCoordinationFee -
+                    result.qcInspectionFee
+                ) + result.wastageBufferCost
+              ).toFixed(2)
+            ),
+            leader_coordination_fee: result.leaderCoordinationFee,
+            qc_inspection_fee: result.qcInspectionFee,
             markup_percent: result.recommendedMarkupPct,
             buyer_offer: form.buyerOffer,
             labour_total_override: result.totalLabourCost,
@@ -836,6 +849,47 @@ export default function CostingPage() {
                   className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
                 />
               </div>
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground" htmlFor="leader-coord-fee">
+                  {extra.leaderFeeLabel}
+                </label>
+                <input
+                  id="leader-coord-fee"
+                  data-testid="leader-coordination-fee-input"
+                  type="number"
+                  min={0}
+                  value={form.leaderCoordinationFee ?? 0}
+                  onChange={(e) =>
+                    setForm((p) => ({
+                      ...p,
+                      leaderCoordinationFee: Math.max(0, Number(e.target.value) || 0),
+                    }))
+                  }
+                  className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground" htmlFor="qc-inspection-fee">
+                  {extra.qcFeeLabel}
+                </label>
+                <input
+                  id="qc-inspection-fee"
+                  data-testid="qc-inspection-fee-input"
+                  type="number"
+                  min={0}
+                  value={form.qcInspectionFee ?? 0}
+                  onChange={(e) =>
+                    setForm((p) => ({
+                      ...p,
+                      qcInspectionFee: Math.max(0, Number(e.target.value) || 0),
+                    }))
+                  }
+                  className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
+                />
+              </div>
+              <p className="sm:col-span-3 text-[11px] text-muted-foreground">
+                {extra.operationalFeesHint}
+              </p>
             </CardContent>
           </Card>
 
@@ -959,7 +1013,29 @@ export default function CostingPage() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">{extra.expensesRow}</span>
-                  <span className="font-mono font-medium">₹{formatInr(result.otherOrderExpenses)}</span>
+                  <span className="font-mono font-medium">
+                    ₹
+                    {formatInr(
+                      Math.max(
+                        0,
+                        result.otherOrderExpenses -
+                          result.leaderCoordinationFee -
+                          result.qcInspectionFee
+                      )
+                    )}
+                  </span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-muted-foreground">{extra.leaderFeeLabel}</span>
+                  <span data-testid="leader-fee-summary-value" className="font-mono font-medium">
+                    ₹{formatInr(result.leaderCoordinationFee)}
+                  </span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-muted-foreground">{extra.qcFeeLabel}</span>
+                  <span data-testid="qc-fee-summary-value" className="font-mono font-medium">
+                    ₹{formatInr(result.qcInspectionFee)}
+                  </span>
                 </div>
                 {result.wastageBufferCost > 0 && (
                   <div className="flex justify-between">
@@ -1115,8 +1191,31 @@ export default function CostingPage() {
                       },
                       {
                         label: extra.slipLineExpenses,
-                        value: `₹${formatInr(result.otherOrderExpenses)}`,
+                        value: `₹${formatInr(
+                          Math.max(
+                            0,
+                            result.otherOrderExpenses -
+                              result.leaderCoordinationFee -
+                              result.qcInspectionFee
+                          )
+                        )}`,
                       },
+                      ...(result.leaderCoordinationFee > 0
+                        ? [
+                            {
+                              label: extra.leaderFeeLabel,
+                              value: `₹${formatInr(result.leaderCoordinationFee)}`,
+                            },
+                          ]
+                        : []),
+                      ...(result.qcInspectionFee > 0
+                        ? [
+                            {
+                              label: extra.qcFeeLabel,
+                              value: `₹${formatInr(result.qcInspectionFee)}`,
+                            },
+                          ]
+                        : []),
                       ...(result.wastageBufferCost > 0
                         ? [
                             {

@@ -284,6 +284,9 @@ describe("Exact Paise Costing, 3-Tier Quality Inspection & Payout Sync", () => {
     const checkerPayout = computeMockOrderPayouts(orderId, "quality_checker");
     expect(checkerPayout.items).toHaveLength(0);
     expect(checkerPayout.profit_protection).toBeNull();
+    expect(checkerPayout.leaderFeeItem).toBeNull();
+    expect(checkerPayout.totalOrderPayout).toBeNull();
+    expect(checkerPayout.qcFeeItem?.amount).toBe("200.00");
 
     const qcPayoutSpeech = buildPayoutsReadAloudSummary({
       locale: "en",
@@ -292,6 +295,68 @@ describe("Exact Paise Costing, 3-Tier Quality Inspection & Payout Sync", () => {
       isMemberRole: false,
       isCheckerRole: true,
     });
-    expect(qcPayoutSpeech).not.toMatch(/₹|rupee|रुपये|रुपए/i);
+    expect(qcPayoutSpeech).toContain("₹200.00");
+    expect(qcPayoutSpeech).not.toMatch(/Member A|Group Profit|7,000|3,400/i);
+  });
+
+  it("handles Leader/QC fees in costing, lists role-scoped payouts, and settles UPI UTR & 2-step Cash cleanly", async () => {
+    const {
+      listMockRolePayouts,
+      settleMockOrderPayout,
+      confirmMockOrderCashReceipt,
+    } = await import("../mock-store");
+    const { calculateCostEstimate, GOLDEN_COST_PRESET } = await import("../engines");
+
+    const golden = calculateCostEstimate(GOLDEN_COST_PRESET);
+    expect(golden.totalCost).toBe(17000);
+    expect(golden.leaderCoordinationFee).toBe(300);
+    expect(golden.qcInspectionFee).toBe(200);
+    expect(golden.recommendedPrice).toBe(20400);
+
+    const orderId = "10000000-0000-4000-8000-000000000101";
+    const leaderOv = listMockRolePayouts("leader");
+    expect(leaderOv.orders.length).toBeGreaterThanOrEqual(3);
+    const ord101 = leaderOv.orders.find((o) => o.order_id === orderId)!;
+    expect(ord101.totalOrderPayout).toBe("7500.00");
+    expect(ord101.qcFeeItem?.amount).toBe("200.00");
+    expect(ord101.leaderFeeItem?.amount).toBe("300.00");
+
+    const qcOv = listMockRolePayouts("quality_checker");
+    // ORD-2026-103 has 0 inspected units and is omitted from Q.C. payouts
+    expect(qcOv.orders.some((o) => o.order_id === orderId)).toBe(true);
+    expect(
+      qcOv.orders.some((o) => o.order_id === "10000000-0000-4000-8000-000000000103")
+    ).toBe(false);
+
+    // UPI UTR settlement
+    const memId = "22222222-2222-4222-8222-000000000002";
+    const upiRes = settleMockOrderPayout(orderId, {
+      recipientId: memId,
+      recipientRole: "member",
+      paymentMode: "upi",
+      utrReference: "429811023456",
+    });
+    expect(upiRes.settlementStatus).toBe("verified_paid");
+
+    // 2-step Cash settlement for Quality Checker
+    const qcId = "22222222-2222-4222-8222-000000000003";
+    const cashStep1 = settleMockOrderPayout(orderId, {
+      recipientId: qcId,
+      recipientRole: "quality_checker",
+      paymentMode: "cash",
+    });
+    expect(cashStep1.settlementStatus).toBe("awaiting_cash_confirm");
+
+    const cashStep2 = confirmMockOrderCashReceipt(
+      orderId,
+      { recipientId: qcId, recipientRole: "quality_checker" },
+      "quality_checker",
+      qcId
+    );
+    expect(cashStep2.settlementStatus).toBe("verified_paid");
+
+    const leaderAfter = listMockRolePayouts("leader");
+    expect(leaderAfter.upiPaidTotal).toBe("2450.00");
+    expect(leaderAfter.cashPaidTotal).toBe("200.00");
   });
 });

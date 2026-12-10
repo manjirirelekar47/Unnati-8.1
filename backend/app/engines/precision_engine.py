@@ -30,6 +30,8 @@ class ExactCostingResult:
     hourly_rate: str
     total_labour_cost: str
     overhead_cost: str
+    leader_coordination_fee: str
+    qc_inspection_fee: str
     total_cost: str
     markup_percent: str
     markup_amount: str
@@ -53,6 +55,8 @@ class ExactCostingResult:
             "hourly_rate": self.hourly_rate,
             "total_labour_cost": self.total_labour_cost,
             "overhead_cost": self.overhead_cost,
+            "leader_coordination_fee": self.leader_coordination_fee,
+            "qc_inspection_fee": self.qc_inspection_fee,
             "total_cost": self.total_cost,
             "markup_percent": self.markup_percent,
             "markup_amount": self.markup_amount,
@@ -77,6 +81,8 @@ def calculate_exact_costing(
     labour_hours: MoneyInput = "0",
     hourly_rate: MoneyInput = "0",
     overhead_cost: MoneyInput = "0.00",
+    leader_coordination_fee: MoneyInput = "0.00",
+    qc_inspection_fee: MoneyInput = "0.00",
     markup_percent: MoneyInput = "20",
     buyer_offer: MoneyInput | None = None,
     labour_total_override: MoneyInput | None = None,
@@ -95,6 +101,18 @@ def calculate_exact_costing(
     overhead_dec = round_money(
         _validate_non_negative_decimal(overhead_cost, field_name="overhead_cost"),
         field_name="overhead_cost",
+    )
+    leader_fee_dec = round_money(
+        _validate_non_negative_decimal(
+            leader_coordination_fee, field_name="leader_coordination_fee"
+        ),
+        field_name="leader_coordination_fee",
+    )
+    qc_fee_dec = round_money(
+        _validate_non_negative_decimal(
+            qc_inspection_fee, field_name="qc_inspection_fee"
+        ),
+        field_name="qc_inspection_fee",
     )
     markup_pct_dec = round_money(
         _validate_non_negative_decimal(markup_percent, field_name="markup_percent"),
@@ -118,7 +136,8 @@ def calculate_exact_costing(
         effective_hourly = rate_dec
 
     total_cost = round_money(
-        mat_dec + total_labour + overhead_dec, field_name="total_cost"
+        mat_dec + total_labour + overhead_dec + leader_fee_dec + qc_fee_dec,
+        field_name="total_cost",
     )
     markup_amount = round_money(
         total_cost * (markup_pct_dec / HUNDRED), field_name="markup_amount"
@@ -172,6 +191,8 @@ def calculate_exact_costing(
         hourly_rate=format_inr(effective_hourly),
         total_labour_cost=format_inr(total_labour),
         overhead_cost=format_inr(overhead_dec),
+        leader_coordination_fee=format_inr(leader_fee_dec),
+        qc_inspection_fee=format_inr(qc_fee_dec),
         total_cost=format_inr(total_cost),
         markup_percent=format_inr(markup_pct_dec),
         markup_amount=format_inr(markup_amount),

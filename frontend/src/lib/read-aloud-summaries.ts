@@ -367,13 +367,34 @@ export function buildPayoutsReadAloudSummary(params: {
   const stageText = summary.stage.replace(/_/g, " ");
 
   if (isCheckerRole) {
+    const qcAmt = summary.qcFeeItem?.amount ?? summary.qcInspectionFee ?? "0.00";
+    const qcUnits = summary.inspectedUnits ?? summary.qcFeeItem?.inspectedUnits ?? 0;
+    const qcStatus = summary.qcFeeItem?.settlementStatus ?? "pending";
+    const qcStatusMr =
+      qcStatus === "verified_paid"
+        ? "जमा झाले आहे"
+        : qcStatus === "awaiting_cash_confirm"
+        ? "तुमच्या रोख पुष्टीच्या प्रतीक्षेत आहे"
+        : "प्रलंबित आहे";
+    const qcStatusHi =
+      qcStatus === "verified_paid"
+        ? "सत्यापित भुगतान हो चुका है"
+        : qcStatus === "awaiting_cash_confirm"
+        ? "आपकी नकद पुष्टि बाकी है"
+        : "लंबित है";
+    const qcStatusEn =
+      qcStatus === "verified_paid"
+        ? "verified paid"
+        : qcStatus === "awaiting_cash_confirm"
+        ? "awaiting your cash confirmation"
+        : "pending";
     if (locale === "mr") {
-      return `${orderTitle} साठी गुणवत्ता तपासणी टप्पा स्थिती: ${stageText}. गुणवत्ता पास: ${summary.quality_passed ? "होय" : "प्रलंबित"}.`;
+      return `${orderTitle} साठी तुमचे गुणवत्ता तपासणी शुल्क ₹${qcAmt} (${qcUnits} नग तपासले), स्थिती ${qcStatusMr}.`;
     }
     if (locale === "hi") {
-      return `${orderTitle} की गुणवत्ता जांच स्थिति: ${stageText}। गुणवत्ता पास: ${summary.quality_passed ? "हां" : "लंबित"}।`;
+      return `${orderTitle} के लिए आपका गुणवत्ता जांच शुल्क ₹${qcAmt} (${qcUnits} इकाइयाँ जांची गईं), स्थिति ${qcStatusHi}।`;
     }
-    return `Inspection gate status for ${orderTitle}. Current stage is ${stageText}. Quality passed: ${summary.quality_passed ? "Yes" : "Pending"}.`;
+    return `Your quality inspection fee for ${orderTitle} is ₹${qcAmt} for ${qcUnits} inspected units, currently ${qcStatusEn}.`;
   }
 
   const ownItem =
@@ -412,13 +433,14 @@ export function buildPayoutsReadAloudSummary(params: {
     ? ` Revised group profit is ₹${summary.profit_protection.revised_group_profit}.`
     : "";
 
+  const totalLeaderPayout = summary.totalOrderPayout ?? summary.total_net_payout;
   if (locale === "mr") {
-    return `${orderTitle} साठी गट पेमेंट स्थिती: ${stageText}. एकूण सदस्य ${summary.items.length}, आताचे एकूण देय पेमेंट ₹${summary.total_net_payout}.${profitNoteMr}`;
+    return `${orderTitle} साठी गट पेमेंट स्थिती: ${stageText}. एकूण सदस्य ${summary.items.length}, प्रमुख व गुणवत्ता शुल्कासह एकूण वितरण ₹${totalLeaderPayout}.${profitNoteMr}`;
   }
   if (locale === "hi") {
-    return `${orderTitle} के लिए समूह भुगतान स्थिति: ${stageText}। कुल सदस्य ${summary.items.length}, अभी कुल देय भुगतान ₹${summary.total_net_payout}।${profitNoteHi}`;
+    return `${orderTitle} के लिए समूह भुगतान स्थिति: ${stageText}। कुल सदस्य ${summary.items.length}, प्रमुख और गुणवत्ता शुल्क सहित कुल भुगतान ₹${totalLeaderPayout}।${profitNoteHi}`;
   }
-  return `Group payouts for ${orderTitle}. Current stage is ${stageText}. Total payable now is ₹${summary.total_net_payout} across ${summary.items.length} members.${profitNoteEn}`;
+  return `Group payouts for ${orderTitle}. Current stage is ${stageText}. Total order payout across members, quality checker, and leader is ₹${totalLeaderPayout}.${profitNoteEn}`;
 }
 
 export function buildAgentsReadAloudSummary(params: {

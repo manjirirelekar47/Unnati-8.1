@@ -280,6 +280,9 @@ export interface CostingExtraCopy {
   materialPerUnitRow: string;
   expensesRow: string;
   wastageRow: string;
+  leaderFeeLabel: string;
+  qcFeeLabel: string;
+  operationalFeesHint: string;
   markupVsMarginLabel: string;
   markupSuffix: string;
   marginSuffix: string;
@@ -358,6 +361,9 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
     materialPerUnitRow: "Material Cost / Unit",
     expensesRow: "Packaging + Transport + Overhead",
     wastageRow: "Wastage Buffer",
+    leaderFeeLabel: "Leader Coordination Fee (₹)",
+    qcFeeLabel: "Q.C. Inspection Fee (₹)",
+    operationalFeesHint: "Budgeted group oversight fees (editable to ₹0)",
     markupVsMarginLabel: "Markup vs Margin",
     markupSuffix: "markup",
     marginSuffix: "margin",
@@ -452,6 +458,9 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
     materialPerUnitRow: "प्रति नग कच्चा माल खर्च",
     expensesRow: "पॅकिंग + वाहतूक + इतर खर्च",
     wastageRow: "अतिरिक्त घट राखीव",
+    leaderFeeLabel: "प्रमुख समन्वय शुल्क (₹)",
+    qcFeeLabel: "गुणवत्ता तपासणी शुल्क (₹)",
+    operationalFeesHint: "ऑर्डर देखरेख शुल्क (गरजेनुसार ₹० करता येईल)",
     markupVsMarginLabel: "मार्कअप विरुद्ध नफा",
     markupSuffix: "मार्कअप",
     marginSuffix: "नफा",
@@ -545,6 +554,9 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
     materialPerUnitRow: "प्रति इकाई कच्चा माल लागत",
     expensesRow: "पैकेजिंग + परिवहन + ऊपरी खर्च",
     wastageRow: "अतिरिक्त बर्बादी बफर",
+    leaderFeeLabel: "प्रमुख समन्वय शुल्क (₹)",
+    qcFeeLabel: "गुणवत्ता जांच शुल्क (₹)",
+    operationalFeesHint: "ऑर्डर देखरेख शुल्क (आवश्यकतानुसार ₹0 किया जा सकता है)",
     markupVsMarginLabel: "मार्कअप बनाम मार्जिन",
     markupSuffix: "मार्कअप",
     marginSuffix: "मार्जिन",

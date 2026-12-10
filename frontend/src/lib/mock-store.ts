@@ -30,9 +30,14 @@ import type {
   OrderMemberQualityResponse,
   OrderPayoutSummary,
   OrderReadiness,
+  PayoutConfirmCashInput,
+  PayoutFeeItem,
+  PayoutSettleInput,
+  PayoutSettlementActionResponse,
   Proposal,
   ProposalStatus,
   QualityCheck,
+  RolePayoutOverviewResponse,
   SimpleCostingPayload,
   SimpleCostingResult,
   WorkLogInput,
@@ -51,6 +56,7 @@ const EVIDENCE_PROOFS_STORAGE_KEY = "unnati_evidence_proofs_v1";
 const MOCK_AGENT_EVENTS_STORAGE_KEY = "unnati_agent_events_v1";
 const ORDER_COSTING_STORAGE_KEY = "unnati_order_costing_v1";
 const MEMBER_QUALITY_STORAGE_KEY = "unnati_member_quality_v1";
+const PAYOUT_SETTLEMENTS_STORAGE_KEY = "unnati_payout_settlements_v1";
 export const ANNOUNCEMENTS_STORAGE_KEY = "unnati_announcements_v1";
 
 export interface StoredOrderCostMetrics {
@@ -61,6 +67,88 @@ export interface StoredOrderCostMetrics {
   totalCost: string;
   fairQuote: string;
   projectedGroupProfit: string;
+  leaderCoordinationFee?: string;
+  qcInspectionFee?: string;
+}
+
+export interface StoredPayoutSettlement {
+  orderId: string;
+  recipientId: string;
+  recipientRole: "member" | "quality_checker" | "leader";
+  amount: string;
+  paymentMode: "upi" | "cash";
+  upiId?: string | null;
+  utrReference?: string | null;
+  settlementStatus: "pending" | "awaiting_cash_confirm" | "verified_paid";
+  paidAt?: string | null;
+  confirmedAt?: string | null;
+}
+
+const SEEDED_UPI_BY_ID: Record<string, { name: string; role: "leader" | "member" | "quality_checker"; upiId: string }> = {
+  "22222222-2222-4222-8222-000000000001": {
+    name: "Demo Leader (Group A)",
+    role: "leader",
+    upiId: "leader.shg@upi",
+  },
+  "22222222-2222-4222-8222-000000000002": {
+    name: "Member A (Demo)",
+    role: "member",
+    upiId: "member.a@upi",
+  },
+  "22222222-2222-4222-8222-000000000003": {
+    name: "Quality Checker (Demo)",
+    role: "quality_checker",
+    upiId: "checker.demo@upi",
+  },
+  "22222222-2222-4222-8222-000000000004": {
+    name: "Member B (Demo)",
+    role: "member",
+    upiId: "member.b@upi",
+  },
+  "22222222-2222-4222-8222-000000000005": {
+    name: "Member C (Demo)",
+    role: "member",
+    upiId: "member.c@upi",
+  },
+  "22222222-2222-4222-8222-000000000006": {
+    name: "Member D (Demo)",
+    role: "member",
+    upiId: "member.d@upi",
+  },
+};
+
+function readMockProfileUpiLookup(): Record<string, string | null> {
+  const out: Record<string, string | null> = {};
+  for (const [id, meta] of Object.entries(SEEDED_UPI_BY_ID)) {
+    out[id] = meta.upiId;
+  }
+  const profiles = readJson<Record<string, { user_id?: string; upi_id?: string | null }>>(
+    "unnati_mock_profiles_v1",
+    {}
+  );
+  for (const p of Object.values(profiles)) {
+    if (p?.user_id) {
+      out[p.user_id] = p.upi_id?.trim() || null;
+    }
+  }
+  return out;
+}
+
+function readMockDisputeCounts(): Record<string, number> {
+  const all = readJson<Record<string, unknown[]>>("unnati_disputes_v1", {});
+  const counts: Record<string, number> = {};
+  for (const [oid, arr] of Object.entries(all)) {
+    counts[oid] = Array.isArray(arr) ? arr.length : 0;
+  }
+  return counts;
+}
+
+export function readMockPayoutSettlements(): Record<string, StoredPayoutSettlement> {
+  return readJson<Record<string, StoredPayoutSettlement>>(PAYOUT_SETTLEMENTS_STORAGE_KEY, {});
+}
+
+function writeMockPayoutSettlements(next: Record<string, StoredPayoutSettlement>): void {
+  writeJson(PAYOUT_SETTLEMENTS_STORAGE_KEY, next);
 }
 
 export interface StoredMemberQualityRecord {
@@ -252,6 +340,7 @@ export function clearAllMockStoreData(): void {
     MOCK_AGENT_EVENTS_STORAGE_KEY,
     ORDER_COSTING_STORAGE_KEY,
     MEMBER_QUALITY_STORAGE_KEY,
+    PAYOUT_SETTLEMENTS_STORAGE_KEY,
     ANNOUNCEMENTS_STORAGE_KEY,
   ];
   for (const k of keys) {
@@ -608,7 +697,9 @@ export function saveMockSimpleCosting(payload: SimpleCostingPayload): SimpleCost
       ? Math.max(0, toPaise(payload.labour_total_override))
       : toPaise(labourHours * fromPaise(hourlyRatePaise));
   const overheadPaise = Math.max(0, toPaise(payload.overhead_cost));
-  const totalCostPaise = materialPaise + totalLabourPaise + overheadPaise;
+  const leaderFeePaise = Math.max(0, toPaise(payload.leader_coordination_fee ?? 0));
+  const qcFeePaise = Math.max(0, toPaise(payload.qc_inspection_fee ?? 0));
+  const totalCostPaise = materialPaise + totalLabourPaise + overheadPaise + leaderFeePaise + qcFeePaise;
   const markupPct = Math.max(0, Number(payload.markup_percent) || 0);
   const markupAmountPaise = Math.round((totalCostPaise * markupPct) / 100 + 1e-9);
   const fairQuotePaise = totalCostPaise + markupAmountPaise;
@@ -637,6 +728,8 @@ export function saveMockSimpleCosting(payload: SimpleCostingPayload): SimpleCost
   const totalCost = fromPaise(totalCostPaise).toFixed(2);
   const fairQuote = fromPaise(fairQuotePaise).toFixed(2);
   const projectedGroupProfit = fromPaise(projectedProfitPaise).toFixed(2);
+  const leaderCoordinationFee = fromPaise(leaderFeePaise).toFixed(2);
+  const qcInspectionFee = fromPaise(qcFeePaise).toFixed(2);
 
   if (payload.order_id) {
     const all = readMockOrderCostings();
@@ -648,6 +741,8 @@ export function saveMockSimpleCosting(payload: SimpleCostingPayload): SimpleCost
       totalCost,
       fairQuote,
       projectedGroupProfit,
+      leaderCoordinationFee,
+      qcInspectionFee,
     };
     writeJson(ORDER_COSTING_STORAGE_KEY, all);
   }
@@ -660,6 +755,8 @@ export function saveMockSimpleCosting(payload: SimpleCostingPayload): SimpleCost
     hourly_rate: fromPaise(hourlyRatePaise).toFixed(2),
     total_labour_cost: fromPaise(totalLabourPaise).toFixed(2),
     overhead_cost: fromPaise(overheadPaise).toFixed(2),
+    leader_coordination_fee: leaderCoordinationFee,
+    qc_inspection_fee: qcInspectionFee,
     total_cost: totalCost,
     markup_percent: markupPct.toFixed(2),
     markup_amount: fromPaise(markupAmountPaise).toFixed(2),
@@ -1233,6 +1330,10 @@ export function getAllMockOrdersHydrated(): Order[] {
       totalCost: costOverride?.totalCost ?? ord.totalCost,
       fairQuote: costOverride?.fairQuote ?? ord.fairQuote,
       projectedGroupProfit: costOverride?.projectedGroupProfit ?? ord.projectedGroupProfit,
+      leaderCoordinationFee:
+        costOverride?.leaderCoordinationFee ?? ord.leaderCoordinationFee ?? "300.00",
+      qcInspectionFee:
+        costOverride?.qcInspectionFee ?? ord.qcInspectionFee ?? "200.00",
       status,
       buyerPaid,
       qualityPassed,
@@ -1349,6 +1450,35 @@ export function computeMockOrderPayouts(
     ? "quality_passed"
     : "work_done";
 
+  const upiLookup = readMockProfileUpiLookup();
+  const settlements = readMockPayoutSettlements();
+  const disputeCounts = readMockDisputeCounts();
+
+  const leaderId = "22222222-2222-4222-8222-000000000001";
+  const checkerId = "22222222-2222-4222-8222-000000000003";
+  const leaderCoordPaise = Math.max(0, toPaise(matchedOrder?.leaderCoordinationFee ?? "300.00"));
+  const qcFeePaise = Math.max(0, toPaise(matchedOrder?.qcInspectionFee ?? "200.00"));
+
+  const getSettlementFields = (
+    recipientId: string,
+    recipientRole: "member" | "quality_checker" | "leader"
+  ) => {
+    const key = `${orderId}::${recipientRole}::${recipientId}`;
+    const stored = settlements[key];
+    const profUpi = upiLookup[recipientId] ?? null;
+    const effUpi = stored?.upiId ?? profUpi;
+    const paymentMode: "upi" | "cash" = stored?.paymentMode ?? (effUpi ? "upi" : "cash");
+    return {
+      paymentMode,
+      upiId: effUpi,
+      utrReference: stored?.utrReference ?? null,
+      settlementStatus: stored?.settlementStatus ?? ("pending" as const),
+      paidAt: stored?.paidAt ?? null,
+      confirmedAt: stored?.confirmedAt ?? null,
+    };
+  };
+
+  let leaderProductionPaise = 0;
   const items: MemberPayoutItem[] = mq.member_inspections.map((mi) => {
     const p = mi.payout;
     const pieceRateStr = p.piece_rate ?? "0.00";
@@ -1356,6 +1486,12 @@ export function computeMockOrderPayouts(
     const reworkHeldStr = p.rework_held_potential ?? "0.00";
     const rejStipendStr = p.rejected_stipend_pay ?? "0.00";
     const totalPayableStr = p.total_payable_now ?? "0.00";
+    const isLeader = mi.member_id === leaderId;
+    if (isLeader) {
+      leaderProductionPaise += toPaise(totalPayableStr);
+    }
+    const rRole: "member" | "leader" = isLeader ? "leader" : "member";
+    const sMeta = getSettlementFields(mi.member_id, rRole);
 
     const parts: string[] = [
       `${p.grade_a_qty} accepted ${unitLabel} × ₹${pieceRateStr} = ₹${gradeAPayStr}`,
@@ -1404,6 +1540,10 @@ export function computeMockOrderPayouts(
       deductions: "0.00",
       net_payout: totalPayableStr,
       stage: nextStage,
+      recipientRole: rRole,
+      coordinationFee: isLeader ? fromPaise(leaderCoordPaise).toFixed(2) : "0.00",
+      productionPay: totalPayableStr,
+      ...sMeta,
       explanation_facts: {
         assigned_qty: p.assigned_qty,
         accepted_quantity: p.grade_a_qty,
@@ -1423,23 +1563,140 @@ export function computeMockOrderPayouts(
     };
   });
 
-  const filteredItems =
-    callerRole === "member"
-      ? items.filter((it) => it.member_id === callerMemberId)
-      : callerRole === "quality_checker" || callerRole === "checker"
-      ? []
-      : items;
+  const inspectedUnits = mq.member_inspections.reduce(
+    (sum, m) => sum + (m.grade_a_qty || 0) + (m.rework_qty || 0) + (m.rejected_qty || 0),
+    0
+  );
+  const orderedQtyFallback =
+    matchedOrder?.items.reduce((sum, it) => sum + it.quantity, 0) ?? 0;
+  const effInspected = inspectedUnits > 0 ? inspectedUnits : qualityPassed ? orderedQtyFallback : 0;
+  const totalMembersPayablePaise = items.reduce((s, m) => s + toPaise(m.net_payout), 0);
+  const totalOrderPayoutPaise = totalMembersPayablePaise + qcFeePaise + leaderCoordPaise;
 
-  const totalLogged = filteredItems.reduce((s, m) => s + m.logged_quantity, 0);
-  const totalAccepted = filteredItems.reduce((s, m) => s + m.accepted_quantity, 0);
-  const totalRework = filteredItems.reduce((s, m) => s + m.rework_quantity, 0);
-  const totalRejected = filteredItems.reduce((s, m) => s + m.rejected_quantity, 0);
-  const totalNetPaise = filteredItems.reduce((s, m) => s + toPaise(m.net_payout), 0);
-  const totalNet = fromPaise(totalNetPaise).toFixed(2);
+  const qcSettle = getSettlementFields(checkerId, "quality_checker");
+  const qcFeeItem: PayoutFeeItem = {
+    recipientId: checkerId,
+    recipientName: SEEDED_UPI_BY_ID[checkerId].name,
+    recipientRole: "quality_checker",
+    taskName: "Quality Inspection Fee",
+    amount: fromPaise(qcFeePaise).toFixed(2),
+    coordinationFee: "0.00",
+    productionPay: "0.00",
+    inspectedUnits: effInspected,
+    ...qcSettle,
+    explanationText: `Quality inspection fee of ₹${fromPaise(qcFeePaise).toFixed(2)} for ${effInspected} inspected ${unitLabel}.`,
+  };
+
+  const leaderSettle = getSettlementFields(leaderId, "leader");
+  const leaderTotalPaise = leaderCoordPaise + leaderProductionPaise;
+  const leaderFeeItem: PayoutFeeItem = {
+    recipientId: leaderId,
+    recipientName: SEEDED_UPI_BY_ID[leaderId].name,
+    recipientRole: "leader",
+    taskName: leaderProductionPaise > 0 ? "Order Coordination + Production" : "Order Coordination Fee",
+    amount: fromPaise(leaderTotalPaise).toFixed(2),
+    coordinationFee: fromPaise(leaderCoordPaise).toFixed(2),
+    productionPay: fromPaise(leaderProductionPaise).toFixed(2),
+    inspectedUnits: 0,
+    ...leaderSettle,
+    explanationText:
+      leaderProductionPaise > 0
+        ? `Coordination Fee ₹${fromPaise(leaderCoordPaise).toFixed(2)} + Production Pay ₹${fromPaise(leaderProductionPaise).toFixed(2)} = ₹${fromPaise(leaderTotalPaise).toFixed(2)}.`
+        : `Order Coordination Fee of ₹${fromPaise(leaderCoordPaise).toFixed(2)}.`,
+  };
+
+  const normRole =
+    callerRole === "quality_checker" || callerRole === "checker"
+      ? "quality_checker"
+      : callerRole === "member"
+      ? "member"
+      : "leader";
+
+  if (normRole === "quality_checker") {
+    const hasInspected = effInspected > 0 || qualityPassed;
+    const scopedQc = hasInspected ? qcFeeItem : null;
+    const qcAmt = scopedQc ? scopedQc.amount : "0.00";
+    return {
+      order_id: orderId,
+      order_code: matchedOrder?.code,
+      order_title: matchedOrder?.title ?? mq.order_title ?? "SHG Order",
+      order_status: matchedOrder?.status,
+      due_date: matchedOrder?.dueDate,
+      unit_label: unitLabel,
+      stage: nextStage,
+      quality_passed: qualityPassed,
+      buyer_paid: buyerPaid,
+      quorum_approved: quorumApproved,
+      release_allowed: releaseAllowed,
+      total_logged_units: 0,
+      total_accepted_units: 0,
+      total_rework_units: 0,
+      total_rejected_units: 0,
+      total_gross_payout: qcAmt,
+      total_deductions: "0.00",
+      total_net_payout: qcAmt,
+      items: [],
+      profit_protection: null,
+      inspectedUnits: effInspected,
+      qcInspectionFee: qcAmt,
+      qcFeeItem: scopedQc,
+      leaderCoordinationFee: null,
+      leaderFeeItem: null,
+      totalOrderPayout: null,
+      disputeCount: disputeCounts[orderId] ?? 0,
+    };
+  }
+
+  if (normRole === "member") {
+    const filteredItems = items.filter((it) => it.member_id === callerMemberId);
+    const totalLogged = filteredItems.reduce((s, m) => s + m.logged_quantity, 0);
+    const totalAccepted = filteredItems.reduce((s, m) => s + m.accepted_quantity, 0);
+    const totalRework = filteredItems.reduce((s, m) => s + m.rework_quantity, 0);
+    const totalRejected = filteredItems.reduce((s, m) => s + m.rejected_quantity, 0);
+    const totalNetPaise = filteredItems.reduce((s, m) => s + toPaise(m.net_payout), 0);
+    const totalNet = fromPaise(totalNetPaise).toFixed(2);
+    return {
+      order_id: orderId,
+      order_code: matchedOrder?.code,
+      order_title: matchedOrder?.title ?? mq.order_title ?? "SHG Order",
+      order_status: matchedOrder?.status,
+      due_date: matchedOrder?.dueDate,
+      unit_label: unitLabel,
+      stage: nextStage,
+      quality_passed: qualityPassed,
+      buyer_paid: buyerPaid,
+      quorum_approved: quorumApproved,
+      release_allowed: releaseAllowed,
+      total_logged_units: totalLogged,
+      total_accepted_units: totalAccepted,
+      total_rework_units: totalRework,
+      total_rejected_units: totalRejected,
+      total_gross_payout: totalNet,
+      total_deductions: "0.00",
+      total_net_payout: totalNet,
+      items: filteredItems,
+      profit_protection: null,
+      qcFeeItem: null,
+      leaderFeeItem: null,
+      leaderCoordinationFee: null,
+      qcInspectionFee: null,
+      totalOrderPayout: null,
+      disputeCount: disputeCounts[orderId] ?? 0,
+    };
+  }
+
+  const totalLogged = items.reduce((s, m) => s + m.logged_quantity, 0);
+  const totalAccepted = items.reduce((s, m) => s + m.accepted_quantity, 0);
+  const totalRework = items.reduce((s, m) => s + m.rework_quantity, 0);
+  const totalRejected = items.reduce((s, m) => s + m.rejected_quantity, 0);
+  const totalNet = fromPaise(totalMembersPayablePaise).toFixed(2);
 
   return {
     order_id: orderId,
+    order_code: matchedOrder?.code,
     order_title: matchedOrder?.title ?? mq.order_title ?? "SHG Order",
+    order_status: matchedOrder?.status,
+    due_date: matchedOrder?.dueDate,
     unit_label: unitLabel,
     stage: nextStage,
     quality_passed: qualityPassed,
@@ -1453,7 +1710,233 @@ export function computeMockOrderPayouts(
     total_gross_payout: totalNet,
     total_deductions: "0.00",
     total_net_payout: totalNet,
-    items: filteredItems,
-    profit_protection: callerRole === "leader" ? mq.overall_summary : null,
+    items,
+    profit_protection: mq.overall_summary,
+    leaderCoordinationFee: fromPaise(leaderCoordPaise).toFixed(2),
+    qcInspectionFee: fromPaise(qcFeePaise).toFixed(2),
+    totalOrderPayout: fromPaise(totalOrderPayoutPaise).toFixed(2),
+    inspectedUnits: effInspected,
+    qcFeeItem,
+    leaderFeeItem,
+    disputeCount: disputeCounts[orderId] ?? 0,
+  };
+}
+
+export function listMockRolePayouts(
+  callerRole = "leader",
+  callerMemberId = "22222222-2222-4222-8222-000000000002"
+): RolePayoutOverviewResponse {
+  const normRole: RolePayoutOverviewResponse["role"] =
+    callerRole === "quality_checker" || callerRole === "checker"
+      ? "quality_checker"
+      : callerRole === "member"
+      ? "member"
+      : "leader";
+  const orders = getAllMockOrdersHydrated();
+  const summaries: OrderPayoutSummary[] = [];
+  let paidOutPaise = 0;
+  let pendingPaise = 0;
+  let upiPaidPaise = 0;
+  let cashPaidPaise = 0;
+
+  for (const ord of orders) {
+    const s = computeMockOrderPayouts(ord.id, normRole, callerMemberId);
+    if (normRole === "member") {
+      if (s.items.length === 0) continue;
+      for (const m of s.items) {
+        const amt = toPaise(m.total_payable_now ?? m.net_payout);
+        if (m.settlementStatus === "verified_paid") {
+          paidOutPaise += amt;
+          if (m.paymentMode === "upi") upiPaidPaise += amt;
+          else cashPaidPaise += amt;
+        } else {
+          pendingPaise += amt;
+        }
+      }
+      summaries.push(s);
+    } else if (normRole === "quality_checker") {
+      if (!s.qcFeeItem || ((s.inspectedUnits ?? 0) <= 0 && !s.quality_passed)) {
+        continue;
+      }
+      const amt = toPaise(s.qcFeeItem.amount);
+      if (s.qcFeeItem.settlementStatus === "verified_paid") {
+        paidOutPaise += amt;
+        if (s.qcFeeItem.paymentMode === "upi") upiPaidPaise += amt;
+        else cashPaidPaise += amt;
+      } else {
+        pendingPaise += amt;
+      }
+      summaries.push(s);
+    } else {
+      const pureMembers = s.items.filter((m) => m.recipientRole !== "leader");
+      for (const m of pureMembers) {
+        const amt = toPaise(m.total_payable_now ?? m.net_payout);
+        if (m.settlementStatus === "verified_paid") {
+          paidOutPaise += amt;
+          if (m.paymentMode === "upi") upiPaidPaise += amt;
+          else cashPaidPaise += amt;
+        } else {
+          pendingPaise += amt;
+        }
+      }
+      if (s.qcFeeItem) {
+        const amt = toPaise(s.qcFeeItem.amount);
+        if (s.qcFeeItem.settlementStatus === "verified_paid") {
+          paidOutPaise += amt;
+          if (s.qcFeeItem.paymentMode === "upi") upiPaidPaise += amt;
+          else cashPaidPaise += amt;
+        } else {
+          pendingPaise += amt;
+        }
+      }
+      if (s.leaderFeeItem) {
+        const amt = toPaise(s.leaderFeeItem.amount);
+        if (s.leaderFeeItem.settlementStatus === "verified_paid") {
+          paidOutPaise += amt;
+          if (s.leaderFeeItem.paymentMode === "upi") upiPaidPaise += amt;
+          else cashPaidPaise += amt;
+        } else {
+          pendingPaise += amt;
+        }
+      }
+      summaries.push(s);
+    }
+  }
+
+  return {
+    role: normRole,
+    totalPaidOut: fromPaise(paidOutPaise).toFixed(2),
+    pendingRelease: fromPaise(pendingPaise).toFixed(2),
+    upiPaidTotal: fromPaise(upiPaidPaise).toFixed(2),
+    cashPaidTotal: fromPaise(cashPaidPaise).toFixed(2),
+    orders: summaries,
+  };
+}
+
+export function settleMockOrderPayout(
+  orderId: string,
+  payload: PayoutSettleInput,
+  callerRole = "leader",
+  callerUserId = "22222222-2222-4222-8222-000000000001"
+): PayoutSettlementActionResponse {
+  if (callerRole !== "leader") {
+    throw new Error("Only an SHG leader can record payout settlements.");
+  }
+  const summary = computeMockOrderPayouts(orderId, "leader", callerUserId);
+  let targetAmount: string | null = null;
+  let defaultUpi: string | null = null;
+  let rRole = payload.recipientRole;
+
+  if (rRole === "leader" && summary.leaderFeeItem?.recipientId === payload.recipientId) {
+    targetAmount = summary.leaderFeeItem.amount;
+    defaultUpi = summary.leaderFeeItem.upiId ?? null;
+  } else if (rRole === "quality_checker" && summary.qcFeeItem?.recipientId === payload.recipientId) {
+    targetAmount = summary.qcFeeItem.amount;
+    defaultUpi = summary.qcFeeItem.upiId ?? null;
+  } else {
+    const matched = summary.items.find((m) => m.member_id === payload.recipientId);
+    if (matched) {
+      targetAmount = matched.total_payable_now ?? matched.net_payout;
+      defaultUpi = matched.upiId ?? null;
+      if (matched.recipientRole === "leader") {
+        rRole = "leader";
+        targetAmount = summary.leaderFeeItem?.amount ?? targetAmount;
+      }
+    }
+  }
+  if (!targetAmount) {
+    throw new Error("Recipient not found on this order.");
+  }
+  if (payload.paymentMode === "upi" && (!payload.utrReference || payload.utrReference.trim().length < 6)) {
+    throw new Error("Enter a valid UPI UTR / transaction reference (at least 6 characters).");
+  }
+  const now = new Date().toISOString();
+  const isSelfLeader = rRole === "leader" || payload.recipientId === callerUserId;
+  const settlementStatus: StoredPayoutSettlement["settlementStatus"] =
+    payload.paymentMode === "upi"
+      ? "verified_paid"
+      : isSelfLeader
+      ? "verified_paid"
+      : "awaiting_cash_confirm";
+  const effUpi = payload.upiId ?? defaultUpi;
+  const utr = payload.paymentMode === "upi" ? payload.utrReference!.trim() : null;
+  const paidAt = now;
+  const confirmedAt = settlementStatus === "verified_paid" ? now : null;
+
+  const map = readMockPayoutSettlements();
+  map[`${orderId}::${rRole}::${payload.recipientId}`] = {
+    orderId,
+    recipientId: payload.recipientId,
+    recipientRole: rRole,
+    amount: targetAmount,
+    paymentMode: payload.paymentMode,
+    upiId: effUpi,
+    utrReference: utr,
+    settlementStatus,
+    paidAt,
+    confirmedAt,
+  };
+  writeMockPayoutSettlements(map);
+
+  return {
+    orderId,
+    recipientId: payload.recipientId,
+    recipientRole: rRole,
+    paymentMode: payload.paymentMode,
+    upiId: effUpi,
+    utrReference: utr,
+    settlementStatus,
+    paidAt,
+    confirmedAt,
+    summary: computeMockOrderPayouts(orderId, callerRole, callerUserId),
+  };
+}
+
+export function confirmMockOrderCashReceipt(
+  orderId: string,
+  payload: PayoutConfirmCashInput,
+  callerRole = "member",
+  callerUserId = "22222222-2222-4222-8222-000000000002"
+): PayoutSettlementActionResponse {
+  const normRole: "member" | "quality_checker" | "leader" =
+    callerRole === "quality_checker" || callerRole === "checker"
+      ? "quality_checker"
+      : callerRole === "leader"
+      ? "leader"
+      : "member";
+  const targetRole = normRole === "leader" ? payload.recipientRole ?? "leader" : normRole;
+  const targetId =
+    normRole === "quality_checker"
+      ? "22222222-2222-4222-8222-000000000003"
+      : normRole === "leader"
+      ? payload.recipientId ?? "22222222-2222-4222-8222-000000000001"
+      : callerUserId;
+
+  const map = readMockPayoutSettlements();
+  const key = `${orderId}::${targetRole}::${targetId}`;
+  const existing = map[key];
+  if (!existing) {
+    throw new Error("Leader has not recorded a cash payment for this item yet.");
+  }
+  const now = new Date().toISOString();
+  const updated: StoredPayoutSettlement = {
+    ...existing,
+    settlementStatus: "verified_paid",
+    confirmedAt: existing.confirmedAt ?? now,
+  };
+  map[key] = updated;
+  writeMockPayoutSettlements(map);
+
+  return {
+    orderId,
+    recipientId: targetId,
+    recipientRole: targetRole,
+    paymentMode: "cash",
+    upiId: updated.upiId ?? null,
+    utrReference: null,
+    settlementStatus: "verified_paid",
+    paidAt: updated.paidAt ?? now,
+    confirmedAt: updated.confirmedAt ?? now,
+    summary: computeMockOrderPayouts(orderId, normRole, callerUserId),
   };
 }

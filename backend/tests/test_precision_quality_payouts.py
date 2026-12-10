@@ -360,5 +360,189 @@ def test_role_privacy_member_only_sees_self_on_multi_member_order() -> None:
         headers={"Authorization": f"Bearer {qc_sess['accessToken']}"},
     ).json()
     assert qc_pay_res["members"] == []
-    assert qc_pay_res["totalNetPayout"] == "0.00"
+    assert qc_pay_res["totalNetPayout"] == "200.00"
+    assert qc_pay_res["qcFeeItem"]["amount"] == "200.00"
+    assert qc_pay_res["qcFeeItem"]["inspectedUnits"] == 100
     assert "profit_protection" not in qc_pay_res
+    assert "leaderFeeItem" not in qc_pay_res
+    assert "leaderCoordinationFee" not in qc_pay_res
+    assert "totalOrderPayout" not in qc_pay_res
+
+
+def test_costing_fees_leader_production_dedupe_and_hybrid_settlements() -> None:
+    from app.mocks.seed_data import GROUP_1_ID, MEMBER_G1_LEADER_ID, MEMBER_G1_MEMBER_ID
+
+    client, db = _make_client()
+
+    # 1. Exact costing math with explicit Leader & QC fees
+    res = calculate_exact_costing(
+        order_quantity=100,
+        material_cost="8000",
+        labour_hours="112",
+        hourly_rate="62.50",
+        overhead_cost="1500",
+        leader_coordination_fee="300",
+        qc_inspection_fee="200",
+        markup_percent="20",
+    )
+    assert res.total_cost == "17000.00"
+    assert res.leader_coordination_fee == "300.00"
+    assert res.qc_inspection_fee == "200.00"
+    assert res.fair_quote == "20400.00"
+    assert res.piece_rate == "70.00"
+
+    # 2. Leader + Production no double-counting + QC inspection filter + hybrid UPI/Cash flow
+    ldr_sess = client.post("/api/auth/session", json={"role": "leader"}).json()
+    mem_sess = client.post("/api/auth/session", json={"role": "member"}).json()
+    qc_sess = client.post("/api/auth/session", json={"role": "quality_checker"}).json()
+    ldr_headers = {"Authorization": f"Bearer {ldr_sess['accessToken']}"}
+    mem_headers = {"Authorization": f"Bearer {mem_sess['accessToken']}"}
+    qc_headers = {"Authorization": f"Bearer {qc_sess['accessToken']}"}
+
+    # Create fresh order and assign work to both Member A (20) and Leader (10)
+    ord_res = client.post(
+        "/api/orders",
+        headers=ldr_headers,
+        json={
+            "title": "Embroidered Shawls",
+            "category": "garments",
+            "quantity": 30,
+            "unit": "pieces",
+            "deadlineDays": 10,
+            "buyerName": "Co-op Emporium",
+        },
+    )
+    assert ord_res.status_code == 201
+    oid = ord_res.json()["id"]
+
+    cost_res = client.post(
+        "/api/costing",
+        headers=ldr_headers,
+        json={
+            "order_id": oid,
+            "order_quantity": 30,
+            "material_cost": 1500,
+            "labour_hours": 48,
+            "hourly_rate": 62.5,
+            "overhead_cost": 500,
+            "leader_coordination_fee": 350,
+            "qc_inspection_fee": 250,
+            "markup_percent": 20,
+        },
+    )
+    assert cost_res.status_code == 200
+    assert cost_res.json()["piece_rate"] == "100.00"
+    assert cost_res.json()["leader_coordination_fee"] == "350.00"
+    assert cost_res.json()["qc_inspection_fee"] == "250.00"
+
+    # Leader and Member A both log work; QC grades 20 + 10 Grade A
+    assert (
+        client.post(
+            "/api/work-logs",
+            headers=mem_headers,
+            json={"orderId": oid, "memberId": MEMBER_G1_MEMBER_ID, "memberName": "Member A (Demo)", "unitsCompleted": 20, "unit": "pieces"},
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            "/api/work-logs",
+            headers=ldr_headers,
+            json={"orderId": oid, "memberId": MEMBER_G1_LEADER_ID, "memberName": "Demo Leader (Group A)", "unitsCompleted": 10, "unit": "pieces"},
+        ).status_code
+        == 201
+    )
+    assert (
+        client.put(
+            f"/api/quality/{oid}/member/{MEMBER_G1_MEMBER_ID}",
+            headers=qc_headers,
+            json={"grade_a_qty": 20, "rework_qty": 0, "rejected_qty": 0},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.put(
+            f"/api/quality/{oid}/member/{MEMBER_G1_LEADER_ID}",
+            headers=qc_headers,
+            json={"grade_a_qty": 10, "rework_qty": 0, "rejected_qty": 0},
+        ).status_code
+        == 200
+    )
+
+    leader_summary = client.get(f"/api/orders/{oid}/payouts", headers=ldr_headers).json()
+    # Member A = 2000.00, Leader production = 1000.00, Leader coord = 350.00, QC = 250.00 => 3600.00 (no double count!)
+    assert leader_summary["leaderFeeItem"]["coordinationFee"] == "350.00"
+    assert leader_summary["leaderFeeItem"]["productionPay"] == "1000.00"
+    assert leader_summary["leaderFeeItem"]["amount"] == "1350.00"
+    assert leader_summary["qcFeeItem"]["amount"] == "250.00"
+    assert leader_summary["totalOrderPayout"] == "3600.00"
+
+    # Check GET /api/payouts list filtering for QC (only inspected orders!)
+    qc_overview = client.get("/api/payouts", headers=qc_headers).json()
+    qc_order_ids = {o["orderId"] for o in qc_overview["orders"]}
+    assert oid in qc_order_ids
+    # ORD-2026-103 has 0 inspected units and qualityPassed=False -> hidden from QC
+    assert "10000000-0000-4000-8000-000000000103" not in qc_order_ids
+
+    # UPI settlement requires valid UTR >= 6 chars
+    bad_upi = client.post(
+        f"/api/payouts/{oid}/settle",
+        headers=ldr_headers,
+        json={
+            "recipientId": MEMBER_G1_MEMBER_ID,
+            "recipientRole": "member",
+            "paymentMode": "upi",
+            "utrReference": "12",
+        },
+    )
+    assert bad_upi.status_code == 400
+
+    good_upi = client.post(
+        f"/api/payouts/{oid}/settle",
+        headers=ldr_headers,
+        json={
+            "recipientId": MEMBER_G1_MEMBER_ID,
+            "recipientRole": "member",
+            "paymentMode": "upi",
+            "utrReference": "429811023456",
+        },
+    )
+    assert good_upi.status_code == 200
+    assert good_upi.json()["settlementStatus"] == "verified_paid"
+    assert good_upi.json()["utrReference"] == "429811023456"
+
+    # Cash 2-step settlement for QC fee: Leader marks Cash Paid -> awaiting_cash_confirm -> QC confirms
+    qc_id = leader_summary["qcFeeItem"]["recipientId"]
+    cash_step1 = client.post(
+        f"/api/payouts/{oid}/settle",
+        headers=ldr_headers,
+        json={
+            "recipientId": qc_id,
+            "recipientRole": "quality_checker",
+            "paymentMode": "cash",
+        },
+    )
+    assert cash_step1.status_code == 200
+    assert cash_step1.json()["settlementStatus"] == "awaiting_cash_confirm"
+
+    # Member cannot confirm QC's cash receipt
+    forbidden_confirm = client.post(
+        f"/api/payouts/{oid}/confirm-cash",
+        headers=mem_headers,
+        json={"recipientId": qc_id, "recipientRole": "quality_checker"},
+    )
+    assert forbidden_confirm.status_code == 403
+
+    cash_step2 = client.post(
+        f"/api/payouts/{oid}/confirm-cash",
+        headers=qc_headers,
+        json={},
+    )
+    assert cash_step2.status_code == 200
+    assert cash_step2.json()["settlementStatus"] == "verified_paid"
+    assert cash_step2.json()["summary"]["qcFeeItem"]["settlementStatus"] == "verified_paid"
+
+    # Verify KPI totals update for Leader (Member A 2000 UPI + QC 250 Cash = 2250 paid, Leader 1350 pending)
+    ldr_overview = client.get("/api/payouts", headers=ldr_headers).json()
+    assert float(ldr_overview["upiPaidTotal"]) >= 2000.0
+    assert float(ldr_overview["cashPaidTotal"]) >= 250.0

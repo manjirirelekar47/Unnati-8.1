@@ -28,6 +28,8 @@ export interface CostCalculatorInput {
   transportCost: number;
   utilitiesCost: number;
   sharedOverheadCost: number;
+  leaderCoordinationFee?: number;
+  qcInspectionFee?: number;
   expectedWastagePct: number;
   pricingMode: PricingMode;
   targetPct: number;
@@ -62,6 +64,8 @@ export interface CostCalculationOutput {
   totalMaterialCost: number;
   totalLabourCost: number;
   otherOrderExpenses: number;
+  leaderCoordinationFee: number;
+  qcInspectionFee: number;
   wastageBufferCost: number;
   totalCost: number;
   costPerUnit: number;
@@ -222,14 +226,24 @@ export function calculateCostEstimate(input: CostCalculatorInput): CostCalculati
   const transportPaise = toPaise(Math.max(0, Number(input.transportCost) || 0));
   const utilitiesPaise = toPaise(Math.max(0, Number(input.utilitiesCost) || 0));
   const overheadPaise = toPaise(Math.max(0, Number(input.sharedOverheadCost) || 0));
-  const otherExpensesPaise = packagingPaise + transportPaise + utilitiesPaise + overheadPaise;
+  const baseExpensesPaise = packagingPaise + transportPaise + utilitiesPaise + overheadPaise;
+
+  const leaderFeePaise = toPaise(Math.max(0, Number(input.leaderCoordinationFee) || 0));
+  const qcFeePaise = toPaise(Math.max(0, Number(input.qcInspectionFee) || 0));
+  const leaderCoordinationFee = fromPaise(leaderFeePaise);
+  const qcInspectionFee = fromPaise(qcFeePaise);
+  const otherExpensesPaise = baseExpensesPaise + leaderFeePaise + qcFeePaise;
   const otherOrderExpenses = fromPaise(otherExpensesPaise);
 
   const wastagePct = Math.min(99, Math.max(0, Number(input.expectedWastagePct) || 0));
   const wastageBufferPaise = Math.round(((totalMaterialPaise + totalLabourPaise) * wastagePct) / 100 + 1e-9);
   const wastageBufferCost = fromPaise(wastageBufferPaise);
 
-  const totalCostPaise = totalMaterialPaise + totalLabourPaise + otherExpensesPaise + wastageBufferPaise;
+  const totalCostPaise =
+    totalMaterialPaise +
+    totalLabourPaise +
+    otherExpensesPaise +
+    wastageBufferPaise;
   const totalCost = fromPaise(totalCostPaise);
   const costPerUnit = fromPaise(Math.round(totalCostPaise / qty + 1e-9));
   const pieceRate = fromPaise(Math.round(totalLabourPaise / qty + 1e-9));
@@ -309,6 +323,8 @@ export function calculateCostEstimate(input: CostCalculatorInput): CostCalculati
     totalMaterialCost,
     totalLabourCost,
     otherOrderExpenses,
+    leaderCoordinationFee,
+    qcInspectionFee,
     wastageBufferCost,
     totalCost,
     costPerUnit,
@@ -346,7 +362,9 @@ export const GOLDEN_COST_PRESET: CostCalculatorInput = {
   packagingCost: 500,
   transportCost: 500,
   utilitiesCost: 0,
-  sharedOverheadCost: 1000,
+  sharedOverheadCost: 500,
+  leaderCoordinationFee: 300,
+  qcInspectionFee: 200,
   expectedWastagePct: 0,
   pricingMode: "markup",
   targetPct: 20,
