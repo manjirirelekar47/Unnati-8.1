@@ -11,7 +11,7 @@ import sqlite3
 import threading
 import uuid
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 from app.approvals import (
@@ -44,6 +44,10 @@ from app.engines.money import format_inr, round_money
 from app.engines.payout_engine import (
     MemberWorkInput,
     calculate_payouts as engine_calculate_payouts,
+)
+from app.engines.precision_engine import (
+    calculate_exact_costing,
+    calculate_member_quality_payout,
 )
 from app.engines.wage_floor import check_wage_floor as engine_check_wage_floor
 from app.mocks.seed_data import (
@@ -106,12 +110,20 @@ from app.schemas.api import (
     MaterialStockItemSchema,
     MaterialStockPatchInput,
     MaterialStockUpsertInput,
+    MemberQualityInspectionItem,
+    MemberQualityPayoutBreakdown,
+    MemberQualitySummaryRow,
+    MemberQualityUpdateInput,
     MemberSchema,
     Order,
     OrderItemSchema,
+    OrderMemberQualityResponse,
     OrderPayoutSummary,
     OrderReadiness,
+    OverallQualitySummary,
     PayoutMemberItem,
+    ProfileMeResponse,
+    ProfileMeUpdateInput,
     Proposal,
     ProposalDecisionInput,
     QualityCheckCreateInput,
@@ -120,6 +132,9 @@ from app.schemas.api import (
     QualityCheckRecord,
     QualityChecksListResponse,
     ReworkRecord,
+    SimpleCostingRequest,
+    SimpleCostingResponse,
+    SkillProficiencyItem,
     SmsApprovalRequest,
     SmsApprovalResponse,
     UnitOption,
@@ -186,6 +201,126 @@ class UnnatiDatabase:
             self._conn.executescript(sql)
             self._conn.commit()
         self._ensure_invite_schema_migrations()
+        self._ensure_profile_schema_migrations()
+        self._ensure_quality_costing_migrations()
+
+    def _ensure_quality_costing_migrations(self) -> None:
+        """Add persisted order costing columns and member_quality_inspections table."""
+        cur = self._conn.cursor()
+        order_cols = {
+            str(row["name"])
+            for row in cur.execute("PRAGMA table_info(orders)").fetchall()
+        }
+        for col_name in (
+            "piece_rate",
+            "material_cost_per_unit",
+            "total_cost",
+            "fair_quote",
+            "projected_group_profit",
+        ):
+            if col_name not in order_cols:
+                cur.execute(
+                    f"ALTER TABLE orders ADD COLUMN {col_name} TEXT NOT NULL DEFAULT '0.00'"
+                )
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS member_quality_inspections (
+                id TEXT PRIMARY KEY,
+                group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+                order_id TEXT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+                member_id TEXT NOT NULL REFERENCES members (id) ON DELETE CASCADE,
+                stage TEXT NOT NULL DEFAULT 'before_dispatch',
+                assigned_qty INTEGER NOT NULL DEFAULT 0,
+                grade_a_qty INTEGER NOT NULL DEFAULT 0,
+                rework_qty INTEGER NOT NULL DEFAULT 0,
+                rejected_qty INTEGER NOT NULL DEFAULT 0,
+                checklist_results_json TEXT NOT NULL DEFAULT '[]',
+                defect_tags_json TEXT NOT NULL DEFAULT '[]',
+                severity TEXT NOT NULL DEFAULT 'minor',
+                notes TEXT,
+                inspector_name TEXT,
+                updated_by TEXT,
+                updated_at TEXT NOT NULL,
+                UNIQUE (group_id, order_id, member_id, stage)
+            )
+            """
+        )
+        for seed_order in SEED_ORDERS:
+            cur.execute(
+                """
+                UPDATE orders
+                SET piece_rate = ?,
+                    material_cost_per_unit = ?,
+                    total_cost = ?,
+                    fair_quote = ?,
+                    projected_group_profit = ?
+                WHERE id = ? AND piece_rate = '0.00'
+                """,
+                (
+                    seed_order.pieceRate,
+                    seed_order.materialCostPerUnit,
+                    seed_order.totalCost,
+                    seed_order.fairQuote,
+                    seed_order.projectedGroupProfit,
+                    seed_order.id,
+                ),
+            )
+        existing_mq_cnt = cur.execute("SELECT COUNT(*) FROM member_quality_inspections").fetchone()[0]
+        if existing_mq_cnt == 0:
+            has_seed_garments = cur.execute(
+                "SELECT 1 FROM orders WHERE id = ?", (ORDER_G1_GARMENTS_ID,)
+            ).fetchone()
+            if has_seed_garments:
+                seeded_member_qc = [
+                    ("66000000-0000-4000-8000-000000000661", ORDER_G1_GARMENTS_ID, MEMBER_G1_MEMBER_ID, "before_dispatch", 35, 35, 0, 0, "All 35 sets accepted"),
+                    ("66000000-0000-4000-8000-000000000662", ORDER_G1_GARMENTS_ID, MEMBER_G1_M4_ID, "before_dispatch", 35, 35, 0, 0, "All 35 sets accepted"),
+                    ("66000000-0000-4000-8000-000000000663", ORDER_G1_GARMENTS_ID, MEMBER_G1_M5_ID, "before_dispatch", 30, 30, 0, 0, "All 30 sets accepted"),
+                    ("66000000-0000-4000-8000-000000000664", ORDER_G1_FOOD_ID, MEMBER_G1_M6_ID, "during_production", 104, 90, 6, 0, "6 jars need re-labeling"),
+                ]
+                for mqc_id, oid, mid, stg, asg, ga, rw, rj, mnotes in seeded_member_qc:
+                    cur.execute(
+                        """
+                        INSERT OR IGNORE INTO member_quality_inspections (
+                            id, group_id, order_id, member_id, stage, assigned_qty,
+                            grade_a_qty, rework_qty, rejected_qty, checklist_results_json,
+                            defect_tags_json, severity, notes, inspector_name, updated_by, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', '[]', 'minor', ?, 'Quality Checker (Demo)', ?, ?)
+                        """,
+                        (mqc_id, GROUP_1_ID, oid, mid, stg, asg, ga, rw, rj, mnotes, MEMBER_G1_CHECKER_ID, "2026-12-03T09:15:00Z"),
+                    )
+        self._conn.commit()
+
+    def _ensure_profile_schema_migrations(self) -> None:
+        """Keep existing SQLite DB files compatible with Role-Based Profile columns."""
+        cur = self._conn.cursor()
+        group_cols = {
+            str(row["name"])
+            for row in cur.execute("PRAGMA table_info(groups)").fetchall()
+        }
+        if "village_area" not in group_cols:
+            cur.execute("ALTER TABLE groups ADD COLUMN village_area TEXT NOT NULL DEFAULT ''")
+        if "group_upi_id" not in group_cols:
+            cur.execute("ALTER TABLE groups ADD COLUMN group_upi_id TEXT")
+
+        member_cols = {
+            str(row["name"])
+            for row in cur.execute("PRAGMA table_info(members)").fetchall()
+        }
+        if "skills_profile_json" not in member_cols:
+            cur.execute("ALTER TABLE members ADD COLUMN skills_profile_json TEXT NOT NULL DEFAULT '[]'")
+        if "daily_hours" not in member_cols:
+            cur.execute("ALTER TABLE members ADD COLUMN daily_hours TEXT NOT NULL DEFAULT '4.5'")
+        if "available_for_orders" not in member_cols:
+            cur.execute("ALTER TABLE members ADD COLUMN available_for_orders INTEGER NOT NULL DEFAULT 1")
+        if "upi_id" not in member_cols:
+            cur.execute("ALTER TABLE members ADD COLUMN upi_id TEXT")
+        if "does_production" not in member_cols:
+            cur.execute("ALTER TABLE members ADD COLUMN does_production INTEGER NOT NULL DEFAULT 0")
+        if "inspection_specialties_json" not in member_cols:
+            cur.execute("ALTER TABLE members ADD COLUMN inspection_specialties_json TEXT NOT NULL DEFAULT '[]'")
+        if "profile_completed" not in member_cols:
+            cur.execute("ALTER TABLE members ADD COLUMN profile_completed INTEGER NOT NULL DEFAULT 0")
+        self._conn.commit()
 
     def _ensure_invite_schema_migrations(self) -> None:
         """Keep SQLite DB files created before invite onboarding compatible without migration downtime."""
@@ -249,6 +384,7 @@ class UnnatiDatabase:
             "payout_items",
             "rework_records",
             "defects",
+            "member_quality_inspections",
             "quality_checks",
             "work_logs",
             "assignments",
@@ -290,21 +426,31 @@ class UnnatiDatabase:
         for grp in SEED_GROUPS:
             cur.execute(
                 """
-                INSERT INTO groups (id, name, primary_language, created_at)
-                VALUES (?, ?, ?, ?)
+                INSERT INTO groups (id, name, primary_language, village_area, group_upi_id, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
                 """,
-                (grp["id"], grp["name"], grp["primary_language"], grp["created_at"]),
+                (
+                    grp["id"],
+                    grp["name"],
+                    grp["primary_language"],
+                    grp.get("village_area", ""),
+                    grp.get("group_upi_id"),
+                    grp["created_at"],
+                ),
             )
             self._ensure_group_invites_locked(grp["id"], cur=cur)
 
         for m in SEED_MEMBERS:
+            avail_orders = bool(m.get("available_for_orders", True))
             cur.execute(
                 """
                 INSERT INTO members (
-                    id, group_id, name, role, skills_json, available_capacity,
-                    current_assigned_load, is_available, language, consent_recorded,
-                    consent_recorded_at, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    id, group_id, name, role, skills_json, skills_profile_json,
+                    available_capacity, current_assigned_load, daily_hours,
+                    is_available, available_for_orders, upi_id, does_production,
+                    inspection_specialties_json, profile_completed, language,
+                    consent_recorded, consent_recorded_at, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     m["id"],
@@ -312,9 +458,16 @@ class UnnatiDatabase:
                     m["name"],
                     m["role"],
                     json.dumps(m["skills"]),
+                    json.dumps(m.get("skills_profile", [])),
                     m["available_capacity"],
                     m["current_assigned_load"],
-                    1,
+                    float(m.get("daily_hours", 4.5)),
+                    1 if avail_orders else 0,
+                    1 if avail_orders else 0,
+                    m.get("upi_id"),
+                    1 if m.get("does_production", False) else 0,
+                    json.dumps(m.get("inspection_specialties", [])),
+                    1 if m.get("profile_completed", True) else 0,
                     m["language"],
                     1,
                     "2026-11-20T08:05:00Z",
@@ -329,9 +482,11 @@ class UnnatiDatabase:
                     id, group_id, code, title, category, category_label, quantity, unit,
                     unit_json, deadline_days, due_date, quoted_rate_per_unit, total_amount,
                     buyer_name, shg_name, status, fair_wage_floor_per_unit,
-                    estimated_margin_pct, quality_checklist_json, items_json,
+                    estimated_margin_pct, piece_rate, material_cost_per_unit,
+                    total_cost, fair_quote, projected_group_profit,
+                    quality_checklist_json, items_json,
                     buyer_paid, quality_passed, quorum_approved, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     order.id,
@@ -352,6 +507,11 @@ class UnnatiDatabase:
                     order.status,
                     order.fairWageFloorPerUnit,
                     order.estimatedMarginPct,
+                    order.pieceRate,
+                    order.materialCostPerUnit,
+                    order.totalCost,
+                    order.fairQuote,
+                    order.projectedGroupProfit,
                     json.dumps([c.model_dump() for c in order.qualityChecklist]),
                     json.dumps([i.model_dump() for i in order.items]),
                     1 if order.buyerPaid else 0,
@@ -672,6 +832,25 @@ class UnnatiDatabase:
                 None,
             ),
         )
+
+        # Seed member-wise quality inspections for Orders 1 & 2
+        seeded_member_qc = [
+            ("66000000-0000-4000-8000-000000000661", ORDER_G1_GARMENTS_ID, MEMBER_G1_MEMBER_ID, "before_dispatch", 35, 35, 0, 0, "All 35 sets accepted"),
+            ("66000000-0000-4000-8000-000000000662", ORDER_G1_GARMENTS_ID, MEMBER_G1_M4_ID, "before_dispatch", 35, 35, 0, 0, "All 35 sets accepted"),
+            ("66000000-0000-4000-8000-000000000663", ORDER_G1_GARMENTS_ID, MEMBER_G1_M5_ID, "before_dispatch", 30, 30, 0, 0, "All 30 sets accepted"),
+            ("66000000-0000-4000-8000-000000000664", ORDER_G1_FOOD_ID, MEMBER_G1_M6_ID, "during_production", 104, 90, 6, 0, "6 jars need re-labeling"),
+        ]
+        for mqc_id, oid, mid, stg, asg, ga, rw, rj, mnotes in seeded_member_qc:
+            cur.execute(
+                """
+                INSERT INTO member_quality_inspections (
+                    id, group_id, order_id, member_id, stage, assigned_qty,
+                    grade_a_qty, rework_qty, rejected_qty, checklist_results_json,
+                    defect_tags_json, severity, notes, inspector_name, updated_by, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', '[]', 'minor', ?, 'Quality Checker (Demo)', ?, ?)
+                """,
+                (mqc_id, GROUP_1_ID, oid, mid, stg, asg, ga, rw, rj, mnotes, MEMBER_G1_CHECKER_ID, "2026-12-03T09:15:00Z"),
+            )
 
         # Seed payout_items from SEED_PAYOUT_SUMMARIES
         for order_id, summary in SEED_PAYOUT_SUMMARIES.items():
@@ -1033,6 +1212,7 @@ class UnnatiDatabase:
             OrderItemSchema(**item)
             for item in json.loads(r["items_json"] or "[]")
         ]
+        row_keys = set(r.keys())
         return Order(
             id=r["id"],
             groupId=r["group_id"],
@@ -1052,6 +1232,19 @@ class UnnatiDatabase:
             status=r["status"],
             fairWageFloorPerUnit=r["fair_wage_floor_per_unit"],
             estimatedMarginPct=r["estimated_margin_pct"],
+            pieceRate=(str(r["piece_rate"]) if "piece_rate" in row_keys and r["piece_rate"] else "0.00"),
+            materialCostPerUnit=(
+                str(r["material_cost_per_unit"])
+                if "material_cost_per_unit" in row_keys and r["material_cost_per_unit"]
+                else "0.00"
+            ),
+            totalCost=(str(r["total_cost"]) if "total_cost" in row_keys and r["total_cost"] else "0.00"),
+            fairQuote=(str(r["fair_quote"]) if "fair_quote" in row_keys and r["fair_quote"] else "0.00"),
+            projectedGroupProfit=(
+                str(r["projected_group_profit"])
+                if "projected_group_profit" in row_keys and r["projected_group_profit"]
+                else "0.00"
+            ),
             qualityChecklist=checklist,
             items=items,
             buyerPaid=bool(r["buyer_paid"]),
@@ -1174,6 +1367,11 @@ class UnnatiDatabase:
             status="intake",
             fairWageFloorPerUnit=fair_floor_str,
             estimatedMarginPct=margin_str,
+            pieceRate="0.00",
+            materialCostPerUnit="0.00",
+            totalCost="0.00",
+            fairQuote="0.00",
+            projectedGroupProfit="0.00",
             qualityChecklist=checklist,
             items=items,
             buyerPaid=False,
@@ -1188,9 +1386,11 @@ class UnnatiDatabase:
                 id, group_id, code, title, category, category_label, quantity, unit,
                 unit_json, deadline_days, due_date, quoted_rate_per_unit, total_amount,
                 buyer_name, shg_name, status, fair_wage_floor_per_unit,
-                estimated_margin_pct, quality_checklist_json, items_json,
+                estimated_margin_pct, piece_rate, material_cost_per_unit,
+                total_cost, fair_quote, projected_group_profit,
+                quality_checklist_json, items_json,
                 buyer_paid, quality_passed, quorum_approved, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 order.id,
@@ -1211,6 +1411,11 @@ class UnnatiDatabase:
                 order.status,
                 order.fairWageFloorPerUnit,
                 order.estimatedMarginPct,
+                order.pieceRate,
+                order.materialCostPerUnit,
+                order.totalCost,
+                order.fairQuote,
+                order.projectedGroupProfit,
                 json.dumps([c.model_dump() for c in order.qualityChecklist]),
                 json.dumps([i.model_dump() for i in order.items]),
                 0,
@@ -1251,22 +1456,42 @@ class UnnatiDatabase:
         ).fetchone()
         logged_qty = int(logged_row["total"] or 0)
 
-        qc_row = self._conn.execute(
+        mqc_rows = self._conn.execute(
             """
-            SELECT
-                COALESCE(SUM(inspected_quantity), 0) AS inspected,
-                COALESCE(SUM(accepted_quantity), 0) AS accepted,
-                COALESCE(SUM(rework_quantity), 0) AS rework,
-                COALESCE(SUM(rejected_quantity), 0) AS rejected
-            FROM quality_checks
+            SELECT member_id, grade_a_qty, rework_qty, rejected_qty
+            FROM member_quality_inspections
             WHERE order_id = ? AND group_id = ?
+            ORDER BY CASE WHEN stage = 'before_dispatch' THEN 0 ELSE 1 END, updated_at DESC
             """,
             (order_id, group_id),
-        ).fetchone()
-        inspected_qty = int(qc_row["inspected"] or 0)
-        accepted_qty = int(qc_row["accepted"] or 0)
-        rework_qty = int(qc_row["rework"] or 0)
-        rejected_qty = int(qc_row["rejected"] or 0)
+        ).fetchall()
+        if mqc_rows:
+            seen_mqc: dict[str, sqlite3.Row] = {}
+            for mr in mqc_rows:
+                mk = str(mr["member_id"])
+                if mk not in seen_mqc:
+                    seen_mqc[mk] = mr
+            accepted_qty = sum(int(r["grade_a_qty"] or 0) for r in seen_mqc.values())
+            rework_qty = sum(int(r["rework_qty"] or 0) for r in seen_mqc.values())
+            rejected_qty = sum(int(r["rejected_qty"] or 0) for r in seen_mqc.values())
+            inspected_qty = accepted_qty + rework_qty + rejected_qty
+        else:
+            qc_row = self._conn.execute(
+                """
+                SELECT
+                    COALESCE(SUM(inspected_quantity), 0) AS inspected,
+                    COALESCE(SUM(accepted_quantity), 0) AS accepted,
+                    COALESCE(SUM(rework_quantity), 0) AS rework,
+                    COALESCE(SUM(rejected_quantity), 0) AS rejected
+                FROM quality_checks
+                WHERE order_id = ? AND group_id = ?
+                """,
+                (order_id, group_id),
+            ).fetchone()
+            inspected_qty = int(qc_row["inspected"] or 0)
+            accepted_qty = int(qc_row["accepted"] or 0)
+            rework_qty = int(qc_row["rework"] or 0)
+            rejected_qty = int(qc_row["rejected"] or 0)
 
         pending_prod = max(0, order.quantity - logged_qty)
         pending_insp = max(0, logged_qty - inspected_qty)
@@ -1347,6 +1572,7 @@ class UnnatiDatabase:
         member_name: str,
         accepted_qty: int,
         rework_qty: int,
+        rejected_qty: int = 0,
         unit_label: str,
         piece_rate: str,
         bonus: str,
@@ -1354,31 +1580,64 @@ class UnnatiDatabase:
         net_payout: str,
         stage: str,
         language: str = "en",
+        grade_a_pay: str | None = None,
+        rework_held: str | None = None,
+        rejected_stipend_pay: str | None = None,
+        stipend_eligible_rejected: int = 0,
+        stipend_rate_per_unit: str = "0.00",
+        rejection_allowance_cap: int = 0,
     ) -> str:
         lang = (language or "en").split("-")[0].strip().lower()
+        ga_pay = grade_a_pay or net_payout
+        rew_held = rework_held or "0.00"
+        rej_pay = rejected_stipend_pay or "0.00"
         if lang == "mr":
-            text = (
-                f"{member_name}: स्वीकारलेले {accepted_qty} {unit_label} x ₹{piece_rate} = "
-                f"₹{net_payout} (बोनस ₹{bonus}, कपात ₹{deductions}, टप्पा: {stage})."
-            )
+            parts = [
+                f"{member_name}: स्वीकारलेले (दर्जा A) {accepted_qty} x ₹{piece_rate} (100%) = ₹{ga_pay}",
+            ]
             if rework_qty > 0:
-                text += f" {rework_qty} {unit_label} दुरुस्तीसाठी बाकी आहेत."
-            return text
+                parts.append(
+                    f"दुरुस्ती (दर्जा B): {rework_qty} {unit_label} — सध्या ₹0 (दुरुस्तीनंतर ₹{rew_held} मिळतील)"
+                )
+            if rejected_qty > 0:
+                excess = max(0, rejected_qty - stipend_eligible_rejected)
+                extra_note = f", मर्यादेबाहेर {excess} साठी ₹0" if excess > 0 else ""
+                parts.append(
+                    f"नाकारलेले भत्ता (10% कमाल {rejection_allowance_cap}): {stipend_eligible_rejected}/{rejected_qty} x ₹{stipend_rate_per_unit} = ₹{rej_pay}{extra_note}"
+                )
+            parts.append(f"आता देय रक्कम: ₹{net_payout} (टप्पा: {stage})")
+            return ". ".join(parts) + "."
         if lang == "hi":
-            text = (
-                f"{member_name}: स्वीकृत {accepted_qty} {unit_label} x ₹{piece_rate} = "
-                f"₹{net_payout} (बोनस ₹{bonus}, कटौती ₹{deductions}, चरण: {stage})."
-            )
+            parts = [
+                f"{member_name}: स्वीकृत (ग्रेड A) {accepted_qty} x ₹{piece_rate} (100%) = ₹{ga_pay}",
+            ]
             if rework_qty > 0:
-                text += f" {rework_qty} {unit_label} रीवर्क के लिए लंबित हैं।"
-            return text
-        text = (
-            f"{member_name}: {accepted_qty} accepted {unit_label} at ₹{piece_rate}/{unit_label} = "
-            f"₹{net_payout} (bonus ₹{bonus}, deductions ₹{deductions}, stage: {stage})."
-        )
+                parts.append(
+                    f"सुधार (ग्रेड B): {rework_qty} {unit_label} — अभी ₹0 (ठीक होने पर ₹{rew_held} मिलेंगे)"
+                )
+            if rejected_qty > 0:
+                excess = max(0, rejected_qty - stipend_eligible_rejected)
+                extra_note = f", सीमा से ऊपर {excess} पर ₹0" if excess > 0 else ""
+                parts.append(
+                    f"अस्वीकृत भत्ता (10% अधिकतम {rejection_allowance_cap}): {stipend_eligible_rejected}/{rejected_qty} x ₹{stipend_rate_per_unit} = ₹{rej_pay}{extra_note}"
+                )
+            parts.append(f"अभी देय राशि: ₹{net_payout} (चरण: {stage})")
+            return ". ".join(parts) + "."
+        parts = [
+            f"{member_name}: Accepted (Grade A) {accepted_qty} x ₹{piece_rate} (100%) = ₹{ga_pay}",
+        ]
         if rework_qty > 0:
-            text += f" {rework_qty} {unit_label} excluded pending rework inspection."
-        return text
+            parts.append(
+                f"Rework (Grade B): {rework_qty} {unit_label} — ₹0 now (₹{rew_held} unlocks once fixed)"
+            )
+        if rejected_qty > 0:
+            excess = max(0, rejected_qty - stipend_eligible_rejected)
+            extra_note = f", {excess} over cap = ₹0" if excess > 0 else ""
+            parts.append(
+                f"Rejected Stipend (10% capped at {rejection_allowance_cap}): {stipend_eligible_rejected}/{rejected_qty} x ₹{stipend_rate_per_unit} = ₹{rej_pay}{extra_note}"
+            )
+        parts.append(f"Total Payable Now: ₹{net_payout} (stage: {stage})")
+        return ". ".join(parts) + "."
 
     def _row_to_proposal(self, r: sqlite3.Row) -> Proposal:
         order_row = self._conn.execute(
@@ -1686,13 +1945,296 @@ class UnnatiDatabase:
             self._notify_subscribers(event_to_emit)
         return proposal_out
 
+    def _resolve_order_cost_metrics_locked(
+        self, order: Order
+    ) -> tuple[str, str, str]:
+        """Return exact (piece_rate, material_cost_per_unit, projected_group_profit) for an order."""
+        piece_rate = Decimal(order.pieceRate or "0.00")
+        mat_unit = Decimal(order.materialCostPerUnit or "0.00")
+        profit = Decimal(order.projectedGroupProfit or "0.00")
+        if piece_rate > Decimal("0") or mat_unit > Decimal("0") or Decimal(order.totalCost or "0.00") > Decimal("0"):
+            return format_inr(piece_rate), format_inr(mat_unit), format_inr(profit)
+
+        ce = self._conn.execute(
+            """
+            SELECT order_quantity, total_material_cost, total_labour_cost, expected_profit
+            FROM cost_estimates
+            WHERE order_id = ? AND group_id = ?
+            ORDER BY version DESC, created_at DESC LIMIT 1
+            """,
+            (order.id, order.groupId),
+        ).fetchone()
+        if ce and int(ce["order_quantity"] or 0) > 0:
+            qty_dec = Decimal(int(ce["order_quantity"]))
+            calc_rate = round_money(Decimal(str(ce["total_labour_cost"] or "0.00")) / qty_dec)
+            calc_mat = round_money(Decimal(str(ce["total_material_cost"] or "0.00")) / qty_dec)
+            calc_profit = round_money(Decimal(str(ce["expected_profit"] or "0.00")))
+            return format_inr(calc_rate), format_inr(calc_mat), format_inr(calc_profit)
+
+        return "0.00", "0.00", "0.00"
+
+    def _default_order_task_label_locked(self, order_id: str, group_id: str) -> str:
+        row = self._conn.execute(
+            "SELECT category, title FROM orders WHERE id = ? AND group_id = ?",
+            (order_id, group_id),
+        ).fetchone()
+        if not row:
+            return "Production task"
+        cat = str(row["category"] or "").strip().lower()
+        if cat == "garments":
+            return "Stitching & Tailoring"
+        if cat == "food":
+            return "Food Prep & Packaging"
+        if cat == "crafts":
+            return "Crafts & Finishing"
+        return str(row["title"] or "").strip() or "Production task"
+
+    def _get_order_linked_members_locked(
+        self, order_id: str, group_id: str
+    ) -> list[dict[str, Any]]:
+        """Dynamically fetch ONLY members linked to this order via assignments or work logs."""
+        fallback_task = self._default_order_task_label_locked(order_id, group_id)
+        assign_rows = self._conn.execute(
+            """
+            SELECT
+                a.member_id,
+                COALESCE(m.name, a.member_id) AS member_name,
+                COALESCE(m.role, 'member') AS member_role,
+                COALESCE(t.title, '') AS task_title,
+                SUM(a.assigned_quantity) AS assigned_total
+            FROM assignments a
+            LEFT JOIN members m ON m.id = a.member_id
+            LEFT JOIN tasks t ON t.id = a.task_id
+            WHERE a.order_id = ? AND a.group_id = ?
+            GROUP BY a.member_id
+            ORDER BY MIN(a.created_at) ASC
+            """,
+            (order_id, group_id),
+        ).fetchall()
+
+        work_rows = self._conn.execute(
+            """
+            SELECT
+                w.member_id,
+                COALESCE(m.name, MAX(w.member_name)) AS member_name,
+                COALESCE(m.role, 'member') AS member_role,
+                MAX(COALESCE(w.notes, '')) AS task_title,
+                SUM(w.units_completed) AS logged_total
+            FROM work_logs w
+            LEFT JOIN members m ON m.id = w.member_id
+            WHERE w.order_id = ? AND w.group_id = ?
+            GROUP BY w.member_id
+            ORDER BY MIN(w.created_at) ASC
+            """,
+            (order_id, group_id),
+        ).fetchall()
+
+        linked: dict[str, dict[str, Any]] = {}
+        for row in assign_rows:
+            mid = str(row["member_id"])
+            assigned_qty = max(0, int(row["assigned_total"] or 0))
+            linked[mid] = {
+                "member_id": mid,
+                "member_name": str(row["member_name"]),
+                "role": str(row["member_role"] or "member"),
+                "task_name": str(row["task_title"] or "").strip() or fallback_task,
+                "assigned_qty": assigned_qty,
+                "logged_qty": 0,
+            }
+
+        for row in work_rows:
+            mid = str(row["member_id"])
+            logged_qty = max(0, int(row["logged_total"] or 0))
+            if mid in linked:
+                linked[mid]["logged_qty"] = logged_qty
+                if logged_qty > linked[mid]["assigned_qty"]:
+                    linked[mid]["assigned_qty"] = logged_qty
+            else:
+                linked[mid] = {
+                    "member_id": mid,
+                    "member_name": str(row["member_name"]),
+                    "role": str(row["member_role"] or "member"),
+                    "task_name": str(row["task_title"] or "").strip() or fallback_task,
+                    "assigned_qty": logged_qty,
+                    "logged_qty": logged_qty,
+                }
+        return list(linked.values())
+
+    def _recompute_order_payouts_locked(
+        self, order_id: str, group_id: str
+    ) -> None:
+        """Recalculate persisted payout_items whenever costing or member-wise quality changes."""
+        order = self.get_order(order_id, group_id=group_id)
+        if not order:
+            return
+        piece_rate, mat_unit, _ = self._resolve_order_cost_metrics_locked(order)
+        linked = self._get_order_linked_members_locked(order_id, group_id)
+        if not linked:
+            return
+
+        insp_rows = self._conn.execute(
+            """
+            SELECT * FROM member_quality_inspections
+            WHERE order_id = ? AND group_id = ?
+            ORDER BY CASE WHEN stage = 'before_dispatch' THEN 0 ELSE 1 END, updated_at DESC
+            """,
+            (order_id, group_id),
+        ).fetchall()
+        insp_by_member: dict[str, sqlite3.Row] = {}
+        for ir in insp_rows:
+            mid = str(ir["member_id"])
+            if mid not in insp_by_member:
+                insp_by_member[mid] = ir
+
+        existing_payouts = {
+            str(r["member_id"]): r
+            for r in self._conn.execute(
+                "SELECT * FROM payout_items WHERE order_id = ? AND group_id = ?",
+                (order_id, group_id),
+            ).fetchall()
+        }
+
+        if not insp_by_member and not existing_payouts:
+            return
+
+        stage = "work_done"
+        if order.quorumApproved and order.buyerPaid and order.qualityPassed:
+            stage = "payout_approved"
+        elif order.buyerPaid and order.qualityPassed:
+            stage = "buyer_paid"
+        elif order.qualityPassed:
+            stage = "quality_passed"
+
+        now = _utc_now()
+        for mem in linked:
+            mid = str(mem["member_id"])
+            assigned_qty = int(mem["assigned_qty"])
+            logged_qty = max(int(mem["logged_qty"]), assigned_qty)
+            insp = insp_by_member.get(mid)
+            prev = existing_payouts.get(mid)
+
+            if insp is not None:
+                ga = int(insp["grade_a_qty"])
+                rw = int(insp["rework_qty"])
+                rj = int(insp["rejected_qty"])
+                eff_assigned = max(assigned_qty, ga + rw + rj)
+            elif prev is not None:
+                ga = int(prev["accepted_quantity"])
+                rw = int(prev["rework_quantity"])
+                rj = int(prev["rejected_quantity"])
+                eff_assigned = max(assigned_qty, int(prev["logged_quantity"]), ga + rw + rj)
+            else:
+                ga = rw = rj = 0
+                eff_assigned = assigned_qty
+
+            calc = calculate_member_quality_payout(
+                assigned_qty=eff_assigned,
+                grade_a_qty=ga,
+                rework_qty=rw,
+                rejected_qty=rj,
+                piece_rate=piece_rate,
+                material_cost_per_unit=mat_unit,
+            )
+            expl = self._format_payout_explanation(
+                member_name=str(mem["member_name"]),
+                accepted_qty=calc.grade_a_qty,
+                rework_qty=calc.rework_qty,
+                rejected_qty=calc.rejected_qty,
+                unit_label=order.unit,
+                piece_rate=calc.piece_rate,
+                bonus="0.00",
+                deductions="0.00",
+                net_payout=calc.total_payable_now,
+                stage=stage,
+                language="en",
+                grade_a_pay=calc.grade_a_pay,
+                rework_held=calc.rework_held_potential,
+                rejected_stipend_pay=calc.rejected_stipend_pay,
+                stipend_eligible_rejected=calc.stipend_eligible_rejected,
+                stipend_rate_per_unit=calc.stipend_rate_per_unit,
+                rejection_allowance_cap=calc.rejection_allowance_cap,
+            )
+            facts = {
+                **calc.to_dict(),
+                "member_name": mem["member_name"],
+                "task_name": mem["task_name"],
+                "stage": stage,
+            }
+            if prev is not None:
+                cur_status = str(prev["status"])
+                if order.quorumApproved and order.buyerPaid and order.qualityPassed:
+                    cur_status = "approved"
+                elif cur_status == "approved" and not order.qualityPassed:
+                    cur_status = "pending"
+                self._conn.execute(
+                    """
+                    UPDATE payout_items
+                    SET logged_quantity = ?, accepted_quantity = ?, rework_quantity = ?,
+                        rejected_quantity = ?, piece_rate = ?, gross_piece_earnings = ?,
+                        bonus = ?, deductions = ?, net_payout = ?, stage = ?, status = ?,
+                        explanation_text = ?, explanation_facts_json = ?, updated_at = ?
+                    WHERE id = ? AND group_id = ?
+                    """,
+                    (
+                        max(logged_qty, eff_assigned),
+                        calc.grade_a_qty,
+                        calc.rework_qty,
+                        calc.rejected_qty,
+                        calc.piece_rate,
+                        calc.grade_a_pay,
+                        calc.rejected_stipend_pay,
+                        "0.00",
+                        calc.total_payable_now,
+                        stage,
+                        cur_status,
+                        expl,
+                        json.dumps(facts),
+                        now,
+                        prev["id"],
+                        group_id,
+                    ),
+                )
+            else:
+                self._conn.execute(
+                    """
+                    INSERT INTO payout_items (
+                        id, group_id, order_id, member_id, member_name, task_name,
+                        logged_quantity, accepted_quantity, rework_quantity, rejected_quantity,
+                        unit_label, piece_rate, gross_piece_earnings, bonus, deductions,
+                        net_payout, stage, status, explanation_text,
+                        explanation_facts_json, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        str(uuid.uuid4()),
+                        group_id,
+                        order_id,
+                        mid,
+                        str(mem["member_name"]),
+                        str(mem["task_name"]),
+                        max(logged_qty, eff_assigned),
+                        calc.grade_a_qty,
+                        calc.rework_qty,
+                        calc.rejected_qty,
+                        order.unit,
+                        calc.piece_rate,
+                        calc.grade_a_pay,
+                        calc.rejected_stipend_pay,
+                        "0.00",
+                        calc.total_payable_now,
+                        stage,
+                        "approved" if (order.quorumApproved and order.buyerPaid and order.qualityPassed) else "pending",
+                        expl,
+                        json.dumps(facts),
+                        now,
+                        now,
+                    ),
+                )
+
     def _compute_order_payout_members_from_logs(
         self, order: Order, *, group_id: str, language: str = "en"
     ) -> OrderPayoutSummary:
-        work_logs = self._conn.execute(
-            "SELECT * FROM work_logs WHERE order_id = ? AND group_id = ? ORDER BY created_at ASC",
-            (order.id, group_id),
-        ).fetchall()
+        linked = self._get_order_linked_members_locked(order.id, group_id)
         readiness = self.get_order_readiness(order.id, group_id=group_id)
 
         stage = "work_done"
@@ -1703,7 +2245,7 @@ class UnnatiDatabase:
         elif order.qualityPassed:
             stage = "quality_passed"
 
-        if not work_logs:
+        if not linked:
             return OrderPayoutSummary(
                 orderId=order.id,
                 groupId=order.groupId,
@@ -1724,128 +2266,220 @@ class UnnatiDatabase:
                 members=[],
             )
 
-        by_member: dict[str, dict[str, object]] = {}
-        for w in work_logs:
-            mid = str(w["member_id"])
-            bucket = by_member.setdefault(
-                mid,
-                {
-                    "member_id": mid,
-                    "member_name": str(w["member_name"]),
-                    "logged": 0,
-                    "task_name": str(w["notes"] or order.title),
-                },
-            )
-            bucket["logged"] = int(bucket["logged"]) + int(w["units_completed"])
+        insp_rows = self._conn.execute(
+            """
+            SELECT * FROM member_quality_inspections
+            WHERE order_id = ? AND group_id = ?
+            ORDER BY CASE WHEN stage = 'before_dispatch' THEN 0 ELSE 1 END, updated_at DESC
+            """,
+            (order.id, group_id),
+        ).fetchall()
+        insp_by_member: dict[str, sqlite3.Row] = {}
+        for ir in insp_rows:
+            mid = str(ir["member_id"])
+            if mid not in insp_by_member:
+                insp_by_member[mid] = ir
 
-        total_logged = sum(int(b["logged"]) for b in by_member.values())
+        total_logged = sum(max(int(b["logged_qty"]), int(b["assigned_qty"])) for b in linked)
         total_accepted = int(readiness.acceptedQuantity) if readiness else 0
         total_rework = int(readiness.reworkQuantity) if readiness else 0
         total_rejected = int(readiness.rejectedQuantity) if readiness else 0
 
-        piece_rate = str(
-            order.fairWageFloorPerUnit or order.quotedRatePerUnit or "0.00"
-        )
-        entries: list[MemberWorkInput] = []
+        piece_rate, mat_unit, _ = self._resolve_order_cost_metrics_locked(order)
         remaining_acc = total_accepted
         remaining_rew = total_rework
         remaining_rej = total_rejected
-        member_buckets = list(by_member.values())
 
-        for idx, b in enumerate(member_buckets):
-            logged = int(b["logged"])
-            is_last = idx == len(member_buckets) - 1
-            if total_logged <= 0:
-                acc = rew = rej = 0
-            elif is_last:
-                acc = min(logged, remaining_acc)
-                rew = min(max(0, logged - acc), remaining_rew)
-                rej = min(max(0, logged - acc - rew), remaining_rej)
-            else:
-                share = Decimal(logged) / Decimal(total_logged)
-                acc = min(logged, int(round(float(share * total_accepted))))
-                rew = min(max(0, logged - acc), int(round(float(share * total_rework))))
-                rej = min(max(0, logged - acc - rew), int(round(float(share * total_rejected))))
-                remaining_acc = max(0, remaining_acc - acc)
-                remaining_rew = max(0, remaining_rew - rew)
-                remaining_rej = max(0, remaining_rej - rej)
-
-            entries.append(
-                MemberWorkInput(
-                    member_id=str(b["member_id"]),
-                    member_name=str(b["member_name"]),
-                    task_name=str(b["task_name"]),
-                    logged_quantity=logged,
-                    accepted_quantity=acc,
-                    rework_quantity=rew,
-                    rejected_quantity=rej,
-                    piece_rate=piece_rate,
-                )
-            )
-
-        engine_summary = engine_calculate_payouts(
-            order_id=order.id,
-            entries=entries,
-            quality_passed=order.qualityPassed,
-            buyer_paid=order.buyerPaid,
-            quorum_approved=order.quorumApproved,
-        )
         member_items: list[PayoutMemberItem] = []
-        for it in engine_summary.items:
-            expl = self._format_payout_explanation(
-                member_name=it.member_name,
-                accepted_qty=it.accepted_quantity,
-                rework_qty=it.rework_quantity,
-                unit_label=order.unit,
-                piece_rate=it.piece_rate,
-                bonus=it.bonus,
-                deductions=it.deductions,
-                net_payout=it.net_payout,
-                stage=it.stage.value,
-                language=language,
+        sum_gross = Decimal("0.00")
+        sum_net = Decimal("0.00")
+        sum_accepted_units = 0
+
+        for idx, b in enumerate(linked):
+            mid = str(b["member_id"])
+            assigned_qty = max(int(b["assigned_qty"]), int(b["logged_qty"]))
+            insp = insp_by_member.get(mid)
+            if insp is not None:
+                acc = int(insp["grade_a_qty"])
+                rew = int(insp["rework_qty"])
+                rej = int(insp["rejected_qty"])
+                assigned_qty = max(assigned_qty, acc + rew + rej)
+            else:
+                is_last = idx == len(linked) - 1
+                if total_logged <= 0:
+                    acc = rew = rej = 0
+                elif is_last:
+                    acc = min(assigned_qty, remaining_acc)
+                    rew = min(max(0, assigned_qty - acc), remaining_rew)
+                    rej = min(max(0, assigned_qty - acc - rew), remaining_rej)
+                else:
+                    share = Decimal(assigned_qty) / Decimal(total_logged)
+                    acc = min(assigned_qty, int(round(float(share * total_accepted))))
+                    rew = min(max(0, assigned_qty - acc), int(round(float(share * total_rework))))
+                    rej = min(max(0, assigned_qty - acc - rew), int(round(float(share * total_rejected))))
+                    remaining_acc = max(0, remaining_acc - acc)
+                    remaining_rew = max(0, remaining_rew - rew)
+                    remaining_rej = max(0, remaining_rej - rej)
+
+            calc = calculate_member_quality_payout(
+                assigned_qty=assigned_qty,
+                grade_a_qty=acc,
+                rework_qty=rew,
+                rejected_qty=rej,
+                piece_rate=piece_rate,
+                material_cost_per_unit=mat_unit,
             )
+            expl = self._format_payout_explanation(
+                member_name=str(b["member_name"]),
+                accepted_qty=calc.grade_a_qty,
+                rework_qty=calc.rework_qty,
+                rejected_qty=calc.rejected_qty,
+                unit_label=order.unit,
+                piece_rate=calc.piece_rate,
+                bonus=calc.rejected_stipend_pay,
+                deductions="0.00",
+                net_payout=calc.total_payable_now,
+                stage=stage,
+                language=language,
+                grade_a_pay=calc.grade_a_pay,
+                rework_held=calc.rework_held_potential,
+                rejected_stipend_pay=calc.rejected_stipend_pay,
+                stipend_eligible_rejected=calc.stipend_eligible_rejected,
+                stipend_rate_per_unit=calc.stipend_rate_per_unit,
+                rejection_allowance_cap=calc.rejection_allowance_cap,
+            )
+            facts = {
+                **calc.to_dict(),
+                "member_name": b["member_name"],
+                "task_name": b["task_name"],
+                "stage": stage,
+            }
             member_items.append(
                 PayoutMemberItem(
-                    memberId=it.member_id,
-                    memberName=it.member_name,
-                    taskName=it.task_name,
-                    loggedQuantity=it.logged_quantity,
-                    acceptedQuantity=it.accepted_quantity,
-                    reworkQuantity=it.rework_quantity,
-                    rejectedQuantity=it.rejected_quantity,
+                    memberId=mid,
+                    memberName=str(b["member_name"]),
+                    taskName=str(b["task_name"]),
+                    loggedQuantity=max(int(b["logged_qty"]), assigned_qty),
+                    acceptedQuantity=calc.grade_a_qty,
+                    reworkQuantity=calc.rework_qty,
+                    rejectedQuantity=calc.rejected_qty,
                     unitLabel=order.unit,
-                    pieceRate=it.piece_rate,
-                    grossAmount=it.gross_piece_earnings,
-                    bonus=it.bonus,
-                    deductions=it.deductions,
-                    netAmount=it.net_payout,
-                    stage=it.stage.value,  # type: ignore[arg-type]
+                    pieceRate=calc.piece_rate,
+                    grossAmount=calc.grade_a_pay,
+                    bonus=calc.rejected_stipend_pay,
+                    deductions="0.00",
+                    netAmount=calc.total_payable_now,
+                    stage=stage,  # type: ignore[arg-type]
                     status="approved" if order.quorumApproved else "pending",
                     explanationText=expl,
-                    explanationFacts=it.explanation_facts,
+                    explanationFacts=facts,
+                    assignedQuantity=calc.assigned_qty,
+                    gradeAPay=calc.grade_a_pay,
+                    reworkPayableNow=calc.rework_payable_now,
+                    reworkHeldPotential=calc.rework_held_potential,
+                    rejectionAllowanceCap=calc.rejection_allowance_cap,
+                    stipendEligibleRejected=calc.stipend_eligible_rejected,
+                    uncappedExcessRejected=calc.uncapped_excess_rejected,
+                    stipendRatePerUnit=calc.stipend_rate_per_unit,
+                    rejectedStipendPay=calc.rejected_stipend_pay,
+                    totalPayableNow=calc.total_payable_now,
+                    rejectedMaterialLoss=calc.rejected_material_loss,
                 )
             )
+            sum_gross += Decimal(calc.grade_a_pay)
+            sum_net += Decimal(calc.total_payable_now)
+            sum_accepted_units += calc.grade_a_qty
 
         return OrderPayoutSummary(
             orderId=order.id,
             groupId=order.groupId,
             order_title=order.title,
             unit_label=order.unit,
-            stage=engine_summary.stage.value,  # type: ignore[arg-type]
-            qualityPassed=engine_summary.quality_passed,
-            buyerPaid=engine_summary.buyer_paid,
-            quorumApproved=engine_summary.quorum_approved,
-            releaseAllowed=engine_summary.release_allowed,
-            totalGrossPayout=engine_summary.total_gross_payout,
-            totalDeductions=engine_summary.total_deductions,
-            totalNetPayout=engine_summary.total_net_payout,
-            totalUnits=engine_summary.total_accepted_units,
+            stage=stage,  # type: ignore[arg-type]
+            qualityPassed=order.qualityPassed,
+            buyerPaid=order.buyerPaid,
+            quorumApproved=order.quorumApproved,
+            releaseAllowed=(
+                order.qualityPassed and order.buyerPaid and order.quorumApproved
+            ),
+            totalGrossPayout=format_inr(sum_gross),
+            totalDeductions="0.00",
+            totalNetPayout=format_inr(sum_net),
+            totalUnits=sum_accepted_units,
             status="approved" if order.quorumApproved else "pending",
             members=member_items,
         )
 
+    def _apply_payout_role_privacy_locked(
+        self,
+        summary: OrderPayoutSummary,
+        *,
+        order_id: str,
+        group_id: str,
+        caller_role: str,
+        caller_user_id: str | None,
+    ) -> OrderPayoutSummary:
+        if caller_role == "leader":
+            mq = self.get_order_member_quality(
+                order_id, group_id=group_id, caller_role="leader"
+            )
+            summary.profit_protection = (
+                mq.overall_summary.model_dump() if mq else None
+            )
+            return summary
+
+        if caller_role == "member":
+            own_members = [
+                m for m in summary.members if m.memberId == caller_user_id
+            ]
+            tot_gross = sum((Decimal(m.grossAmount) for m in own_members), Decimal("0.00"))
+            tot_ded = sum((Decimal(m.deductions) for m in own_members), Decimal("0.00"))
+            tot_net = sum((Decimal(m.netAmount) for m in own_members), Decimal("0.00"))
+            tot_acc = sum(m.acceptedQuantity for m in own_members)
+            tot_rew = sum(m.reworkQuantity for m in own_members)
+            tot_rej = sum(m.rejectedQuantity for m in own_members)
+            tot_log = sum(m.loggedQuantity for m in own_members)
+            summary.members = own_members
+            summary.items = own_members
+            summary.totalGrossPayout = format_inr(tot_gross)
+            summary.totalDeductions = format_inr(tot_ded)
+            summary.totalNetPayout = format_inr(tot_net)
+            summary.totalUnits = tot_acc
+            summary.total_gross_payout = summary.totalGrossPayout
+            summary.total_deductions = summary.totalDeductions
+            summary.total_net_payout = summary.totalNetPayout
+            summary.total_accepted_units = tot_acc
+            summary.total_rework_units = tot_rew
+            summary.total_rejected_units = tot_rej
+            summary.total_logged_units = tot_log
+            summary.profit_protection = None
+            return summary
+
+        # Checker role on payouts sees zero member payouts or group profit
+        summary.members = []
+        summary.items = []
+        summary.totalGrossPayout = "0.00"
+        summary.totalDeductions = "0.00"
+        summary.totalNetPayout = "0.00"
+        summary.totalUnits = 0
+        summary.total_gross_payout = "0.00"
+        summary.total_deductions = "0.00"
+        summary.total_net_payout = "0.00"
+        summary.total_accepted_units = 0
+        summary.total_rework_units = 0
+        summary.total_rejected_units = 0
+        summary.total_logged_units = 0
+        summary.profit_protection = None
+        return summary
+
     def get_payout_summary(
-        self, order_id: str, *, group_id: str, language: str = "en"
+        self,
+        order_id: str,
+        *,
+        group_id: str,
+        language: str = "en",
+        caller_role: str = "leader",
+        caller_user_id: str | None = None,
     ) -> OrderPayoutSummary | None:
         with self._lock:
             order = self.get_order(order_id, group_id=group_id)
@@ -1858,53 +2492,19 @@ class UnnatiDatabase:
             ).fetchall()
 
             if not rows:
-                return self._compute_order_payout_members_from_logs(
+                computed = self._compute_order_payout_members_from_logs(
                     order, group_id=group_id, language=language
+                )
+                return self._apply_payout_role_privacy_locked(
+                    computed,
+                    order_id=order_id,
+                    group_id=group_id,
+                    caller_role=caller_role,
+                    caller_user_id=caller_user_id,
                 )
 
             norm_lang = (language or "en").split("-")[0].strip().lower()
-            members: list[PayoutMemberItem] = []
-            for r in rows:
-                expl = str(r["explanation_text"] or "")
-                if norm_lang in {"mr", "hi"} or not expl:
-                    expl = self._format_payout_explanation(
-                        member_name=r["member_name"],
-                        accepted_qty=int(r["accepted_quantity"]),
-                        rework_qty=int(r["rework_quantity"]),
-                        unit_label=r["unit_label"],
-                        piece_rate=r["piece_rate"],
-                        bonus=r["bonus"],
-                        deductions=r["deductions"],
-                        net_payout=r["net_payout"],
-                        stage=r["stage"],
-                        language=norm_lang,
-                    )
-                members.append(
-                    PayoutMemberItem(
-                        memberId=r["member_id"],
-                        memberName=r["member_name"],
-                        taskName=r["task_name"],
-                        loggedQuantity=r["logged_quantity"],
-                        acceptedQuantity=r["accepted_quantity"],
-                        reworkQuantity=r["rework_quantity"],
-                        rejectedQuantity=r["rejected_quantity"],
-                        unitLabel=r["unit_label"],
-                        pieceRate=r["piece_rate"],
-                        grossAmount=r["gross_piece_earnings"],
-                        bonus=r["bonus"],
-                        deductions=r["deductions"],
-                        netAmount=r["net_payout"],
-                        stage=r["stage"],
-                        status=r["status"],
-                        explanationText=expl,
-                        explanationFacts=json.loads(r["explanation_facts_json"] or "{}"),
-                    )
-                )
-
-            total_gross = sum((Decimal(m.grossAmount) for m in members), Decimal("0.00"))
-            total_ded = sum((Decimal(m.deductions) for m in members), Decimal("0.00"))
-            total_net = sum((Decimal(m.netAmount) for m in members), Decimal("0.00"))
-            total_units = sum(m.acceptedQuantity for m in members)
+            order_rate, order_mat_unit, _ = self._resolve_order_cost_metrics_locked(order)
             stage = "work_done"
             if order.quorumApproved and order.buyerPaid and order.qualityPassed:
                 stage = "payout_approved"
@@ -1912,9 +2512,88 @@ class UnnatiDatabase:
                 stage = "buyer_paid"
             elif order.qualityPassed:
                 stage = "quality_passed"
+
+            members: list[PayoutMemberItem] = []
+            for r in rows:
+                acc = int(r["accepted_quantity"])
+                rew = int(r["rework_quantity"])
+                rej = int(r["rejected_quantity"])
+                logged = int(r["logged_quantity"])
+                assigned = max(logged, acc + rew + rej)
+                eff_rate = str(order_rate) if Decimal(order_rate) > Decimal("0") else str(r["piece_rate"] or "0.00")
+                calc = calculate_member_quality_payout(
+                    assigned_qty=assigned,
+                    grade_a_qty=acc,
+                    rework_qty=rew,
+                    rejected_qty=rej,
+                    piece_rate=eff_rate,
+                    material_cost_per_unit=order_mat_unit,
+                )
+                expl = self._format_payout_explanation(
+                    member_name=str(r["member_name"]),
+                    accepted_qty=calc.grade_a_qty,
+                    rework_qty=calc.rework_qty,
+                    rejected_qty=calc.rejected_qty,
+                    unit_label=str(r["unit_label"] or order.unit),
+                    piece_rate=calc.piece_rate,
+                    bonus=calc.rejected_stipend_pay,
+                    deductions=str(r["deductions"] or "0.00"),
+                    net_payout=calc.total_payable_now,
+                    stage=stage,
+                    language=norm_lang,
+                    grade_a_pay=calc.grade_a_pay,
+                    rework_held=calc.rework_held_potential,
+                    rejected_stipend_pay=calc.rejected_stipend_pay,
+                    stipend_eligible_rejected=calc.stipend_eligible_rejected,
+                    stipend_rate_per_unit=calc.stipend_rate_per_unit,
+                    rejection_allowance_cap=calc.rejection_allowance_cap,
+                )
+                facts = {
+                    **calc.to_dict(),
+                    "member_name": str(r["member_name"]),
+                    "task_name": str(r["task_name"]),
+                    "stage": stage,
+                }
+                members.append(
+                    PayoutMemberItem(
+                        memberId=r["member_id"],
+                        memberName=r["member_name"],
+                        taskName=r["task_name"],
+                        loggedQuantity=logged,
+                        acceptedQuantity=calc.grade_a_qty,
+                        reworkQuantity=calc.rework_qty,
+                        rejectedQuantity=calc.rejected_qty,
+                        unitLabel=r["unit_label"],
+                        pieceRate=calc.piece_rate,
+                        grossAmount=calc.grade_a_pay,
+                        bonus=calc.rejected_stipend_pay,
+                        deductions=str(r["deductions"] or "0.00"),
+                        netAmount=calc.total_payable_now,
+                        stage=stage,  # type: ignore[arg-type]
+                        status=r["status"],
+                        explanationText=expl,
+                        explanationFacts=facts,
+                        assignedQuantity=calc.assigned_qty,
+                        gradeAPay=calc.grade_a_pay,
+                        reworkPayableNow=calc.rework_payable_now,
+                        reworkHeldPotential=calc.rework_held_potential,
+                        rejectionAllowanceCap=calc.rejection_allowance_cap,
+                        stipendEligibleRejected=calc.stipend_eligible_rejected,
+                        uncappedExcessRejected=calc.uncapped_excess_rejected,
+                        stipendRatePerUnit=calc.stipend_rate_per_unit,
+                        rejectedStipendPay=calc.rejected_stipend_pay,
+                        totalPayableNow=calc.total_payable_now,
+                        rejectedMaterialLoss=calc.rejected_material_loss,
+                    )
+                )
+
+            total_gross = sum((Decimal(m.grossAmount) for m in members), Decimal("0.00"))
+            total_ded = sum((Decimal(m.deductions) for m in members), Decimal("0.00"))
+            total_net = sum((Decimal(m.netAmount) for m in members), Decimal("0.00"))
+            total_units = sum(m.acceptedQuantity for m in members)
             all_approved = all(m.status in {"approved", "paid"} for m in members)
 
-            return OrderPayoutSummary(
+            summary = OrderPayoutSummary(
                 orderId=order.id,
                 groupId=order.groupId,
                 order_title=order.title,
@@ -1932,6 +2611,13 @@ class UnnatiDatabase:
                 totalUnits=total_units,
                 status="approved" if (order.quorumApproved or all_approved) else "pending",
                 members=members,
+            )
+            return self._apply_payout_role_privacy_locked(
+                summary,
+                order_id=order_id,
+                group_id=group_id,
+                caller_role=caller_role,
+                caller_user_id=caller_user_id,
             )
 
     def approve_payout(
@@ -2203,6 +2889,38 @@ class UnnatiDatabase:
     # Group-scoped lookups & persistence helpers for UNNATI AI agents
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _parse_skill_profiles(
+        skills_profile_raw: str | None, fallback_skills: list[str]
+    ) -> list[SkillProficiencyItem]:
+        level_scores = {"beginner": 60, "experienced": 85, "expert": 100}
+        try:
+            raw_list = json.loads(skills_profile_raw or "[]")
+        except Exception:
+            raw_list = []
+        items: list[SkillProficiencyItem] = []
+        if isinstance(raw_list, list):
+            for entry in raw_list:
+                if isinstance(entry, dict) and entry.get("name"):
+                    lvl = str(entry.get("level") or "experienced").strip().lower()
+                    if lvl not in level_scores:
+                        lvl = "experienced"
+                    items.append(
+                        SkillProficiencyItem(
+                            name=str(entry["name"]).strip().lower(),
+                            level=lvl,  # type: ignore[arg-type]
+                            score=level_scores[lvl],
+                        )
+                    )
+        if not items and fallback_skills:
+            for sk in fallback_skills:
+                clean = str(sk).strip().lower()
+                if clean and clean not in {"coordination", "costing", "quality_inspection"}:
+                    items.append(
+                        SkillProficiencyItem(name=clean, level="experienced", score=85)
+                    )
+        return items
+
     def list_group_members(self, *, group_id: str) -> list[dict[str, object]]:
         with self._lock:
             rows = self._conn.execute(
@@ -2215,16 +2933,45 @@ class UnnatiDatabase:
             ).fetchall()
         members: list[dict[str, object]] = []
         for r in rows:
+            skills_list = json.loads(r["skills_json"] or "[]")
+            skill_profiles = self._parse_skill_profiles(
+                r["skills_profile_json"] if "skills_profile_json" in r.keys() else "[]",
+                skills_list,
+            )
+            avail_orders = (
+                bool(r["available_for_orders"])
+                if "available_for_orders" in r.keys()
+                else bool(r["is_available"])
+            )
             members.append(
                 {
                     "id": r["id"],
                     "group_id": r["group_id"],
                     "name": r["name"],
                     "role": r["role"],
-                    "skills": json.loads(r["skills_json"] or "[]"),
+                    "skills": skills_list,
+                    "skill_profiles": [sp.model_dump() for sp in skill_profiles],
                     "available_capacity": int(r["available_capacity"]),
                     "current_assigned_load": int(r["current_assigned_load"]),
-                    "is_available": bool(r["is_available"]),
+                    "daily_hours": float(r["daily_hours"]) if "daily_hours" in r.keys() else 4.5,
+                    "is_available": avail_orders and bool(r["is_available"]),
+                    "available_for_orders": avail_orders,
+                    "does_production": (
+                        bool(r["does_production"])
+                        if "does_production" in r.keys()
+                        else (str(r["role"]) != "leader")
+                    ),
+                    "profile_completed": (
+                        bool(r["profile_completed"])
+                        if "profile_completed" in r.keys()
+                        else False
+                    ),
+                    "upi_id": r["upi_id"] if "upi_id" in r.keys() else None,
+                    "inspection_specialties": (
+                        json.loads(r["inspection_specialties_json"] or "[]")
+                        if "inspection_specialties_json" in r.keys()
+                        else []
+                    ),
                     "language": r["language"],
                     "consent_recorded": bool(r["consent_recorded"]),
                 }
@@ -3109,24 +3856,28 @@ class UnnatiDatabase:
             }
             self._conn.execute(
                 """
-                INSERT INTO groups (id, name, primary_language, fairness_weights_json, created_at)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO groups (
+                    id, name, primary_language, fairness_weights_json,
+                    village_area, group_upi_id, created_at
+                ) VALUES (?, ?, ?, ?, '', NULL, ?)
                 """,
                 (gid, clean_group, payload.preferred_language, json.dumps(weights), now),
             )
             self._conn.execute(
                 """
                 INSERT INTO members (
-                    id, group_id, name, role, skills_json, available_capacity,
-                    current_assigned_load, is_available, language, phone,
-                    consent_recorded, consent_recorded_at, created_at
-                ) VALUES (?, ?, ?, 'leader', ?, 30, 0, 1, ?, ?, 1, ?, ?)
+                    id, group_id, name, role, skills_json, skills_profile_json,
+                    available_capacity, current_assigned_load, daily_hours,
+                    is_available, available_for_orders, does_production,
+                    inspection_specialties_json, profile_completed,
+                    language, phone, consent_recorded, consent_recorded_at, created_at
+                ) VALUES (?, ?, ?, 'leader', ?, '[]', 45, 0, 4.5, 1, 1, 0, '[]', 0, ?, ?, 1, ?, ?)
                 """,
                 (
                     leader_id,
                     gid,
                     clean_leader,
-                    json.dumps(["costing", "coordination"]),
+                    json.dumps(["coordination"]),
                     payload.preferred_language,
                     phone_e164,
                     now,
@@ -3166,6 +3917,7 @@ class UnnatiDatabase:
             role="leader",
             preferred_language=payload.preferred_language,
             phone=phone_10,
+            profile_completed=False,
             invites=invites_map,
             inviteCodes=invites_map,
             codes=codes,
@@ -3341,12 +4093,13 @@ class UnnatiDatabase:
             now = _utc_now()
 
             existing = self._conn.execute(
-                "SELECT id FROM members WHERE group_id = ? AND phone = ? LIMIT 1",
+                "SELECT id, profile_completed FROM members WHERE group_id = ? AND phone = ? LIMIT 1",
                 (group_id, phone_e164),
             ).fetchone()
 
             if existing:
                 member_id = str(existing["id"])
+                profile_completed = bool(existing["profile_completed"])
                 self._conn.execute(
                     """
                     UPDATE members
@@ -3358,25 +4111,23 @@ class UnnatiDatabase:
                 )
             else:
                 member_id = str(uuid.uuid4())
-                default_skills = (
-                    ["quality_check", "inspection"]
-                    if canonical_role == "checker"
-                    else ["stitching", "packaging"]
-                )
+                profile_completed = False
                 self._conn.execute(
                     """
                     INSERT INTO members (
-                        id, group_id, name, role, skills_json, available_capacity,
-                        current_assigned_load, is_available, language, phone,
-                        consent_recorded, consent_recorded_at, created_at
-                    ) VALUES (?, ?, ?, ?, ?, 30, 0, 1, ?, ?, 1, ?, ?)
+                        id, group_id, name, role, skills_json, skills_profile_json,
+                        available_capacity, current_assigned_load, daily_hours,
+                        is_available, available_for_orders, does_production,
+                        inspection_specialties_json, profile_completed,
+                        language, phone, consent_recorded, consent_recorded_at, created_at
+                    ) VALUES (?, ?, ?, ?, '[]', '[]', 45, 0, 4.5, 1, 1, ?, '[]', 0, ?, ?, 1, ?, ?)
                     """,
                     (
                         member_id,
                         group_id,
                         clean_name,
                         canonical_role,
-                        json.dumps(default_skills),
+                        1 if canonical_role == "member" else 0,
                         preferred_language,
                         phone_e164,
                         now,
@@ -3416,6 +4167,7 @@ class UnnatiDatabase:
             canonical_role=canonical_role,  # type: ignore[arg-type]
             preferred_language=preferred_language,  # type: ignore[arg-type]
             phone=phone_10,
+            profile_completed=profile_completed,
             accessToken=token,
         )
 
@@ -3520,23 +4272,283 @@ class UnnatiDatabase:
         for r in rows:
             cap = int(r["available_capacity"])
             load = int(r["current_assigned_load"])
+            skills_list = json.loads(r["skills_json"] or "[]")
+            skill_profiles = self._parse_skill_profiles(
+                r["skills_profile_json"] if "skills_profile_json" in r.keys() else "[]",
+                skills_list,
+            )
+            avail_orders = (
+                bool(r["available_for_orders"])
+                if "available_for_orders" in r.keys()
+                else bool(r["is_available"])
+            )
+            is_avail = avail_orders and bool(r["is_available"])
             out.append(
                 MemberSchema(
                     id=r["id"],
                     groupId=r["group_id"],
                     name=r["name"],
                     role=r["role"],
-                    skills=json.loads(r["skills_json"] or "[]"),
+                    skills=skills_list,
+                    skillProfiles=skill_profiles,
                     availableCapacity=cap,
                     currentAssignedLoad=load,
-                    remainingCapacity=max(0, cap - load) if bool(r["is_available"]) else 0,
-                    isAvailable=bool(r["is_available"]),
+                    remainingCapacity=max(0, cap - load) if is_avail else 0,
+                    dailyHours=float(r["daily_hours"]) if "daily_hours" in r.keys() else 4.5,
+                    isAvailable=is_avail,
+                    availableForOrders=avail_orders,
+                    doesProduction=(
+                        bool(r["does_production"])
+                        if "does_production" in r.keys()
+                        else (str(r["role"]) != "leader")
+                    ),
+                    profileCompleted=(
+                        bool(r["profile_completed"])
+                        if "profile_completed" in r.keys()
+                        else False
+                    ),
+                    upiId=r["upi_id"] if "upi_id" in r.keys() else None,
+                    inspectionSpecialties=(
+                        json.loads(r["inspection_specialties_json"] or "[]")
+                        if "inspection_specialties_json" in r.keys()
+                        else []
+                    ),
                     language=r["language"],
                     consentRecorded=bool(r["consent_recorded"]),
                     createdAt=r["created_at"],
                 )
             )
         return out
+
+    def is_member_profile_completed(self, *, member_id: str, group_id: str) -> bool:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT profile_completed FROM members WHERE id = ? AND group_id = ?",
+                (member_id, group_id),
+            ).fetchone()
+        return bool(row["profile_completed"]) if row else True
+
+    def get_my_profile(self, *, ctx: RequestContext) -> ProfileMeResponse:
+        with self._lock:
+            member_row = self._conn.execute(
+                "SELECT * FROM members WHERE id = ? AND group_id = ?",
+                (ctx.user_id, ctx.group_id),
+            ).fetchone()
+            if not member_row:
+                raise DomainValidationError(
+                    "Profile record not found for the authenticated user."
+                )
+            grp_row = self._conn.execute(
+                "SELECT * FROM groups WHERE id = ?",
+                (ctx.group_id,),
+            ).fetchone()
+            if not grp_row:
+                raise DomainValidationError("SHG group not found.")
+
+            skills_list = json.loads(member_row["skills_json"] or "[]")
+            skill_profiles = self._parse_skill_profiles(
+                member_row["skills_profile_json"],
+                skills_list,
+            )
+            canonical_role = normalize_role(str(member_row["role"]))
+            ui_role: str = (
+                "quality_checker" if canonical_role == "checker" else canonical_role
+            )
+            invite_codes = (
+                {
+                    item.role: item.code
+                    for item in self._ensure_group_invites_locked(ctx.group_id)
+                }
+                if canonical_role == "leader"
+                else {}
+            )
+            raw_phone = str(member_row["phone"] or "") if "phone" in member_row.keys() else ""
+            phone_10 = raw_phone[-10:] if raw_phone else None
+
+            return ProfileMeResponse(
+                user_id=str(member_row["id"]),
+                group_id=str(member_row["group_id"]),
+                role=ui_role,  # type: ignore[arg-type]
+                canonical_role=canonical_role,  # type: ignore[arg-type]
+                display_name=str(member_row["name"]),
+                phone=phone_10,
+                profile_completed=bool(member_row["profile_completed"]),
+                skills=skill_profiles,
+                daily_hours=float(member_row["daily_hours"] or 4.5),
+                available_for_orders=bool(member_row["available_for_orders"]),
+                upi_id=member_row["upi_id"],
+                shg_name=str(grp_row["name"]),
+                village_area=str(grp_row["village_area"] or ""),
+                group_upi_id=grp_row["group_upi_id"],
+                does_production=bool(member_row["does_production"]),
+                inspection_specialties=json.loads(
+                    member_row["inspection_specialties_json"] or "[]"
+                ),
+                invite_codes=invite_codes,
+                updated_at=str(
+                    member_row["consent_recorded_at"] or member_row["created_at"]
+                ),
+            )
+
+    def update_my_profile(
+        self, payload: ProfileMeUpdateInput, *, ctx: RequestContext
+    ) -> ProfileMeResponse:
+        now = _utc_now()
+        with self._lock:
+            member_row = self._conn.execute(
+                "SELECT * FROM members WHERE id = ? AND group_id = ?",
+                (ctx.user_id, ctx.group_id),
+            ).fetchone()
+            if not member_row:
+                raise DomainValidationError(
+                    "Profile record not found for the authenticated user."
+                )
+            grp_row = self._conn.execute(
+                "SELECT * FROM groups WHERE id = ?",
+                (ctx.group_id,),
+            ).fetchone()
+            if not grp_row:
+                raise DomainValidationError("SHG group not found.")
+
+            canonical_role = normalize_role(str(member_row["role"]))
+            display_name = (
+                payload.display_name.strip()
+                if payload.display_name is not None and payload.display_name.strip()
+                else str(member_row["name"])
+            )
+
+            existing_skills_list = json.loads(member_row["skills_json"] or "[]")
+            existing_profiles = self._parse_skill_profiles(
+                member_row["skills_profile_json"], existing_skills_list
+            )
+            if payload.skills is not None:
+                seen_skills: set[str] = set()
+                next_profiles: list[SkillProficiencyItem] = []
+                for item in payload.skills:
+                    if item.name and item.name not in seen_skills:
+                        seen_skills.add(item.name)
+                        next_profiles.append(item)
+                next_skills_flat = [item.name for item in next_profiles]
+            else:
+                next_profiles = existing_profiles
+                next_skills_flat = existing_skills_list
+
+            next_daily_hours = (
+                float(payload.daily_hours)
+                if payload.daily_hours is not None
+                else float(member_row["daily_hours"] or 4.5)
+            )
+            next_available = (
+                bool(payload.available_for_orders)
+                if payload.available_for_orders is not None
+                else bool(member_row["available_for_orders"])
+            )
+            next_upi = (
+                (payload.upi_id.strip() or None)
+                if payload.upi_id is not None
+                else member_row["upi_id"]
+            )
+            next_does_production = (
+                bool(payload.does_production)
+                if (canonical_role == "leader" and payload.does_production is not None)
+                else bool(member_row["does_production"])
+            )
+            next_specialties = (
+                list(
+                    dict.fromkeys(
+                        s.strip().lower()
+                        for s in payload.inspection_specialties
+                        if s.strip()
+                    )
+                )
+                if (canonical_role == "checker" and payload.inspection_specialties is not None)
+                else json.loads(member_row["inspection_specialties_json"] or "[]")
+            )
+
+            next_capacity = int(member_row["available_capacity"])
+            if payload.daily_hours is not None:
+                next_capacity = max(10, int(round(next_daily_hours * 10)))
+
+            if canonical_role == "leader":
+                next_shg_name = (
+                    payload.shg_name.strip()
+                    if payload.shg_name is not None and payload.shg_name.strip()
+                    else str(grp_row["name"])
+                )
+                next_village = (
+                    payload.village_area.strip()
+                    if payload.village_area is not None
+                    else str(grp_row["village_area"] or "")
+                )
+                next_group_upi = (
+                    (payload.group_upi_id.strip() or None)
+                    if payload.group_upi_id is not None
+                    else grp_row["group_upi_id"]
+                )
+                self._conn.execute(
+                    """
+                    UPDATE groups
+                    SET name = ?, village_area = ?, group_upi_id = ?
+                    WHERE id = ?
+                    """,
+                    (next_shg_name, next_village, next_group_upi, ctx.group_id),
+                )
+                self._conn.execute(
+                    "UPDATE orders SET shg_name = ?, updated_at = ? WHERE group_id = ?",
+                    (next_shg_name, now, ctx.group_id),
+                )
+
+            self._conn.execute(
+                """
+                UPDATE members
+                SET name = ?,
+                    skills_json = ?,
+                    skills_profile_json = ?,
+                    available_capacity = ?,
+                    daily_hours = ?,
+                    is_available = ?,
+                    available_for_orders = ?,
+                    upi_id = ?,
+                    does_production = ?,
+                    inspection_specialties_json = ?,
+                    profile_completed = 1,
+                    consent_recorded_at = ?
+                WHERE id = ? AND group_id = ?
+                """,
+                (
+                    display_name,
+                    json.dumps(next_skills_flat),
+                    json.dumps([p.model_dump() for p in next_profiles]),
+                    next_capacity,
+                    next_daily_hours,
+                    1 if next_available else 0,
+                    1 if next_available else 0,
+                    next_upi,
+                    1 if next_does_production else 0,
+                    json.dumps(next_specialties),
+                    now,
+                    ctx.user_id,
+                    ctx.group_id,
+                ),
+            )
+            self._write_audit_event(
+                group_id=ctx.group_id,
+                entity_type="profile",
+                entity_id=ctx.user_id,
+                action="profile_updated",
+                actor_id=ctx.user_id,
+                actor_role=canonical_role,
+                details={
+                    "role": canonical_role,
+                    "skillCount": len(next_profiles),
+                    "dailyHours": next_daily_hours,
+                    "availableForOrders": next_available,
+                    "doesProduction": next_does_production,
+                },
+                timestamp=now,
+            )
+            self._conn.commit()
+        return self.get_my_profile(ctx=ctx)
 
     def create_member(
         self, payload: CreateMemberInput, *, ctx: RequestContext
@@ -3718,22 +4730,39 @@ class UnnatiDatabase:
                     now,
                 ),
             )
-            if order.status == "intake":
-                self._conn.execute(
-                    """
-                    UPDATE orders
-                    SET status = 'costing', fair_wage_floor_per_unit = ?,
-                        estimated_margin_pct = ?, updated_at = ?
-                    WHERE id = ? AND group_id = ?
-                    """,
-                    (
-                        est.cost_per_unit,
-                        est.recommended_margin_pct,
-                        now,
-                        order_id,
-                        ctx.group_id,
-                    ),
-                )
+            qty_dec = Decimal(max(1, est.order_quantity))
+            persisted_piece_rate = format_inr(
+                round_money(Decimal(est.total_labour_cost) / qty_dec)
+            )
+            persisted_mat_unit = format_inr(
+                round_money(Decimal(est.total_material_cost) / qty_dec)
+            )
+            next_status = "costing" if order.status == "intake" else order.status
+            self._conn.execute(
+                """
+                UPDATE orders
+                SET status = ?, fair_wage_floor_per_unit = ?,
+                    estimated_margin_pct = ?, piece_rate = ?,
+                    material_cost_per_unit = ?, total_cost = ?,
+                    fair_quote = ?, projected_group_profit = ?,
+                    updated_at = ?
+                WHERE id = ? AND group_id = ?
+                """,
+                (
+                    next_status,
+                    est.cost_per_unit,
+                    est.recommended_margin_pct,
+                    persisted_piece_rate,
+                    persisted_mat_unit,
+                    est.total_cost,
+                    est.recommended_price,
+                    est.expected_profit,
+                    now,
+                    order_id,
+                    ctx.group_id,
+                ),
+            )
+            self._recompute_order_payouts_locked(order_id, ctx.group_id)
             self._write_audit_event(
                 group_id=ctx.group_id,
                 entity_type="cost_estimate",
@@ -3895,18 +4924,53 @@ class UnnatiDatabase:
                 payload.requiredSkill
                 or cat_defaults.get(order.category.lower(), "stitching")
             )
-            profiles = [
-                MemberCapacityProfile(
-                    member_id=str(m["id"]),
-                    name=str(m["name"]),
-                    skills=tuple(str(s) for s in m["skills"]),  # type: ignore[arg-type]
-                    available_capacity=int(m["available_capacity"]),  # type: ignore[arg-type]
-                    current_assigned_load=int(m["current_assigned_load"]),  # type: ignore[arg-type]
-                    is_available=bool(m["is_available"]),
-                    language=str(m["language"]),
+            skill_alias_groups = {
+                "craft": ("craft", "finishing", "pottery_painting", "basket_weaving"),
+                "finishing": ("finishing", "craft", "pottery_painting", "basket_weaving"),
+                "pottery_painting": ("pottery_painting", "craft", "finishing"),
+                "basket_weaving": ("basket_weaving", "craft", "finishing"),
+                "food_prep": ("food_prep", "pickling", "spice_grinding", "food_processing"),
+                "pickling": ("pickling", "food_prep", "spice_grinding", "food_processing"),
+                "spice_grinding": ("spice_grinding", "food_prep", "pickling"),
+            }
+            profiles: list[MemberCapacityProfile] = []
+            for m in members:
+                raw_skills = [str(s).strip().lower() for s in m["skills"]]  # type: ignore[attr-defined]
+                expanded_skills: list[str] = []
+                proficiency_map: dict[str, float] = {}
+                for sp in m.get("skill_profiles", []):  # type: ignore[attr-defined]
+                    if isinstance(sp, dict) and sp.get("name"):
+                        sname = str(sp["name"]).strip().lower()
+                        sratio = float(sp.get("score", 85)) / 100.0
+                        proficiency_map[sname] = sratio
+                        if sname not in expanded_skills:
+                            expanded_skills.append(sname)
+                        for alias in skill_alias_groups.get(sname, ()):
+                            if alias not in expanded_skills:
+                                expanded_skills.append(alias)
+                            proficiency_map.setdefault(alias, sratio)
+                for sname in raw_skills:
+                    if sname and sname not in expanded_skills:
+                        expanded_skills.append(sname)
+                    for alias in skill_alias_groups.get(sname, ()):
+                        if alias not in expanded_skills:
+                            expanded_skills.append(alias)
+                        if sname in proficiency_map:
+                            proficiency_map.setdefault(alias, proficiency_map[sname])
+                profiles.append(
+                    MemberCapacityProfile(
+                        member_id=str(m["id"]),
+                        name=str(m["name"]),
+                        skills=tuple(expanded_skills),
+                        available_capacity=int(m["available_capacity"]),  # type: ignore[arg-type]
+                        current_assigned_load=int(m["current_assigned_load"]),  # type: ignore[arg-type]
+                        is_available=bool(m["is_available"]),
+                        language=str(m["language"]),
+                        skill_proficiency=proficiency_map,
+                        role=str(m["role"]),
+                        does_production=bool(m.get("does_production", str(m["role"]) != "leader")),
+                    )
                 )
-                for m in members
-            ]
             task_id = payload.taskId or str(uuid.uuid4())
             task_name = payload.taskName or f"{order.title} Execution"
             qty_req = int(payload.quantityRequired or order.quantity)
@@ -5054,6 +6118,44 @@ class UnnatiDatabase:
                     now,
                 ),
             )
+            if resolved_order_id and isinstance(payload.breakdown, dict):
+                bd = payload.breakdown
+                qty_dec = Decimal(max(1, int(payload.orderQuantity)))
+                labour_tot = bd.get("totalLabourCost", bd.get("total_labour_cost"))
+                mat_tot = bd.get("totalMaterialCost", bd.get("total_material_cost"))
+                if labour_tot is not None or mat_tot is not None:
+                    p_rate = format_inr(
+                        round_money(Decimal(str(labour_tot or "0")) / qty_dec)
+                    )
+                    m_unit = format_inr(
+                        round_money(Decimal(str(mat_tot or "0")) / qty_dec)
+                    )
+                    proj_profit = format_inr(
+                        round_money(
+                            Decimal(rec_price_str) - Decimal(total_cost_str)
+                        )
+                    )
+                    self._conn.execute(
+                        """
+                        UPDATE orders
+                        SET piece_rate = ?, material_cost_per_unit = ?,
+                            total_cost = ?, fair_quote = ?,
+                            projected_group_profit = ?, updated_at = ?
+                        WHERE id = ? AND group_id = ?
+                        """,
+                        (
+                            p_rate,
+                            m_unit,
+                            total_cost_str,
+                            rec_price_str,
+                            proj_profit,
+                            now,
+                            resolved_order_id,
+                            ctx.group_id,
+                        ),
+                    )
+                    self._recompute_order_payouts_locked(resolved_order_id, ctx.group_id)
+
             self._write_audit_event(
                 group_id=ctx.group_id,
                 entity_type="costing_snapshot",
@@ -5695,6 +6797,474 @@ class UnnatiDatabase:
             )
             self._conn.commit()
             return str(row["role"]), (str(row["member_id"]) if row["member_id"] else None)
+
+    def save_simple_costing(
+        self,
+        payload: SimpleCostingRequest,
+        *,
+        ctx: RequestContext,
+    ) -> SimpleCostingResponse:
+        """Compute exact precision costing and persist derived metrics onto the linked order."""
+        qty = payload.resolved_quantity
+        calc = calculate_exact_costing(
+            order_quantity=qty,
+            material_cost=payload.resolved_material_cost,
+            labour_hours=payload.resolved_labour_hours,
+            hourly_rate=payload.resolved_hourly_rate,
+            overhead_cost=payload.resolved_overhead_cost,
+            markup_percent=payload.resolved_markup_percent,
+            buyer_offer=payload.resolved_buyer_offer,
+            labour_total_override=payload.resolved_labour_override,
+        )
+        order_id = payload.resolved_order_id
+        if order_id:
+            with self._lock:
+                order = self.get_order(order_id, group_id=ctx.group_id)
+                if not order:
+                    raise DomainValidationError("Order not found")
+
+                now = _utc_now()
+                max_ver = self._conn.execute(
+                    "SELECT COALESCE(MAX(version), 0) AS v FROM cost_estimates WHERE order_id = ?",
+                    (order_id,),
+                ).fetchone()["v"]
+                next_ver = int(max_ver or 0) + 1
+                ce_id = str(uuid.uuid4())
+                qty_dec = Decimal(qty)
+                cost_per_unit = format_inr(
+                    round_money(Decimal(calc.total_cost) / qty_dec)
+                )
+                price_per_unit = format_inr(
+                    round_money(Decimal(calc.fair_quote) / qty_dec)
+                )
+                self._conn.execute(
+                    """
+                    INSERT INTO cost_estimates (
+                        id, group_id, order_id, version, order_quantity, pricing_mode,
+                        target_pct, total_material_cost, total_labour_cost, packaging_cost,
+                        transport_cost, utilities_cost, shared_overhead_cost,
+                        other_order_expenses, wastage_buffer_cost, total_cost, cost_per_unit,
+                        minimum_viable_price, recommended_price, price_per_unit,
+                        expected_profit, recommended_markup_pct, recommended_margin_pct,
+                        buyer_offer, buyer_offer_status, wage_floor_ok, warnings_json,
+                        snapshot_hash, breakdown_json, created_at
+                    ) VALUES (?, ?, ?, ?, ?, 'markup', ?, ?, ?, '0.00', '0.00', '0.00', ?, ?, '0.00', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?)
+                    """,
+                    (
+                        ce_id,
+                        ctx.group_id,
+                        order_id,
+                        next_ver,
+                        qty,
+                        calc.markup_percent,
+                        calc.material_cost,
+                        calc.total_labour_cost,
+                        calc.overhead_cost,
+                        calc.overhead_cost,
+                        calc.total_cost,
+                        cost_per_unit,
+                        calc.total_cost,
+                        calc.fair_quote,
+                        price_per_unit,
+                        calc.projected_group_profit,
+                        calc.markup_percent,
+                        calc.profit_margin_percent,
+                        calc.buyer_offer,
+                        "below_target" if calc.buyer_offer_warning else ("above_target" if calc.buyer_offer else None),
+                        1 if calc.min_wage_compliant else 0,
+                        hashlib.sha256(f"{order_id}:{next_ver}:{calc.total_cost}".encode("utf-8")).hexdigest()[:16],
+                        json.dumps(calc.to_dict()),
+                        now,
+                    ),
+                )
+                next_status = "costing" if order.status == "intake" else order.status
+                self._conn.execute(
+                    """
+                    UPDATE orders
+                    SET status = ?, fair_wage_floor_per_unit = ?,
+                        estimated_margin_pct = ?, piece_rate = ?,
+                        material_cost_per_unit = ?, total_cost = ?,
+                        fair_quote = ?, projected_group_profit = ?,
+                        updated_at = ?
+                    WHERE id = ? AND group_id = ?
+                    """,
+                    (
+                        next_status,
+                        cost_per_unit,
+                        calc.profit_margin_percent,
+                        calc.piece_rate,
+                        calc.material_cost_per_unit,
+                        calc.total_cost,
+                        calc.fair_quote,
+                        calc.projected_group_profit,
+                        now,
+                        order_id,
+                        ctx.group_id,
+                    ),
+                )
+                self._recompute_order_payouts_locked(order_id, ctx.group_id)
+                self._conn.commit()
+
+        return SimpleCostingResponse(order_id=order_id, **calc.to_dict())
+
+    def get_order_member_quality(
+        self,
+        order_id: str,
+        *,
+        group_id: str,
+        stage: str = "before_dispatch",
+        exact_stage: bool = False,
+        caller_role: str = "leader",
+    ) -> OrderMemberQualityResponse | None:
+        """Return dynamic linked members, unit metrics, and (for Leaders) 3-tier quality payouts."""
+        with self._lock:
+            order = self.get_order(order_id, group_id=group_id)
+            if not order:
+                return None
+
+            hide_financials = caller_role != "leader"
+            piece_rate, mat_unit, proj_profit = self._resolve_order_cost_metrics_locked(order)
+            linked = self._get_order_linked_members_locked(order_id, group_id)
+
+            all_insp_rows = self._conn.execute(
+                """
+                SELECT * FROM member_quality_inspections
+                WHERE order_id = ? AND group_id = ?
+                ORDER BY updated_at DESC
+                """,
+                (order_id, group_id),
+            ).fetchall()
+
+            stage_insp: dict[str, sqlite3.Row] = {}
+            fallback_insp: dict[str, sqlite3.Row] = {}
+            for ir in all_insp_rows:
+                mid = str(ir["member_id"])
+                if str(ir["stage"]) == stage and mid not in stage_insp:
+                    stage_insp[mid] = ir
+                if mid not in fallback_insp:
+                    fallback_insp[mid] = ir
+
+            member_items: list[MemberQualityInspectionItem] = []
+            member_rows: list[MemberQualitySummaryRow] = []
+
+            sum_assigned = 0
+            sum_grade_a = 0
+            sum_rework = 0
+            sum_rejected = 0
+            sum_uninspected = 0
+            sum_grade_a_pay = Decimal("0.00")
+            sum_rework_held = Decimal("0.00")
+            sum_rejected_stipend = Decimal("0.00")
+            sum_member_payout_now = Decimal("0.00")
+            sum_rejected_mat_loss = Decimal("0.00")
+
+            for mem in linked:
+                mid = str(mem["member_id"])
+                assigned_qty = int(mem["assigned_qty"])
+                row = stage_insp.get(mid) if exact_stage else (stage_insp.get(mid) or fallback_insp.get(mid))
+
+                ga = int(row["grade_a_qty"]) if row is not None else 0
+                rw = int(row["rework_qty"]) if row is not None else 0
+                rj = int(row["rejected_qty"]) if row is not None else 0
+                eff_assigned = max(assigned_qty, ga + rw + rj)
+                checklist_res = (
+                    json.loads(str(row["checklist_results_json"] or "[]"))
+                    if row is not None
+                    else [c.model_dump() for c in order.qualityChecklist]
+                )
+                defect_tags = (
+                    json.loads(str(row["defect_tags_json"] or "[]"))
+                    if row is not None
+                    else []
+                )
+                severity_val = str(row["severity"]) if row is not None else "minor"
+                if severity_val not in {"minor", "major", "critical"}:
+                    severity_val = "minor"
+
+                calc = calculate_member_quality_payout(
+                    assigned_qty=eff_assigned,
+                    grade_a_qty=ga,
+                    rework_qty=rw,
+                    rejected_qty=rj,
+                    piece_rate=piece_rate,
+                    material_cost_per_unit=mat_unit,
+                )
+                row_status: str = (
+                    "needs_rework"
+                    if calc.rework_qty > 0
+                    else ("passed" if calc.uninspected_qty == 0 and calc.grade_a_qty > 0 else "pending")
+                )
+
+                if hide_financials:
+                    payout_model = MemberQualityPayoutBreakdown(
+                        assigned_qty=calc.assigned_qty,
+                        grade_a_qty=calc.grade_a_qty,
+                        rework_qty=calc.rework_qty,
+                        rejected_qty=calc.rejected_qty,
+                        uninspected_qty=calc.uninspected_qty,
+                        rejection_allowance_cap=calc.rejection_allowance_cap,
+                        stipend_eligible_rejected=calc.stipend_eligible_rejected,
+                        uncapped_excess_rejected=calc.uncapped_excess_rejected,
+                    )
+                else:
+                    payout_model = MemberQualityPayoutBreakdown(**calc.to_dict())
+
+                member_items.append(
+                    MemberQualityInspectionItem(
+                        member_id=mid,
+                        member_name=str(mem["member_name"]),
+                        role=str(mem["role"]),
+                        task_name=str(mem["task_name"]),
+                        stage=str(row["stage"]) if row is not None else stage,
+                        assigned_qty=calc.assigned_qty,
+                        grade_a_qty=calc.grade_a_qty,
+                        rework_qty=calc.rework_qty,
+                        rejected_qty=calc.rejected_qty,
+                        uninspected_qty=calc.uninspected_qty,
+                        checklist_results=checklist_res,
+                        defect_tags=defect_tags,
+                        severity=severity_val,  # type: ignore[arg-type]
+                        notes=str(row["notes"]) if row is not None and row["notes"] else None,
+                        inspector_name=(
+                            str(row["inspector_name"])
+                            if row is not None and row["inspector_name"]
+                            else None
+                        ),
+                        updated_at=str(row["updated_at"]) if row is not None else None,
+                        payout=payout_model,
+                    )
+                )
+                member_rows.append(
+                    MemberQualitySummaryRow(
+                        member_id=mid,
+                        member_name=str(mem["member_name"]),
+                        task_name=str(mem["task_name"]),
+                        status=row_status,  # type: ignore[arg-type]
+                        assigned_qty=calc.assigned_qty,
+                        grade_a_qty=calc.grade_a_qty,
+                        rework_qty=calc.rework_qty,
+                        rejected_qty=calc.rejected_qty,
+                        uninspected_qty=calc.uninspected_qty,
+                        grade_a_pay=None if hide_financials else calc.grade_a_pay,
+                        rework_held_potential=None if hide_financials else calc.rework_held_potential,
+                        rejection_allowance_cap=calc.rejection_allowance_cap,
+                        stipend_eligible_rejected=calc.stipend_eligible_rejected,
+                        uncapped_excess_rejected=calc.uncapped_excess_rejected,
+                        rejected_stipend_pay=None if hide_financials else calc.rejected_stipend_pay,
+                        total_payable_now=None if hide_financials else calc.total_payable_now,
+                        rejected_material_loss=None if hide_financials else calc.rejected_material_loss,
+                    )
+                )
+
+                sum_assigned += calc.assigned_qty
+                sum_grade_a += calc.grade_a_qty
+                sum_rework += calc.rework_qty
+                sum_rejected += calc.rejected_qty
+                sum_uninspected += calc.uninspected_qty
+                sum_grade_a_pay += Decimal(calc.grade_a_pay)
+                sum_rework_held += Decimal(calc.rework_held_potential)
+                sum_rejected_stipend += Decimal(calc.rejected_stipend_pay)
+                sum_member_payout_now += Decimal(calc.total_payable_now)
+                sum_rejected_mat_loss += Decimal(calc.rejected_material_loss)
+
+            sum_inspected = sum_grade_a + sum_rework + sum_rejected
+            if sum_assigned > 0:
+                rej_pct_dec = (
+                    (Decimal(sum_rejected) * Decimal("100")) / Decimal(sum_assigned)
+                ).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+                pass_pct_dec = (
+                    (Decimal(sum_grade_a) * Decimal("100")) / Decimal(sum_assigned)
+                ).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+            else:
+                rej_pct_dec = Decimal("0.0")
+                pass_pct_dec = Decimal("0.0")
+
+            proj_dec = round_money(Decimal(proj_profit))
+            total_rejection_impact = round_money(sum_rejected_mat_loss + sum_rejected_stipend)
+            adjusted_profit = round_money(proj_dec - total_rejection_impact)
+
+            overall = OverallQualitySummary(
+                total_assigned=sum_assigned,
+                total_inspected=sum_inspected,
+                total_grade_a=sum_grade_a,
+                total_rework=sum_rework,
+                total_rejected=sum_rejected,
+                total_uninspected=sum_uninspected,
+                batch_quality_pass_pct=f"{pass_pct_dec}",
+                rejection_rate_pct=f"{rej_pct_dec}",
+                rejection_rate_percent=f"{rej_pct_dec}",
+                total_grade_a_pay=None if hide_financials else format_inr(sum_grade_a_pay),
+                total_rework_held=None if hide_financials else format_inr(sum_rework_held),
+                total_rejected_stipend=None if hide_financials else format_inr(sum_rejected_stipend),
+                total_member_payout_now=None if hide_financials else format_inr(sum_member_payout_now),
+                total_rejected_material_loss=None if hide_financials else format_inr(sum_rejected_mat_loss),
+                total_rejection_impact=None if hide_financials else format_inr(total_rejection_impact),
+                projected_group_profit=None if hide_financials else format_inr(proj_dec),
+                adjusted_group_profit=None if hide_financials else format_inr(adjusted_profit),
+                revised_group_profit=None if hide_financials else format_inr(adjusted_profit),
+                member_rows=member_rows,
+            )
+
+            return OrderMemberQualityResponse(
+                order_id=order.id,
+                order_title=order.title,
+                unit=order.unit,
+                stage=stage,
+                piece_rate=None if hide_financials else piece_rate,
+                material_cost_per_unit=None if hide_financials else mat_unit,
+                projected_group_profit=None if hide_financials else format_inr(proj_dec),
+                quality_passed=order.qualityPassed,
+                overall_summary=overall,
+                member_inspections=member_items,
+            )
+
+    def upsert_member_quality_inspection(
+        self,
+        order_id: str,
+        member_id: str,
+        payload: MemberQualityUpdateInput,
+        *,
+        ctx: RequestContext,
+    ) -> OrderMemberQualityResponse | None:
+        """Persist member-wise 3-tier quality counts and sync order/payout summaries."""
+        if ctx.role == "member":
+            raise RolePermissionError(
+                "Only a quality checker or SHG leader can save member inspections."
+            )
+        with self._lock:
+            order = self.get_order(order_id, group_id=ctx.group_id)
+            if not order:
+                return None
+
+            linked = self._get_order_linked_members_locked(order_id, ctx.group_id)
+            target_member = next(
+                (m for m in linked if str(m["member_id"]) == member_id), None
+            )
+            if target_member is None:
+                raise DomainValidationError(
+                    "Member is not assigned or linked to this order."
+                )
+
+            assigned_qty = max(
+                int(target_member["assigned_qty"]),
+                int(target_member["logged_qty"]),
+            )
+            ga = payload.resolved_grade_a
+            rw = payload.resolved_rework
+            rj = payload.resolved_rejected
+            piece_rate, mat_unit, _ = self._resolve_order_cost_metrics_locked(order)
+
+            calc = calculate_member_quality_payout(
+                assigned_qty=assigned_qty,
+                grade_a_qty=ga,
+                rework_qty=rw,
+                rejected_qty=rj,
+                piece_rate=piece_rate,
+                material_cost_per_unit=mat_unit,
+            )
+
+            now = _utc_now()
+            insp_id = str(uuid.uuid4())
+            self._conn.execute(
+                """
+                INSERT INTO member_quality_inspections (
+                    id, group_id, order_id, member_id, stage, assigned_qty,
+                    grade_a_qty, rework_qty, rejected_qty, checklist_results_json,
+                    defect_tags_json, severity, notes, inspector_name, updated_by, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(group_id, order_id, member_id, stage) DO UPDATE SET
+                    assigned_qty = excluded.assigned_qty,
+                    grade_a_qty = excluded.grade_a_qty,
+                    rework_qty = excluded.rework_qty,
+                    rejected_qty = excluded.rejected_qty,
+                    checklist_results_json = excluded.checklist_results_json,
+                    defect_tags_json = excluded.defect_tags_json,
+                    severity = excluded.severity,
+                    notes = excluded.notes,
+                    inspector_name = excluded.inspector_name,
+                    updated_by = excluded.updated_by,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    insp_id,
+                    ctx.group_id,
+                    order_id,
+                    member_id,
+                    payload.stage,
+                    assigned_qty,
+                    calc.grade_a_qty,
+                    calc.rework_qty,
+                    calc.rejected_qty,
+                    json.dumps(payload.resolved_checklist_results),
+                    json.dumps(payload.resolved_defect_tags),
+                    payload.severity,
+                    payload.notes,
+                    payload.resolved_inspector_name,
+                    ctx.user_id,
+                    now,
+                ),
+            )
+
+            # Sync summary quality_checks / orders.quality_passed across all linked members
+            agg_rows = self._conn.execute(
+                """
+                SELECT member_id, stage, grade_a_qty, rework_qty, rejected_qty
+                FROM member_quality_inspections
+                WHERE order_id = ? AND group_id = ?
+                ORDER BY CASE WHEN stage = ? THEN 0 ELSE 1 END, updated_at DESC
+                """,
+                (order_id, ctx.group_id, payload.stage),
+            ).fetchall()
+            latest_by_mem: dict[str, sqlite3.Row] = {}
+            for ar in agg_rows:
+                mid_k = str(ar["member_id"])
+                if mid_k not in latest_by_mem:
+                    latest_by_mem[mid_k] = ar
+
+            tot_assigned = sum(max(int(m["assigned_qty"]), int(m["logged_qty"])) for m in linked)
+            tot_ga = sum(int(latest_by_mem[str(m["member_id"])]["grade_a_qty"]) for m in linked if str(m["member_id"]) in latest_by_mem)
+            tot_rw = sum(int(latest_by_mem[str(m["member_id"])]["rework_qty"]) for m in linked if str(m["member_id"]) in latest_by_mem)
+            tot_rj = sum(int(latest_by_mem[str(m["member_id"])]["rejected_qty"]) for m in linked if str(m["member_id"]) in latest_by_mem)
+
+            quality_passed = (
+                tot_assigned > 0
+                and tot_ga > 0
+                and tot_rw == 0
+                and (tot_ga + tot_rj) >= tot_assigned
+            )
+            self._conn.execute(
+                "UPDATE orders SET quality_passed = ?, updated_at = ? WHERE id = ? AND group_id = ?",
+                (1 if quality_passed else 0, now, order_id, ctx.group_id),
+            )
+            self._recompute_order_payouts_locked(order_id, ctx.group_id)
+            self._write_audit_event(
+                group_id=ctx.group_id,
+                entity_type="member_quality_inspection",
+                entity_id=f"{order_id}:{member_id}",
+                action="member_quality_updated",
+                actor_id=ctx.user_id,
+                actor_role=ctx.role,
+                details={
+                    "orderId": order_id,
+                    "memberId": member_id,
+                    "stage": payload.stage,
+                    "gradeAQty": calc.grade_a_qty,
+                    "reworkQty": calc.rework_qty,
+                    "rejectedQty": calc.rejected_qty,
+                    "totalPayableNow": calc.total_payable_now,
+                    "qualityPassed": quality_passed,
+                },
+                timestamp=now,
+            )
+            self._conn.commit()
+
+        return self.get_order_member_quality(
+            order_id,
+            group_id=ctx.group_id,
+            stage=payload.stage,
+            exact_stage=True,
+            caller_role=ctx.role,
+        )
 
 
 _DB_INSTANCE: UnnatiDatabase | None = None

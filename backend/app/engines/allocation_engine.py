@@ -70,6 +70,8 @@ class MemberCapacityProfile:
     is_available: bool = True
     language: str = "mr"
     skill_proficiency: Mapping[str, float] = field(default_factory=dict)
+    role: str = "member"
+    does_production: bool = True
 
     @property
     def remaining_capacity(self) -> int:
@@ -223,6 +225,16 @@ def recommend_allocation(
     for member in members:
         if member.available_capacity < 0 or member.current_assigned_load < 0:
             raise ValueError(f"Capacity/load for member {member.member_id!r} cannot be negative.")
+        if member.role == "leader" and not member.does_production:
+            excluded.append(
+                ExcludedMemberNote(
+                    member_id=member.member_id,
+                    member_name=member.name,
+                    reason_code="coordinator_only",
+                    reason="Coordinator only",
+                )
+            )
+            continue
         if not member.has_skill(task.required_skill):
             excluded.append(
                 ExcludedMemberNote(
@@ -239,7 +251,7 @@ def recommend_allocation(
                     member_id=member.member_id,
                     member_name=member.name,
                     reason_code="unavailable",
-                    reason="Marked unavailable for this order window.",
+                    reason="Marked Busy this week",
                 )
             )
             continue

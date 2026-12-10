@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS groups (
     name TEXT NOT NULL,
     primary_language TEXT NOT NULL DEFAULT 'en',
     fairness_weights_json TEXT NOT NULL DEFAULT '{"skill_weight": 0.4, "capacity_weight": 0.35, "balance_weight": 0.25}',
+    village_area TEXT NOT NULL DEFAULT '',
+    group_upi_id TEXT,
     created_at TEXT NOT NULL
 );
 
@@ -20,10 +22,18 @@ CREATE TABLE IF NOT EXISTS members (
     name TEXT NOT NULL,
     role TEXT NOT NULL CHECK (role IN ('leader', 'member', 'checker')),
     skills_json TEXT NOT NULL DEFAULT '[]',
+    skills_profile_json TEXT NOT NULL DEFAULT '[]',
     available_capacity INTEGER NOT NULL DEFAULT 0,
     current_assigned_load INTEGER NOT NULL DEFAULT 0,
+    daily_hours TEXT NOT NULL DEFAULT '4.5',
     is_available INTEGER NOT NULL DEFAULT 1,
+    available_for_orders INTEGER NOT NULL DEFAULT 1,
+    upi_id TEXT,
+    does_production INTEGER NOT NULL DEFAULT 0,
+    inspection_specialties_json TEXT NOT NULL DEFAULT '[]',
+    profile_completed INTEGER NOT NULL DEFAULT 0,
     language TEXT NOT NULL DEFAULT 'mr',
+    phone TEXT,
     consent_recorded INTEGER NOT NULL DEFAULT 1,
     consent_recorded_at TEXT,
     created_at TEXT NOT NULL
@@ -48,6 +58,11 @@ CREATE TABLE IF NOT EXISTS orders (
     status TEXT NOT NULL,
     fair_wage_floor_per_unit TEXT,
     estimated_margin_pct TEXT,
+    piece_rate TEXT NOT NULL DEFAULT '0.00',
+    material_cost_per_unit TEXT NOT NULL DEFAULT '0.00',
+    total_cost TEXT NOT NULL DEFAULT '0.00',
+    fair_quote TEXT NOT NULL DEFAULT '0.00',
+    projected_group_profit TEXT NOT NULL DEFAULT '0.00',
     quality_checklist_json TEXT NOT NULL DEFAULT '[]',
     items_json TEXT NOT NULL DEFAULT '[]',
     buyer_paid INTEGER NOT NULL DEFAULT 0,
@@ -156,6 +171,26 @@ CREATE TABLE IF NOT EXISTS quality_checks (
     checked_by TEXT,
     notes TEXT,
     created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS member_quality_inspections (
+    id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+    order_id TEXT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+    member_id TEXT NOT NULL REFERENCES members (id) ON DELETE CASCADE,
+    stage TEXT NOT NULL DEFAULT 'before_dispatch',
+    assigned_qty INTEGER NOT NULL DEFAULT 0,
+    grade_a_qty INTEGER NOT NULL DEFAULT 0,
+    rework_qty INTEGER NOT NULL DEFAULT 0,
+    rejected_qty INTEGER NOT NULL DEFAULT 0,
+    checklist_results_json TEXT NOT NULL DEFAULT '[]',
+    defect_tags_json TEXT NOT NULL DEFAULT '[]',
+    severity TEXT NOT NULL DEFAULT 'minor',
+    notes TEXT,
+    inspector_name TEXT,
+    updated_by TEXT,
+    updated_at TEXT NOT NULL,
+    UNIQUE (group_id, order_id, member_id, stage)
 );
 
 CREATE TABLE IF NOT EXISTS defects (
