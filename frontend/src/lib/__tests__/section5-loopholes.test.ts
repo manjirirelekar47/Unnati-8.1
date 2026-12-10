@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { apiClient } from "../api";
 import { validateEvidencePhotoBudget } from "../evidence-scorecard";
 import { analyzeMultiOrderCapacity } from "../material-capacity";
 import { MOCK_ORDERS } from "../mock-data";
+import {
+  buildOrderPayrollCsv,
+  buildOrderPayrollPdfLines,
+  buildPayoutSlipCsv,
+  buildSimplePdfBytes,
+} from "../payout-exports";
 import {
   appendMockEvidenceProof,
   appendMockMember,
@@ -191,5 +198,153 @@ describe("Section A & B Feature Loophole Fixes", () => {
     expect(after[1].imageDataUrl).toBe("");
     expect(consumeMockEvidenceQuotaNotice()).toBeGreaterThanOrEqual(1);
     vi.unstubAllGlobals();
+  });
+
+  it("supports multi-installment buyer payments, dispute resolution adjustments, and CSV/PDF exports", async () => {
+    const prevMockMode = process.env.NEXT_PUBLIC_MOCK_MODE;
+    process.env.NEXT_PUBLIC_MOCK_MODE = "true";
+    const store: Record<string, string> = {};
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (k: string) => store[k] ?? null,
+        setItem: (k: string, v: string) => {
+          store[k] = v;
+        },
+        removeItem: (k: string) => {
+          delete store[k];
+        },
+      },
+    });
+
+    try {
+      const order = MOCK_ORDERS[1]; // Food order: totalAmount = 26400.00, buyerPaid = false
+      // Clear pending mock rework first so quality_passed gate is satisfied
+      resolveMockRework(order.id, {
+        acceptedQuantity: 6,
+        rejectedQuantity: 0,
+        notes: "Cleared for settlement test",
+      });
+
+      await expect(
+        apiClient.confirmBuyerPayment(order.id, {
+          payerName: "Sahyadri Eco Retail",
+          paymentRef: "AB",
+          paidAmount: "5000.00",
+        })
+      ).rejects.toThrow();
+
+      const partial = await apiClient.confirmBuyerPayment(order.id, {
+        payerName: "Sahyadri Eco Retail",
+        paymentRef: "UTR-MOCK-01",
+        paidAmount: "10000.00",
+      });
+      expect(partial.buyerPaid).toBe(false);
+      expect(partial.paymentStatus).toBe("partial");
+      expect(partial.remainingBalance).toBe("16400.00");
+
+      // Duplicate UTR & overpayment blocked
+      await expect(
+        apiClient.confirmBuyerPayment(order.id, {
+          payerName: "Sahyadri Eco Retail",
+          paymentRef: "UTR-MOCK-01",
+          paidAmount: "16400.00",
+        })
+      ).rejects.toThrow();
+
+      await expect(
+        apiClient.confirmBuyerPayment(order.id, {
+          payerName: "Sahyadri Eco Retail",
+          paymentRef: "UTR-MOCK-99",
+          paidAmount: "20000.00",
+        })
+      ).rejects.toThrow();
+
+      const full = await apiClient.confirmBuyerPayment(order.id, {
+        payerName: "Sahyadri Eco Retail",
+        paymentRef: "UTR-MOCK-02",
+        paidAmount: "16400.00",
+      });
+      expect(full.buyerPaid).toBe(true);
+      expect(full.paymentStatus).toBe("paid");
+      expect(full.remainingBalance).toBe("0.00");
+      expect(full.payments).toHaveLength(2);
+
+      // Dispute creation blocks release, resolving adds adjustment and unblocks release
+      const baselineSummary = computeMockOrderPayouts(order.id);
+      const targetItem = baselineSummary.items[0]!;
+      const dispute = await apiClient.createOrderDispute(
+        order.id,
+        { memberId: targetItem.member_id, reason: "Count adjustment needed" },
+        { role: "member" }
+      );
+      await expect(
+        apiClient.approvePayoutRelease(order.id, { role: "leader" })
+      ).rejects.toThrow(/open dispute/i);
+
+      const resolved = await apiClient.resolveOrderDispute(
+        order.id,
+        dispute.id,
+        {
+          resolutionNotes: "Approved count bonus and small rework adjustment",
+          bonusAmount: "100.00",
+          deductionAmount: "25.00",
+        },
+        { role: "leader" }
+      );
+      expect(resolved.status).toBe("resolved");
+
+      const updatedSummary = computeMockOrderPayouts(order.id);
+      expect(updatedSummary.openDisputeCount).toBe(0);
+      const adjItem = updatedSummary.items.find((m) => m.member_id === targetItem.member_id)!;
+      expect(adjItem.deductions).toBe("25.00");
+      expect(Number(adjItem.bonus)).toBeGreaterThanOrEqual(100);
+
+      const release = await apiClient.approvePayoutRelease(order.id, { role: "leader" });
+      expect(release.quorum_approved).toBe(true);
+
+      // Verify downloadable CSV & binary PDF generation
+      const payrollCsv = buildOrderPayrollCsv([updatedSummary], "en");
+      expect(payrollCsv.startsWith("\uFEFFOrder Code,")).toBe(true);
+      expect(payrollCsv).toContain(targetItem.member_name);
+
+      const slipCsv = buildPayoutSlipCsv(
+        {
+          kind: "payout",
+          orderTitle: updatedSummary.order_title ?? "Order",
+          orderCode: updatedSummary.order_code,
+          memberId: targetItem.member_id,
+          memberName: targetItem.member_name,
+          taskName: targetItem.task_name,
+          acceptedUnits: 10,
+          reworkUnits: 0,
+          unitLabel: "jars",
+          pieceRateInr: "60.00",
+          grossAmountInr: "600.00",
+          bonusInr: "100.00",
+          deductionsInr: "25.00",
+          netPayoutInr: "675.00",
+          stageLabel: "Approved",
+          explanation: "Verified count",
+          qualityPassed: true,
+          buyerPaid: true,
+          quorumApproved: true,
+        },
+        "en"
+      );
+      expect(slipCsv).toContain("675.00");
+
+      const { title, subtitle, lines } = buildOrderPayrollPdfLines([updatedSummary]);
+      const pdfBytes = buildSimplePdfBytes(title, subtitle, lines);
+      const pdfText = new TextDecoder().decode(pdfBytes);
+      expect(pdfText.startsWith("%PDF-1.4\n")).toBe(true);
+      expect(pdfText.trim().endsWith("%%EOF")).toBe(true);
+    } finally {
+      if (prevMockMode === undefined) {
+        delete process.env.NEXT_PUBLIC_MOCK_MODE;
+      } else {
+        process.env.NEXT_PUBLIC_MOCK_MODE = prevMockMode;
+      }
+      vi.unstubAllGlobals();
+    }
   });
 });

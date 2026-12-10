@@ -233,6 +233,9 @@ CREATE TABLE IF NOT EXISTS disputes (
     reason TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'open',
     resolution_notes TEXT,
+    resolved_by UUID,
+    bonus_amount NUMERIC(14, 2) NOT NULL DEFAULT 0.00,
+    deduction_amount NUMERIC(14, 2) NOT NULL DEFAULT 0.00,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     resolved_at TIMESTAMPTZ
 );

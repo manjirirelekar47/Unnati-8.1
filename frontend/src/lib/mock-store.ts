@@ -21,8 +21,11 @@ import { clearWorkOfferResponses } from "./work-offers";
 import type {
   AgentEvent,
   Announcement,
+  BuyerPaymentRecord,
   CreateAnnouncementInput,
   CreateMemberPayload,
+  DisputeRecord,
+  DisputeResolveInput,
   MemberPayoutItem,
   MemberQualityInspectionItem,
   MemberQualitySummaryRow,
@@ -140,13 +143,71 @@ function readMockProfileUpiLookup(): Record<string, string | null> {
   return out;
 }
 
-function readMockDisputeCounts(): Record<string, number> {
-  const all = readJson<Record<string, unknown[]>>("unnati_disputes_v1", {});
-  const counts: Record<string, number> = {};
+export const MOCK_DISPUTES_STORAGE_KEY = "unnati_mock_disputes_v1";
+
+export function readMockDisputesMap(): Record<string, DisputeRecord[]> {
+  return readJson<Record<string, DisputeRecord[]>>(MOCK_DISPUTES_STORAGE_KEY, {});
+}
+
+export function writeMockDisputesMap(next: Record<string, DisputeRecord[]>): void {
+  writeJson(MOCK_DISPUTES_STORAGE_KEY, next);
+}
+
+export function resolveMockOrderDispute(
+  orderId: string,
+  disputeId: string,
+  input: DisputeResolveInput
+): DisputeRecord | null {
+  const map = readMockDisputesMap();
+  const list = map[orderId] ?? [];
+  const idx = list.findIndex((d) => d.id === disputeId);
+  if (idx < 0) return null;
+  const target = list[idx];
+  const bonusStr = Number(input.bonusAmount || 0).toFixed(2);
+  const dedStr = Number(input.deductionAmount || 0).toFixed(2);
+  const updated: DisputeRecord = {
+    ...target,
+    status: "resolved",
+    resolutionNotes: input.resolutionNotes.trim(),
+    resolvedBy: "22222222-2222-4222-8222-000000000001",
+    bonusAmount: bonusStr,
+    deductionAmount: dedStr,
+    resolvedAt: new Date().toISOString(),
+  };
+  map[orderId] = list.map((d, i) => (i === idx ? updated : d));
+  writeMockDisputesMap(map);
+  return updated;
+}
+
+function readMockDisputeCounts(): {
+  total: Record<string, number>;
+  open: Record<string, number>;
+} {
+  const all = readMockDisputesMap();
+  const total: Record<string, number> = {};
+  const open: Record<string, number> = {};
   for (const [oid, arr] of Object.entries(all)) {
-    counts[oid] = Array.isArray(arr) ? arr.length : 0;
+    const items = Array.isArray(arr) ? arr : [];
+    total[oid] = items.length;
+    open[oid] = items.filter((d) => d.status === "open").length;
   }
-  return counts;
+  return { total, open };
+}
+
+function readMockDisputeAdjustmentsPaise(
+  orderId: string
+): Record<string, { bonusPaise: number; dedPaise: number }> {
+  const list = readMockDisputesMap()[orderId] ?? [];
+  const out: Record<string, { bonusPaise: number; dedPaise: number }> = {};
+  for (const d of list) {
+    if (d.status !== "resolved") continue;
+    const prev = out[d.memberId] ?? { bonusPaise: 0, dedPaise: 0 };
+    out[d.memberId] = {
+      bonusPaise: prev.bonusPaise + Math.max(0, toPaise(d.bonusAmount ?? "0.00")),
+      dedPaise: prev.dedPaise + Math.max(0, toPaise(d.deductionAmount ?? "0.00")),
+    };
+  }
+  return out;
 }
 
 export function readMockPayoutSettlements(): Record<string, StoredPayoutSettlement> {
@@ -223,6 +284,15 @@ export interface StoredBuyerPayment {
   payerName: string;
   paidAmount: string;
   confirmedAt: string;
+  fullyPaid?: boolean;
+  installments?: BuyerPaymentRecord[];
+}
+
+export function isStoredBuyerPaymentFullyPaid(
+  entry: StoredBuyerPayment | undefined
+): boolean {
+  if (!entry) return false;
+  return entry.fullyPaid ?? true;
 }
 
 export interface StoredWorkLogEntry {
@@ -351,6 +421,7 @@ export function clearAllMockStoreData(): void {
     MEMBER_QUALITY_STORAGE_KEY,
     PAYOUT_SETTLEMENTS_STORAGE_KEY,
     ANNOUNCEMENTS_STORAGE_KEY,
+    MOCK_DISPUTES_STORAGE_KEY,
   ];
   for (const k of keys) {
     memoryStore.delete(k);
@@ -1358,7 +1429,7 @@ export function getAllMockOrdersHydrated(): Order[] {
 
   return [...readMockCreatedOrders(), ...MOCK_ORDERS].map((ord) => {
     const costOverride = costingMap[ord.id];
-    const buyerPaid = Boolean(paidMap[ord.id] || ord.buyerPaid);
+    const buyerPaid = Boolean(isStoredBuyerPaymentFullyPaid(paidMap[ord.id]) || ord.buyerPaid);
     const quorumApproved = Boolean(approvedMap[ord.id] || ord.quorumApproved);
     const qualityInsp = qualityMap[ord.id];
     const qualityPassed = qualityInsp ? qualityInsp.gatePassed : ord.qualityPassed;
@@ -1495,7 +1566,11 @@ export function computeMockOrderPayouts(
 
   const seededBase = MOCK_PAYOUTS[orderId];
   const qualityPassed = mq.quality_passed;
-  const buyerPaid = Boolean(paidMap[orderId] || seededBase?.buyer_paid || matchedOrder?.buyerPaid);
+  const buyerPaid = Boolean(
+    isStoredBuyerPaymentFullyPaid(paidMap[orderId]) ||
+      seededBase?.buyer_paid ||
+      matchedOrder?.buyerPaid
+  );
   const quorumApproved = Boolean(
     approvedMap[orderId] || seededBase?.quorum_approved || matchedOrder?.quorumApproved
   );
@@ -1512,6 +1587,7 @@ export function computeMockOrderPayouts(
   const upiLookup = readMockProfileUpiLookup();
   const settlements = readMockPayoutSettlements();
   const disputeCounts = readMockDisputeCounts();
+  const disputeAdj = readMockDisputeAdjustmentsPaise(orderId);
 
   const leaderId = "22222222-2222-4222-8222-000000000001";
   const checkerId = "22222222-2222-4222-8222-000000000003";
@@ -1538,16 +1614,23 @@ export function computeMockOrderPayouts(
   };
 
   let leaderProductionPaise = 0;
+  let totalDisputeDedPaise = 0;
   const items: MemberPayoutItem[] = mq.member_inspections.map((mi) => {
     const p = mi.payout;
     const pieceRateStr = p.piece_rate ?? "0.00";
     const gradeAPayStr = p.grade_a_pay ?? "0.00";
     const reworkHeldStr = p.rework_held_potential ?? "0.00";
     const rejStipendStr = p.rejected_stipend_pay ?? "0.00";
-    const totalPayableStr = p.total_payable_now ?? "0.00";
+    const adj = disputeAdj[mi.member_id] ?? { bonusPaise: 0, dedPaise: 0 };
+    totalDisputeDedPaise += adj.dedPaise;
+    const baseNetPaise = toPaise(p.total_payable_now ?? "0.00");
+    const adjNetPaise = Math.max(0, baseNetPaise + adj.bonusPaise - adj.dedPaise);
+    const totalPayableStr = fromPaise(adjNetPaise).toFixed(2);
+    const totalBonusStr = fromPaise(toPaise(rejStipendStr) + adj.bonusPaise).toFixed(2);
+    const totalDedStr = fromPaise(adj.dedPaise).toFixed(2);
     const isLeader = mi.member_id === leaderId;
     if (isLeader) {
-      leaderProductionPaise += toPaise(totalPayableStr);
+      leaderProductionPaise += adjNetPaise;
     }
     const rRole: "member" | "leader" = isLeader ? "leader" : "member";
     const sMeta = getSettlementFields(mi.member_id, rRole);
@@ -1594,9 +1677,9 @@ export function computeMockOrderPayouts(
       rejected_stipend_pay: rejStipendStr,
       total_payable_now: totalPayableStr,
       rejected_material_loss: p.rejected_material_loss ?? "0.00",
-      gross_piece_earnings: totalPayableStr,
-      bonus: "0.00",
-      deductions: "0.00",
+      gross_piece_earnings: gradeAPayStr,
+      bonus: totalBonusStr,
+      deductions: totalDedStr,
       net_payout: totalPayableStr,
       stage: nextStage,
       recipientRole: rRole,
@@ -1702,7 +1785,8 @@ export function computeMockOrderPayouts(
       leaderCoordinationFee: null,
       leaderFeeItem: null,
       totalOrderPayout: null,
-      disputeCount: disputeCounts[orderId] ?? 0,
+      disputeCount: disputeCounts.total[orderId] ?? 0,
+      openDisputeCount: disputeCounts.open[orderId] ?? 0,
     };
   }
 
@@ -1712,6 +1796,11 @@ export function computeMockOrderPayouts(
     const totalAccepted = filteredItems.reduce((s, m) => s + m.accepted_quantity, 0);
     const totalRework = filteredItems.reduce((s, m) => s + m.rework_quantity, 0);
     const totalRejected = filteredItems.reduce((s, m) => s + m.rejected_quantity, 0);
+    const totalGrossPaise = filteredItems.reduce(
+      (s, m) => s + toPaise(m.gross_piece_earnings),
+      0
+    );
+    const totalDedPaise = filteredItems.reduce((s, m) => s + toPaise(m.deductions), 0);
     const totalNetPaise = filteredItems.reduce((s, m) => s + toPaise(m.net_payout), 0);
     const totalNet = fromPaise(totalNetPaise).toFixed(2);
     return {
@@ -1730,8 +1819,8 @@ export function computeMockOrderPayouts(
       total_accepted_units: totalAccepted,
       total_rework_units: totalRework,
       total_rejected_units: totalRejected,
-      total_gross_payout: totalNet,
-      total_deductions: "0.00",
+      total_gross_payout: fromPaise(totalGrossPaise).toFixed(2),
+      total_deductions: fromPaise(totalDedPaise).toFixed(2),
       total_net_payout: totalNet,
       items: filteredItems,
       profit_protection: null,
@@ -1740,7 +1829,8 @@ export function computeMockOrderPayouts(
       leaderCoordinationFee: null,
       qcInspectionFee: null,
       totalOrderPayout: null,
-      disputeCount: disputeCounts[orderId] ?? 0,
+      disputeCount: disputeCounts.total[orderId] ?? 0,
+      openDisputeCount: disputeCounts.open[orderId] ?? 0,
     };
   }
 
@@ -1748,6 +1838,7 @@ export function computeMockOrderPayouts(
   const totalAccepted = items.reduce((s, m) => s + m.accepted_quantity, 0);
   const totalRework = items.reduce((s, m) => s + m.rework_quantity, 0);
   const totalRejected = items.reduce((s, m) => s + m.rejected_quantity, 0);
+  const totalGrossPaise = items.reduce((s, m) => s + toPaise(m.gross_piece_earnings), 0);
   const totalNet = fromPaise(totalMembersPayablePaise).toFixed(2);
 
   return {
@@ -1766,8 +1857,8 @@ export function computeMockOrderPayouts(
     total_accepted_units: totalAccepted,
     total_rework_units: totalRework,
     total_rejected_units: totalRejected,
-    total_gross_payout: totalNet,
-    total_deductions: "0.00",
+    total_gross_payout: fromPaise(totalGrossPaise).toFixed(2),
+    total_deductions: fromPaise(totalDisputeDedPaise).toFixed(2),
     total_net_payout: totalNet,
     items,
     profit_protection: mq.overall_summary,
@@ -1777,7 +1868,8 @@ export function computeMockOrderPayouts(
     inspectedUnits: effInspected,
     qcFeeItem,
     leaderFeeItem,
-    disputeCount: disputeCounts[orderId] ?? 0,
+    disputeCount: disputeCounts.total[orderId] ?? 0,
+    openDisputeCount: disputeCounts.open[orderId] ?? 0,
   };
 }
 

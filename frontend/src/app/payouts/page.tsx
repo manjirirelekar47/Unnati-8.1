@@ -9,7 +9,10 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  Download,
   ExternalLink,
+  FileSpreadsheet,
+  FileText,
   Flag,
   Lock,
   RefreshCw,
@@ -43,6 +46,12 @@ import { buildPayoutsReadAloudSummary } from "@/lib/read-aloud-summaries";
 import { useRole } from "@/lib/role-context";
 import { resolveMemberPhone } from "@/lib/sms-share";
 import { buildUpiPaymentUri } from "@/lib/upi";
+import {
+  buildOrderPayrollCsv,
+  buildOrderPayrollPdfLines,
+  buildSimplePdfBytes,
+  triggerDownload,
+} from "@/lib/payout-exports";
 import {
   localizePayoutExplanation,
   localizeUnitLabel,
@@ -134,11 +143,16 @@ export default function PayoutsPage() {
   const [copiedUpi, setCopiedUpi] = useState<boolean>(false);
   const [activeSlip, setActiveSlip] = useState<PayoutSlipData | null>(null);
 
-  // Dispute composer state
+  // Dispute composer & resolution state
   const [showDisputeForm, setShowDisputeForm] = useState<boolean>(false);
   const [disputeMemberId, setDisputeMemberId] = useState<string>("");
   const [disputeReason, setDisputeReason] = useState<string>("");
   const [submittingDispute, setSubmittingDispute] = useState<boolean>(false);
+  const [resolveTargetId, setResolveTargetId] = useState<string | null>(null);
+  const [resolveNotes, setResolveNotes] = useState<string>("");
+  const [resolveBonus, setResolveBonus] = useState<string>("0.00");
+  const [resolveDeduction, setResolveDeduction] = useState<string>("0.00");
+  const [resolvingDisputeId, setResolvingDisputeId] = useState<string | null>(null);
 
   const {
     speak,
@@ -463,6 +477,7 @@ export default function PayoutsPage() {
       }));
       setDisputeReason("");
       setShowDisputeForm(false);
+      await loadOverview(true);
       setNotice({ kind: "success", text: copy.disputes.submitSuccess });
     } catch (err) {
       setNotice({
@@ -472,6 +487,72 @@ export default function PayoutsPage() {
     } finally {
       setSubmittingDispute(false);
     }
+  };
+
+  const handleResolveDispute = async (
+    e: React.FormEvent<HTMLFormElement>,
+    orderId: string,
+    disputeId: string
+  ) => {
+    e.preventDefault();
+    if (!orderId || !disputeId || resolvingDisputeId) return;
+    const notes = resolveNotes.trim();
+    if (notes.length < 3) {
+      setNotice({ kind: "error", text: copy.disputes.minReasonError });
+      return;
+    }
+    setResolvingDisputeId(disputeId);
+    setNotice(null);
+    try {
+      const updated = await apiClient.resolveOrderDispute(
+        orderId,
+        disputeId,
+        {
+          resolutionNotes: notes,
+          bonusAmount: resolveBonus.trim() || "0.00",
+          deductionAmount: resolveDeduction.trim() || "0.00",
+        },
+        { role, locale }
+      );
+      setDisputesByOrder((prev) => ({
+        ...prev,
+        [orderId]: (prev[orderId] ?? []).map((item) =>
+          item.id === disputeId ? updated : item
+        ),
+      }));
+      setResolveTargetId(null);
+      setResolveNotes("");
+      setResolveBonus("0.00");
+      setResolveDeduction("0.00");
+      await loadOverview(true);
+      setNotice({ kind: "success", text: copy.disputes.resolveSuccess });
+    } catch (err) {
+      setNotice({
+        kind: "error",
+        text: err instanceof Error ? err.message : copy.disputes.resolveError,
+      });
+    } finally {
+      setResolvingDisputeId(null);
+    }
+  };
+
+  const handleExportPayrollCsv = (
+    targetOrders: OrderPayoutSummary[],
+    filePrefix: string
+  ) => {
+    if (targetOrders.length === 0) return;
+    const csv = buildOrderPayrollCsv(targetOrders, locale);
+    triggerDownload(csv, `${filePrefix}.csv`, "text/csv;charset=utf-8");
+  };
+
+  const handleExportPayrollPdf = (
+    targetOrders: OrderPayoutSummary[],
+    filePrefix: string
+  ) => {
+    if (targetOrders.length === 0) return;
+    const { title, subtitle, lines } = buildOrderPayrollPdfLines(targetOrders);
+    const bytes = buildSimplePdfBytes(title, subtitle, lines);
+    triggerDownload(new Uint8Array(bytes).buffer, `${filePrefix}.pdf`, "application/pdf");
   };
 
   const openShareSlipForMember = (
@@ -572,15 +653,43 @@ export default function PayoutsPage() {
           </h1>
           <p className="mt-1 text-sm text-ink-body">{headerSubtitle}</p>
         </div>
-        <Button
-          variant="outline"
-          size="lg"
-          onClick={() => void loadOverview(true)}
-          className="h-10 rounded-full border-border-warm bg-surface-ivory px-4 text-ink-plum hover:bg-surface-ivory/80"
-        >
-          <RefreshCw className="size-4" />
-          {copy.refresh}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {isLeader && ordersList.length > 0 && (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="export-batch-csv-btn"
+                onClick={() => handleExportPayrollCsv(ordersList, "unnati-group-payroll")}
+                className="h-10 rounded-full border-border-warm bg-white px-3.5 text-xs font-semibold text-ink-plum hover:bg-canvas-peach/40"
+              >
+                <FileSpreadsheet className="size-3.5 text-accent-terracotta" />
+                {copy.tracker.exportPayrollCsv}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="export-batch-pdf-btn"
+                onClick={() => handleExportPayrollPdf(ordersList, "unnati-group-payroll")}
+                className="h-10 rounded-full border-border-warm bg-white px-3.5 text-xs font-semibold text-ink-plum hover:bg-canvas-peach/40"
+              >
+                <FileText className="size-3.5 text-accent-terracotta" />
+                {copy.tracker.exportPayrollPdf}
+              </Button>
+            </>
+          )}
+          <Button
+            variant="outline"
+            size="lg"
+            onClick={() => void loadOverview(true)}
+            className="h-10 rounded-full border-border-warm bg-surface-ivory px-4 text-ink-plum hover:bg-surface-ivory/80"
+          >
+            <RefreshCw className="size-4" />
+            {copy.refresh}
+          </Button>
+        </div>
       </div>
 
       {error && (
@@ -1086,6 +1195,10 @@ export default function PayoutsPage() {
             const leaderFee = ord.leaderFeeItem;
             const orderDisputes = disputesByOrder[ord.order_id] ?? [];
             const disputesOpen = expandedDisputesOrderId === ord.order_id;
+            const openDisputesCount =
+              orderDisputes.length > 0
+                ? orderDisputes.filter((d) => d.status === "open").length
+                : ord.openDisputeCount ?? ord.open_dispute_count ?? 0;
 
             const renderActionButtons = (
               recipientId: string,
@@ -1251,6 +1364,38 @@ export default function PayoutsPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          data-testid={`export-order-csv-btn-${ord.order_id}`}
+                          onClick={() =>
+                            handleExportPayrollCsv(
+                              [ord],
+                              `payroll-${(ord.order_code || ord.order_id).toLowerCase()}`
+                            )
+                          }
+                          className="h-9 rounded-full border-border-warm bg-white px-3 text-xs font-semibold text-ink-plum"
+                        >
+                          <FileSpreadsheet className="size-3.5 text-accent-terracotta" />
+                          {copy.tracker.exportOrderCsv}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          data-testid={`export-order-pdf-btn-${ord.order_id}`}
+                          onClick={() =>
+                            handleExportPayrollPdf(
+                              [ord],
+                              `payroll-${(ord.order_code || ord.order_id).toLowerCase()}`
+                            )
+                          }
+                          className="h-9 rounded-full border-border-warm bg-white px-3 text-xs font-semibold text-ink-plum"
+                        >
+                          <Download className="size-3.5 text-accent-terracotta" />
+                          {copy.tracker.exportOrderPdf}
+                        </Button>
                         {!ord.buyer_paid && (
                           <Link
                             href={buyerPath}
@@ -1265,9 +1410,13 @@ export default function PayoutsPage() {
                           !ord.quorum_approved && (
                             <Button
                               size="sm"
-                              disabled={approvingOrderId === ord.order_id}
+                              data-testid="approve-release-btn"
+                              disabled={
+                                approvingOrderId === ord.order_id ||
+                                openDisputesCount > 0
+                              }
                               onClick={() => void handleApproveRelease(ord.order_id)}
-                              className="h-9 rounded-full bg-accent-terracotta px-4 text-xs text-white hover:opacity-95"
+                              className="h-9 rounded-full bg-accent-terracotta px-4 text-xs text-white hover:opacity-95 disabled:opacity-60"
                             >
                               <ShieldCheck className="size-3.5" />
                               {approvingOrderId === ord.order_id
@@ -1277,6 +1426,17 @@ export default function PayoutsPage() {
                           )}
                       </div>
                     </div>
+
+                    {openDisputesCount > 0 && !ord.quorum_approved && (
+                      <div
+                        role="alert"
+                        data-testid="open-disputes-blocker"
+                        className="flex items-center gap-2 rounded-2xl border border-[#E5B883] bg-[#FBF2DB] px-3.5 py-2.5 text-xs font-medium text-[#7D510D]"
+                      >
+                        <AlertCircle className="size-4 shrink-0" />
+                        <span>{copy.disputes.openDisputeBlocker(openDisputesCount)}</span>
+                      </div>
+                    )}
 
                     {/* Inline Group Profit Protection Strip */}
                     {ord.profit_protection && (
@@ -1819,24 +1979,174 @@ export default function PayoutsPage() {
                             </p>
                           ) : (
                             <div className="space-y-2" data-testid="disputes-list">
-                              {orderDisputes.map((d) => (
-                                <div
-                                  key={d.id}
-                                  className="rounded-xl border border-border-warm/70 bg-canvas-peach/20 p-2.5 text-xs"
-                                >
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="font-semibold text-ink-plum">
-                                      {ord.items.find((m) => m.member_id === d.memberId)
-                                        ?.member_name ??
-                                        copy.disputes.generalOrderOption}
-                                    </span>
-                                    <span className="text-[11px] text-muted-foreground">
-                                      {formatTimeAgoOrClock(d.createdAt)}
-                                    </span>
+                              {orderDisputes.map((d) => {
+                                const isResolved = d.status === "resolved";
+                                const isResolvingForm = resolveTargetId === d.id;
+                                return (
+                                  <div
+                                    key={d.id}
+                                    data-testid={`dispute-row-${d.id}`}
+                                    className="rounded-xl border border-border-warm/70 bg-canvas-peach/20 p-3 text-xs"
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <span className="font-semibold text-ink-plum">
+                                          {ord.items.find((m) => m.member_id === d.memberId)
+                                            ?.member_name ??
+                                            copy.disputes.generalOrderOption}
+                                        </span>
+                                        <Badge
+                                          variant="outline"
+                                          className={`rounded-full px-2 py-0 text-[10px] font-semibold ${
+                                            isResolved
+                                              ? "border-[#BDD3B9] bg-[#E6EFE4] text-[#244D32]"
+                                              : "border-[#E5B883] bg-[#FBF2DB] text-[#7D510D]"
+                                          }`}
+                                        >
+                                          {isResolved
+                                            ? copy.disputes.statusResolved
+                                            : copy.disputes.statusOpen}
+                                        </Badge>
+                                      </div>
+                                      <span className="text-[11px] text-muted-foreground">
+                                        {formatTimeAgoOrClock(d.createdAt)}
+                                      </span>
+                                    </div>
+                                    <p className="mt-1 text-ink-body">{d.reason}</p>
+
+                                    {isResolved && (
+                                      <div className="mt-2 space-y-1 rounded-lg bg-white/90 p-2 text-[11px] text-ink-body">
+                                        {d.resolutionNotes && (
+                                          <p className="font-medium text-ink-plum">
+                                            {d.resolutionNotes}
+                                          </p>
+                                        )}
+                                        <div className="flex flex-wrap gap-2">
+                                          {Number(d.bonusAmount ?? 0) > 0 && (
+                                            <span className="rounded-full bg-[#E6EFE4] px-2 py-0.5 font-mono font-semibold text-[#244D32]">
+                                              {copy.disputes.bonusAppliedPrefix}: +
+                                              {formatInrAmount(d.bonusAmount ?? "0.00")}
+                                            </span>
+                                          )}
+                                          {Number(d.deductionAmount ?? 0) > 0 && (
+                                            <span className="rounded-full bg-[#FDECEC] px-2 py-0.5 font-mono font-semibold text-[#8E1E1B]">
+                                              {copy.disputes.deductionAppliedPrefix}: -
+                                              {formatInrAmount(d.deductionAmount ?? "0.00")}
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+                                    )}
+
+                                    {!isResolved && isLeader && (
+                                      <div className="mt-2">
+                                        {!isResolvingForm ? (
+                                          <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            data-testid={`open-resolve-dispute-${d.id}`}
+                                            onClick={() => {
+                                              setResolveTargetId(d.id);
+                                              setResolveNotes("");
+                                              setResolveBonus("0.00");
+                                              setResolveDeduction("0.00");
+                                            }}
+                                            className="h-7 rounded-full border-border-warm bg-white px-3 text-[11px] text-ink-plum"
+                                          >
+                                            <CheckCircle2 className="size-3 text-accent-terracotta" />
+                                            {copy.disputes.resolveBtn}
+                                          </Button>
+                                        ) : (
+                                          <form
+                                            onSubmit={(e) =>
+                                              void handleResolveDispute(e, ord.order_id, d.id)
+                                            }
+                                            data-testid={`resolve-dispute-form-${d.id}`}
+                                            className="mt-2 space-y-2 rounded-xl border border-border-warm bg-white p-2.5"
+                                          >
+                                            <label className="block space-y-1">
+                                              <span className="text-[11px] font-medium text-ink-plum">
+                                                {copy.disputes.resolutionNotesLabel}
+                                              </span>
+                                              <input
+                                                type="text"
+                                                required
+                                                minLength={3}
+                                                data-testid="resolve-dispute-notes-input"
+                                                value={resolveNotes}
+                                                onChange={(e) =>
+                                                  setResolveNotes(e.target.value)
+                                                }
+                                                placeholder={
+                                                  copy.disputes.resolutionNotesPlaceholder
+                                                }
+                                                className="h-8 w-full rounded-lg border border-border-warm px-2.5 text-xs text-ink-plum"
+                                              />
+                                            </label>
+                                            <div className="grid grid-cols-2 gap-2">
+                                              <label className="block space-y-1">
+                                                <span className="text-[11px] font-medium text-ink-plum">
+                                                  {copy.disputes.bonusInputLabel}
+                                                </span>
+                                                <input
+                                                  type="number"
+                                                  step="0.01"
+                                                  min="0"
+                                                  data-testid="resolve-dispute-bonus-input"
+                                                  value={resolveBonus}
+                                                  onChange={(e) =>
+                                                    setResolveBonus(e.target.value)
+                                                  }
+                                                  className="h-8 w-full rounded-lg border border-border-warm px-2.5 font-mono text-xs text-ink-plum"
+                                                />
+                                              </label>
+                                              <label className="block space-y-1">
+                                                <span className="text-[11px] font-medium text-ink-plum">
+                                                  {copy.disputes.deductionInputLabel}
+                                                </span>
+                                                <input
+                                                  type="number"
+                                                  step="0.01"
+                                                  min="0"
+                                                  data-testid="resolve-dispute-deduction-input"
+                                                  value={resolveDeduction}
+                                                  onChange={(e) =>
+                                                    setResolveDeduction(e.target.value)
+                                                  }
+                                                  className="h-8 w-full rounded-lg border border-border-warm px-2.5 font-mono text-xs text-ink-plum"
+                                                />
+                                              </label>
+                                            </div>
+                                            <div className="flex justify-end gap-2">
+                                              <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="ghost"
+                                                onClick={() => setResolveTargetId(null)}
+                                                className="h-7 rounded-full px-3 text-[11px]"
+                                              >
+                                                {copy.disputes.cancelBtn}
+                                              </Button>
+                                              <Button
+                                                type="submit"
+                                                size="sm"
+                                                disabled={resolvingDisputeId === d.id}
+                                                data-testid="submit-resolve-dispute-btn"
+                                                className="h-7 rounded-full bg-accent-terracotta px-3 text-[11px] text-white"
+                                              >
+                                                {resolvingDisputeId === d.id
+                                                  ? copy.disputes.resolvingBtn
+                                                  : copy.disputes.resolveBtn}
+                                              </Button>
+                                            </div>
+                                          </form>
+                                        )}
+                                      </div>
+                                    )}
                                   </div>
-                                  <p className="mt-1 text-ink-body">{d.reason}</p>
-                                </div>
-                              ))}
+                                );
+                              })}
                             </div>
                           )}
                         </div>

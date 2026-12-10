@@ -885,7 +885,7 @@ def test_buyer_milestone_payment_confirmation_and_material_stock() -> None:
         json={
             "payerName": "Sahyadri Eco Retail",
             "paymentRef": "UTR-909090",
-            "paidAmount": "20400.00",
+            "paidAmount": "26400.00",
         },
     )
     assert confirm.status_code == 200
@@ -2295,6 +2295,204 @@ def test_section_c_lot_defect_attribution_and_evidence_persistence() -> None:
     listed_ev = client.get("/api/evidence").json()["proofs"]
     matched_ev = next(p for p in listed_ev if p["id"] == created_ev.json()["id"])
     assert matched_ev["imageDataUrl"] == sample_url
+
+
+def test_section_d_buyer_installments_disputes_and_payout_gate() -> None:
+    client, _ = _make_client()
+    member_id = "22222222-2222-4222-8222-000000000002"
+
+    # 1. Create an order, set cost estimate (100 * 60.00 labour = 6000), allocate, log work, pass QC
+    created = client.post(
+        "/api/orders",
+        json={
+            "code": "ORD-SEC-D-1",
+            "title": "Section D Settlement Batch",
+            "category": "garments",
+            "categoryLabel": "Garments & Stitching",
+            "quantity": 100,
+            "unit": "pieces",
+            "deadlineDays": 12,
+            "dueDate": "2026-12-30T10:00:00Z",
+            "quotedRatePerUnit": "100.00",
+            "buyerName": "Pune Mart",
+            "buyerType": "boutique",
+        },
+        headers={"X-Demo-Role": "leader"},
+    )
+    assert created.status_code == 201
+    oid = created.json()["id"]
+
+    assert (
+        client.post(
+            f"/api/orders/{oid}/cost-estimate",
+            json={
+                "orderQuantity": 100,
+                "materials": [{"name": "Fabric", "quantity": 100, "rate": "20.00", "unit": "meters"}],
+                "labourTotal": "6000.00",
+            },
+            headers={"X-Demo-Role": "leader"},
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            "/api/allocation/approve",
+            json={
+                "orderId": oid,
+                "requiredSkill": "stitching",
+                "quantityRequired": 100,
+                "dueDate": "2026-12-30",
+                "assignments": [
+                    {"memberId": member_id, "memberName": "Sunita Jadhav", "assignedQuantity": 100}
+                ],
+            },
+            headers={"X-Demo-Role": "leader"},
+        ).status_code
+        == 201
+    )
+    assign_id = client.get(f"/api/orders/{oid}/assignments").json()[0]["id"]
+    wl_res = client.post(
+        "/api/work-logs",
+        json={
+            "orderId": oid,
+            "assignmentId": assign_id,
+            "memberId": member_id,
+            "unitsCompleted": 100,
+            "unit": "pieces",
+        },
+        headers={"X-Demo-Role": "member"},
+    )
+    assert wl_res.status_code == 201
+    wl_id = wl_res.json()["id"]
+
+    assert (
+        client.post(
+            f"/api/orders/{oid}/quality-checks",
+            json={
+                "workLogId": wl_id,
+                "acceptedQuantity": 100,
+                "reworkQuantity": 0,
+                "rejectedQuantity": 0,
+            },
+            headers={"X-Demo-Role": "checker"},
+        ).status_code
+        == 201
+    )
+
+    # 2. Buyer UTR validation & multi-installment accumulation (totalAmount = 10000.00)
+    bad_empty = client.post(
+        f"/api/buyer/orders/{oid}/confirm-payment",
+        json={"payerName": "Pune Mart", "paymentRef": "   ", "paidAmount": "4000.00"},
+    )
+    assert bad_empty.status_code == 422
+
+    bad_utr = client.post(
+        f"/api/buyer/orders/{oid}/confirm-payment",
+        json={"payerName": "Pune Mart", "paymentRef": "UTR-ABCD", "paidAmount": "4000.00"},
+    )
+    assert bad_utr.status_code == 400
+
+    partial = client.post(
+        f"/api/buyer/orders/{oid}/confirm-payment",
+        json={"payerName": "Pune Mart", "paymentRef": "UTR-PART-01", "paidAmount": "4000.00"},
+    )
+    assert partial.status_code == 200
+    p_body = partial.json()
+    assert p_body["buyerPaid"] is False
+    assert p_body["paymentStatus"] == "partial"
+    assert p_body["totalPaidAmount"] == "4000.00"
+    assert p_body["remainingBalance"] == "6000.00"
+    assert len(p_body["payments"]) == 1
+
+    # Duplicate reference & overpayment are rejected
+    assert (
+        client.post(
+            f"/api/buyer/orders/{oid}/confirm-payment",
+            json={"payerName": "Pune Mart", "paymentRef": "UTR-PART-01", "paidAmount": "6000.00"},
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            f"/api/buyer/orders/{oid}/confirm-payment",
+            json={"payerName": "Pune Mart", "paymentRef": "UTR-OVER-99", "paidAmount": "7000.00"},
+        ).status_code
+        == 400
+    )
+
+    settled = client.post(
+        f"/api/buyer/orders/{oid}/confirm-payment",
+        json={"payerName": "Pune Mart", "paymentRef": "UTR-BAL-02", "paidAmount": "6000.00"},
+    )
+    assert settled.status_code == 200
+    s_body = settled.json()
+    assert s_body["buyerPaid"] is True
+    assert s_body["paymentStatus"] == "paid"
+    assert s_body["totalPaidAmount"] == "10000.00"
+    assert s_body["remainingBalance"] == "0.00"
+    assert len(s_body["payments"]) == 2
+
+    # 3. Open dispute blocks payout release; resolving updates bonus/deduction and unblocks release
+    dispute_res = client.post(
+        f"/api/orders/{oid}/disputes",
+        json={"memberId": member_id, "reason": "Verify packaging bonus and jar deduction"},
+        headers={"X-Demo-Role": "member"},
+    )
+    assert dispute_res.status_code == 201
+    dispute_id = dispute_res.json()["id"]
+
+    # Member cannot resolve own dispute
+    assert (
+        client.post(
+            f"/api/orders/{oid}/disputes/{dispute_id}/resolve",
+            json={"resolutionNotes": "Self approve", "bonusAmount": "500.00", "deductionAmount": "0.00"},
+            headers={"X-Demo-Role": "member"},
+        ).status_code
+        == 403
+    )
+
+    # Approve payout is blocked while open dispute exists
+    blocked_approve = client.post(
+        f"/api/orders/{oid}/payouts/approve",
+        json={},
+        headers={"X-Demo-Role": "leader"},
+    )
+    assert blocked_approve.status_code == 409
+    assert "open dispute" in blocked_approve.json()["detail"].lower()
+
+    # Leader resolves dispute with Rs. 150 bonus & Rs. 50 deduction
+    resolved = client.post(
+        f"/api/orders/{oid}/disputes/{dispute_id}/resolve",
+        json={
+            "resolutionNotes": "Confirmed bonus for neat labels and small jar break deduction.",
+            "bonusAmount": "150.00",
+            "deductionAmount": "50.00",
+        },
+        headers={"X-Demo-Role": "leader"},
+    )
+    assert resolved.status_code == 200
+    r_body = resolved.json()
+    assert r_body["status"] == "resolved"
+    assert r_body["bonusAmount"] == "150.00"
+    assert r_body["deductionAmount"] == "50.00"
+
+    payouts = client.get(f"/api/orders/{oid}/payouts", headers={"X-Demo-Role": "leader"}).json()
+    assert payouts["openDisputeCount"] == 0
+    m_item = next(m for m in payouts["members"] if m["memberId"] == member_id)
+    assert m_item["bonus"] == "150.00"
+    assert m_item["deductions"] == "50.00"
+    # Base 100 * 60 = 6000.00 + 150.00 - 50.00 = 6100.00
+    assert m_item["netAmount"] == "6100.00"
+
+    # Now payout release approval succeeds cleanly
+    approved = client.post(
+        f"/api/orders/{oid}/payouts/approve",
+        json={},
+        headers={"X-Demo-Role": "leader"},
+    )
+    assert approved.status_code == 200
+    assert approved.json()["quorumApproved"] is True
+
 
 
 

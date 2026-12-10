@@ -88,6 +88,7 @@ from app.schemas.api import (
     DemoResetResponse,
     DisputeCreateInput,
     DisputeRecord,
+    DisputeResolveInput,
     EnterpriseCategoryConfig,
     EvidenceCreateInput,
     EvidenceProofRecord,
@@ -1330,6 +1331,34 @@ def list_disputes(
     if disputes is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
     return disputes
+
+
+@router.post(
+    "/orders/{order_id}/disputes/{dispute_id}/resolve",
+    response_model=DisputeRecord,
+    tags=["payouts"],
+)
+def resolve_dispute(
+    order_id: str,
+    dispute_id: str,
+    payload: DisputeResolveInput,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> DisputeRecord:
+    try:
+        resolved = db.resolve_dispute(order_id, dispute_id, payload, ctx=ctx)
+    except (
+        CrossGroupAccessError,
+        RolePermissionError,
+        DomainValidationError,
+        ValueError,
+    ) as exc:
+        raise _handle_domain_error(exc) from exc
+    if not resolved:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Order or dispute not found"
+        )
+    return resolved
 
 
 # ---------------------------------------------------------------------------

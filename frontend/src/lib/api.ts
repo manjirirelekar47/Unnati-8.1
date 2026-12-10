@@ -33,9 +33,11 @@ import {
   readMockBuyerPayments,
   readMockCostingSnapshots,
   readMockCreatedOrders,
+  readMockDisputesMap,
   readMockEvidenceProofs,
   readMockMembers,
   readMockPayoutApprovals,
+  resolveMockOrderDispute,
   resolveMockRework,
   saveMockAllocationPlan,
   saveMockCostingSnapshot,
@@ -47,6 +49,7 @@ import {
   updateMockMember,
   writeMockBuyerPayments,
   writeMockCreatedOrders,
+  writeMockDisputesMap,
   writeMockPayoutApprovals,
   type StoredCostSnapshot,
   type StoredEvidenceProof,
@@ -67,6 +70,7 @@ import type {
   CreateShgGroupResponse,
   DisputeCreateInput,
   DisputeRecord,
+  DisputeResolveInput,
   EnterpriseCategoryConfig,
   GroupInvitesResponse,
   GroupMemberSummary,
@@ -511,26 +515,6 @@ function adaptLiveOrder(order: Order): Order {
 }
 
 const AUTH_TOKEN_KEY = "unnati_auth_token";
-const MOCK_DISPUTES_STORAGE_KEY = "unnati_mock_disputes_v1";
-
-function readMockDisputesMap(): Record<string, DisputeRecord[]> {
-  if (typeof window === "undefined") return {};
-  try {
-    const raw = window.localStorage.getItem(MOCK_DISPUTES_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as Record<string, DisputeRecord[]>) : {};
-  } catch {
-    return {};
-  }
-}
-
-function writeMockDisputesMap(map: Record<string, DisputeRecord[]>): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(MOCK_DISPUTES_STORAGE_KEY, JSON.stringify(map));
-  } catch {
-    // Ignore storage access errors
-  }
-}
 
 export function getApiUrl(): string {
   const raw = process.env.NEXT_PUBLIC_API_URL?.trim();
@@ -1403,6 +1387,15 @@ export const apiClient = {
     opts?: { role?: string; locale?: string }
   ): Promise<OrderPayoutSummary> => {
     const runMock = () => {
+      const openDisputes = (readMockDisputesMap()[orderId] ?? []).filter(
+        (d) => d.status === "open"
+      );
+      if (openDisputes.length > 0) {
+        throw new ApiError(
+          `Cannot approve payout release while ${openDisputes.length} open dispute(s) remain unresolved.`,
+          400
+        );
+      }
       const approvedMap = readMockPayoutApprovals();
       approvedMap[orderId] = true;
       writeMockPayoutApprovals(approvedMap);
@@ -1466,6 +1459,29 @@ export const apiClient = {
       body: input,
       ...opts,
     });
+  },
+
+  resolveOrderDispute: async (
+    orderId: string,
+    disputeId: string,
+    input: DisputeResolveInput,
+    opts?: { role?: string; locale?: string }
+  ): Promise<DisputeRecord> => {
+    if (isMockModeEnabled()) {
+      const resolved = resolveMockOrderDispute(orderId, disputeId, input);
+      if (!resolved) {
+        throw new ApiError("Dispute not found.", 404);
+      }
+      return resolved;
+    }
+    return apiRequest<DisputeRecord>(
+      `/api/orders/${orderId}/disputes/${disputeId}/resolve`,
+      {
+        method: "POST",
+        body: input,
+        ...opts,
+      }
+    );
   },
 
   listOrderAssignments: async (
@@ -2021,18 +2037,58 @@ export const apiClient = {
       if (!order) {
         throw new ApiError("Order not found.", 404);
       }
-      const payment = paidMap[order.id];
+      const stored = paidMap[order.id];
       const readiness = computeMockOrderReadiness(order.id);
+      const orderTotal = Number(order.totalAmount) || 0;
+      const installments = stored?.installments?.length
+        ? stored.installments
+        : stored
+        ? [
+            {
+              id: `pay-${order.id}`,
+              paymentRef: stored.paymentRef,
+              payerName: stored.payerName,
+              paidAmount: stored.paidAmount,
+              confirmedAt: stored.confirmedAt,
+            },
+          ]
+        : order.buyerPaid
+        ? [
+            {
+              id: `pay-seed-${order.id}`,
+              paymentRef: "UTR-VERIFIED-042",
+              payerName: order.buyerName,
+              paidAmount: order.totalAmount,
+              confirmedAt: order.updatedAt,
+            },
+          ]
+        : [];
+      const totalPaidNum = installments.reduce(
+        (sum, p) => sum + (Number(p.paidAmount) || 0),
+        0
+      );
+      const remainingNum = Math.max(0, orderTotal - totalPaidNum);
+      const isPaid = Boolean(order.buyerPaid || (orderTotal > 0 && totalPaidNum >= orderTotal - 0.005));
+      const payStatus: "unpaid" | "partial" | "paid" = isPaid
+        ? "paid"
+        : totalPaidNum > 0
+        ? "partial"
+        : "unpaid";
+      const latest = installments[installments.length - 1] ?? null;
       return {
         order,
         readiness,
         qualityPassed: order.qualityPassed,
-        buyerPaid: order.buyerPaid,
+        buyerPaid: isPaid,
         quorumApproved: order.quorumApproved,
-        paymentRef: payment?.paymentRef ?? (order.buyerPaid ? "UTR-VERIFIED-042" : null),
-        payerName: payment?.payerName ?? (order.buyerPaid ? order.buyerName : null),
-        paidAmount: payment?.paidAmount ?? (order.buyerPaid ? order.totalAmount : null),
-        paymentConfirmedAt: payment?.confirmedAt ?? (order.buyerPaid ? order.updatedAt : null),
+        paymentStatus: payStatus,
+        totalPaidAmount: totalPaidNum.toFixed(2),
+        remainingBalance: remainingNum.toFixed(2),
+        paymentRef: latest?.paymentRef ?? null,
+        payerName: latest?.payerName ?? null,
+        paidAmount: latest?.paidAmount ?? null,
+        paymentConfirmedAt: latest?.confirmedAt ?? null,
+        payments: installments,
       };
     }
     const query = opts?.token ? `?token=${encodeURIComponent(opts.token)}` : "";
@@ -2050,33 +2106,98 @@ export const apiClient = {
     input: BuyerPaymentConfirmInput,
     opts?: { locale?: string; token?: string }
   ): Promise<BuyerMilestoneResponse> => {
+    const cleanRef = (input.paymentRef ?? "").trim();
+    const mockTarget = isMockModeEnabled()
+      ? getAllMockOrdersHydrated().find((o) => o.id === orderId)
+      : undefined;
+    if (isMockModeEnabled() && !mockTarget) {
+      throw new ApiError("Order not found.", 404);
+    }
+    if (
+      cleanRef.length < 4 ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:/-]{3,119}$/.test(cleanRef) ||
+      (cleanRef.match(/\d/g)?.length ?? 0) < 2
+    ) {
+      throw new ApiError(
+        "Please enter a valid UTR / bank reference (min 4 chars with at least 2 digits).",
+        400
+      );
+    }
     if (input.paidAmount !== undefined && input.paidAmount.trim() !== "") {
       const parsedAmount = Number(input.paidAmount);
       if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
         throw new ApiError("Paid amount must be a valid positive INR value.", 400);
       }
     }
-    if (isMockModeEnabled()) {
-      const target = getAllMockOrdersHydrated().find((o) => o.id === orderId);
-      if (!target) {
-        throw new ApiError("Order not found.", 404);
-      }
+    if (mockTarget) {
+      const target = mockTarget;
       const map = readMockBuyerPayments();
-      if (target.buyerPaid || map[target.id]) {
+      const prevEntry = map[target.id];
+      const existingInstallments = prevEntry?.installments?.length
+        ? [...prevEntry.installments]
+        : prevEntry
+        ? [
+            {
+              id: `pay-${target.id}-0`,
+              paymentRef: prevEntry.paymentRef,
+              payerName: prevEntry.payerName,
+              paidAmount: prevEntry.paidAmount,
+              confirmedAt: prevEntry.confirmedAt,
+            },
+          ]
+        : [];
+      const orderTotal = Number(target.totalAmount) || 0;
+      const existingPaid = existingInstallments.reduce(
+        (sum, item) => sum + (Number(item.paidAmount) || 0),
+        0
+      );
+      if (target.buyerPaid || (prevEntry?.fullyPaid ?? false) || (orderTotal > 0 && existingPaid >= orderTotal - 0.005)) {
         throw new ApiError(
           "Buyer payment has already been confirmed for this order.",
           400
         );
       }
+      if (
+        existingInstallments.some(
+          (item) => item.paymentRef.toLowerCase() === cleanRef.toLowerCase()
+        )
+      ) {
+        throw new ApiError(
+          `Payment reference '${cleanRef}' has already been recorded for this order.`,
+          400
+        );
+      }
+      const remainingDue = Math.max(0, orderTotal - existingPaid);
+      const installmentAmt =
+        input.paidAmount && input.paidAmount.trim()
+          ? Number(input.paidAmount)
+          : remainingDue;
+      if (installmentAmt > remainingDue + 0.005) {
+        throw new ApiError(
+          `Payment amount (₹${installmentAmt.toFixed(2)}) exceeds remaining balance (₹${remainingDue.toFixed(2)}).`,
+          400
+        );
+      }
       const now = new Date().toISOString();
-      map[target.id] = {
-        paymentRef: input.paymentRef?.trim() || `BUYER-${Date.now().toString().slice(-6)}`,
-        payerName: input.payerName?.trim() || target.buyerName,
-        paidAmount:
-          input.paidAmount && input.paidAmount.trim()
-            ? Number(input.paidAmount).toFixed(2)
-            : target.totalAmount,
+      const payer = input.payerName?.trim() || target.buyerName;
+      const newInstallment = {
+        id: `pay-${Date.now()}`,
+        paymentRef: cleanRef,
+        payerName: payer,
+        paidAmount: installmentAmt.toFixed(2),
+        notes: input.notes?.trim() || null,
         confirmedAt: now,
+      };
+      const allInstallments = [...existingInstallments, newInstallment];
+      const newTotalPaid = existingPaid + installmentAmt;
+      const fullyPaid = newTotalPaid >= orderTotal - 0.005;
+      map[target.id] = {
+        paymentRef: cleanRef,
+        payerName: payer,
+        paidAmount: newTotalPaid.toFixed(2),
+        confirmedAt: now,
+        fullyPaid,
+        installments: allInstallments,
       };
       writeMockBuyerPayments(map);
       return apiClient.getBuyerOrderMilestone(target.id, opts);
