@@ -51,11 +51,16 @@ afterEach(() => {
 });
 
 describe("Announcements Route, Persistence & Top Pop-Up Banner", () => {
-  it("grants /announcements access and nav items for leader, member, and checker", () => {
+  it("grants /announcements access in More menu (not primary desktop nav) for leader, member, and checker", () => {
     for (const role of ["leader", "member", "checker", "quality_checker"] as const) {
       expect(canRoleAccessPath(role, "/announcements")).toBe(true);
       const nav = getRoleNavigation(role);
-      expect(nav.allNav.some((item) => item.href === "/announcements")).toBe(true);
+      expect(nav.primaryNav.some((item) => item.href === "/announcements")).toBe(
+        false
+      );
+      expect(nav.moreNav.some((item) => item.href === "/announcements")).toBe(
+        true
+      );
     }
     expect(getRolesForPath("/announcements")).toEqual([
       "leader",
@@ -183,6 +188,14 @@ describe("Announcements Route, Persistence & Top Pop-Up Banner", () => {
     expect(appShellSource).toContain('data-testid="announcement-popup-banner"');
     expect(appShellSource).toContain('data-testid="dismiss-announcement-banner-btn"');
     expect(appShellSource).toContain('href="/announcements"');
+    expect(appShellSource).toContain("lg:flex-nowrap");
     expect(appShellSource).toContain("!hideWorkspaceChrome && isSignedInSession && latestUnseenAnnouncement");
+
+    const announcementsPageSource = fs.readFileSync(
+      path.resolve(__dirname, "../../app/announcements/page.tsx"),
+      "utf-8"
+    );
+    expect(announcementsPageSource).not.toContain("mark-all-announcements-read-btn");
+    expect(announcementsPageSource).not.toContain("Mark All Read");
   });
 });

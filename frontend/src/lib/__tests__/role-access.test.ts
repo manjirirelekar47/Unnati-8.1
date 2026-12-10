@@ -52,9 +52,11 @@ describe("Role-Based Access & Navigation", () => {
       "/work-log",
       "/payouts",
       "/approvals",
-      "/announcements",
     ]);
-    expect(memberNav.moreNav.map((n) => n.href)).toEqual(["/agents"]);
+    expect(memberNav.moreNav.map((n) => n.href)).toEqual([
+      "/announcements",
+      "/agents",
+    ]);
 
     const checkerNav = getRoleNavigation("quality_checker");
     expect(checkerNav.postLoginHome).toBe("/");
@@ -64,9 +66,11 @@ describe("Role-Based Access & Navigation", () => {
       "/quality",
       "/orders",
       "/agents",
-      "/announcements",
     ]);
-    expect(checkerNav.moreNav.map((n) => n.href)).toEqual(["/evidence"]);
+    expect(checkerNav.moreNav.map((n) => n.href)).toEqual([
+      "/announcements",
+      "/evidence",
+    ]);
   });
 
   it("enforces route guards cleanly across roles and subpaths", () => {

@@ -4,7 +4,6 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   CalendarClock,
-  CheckCheck,
   CheckCircle2,
   Megaphone,
   PackagePlus,
@@ -38,7 +37,6 @@ import {
   ANNOUNCEMENTS_COPY,
   buildAnnouncementReadbackSentence,
   DISMISSED_ANNOUNCEMENTS_STORAGE_KEY,
-  dismissAnnouncementsForUser,
   getUnseenAnnouncements,
   readDismissedAnnouncementIds,
 } from "@/lib/announcements";
@@ -280,15 +278,6 @@ export default function AnnouncementsPage() {
     }
   };
 
-  const handleMarkAllRead = () => {
-    dismissAnnouncementsForUser(
-      announcements.map((a) => a.id),
-      role,
-      demoAccountName
-    );
-    setSyncNonce((n) => n + 1);
-  };
-
   const handleSpeakAnnouncement = (item: Announcement) => {
     setTtsNoticeId(null);
     if (speakingId === item.id) {
@@ -332,18 +321,6 @@ export default function AnnouncementsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {unseenIds.size > 0 && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleMarkAllRead}
-              data-testid="mark-all-announcements-read-btn"
-              className="h-11 rounded-full border-border-warm bg-canvas-peach/65 px-4 text-ink-plum hover:bg-canvas-peach"
-            >
-              <CheckCheck className="size-4 text-accent-terracotta" />
-              <span>{copy.markAllReadButton}</span>
-            </Button>
-          )}
           <Button
             type="button"
             variant="outline"

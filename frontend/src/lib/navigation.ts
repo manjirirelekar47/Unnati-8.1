@@ -85,7 +85,6 @@ export const NAV_ROUTES: NavRouteItem[] = [
     group: "core",
     owner: "Sharvari",
     icon: Megaphone,
-    primaryDesktop: true,
     summary: "Shared SHG announcements for new orders, payments, billing, and meetings",
   },
   {

@@ -290,7 +290,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             : "border-b border-border-warm bg-surface-ivory"
         )}
       >
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6 sm:py-3 lg:px-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6 sm:py-3 lg:flex-nowrap lg:px-8">
           {/* Left: Clean Brand Lockup */}
           <div className="flex items-center gap-3.5">
             <UnnatiLogo />
@@ -317,7 +317,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     key={item.href}
                     href={item.href}
                     className={cn(
-                      "relative inline-flex min-h-10 items-center rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
+                      "relative inline-flex min-h-10 items-center whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum xl:px-4",
                       isActive
                         ? "text-white"
                         : "text-ink-plum hover:bg-canvas-peach/70"
@@ -331,22 +331,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         aria-hidden="true"
                       />
                     )}
-                    <span className="relative z-10 flex items-center gap-1.5">
-                      <span>{t.nav[item.labelKey]}</span>
-                      {item.href === "/announcements" && unreadAnnouncementCount > 0 && (
-                        <span
-                          data-testid="nav-announcements-unread-badge"
-                          className={cn(
-                            "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold",
-                            isActive
-                              ? "bg-surface-ivory text-ink-plum"
-                              : "bg-accent-terracotta text-white"
-                          )}
-                        >
-                          {unreadAnnouncementCount}
-                        </span>
-                      )}
-                    </span>
+                    <span className="relative z-10">{t.nav[item.labelKey]}</span>
                   </Link>
                 );
               })}
@@ -358,7 +343,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   aria-haspopup="menu"
                   onClick={() => setMoreOpen((prev) => !prev)}
                   className={cn(
-                    "relative inline-flex min-h-10 items-center gap-1 rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
+                    "relative inline-flex min-h-10 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum xl:px-4",
                     isPartnerRouteActive
                       ? "text-white"
                       : "text-ink-plum hover:bg-canvas-peach/70"
@@ -372,13 +357,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       aria-hidden="true"
                     />
                   )}
-                  <span className="relative z-10 flex items-center gap-1.5">
+                  <span className="relative z-10 flex items-center gap-1">
                     <span>{t.moreLabel}</span>
                     {hasAnnouncementsInMore && unreadAnnouncementCount > 0 && (
                       <span
                         data-testid="more-announcements-unread-badge"
                         className={cn(
-                          "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold",
+                          "inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold",
                           isPartnerRouteActive
                             ? "bg-surface-ivory text-ink-plum"
                             : "bg-accent-terracotta text-white"
