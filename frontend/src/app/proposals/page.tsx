@@ -25,6 +25,8 @@ import { apiClient } from "@/lib/api";
 import { useTranslatedTextLookup } from "@/lib/dynamic-translate";
 import { formatInrAmount, formatShortDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { usePageReadAloud } from "@/lib/read-aloud-context";
+import { buildProposalsReadAloudSummary } from "@/lib/read-aloud-summaries";
 import { useRole } from "@/lib/role-context";
 import {
   extractCostBreakdownPills,
@@ -125,6 +127,19 @@ export default function ProposalsPage() {
     filter === "all"
       ? proposals
       : proposals.filter((p) => p.status === filter);
+
+  const proposalsReadAloudText = useMemo(() => {
+    const localized = proposals.map((p) => ({
+      ...p,
+      ...localizeProposalContent(p, locale),
+    }));
+    return buildProposalsReadAloudSummary({
+      locale,
+      proposals: localized,
+    });
+  }, [locale, proposals]);
+
+  usePageReadAloud(proposalsReadAloudText);
 
   return (
     <div className="space-y-8">

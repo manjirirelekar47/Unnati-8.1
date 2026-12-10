@@ -25,6 +25,7 @@ __pycache__/
 venv/
 env/
 .pytest_cache/
+.tts_cache/
 .mypy_cache/
 .ruff_cache/
 .coverage
@@ -44,3 +45,8 @@ desktop.ini
 *.swp
 *.swo
 *~
+
+.env
+.tts_cache/
+
+database/unnati.db

@@ -46,6 +46,8 @@ import {
   type SkillLevel,
 } from "@/lib/engines";
 import { useI18n } from "@/lib/i18n";
+import { usePageReadAloud } from "@/lib/read-aloud-context";
+import { buildCostingReadAloudSummary } from "@/lib/read-aloud-summaries";
 import { enqueueOfflineItem } from "@/lib/offline-queue";
 import { useRole } from "@/lib/role-context";
 import type { Order } from "@/types/api";
@@ -97,7 +99,7 @@ function findPreferredGoldenOrderId(orderList: Order[]): string {
 
 export default function CostingPage() {
   const { locale } = useI18n();
-  const { role } = useRole();
+  const { role, userProfile, groupName } = useRole();
   const copy = COSTING_ALLOCATION_COPY[locale].costing;
   const extra = COSTING_EXTRA_COPY[locale];
 
@@ -180,6 +182,20 @@ export default function CostingPage() {
 
   const result = useMemo(() => calculateCostEstimate(form), [form]);
 
+  const costingReadAloudText = useMemo(
+    () =>
+      buildCostingReadAloudSummary({
+        locale,
+        orderName: form.orderName,
+        quantity: form.orderQuantity,
+        result,
+        buyerOffer: form.buyerOffer,
+      }),
+    [form.buyerOffer, form.orderName, form.orderQuantity, locale, result]
+  );
+
+  usePageReadAloud(costingReadAloudText);
+
   const updateMaterial = (id: string, patch: Partial<MaterialItemInput>) => {
     setForm((prev) => ({
       ...prev,
@@ -255,6 +271,30 @@ export default function CostingPage() {
         },
         { role, locale }
       );
+      if (selectedOrderId) {
+        const effHours =
+          form.labourMode === "hourly"
+            ? Math.max(0.5, Number(form.labourHours) || 0)
+            : Math.max(0.25, Number(form.estimatedPersonDays) || 1) * 8;
+        const effHourlyRate =
+          form.labourMode === "hourly"
+            ? Math.max(0, Number(form.hourlyRate) || 0)
+            : Number((result.totalLabourCost / effHours).toFixed(2));
+        await apiClient.saveCosting(
+          {
+            order_id: selectedOrderId,
+            order_quantity: Math.max(1, Math.round(form.orderQuantity)),
+            material_cost: result.totalMaterialCost,
+            labour_hours: effHours,
+            hourly_rate: effHourlyRate,
+            overhead_cost: Number((result.otherOrderExpenses + result.wastageBufferCost).toFixed(2)),
+            markup_percent: result.recommendedMarkupPct,
+            buyer_offer: form.buyerOffer,
+            labour_total_override: result.totalLabourCost,
+          },
+          { role, locale }
+        );
+      }
       setSnapshots((prev) => [snapshot, ...prev]);
       setStatusMessage(extra.costingSavedMsg(nextVersion, formatInr(result.totalCost)));
     } catch (err) {
@@ -905,6 +945,18 @@ export default function CostingPage() {
                   <span className="text-muted-foreground">{extra.labourRow}</span>
                   <span className="font-mono font-medium">₹{formatInr(result.totalLabourCost)}</span>
                 </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-muted-foreground">{extra.pieceRateRow}</span>
+                  <span data-testid="derived-piece-rate-value" className="font-mono font-semibold text-primary">
+                    ₹{formatInr(result.pieceRate)} {extra.perUnitSuffix}
+                  </span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-muted-foreground">{extra.materialPerUnitRow}</span>
+                  <span data-testid="derived-material-per-unit-value" className="font-mono font-medium">
+                    ₹{formatInr(result.materialCostPerUnit)} {extra.perUnitSuffix}
+                  </span>
+                </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">{extra.expensesRow}</span>
                   <span className="font-mono font-medium">₹{formatInr(result.otherOrderExpenses)}</span>
@@ -1047,6 +1099,8 @@ export default function CostingPage() {
                   setActiveSlip({
                     kind: "quote",
                     title: form.orderName,
+                    shgName: userProfile?.shg_name || groupName || undefined,
+                    defaultUpiId: userProfile?.group_upi_id || undefined,
                     quantitySummary: `${form.orderQuantity} ${extra.slipUnitsSuffix}`,
                     totalAmountInr: `₹${formatInr(result.recommendedPrice)}`,
                     perUnitInr: `₹${formatInr(result.pricePerUnit)}`,

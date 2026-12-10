@@ -6,6 +6,8 @@ import {
   HelpCircle,
   Send,
   Sparkles,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,6 +21,10 @@ import {
 } from "@/components/ui/sheet";
 import { apiClient } from "@/lib/api";
 import { type Locale, useI18n } from "@/lib/i18n";
+import {
+  usePageReadAloud,
+  useReadAloud,
+} from "@/lib/read-aloud-context";
 import { useRole } from "@/lib/role-context";
 import type { RagCitation } from "@/types/api";
 
@@ -252,6 +258,13 @@ export function PolicyAssistantDrawer() {
   const activeSuggestions = CATEGORY_SUGGESTIONS[docType][locale];
   const activePlaceholder = CATEGORY_PLACEHOLDERS[docType][locale] || copy.placeholder;
 
+  const { speak, stop, isSpeaking, isLoading, activeId } = useReadAloud();
+  const latestAnswer = turns.length > 0 ? turns[turns.length - 1].answer : "";
+  usePageReadAloud(latestAnswer, {
+    enabled: open && Boolean(latestAnswer.trim()),
+    priority: 20,
+  });
+
   const submitQuestion = async (rawQuestion: string) => {
     const trimmed = rawQuestion.trim();
     if (!trimmed || loading) return;
@@ -317,7 +330,15 @@ export function PolicyAssistantDrawer() {
   };
 
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
+    <Sheet
+      open={open}
+      onOpenChange={(nextOpen) => {
+        setOpen(nextOpen);
+        if (!nextOpen && activeId?.startsWith("policy-")) {
+          stop();
+        }
+      }}
+    >
       <SheetTrigger
         render={
           <Button
@@ -429,9 +450,34 @@ export function PolicyAssistantDrawer() {
                 </div>
 
                 <div className="mr-4 space-y-3 rounded-2xl rounded-tl-sm border border-border-warm bg-canvas-peach/40 p-4">
-                  <p className="text-sm leading-relaxed text-ink-plum">
-                    {turn.answer}
-                  </p>
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-sm leading-relaxed text-ink-plum">
+                      {turn.answer}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const trackId = `policy-${turn.id}`;
+                        if ((isSpeaking || isLoading) && activeId === trackId) {
+                          stop();
+                          return;
+                        }
+                        void speak(turn.answer, trackId);
+                      }}
+                      aria-label={
+                        (isSpeaking || isLoading) && activeId === `policy-${turn.id}`
+                          ? "Stop reading answer"
+                          : "Read answer aloud"
+                      }
+                      className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full border border-border-warm bg-surface-ivory text-ink-plum transition-colors hover:bg-canvas-peach"
+                    >
+                      {(isSpeaking || isLoading) && activeId === `policy-${turn.id}` ? (
+                        <VolumeX className="size-3.5 text-[#C25233]" />
+                      ) : (
+                        <Volume2 className="size-3.5 text-[#C25233]" />
+                      )}
+                    </button>
+                  </div>
 
                   {turn.citations.length > 0 && (
                     <div className="space-y-2 border-t border-border-warm/70 pt-2.5">

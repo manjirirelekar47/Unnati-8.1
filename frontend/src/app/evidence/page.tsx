@@ -54,7 +54,10 @@ import { type Locale, useI18n } from "@/lib/i18n";
 import { MOCK_ORDERS, MOCK_READINESS } from "@/lib/mock-data";
 import { buildIdempotencyKey, enqueueOfflineItem } from "@/lib/offline-queue";
 import { useRole } from "@/lib/role-context";
-import { playTtsReadback, stopTtsPlayback } from "@/lib/tts";
+import {
+  usePageReadAloud,
+  useReadAloud,
+} from "@/lib/read-aloud-context";
 import type { Order, OrderReadiness } from "@/types/api";
 
 interface SavedEvidenceItem {
@@ -209,8 +212,17 @@ export default function EvidencePage() {
   const [loading, setLoading] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState<number>(0);
-  const [speaking, setSpeaking] = useState<boolean>(false);
-  const [ttsNotice, setTtsNotice] = useState<string | null>(null);
+  const {
+    speak,
+    stop,
+    isSpeaking: globalIsSpeaking,
+    isLoading: globalIsLoading,
+    activeId: globalActiveId,
+    error: readAloudError,
+  } = useReadAloud();
+  const speaking =
+    (globalIsSpeaking || globalIsLoading) && globalActiveId === "evidence-card";
+  const ttsNotice = readAloudError;
   const [feedback, setFeedback] = useState<{
     kind: "success" | "offline" | "error";
     text: string;
@@ -230,12 +242,6 @@ export default function EvidencePage() {
     return () => {
       window.removeEventListener("online", syncOnline);
       window.removeEventListener("offline", syncOnline);
-    };
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      stopTtsPlayback();
     };
   }, []);
 
@@ -459,6 +465,8 @@ export default function EvidencePage() {
     ]
   );
 
+  usePageReadAloud(readbackSentence);
+
   const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -604,24 +612,11 @@ export default function EvidencePage() {
   };
 
   const handleSpeakSummary = () => {
-    setTtsNotice(null);
     if (speaking) {
-      stopTtsPlayback();
-      setSpeaking(false);
+      stop();
       return;
     }
-
-    void playTtsReadback({
-      text: readbackSentence,
-      locale,
-      offline: effectiveOffline,
-      onStart: () => setSpeaking(true),
-      onEnd: () => setSpeaking(false),
-      onUnsupported: () => {
-        setSpeaking(false);
-        setTtsNotice(copy.ttsUnavailable);
-      },
-    });
+    void speak(readbackSentence, "evidence-card");
   };
 
   return (

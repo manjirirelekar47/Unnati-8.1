@@ -65,6 +65,9 @@ export interface CostCalculationOutput {
   wastageBufferCost: number;
   totalCost: number;
   costPerUnit: number;
+  pieceRate: number;
+  materialCostPerUnit: number;
+  markupAmount: number;
   minimumViablePrice: number;
   recommendedPrice: number;
   pricePerUnit: number;
@@ -75,6 +78,36 @@ export interface CostCalculationOutput {
   wageFloorCheck: WageFloorAssessment | null;
 }
 
+export interface MemberQualityPayoutInput {
+  assignedQty: number;
+  gradeAQty: number;
+  reworkQty: number;
+  rejectedQty: number;
+  pieceRate: number;
+  materialCostPerUnit: number;
+}
+
+export interface MemberQualityPayoutComputed {
+  assignedQty: number;
+  gradeAQty: number;
+  reworkQty: number;
+  rejectedQty: number;
+  uninspectedQty: number;
+  pieceRate: number;
+  materialCostPerUnit: number;
+  gradeAPay: number;
+  reworkPayableNow: number;
+  reworkHeldPotential: number;
+  rejectionAllowanceCap: number;
+  stipendEligibleRejected: number;
+  uncappedExcessRejected: number;
+  stipendRatePerUnit: number;
+  rejectedStipendPay: number;
+  totalPayableNow: number;
+  rejectedMaterialLoss: number;
+  totalRejectionImpact: number;
+}
+
 export const WAGE_FLOOR_SCHEDULE: Record<SkillLevel, number> = {
   unskilled: 420,
   semi_skilled: 480,
@@ -83,8 +116,76 @@ export const WAGE_FLOOR_SCHEDULE: Record<SkillLevel, number> = {
 
 export const WAGE_NOTIFICATION_ID = "MH-MWA-2026-GARMENT-Z2";
 
+export function toPaise(value: number | string): number {
+  const n = typeof value === "string" ? Number(value) : value;
+  if (!Number.isFinite(n)) return 0;
+  return n >= 0 ? Math.round(n * 100 + 1e-9) : -Math.round(-n * 100 + 1e-9);
+}
+
+export function fromPaise(paise: number): number {
+  return Math.round(paise) / 100;
+}
+
 function round2(n: number): number {
-  return Math.round((n + Number.EPSILON) * 100) / 100;
+  return fromPaise(toPaise(n));
+}
+
+export function computeRejectionAllowanceCap(assignedQty: number): number {
+  const qty = Math.max(0, Math.floor(Number(assignedQty) || 0));
+  if (qty <= 0) return 0;
+  if (qty <= 10) return 1;
+  return Math.min(qty, Math.max(2, Math.floor((qty * 5) / 100)));
+}
+
+export function calculateMemberQualityPayoutPaise(
+  input: MemberQualityPayoutInput
+): MemberQualityPayoutComputed {
+  const assignedQty = Math.max(0, Math.floor(Number(input.assignedQty) || 0));
+  const gradeAQty = Math.max(0, Math.floor(Number(input.gradeAQty) || 0));
+  const reworkQty = Math.max(0, Math.floor(Number(input.reworkQty) || 0));
+  const rejectedQty = Math.max(0, Math.floor(Number(input.rejectedQty) || 0));
+  if (gradeAQty + reworkQty + rejectedQty > assignedQty) {
+    throw new Error(
+      `Inspected units (${gradeAQty + reworkQty + rejectedQty}) cannot exceed assigned quantity (${assignedQty}).`
+    );
+  }
+  const pieceRatePaise = Math.max(0, toPaise(input.pieceRate));
+  const materialPerUnitPaise = Math.max(0, toPaise(input.materialCostPerUnit));
+
+  const gradeAPayPaise = gradeAQty * pieceRatePaise;
+  const reworkHeldPotentialPaise = reworkQty * pieceRatePaise;
+
+  const rejectionAllowanceCap = computeRejectionAllowanceCap(assignedQty);
+  const stipendEligibleRejected = Math.min(rejectedQty, rejectionAllowanceCap);
+  const uncappedExcessRejected = Math.max(0, rejectedQty - rejectionAllowanceCap);
+  const stipendRatePaise = Math.round((pieceRatePaise * 10) / 100 + 1e-9);
+  const rejectedStipendPayPaise = stipendEligibleRejected * stipendRatePaise;
+
+  const totalPayableNowPaise = gradeAPayPaise + rejectedStipendPayPaise;
+  const uninspectedQty = assignedQty - (gradeAQty + reworkQty + rejectedQty);
+  const rejectedMaterialLossPaise = rejectedQty * materialPerUnitPaise;
+  const totalRejectionImpactPaise = rejectedMaterialLossPaise + rejectedStipendPayPaise;
+
+  return {
+    assignedQty,
+    gradeAQty,
+    reworkQty,
+    rejectedQty,
+    uninspectedQty,
+    pieceRate: fromPaise(pieceRatePaise),
+    materialCostPerUnit: fromPaise(materialPerUnitPaise),
+    gradeAPay: fromPaise(gradeAPayPaise),
+    reworkPayableNow: 0,
+    reworkHeldPotential: fromPaise(reworkHeldPotentialPaise),
+    rejectionAllowanceCap,
+    stipendEligibleRejected,
+    uncappedExcessRejected,
+    stipendRatePerUnit: fromPaise(stipendRatePaise),
+    rejectedStipendPay: fromPaise(rejectedStipendPayPaise),
+    totalPayableNow: fromPaise(totalPayableNowPaise),
+    rejectedMaterialLoss: fromPaise(rejectedMaterialLossPaise),
+    totalRejectionImpact: fromPaise(totalRejectionImpactPaise),
+  };
 }
 
 export function formatInr(amount: number): string {
@@ -98,53 +199,61 @@ export function formatInr(amount: number): string {
 export function calculateCostEstimate(input: CostCalculatorInput): CostCalculationOutput {
   const qty = Math.max(1, Math.floor(input.orderQuantity || 1));
 
-  const totalMaterialCost = round2(
-    input.materials.reduce((sum, item) => {
-      const q = Math.max(0, Number(item.quantity) || 0);
-      const r = Math.max(0, Number(item.rate) || 0);
-      return sum + round2(q * r);
-    }, 0)
-  );
+  const totalMaterialPaise = input.materials.reduce((sum, item) => {
+    const q = Math.max(0, Number(item.quantity) || 0);
+    const r = Math.max(0, Number(item.rate) || 0);
+    return sum + toPaise(q * r);
+  }, 0);
+  const totalMaterialCost = fromPaise(totalMaterialPaise);
 
-  let totalLabourCost = 0;
+  let totalLabourPaise = 0;
   if (input.labourMode === "fixed") {
-    totalLabourCost = round2(Math.max(0, Number(input.labourTotal) || 0));
+    totalLabourPaise = toPaise(Math.max(0, Number(input.labourTotal) || 0));
   } else if (input.labourMode === "piece") {
-    totalLabourCost = round2(qty * Math.max(0, Number(input.pieceRate) || 0));
+    totalLabourPaise = qty * toPaise(Math.max(0, Number(input.pieceRate) || 0));
   } else {
-    totalLabourCost = round2(
+    totalLabourPaise = toPaise(
       Math.max(0, Number(input.labourHours) || 0) * Math.max(0, Number(input.hourlyRate) || 0)
     );
   }
+  const totalLabourCost = fromPaise(totalLabourPaise);
 
-  const packaging = round2(Math.max(0, Number(input.packagingCost) || 0));
-  const transport = round2(Math.max(0, Number(input.transportCost) || 0));
-  const utilities = round2(Math.max(0, Number(input.utilitiesCost) || 0));
-  const overhead = round2(Math.max(0, Number(input.sharedOverheadCost) || 0));
-  const otherOrderExpenses = round2(packaging + transport + utilities + overhead);
+  const packagingPaise = toPaise(Math.max(0, Number(input.packagingCost) || 0));
+  const transportPaise = toPaise(Math.max(0, Number(input.transportCost) || 0));
+  const utilitiesPaise = toPaise(Math.max(0, Number(input.utilitiesCost) || 0));
+  const overheadPaise = toPaise(Math.max(0, Number(input.sharedOverheadCost) || 0));
+  const otherExpensesPaise = packagingPaise + transportPaise + utilitiesPaise + overheadPaise;
+  const otherOrderExpenses = fromPaise(otherExpensesPaise);
 
   const wastagePct = Math.min(99, Math.max(0, Number(input.expectedWastagePct) || 0));
-  const wastageBufferCost = round2((totalMaterialCost + totalLabourCost) * (wastagePct / 100));
+  const wastageBufferPaise = Math.round(((totalMaterialPaise + totalLabourPaise) * wastagePct) / 100 + 1e-9);
+  const wastageBufferCost = fromPaise(wastageBufferPaise);
 
-  const totalCost = round2(totalMaterialCost + totalLabourCost + otherOrderExpenses + wastageBufferCost);
-  const costPerUnit = round2(totalCost / qty);
+  const totalCostPaise = totalMaterialPaise + totalLabourPaise + otherExpensesPaise + wastageBufferPaise;
+  const totalCost = fromPaise(totalCostPaise);
+  const costPerUnit = fromPaise(Math.round(totalCostPaise / qty + 1e-9));
+  const pieceRate = fromPaise(Math.round(totalLabourPaise / qty + 1e-9));
+  const materialCostPerUnit = fromPaise(Math.round(totalMaterialPaise / qty + 1e-9));
   const minimumViablePrice = totalCost;
 
   const targetPct = Math.max(0, Number(input.targetPct) || 0);
-  let recommendedPrice = totalCost;
+  let recommendedPricePaise = totalCostPaise;
   if (input.pricingMode === "markup") {
-    recommendedPrice = round2(totalCost * (1 + targetPct / 100));
+    recommendedPricePaise = Math.round((totalCostPaise * (100 + targetPct)) / 100 + 1e-9);
   } else {
     const safeMargin = Math.min(99, targetPct);
-    recommendedPrice = round2(totalCost / (1 - safeMargin / 100));
+    recommendedPricePaise = Math.round(totalCostPaise / (1 - safeMargin / 100) + 1e-9);
   }
+  const recommendedPrice = fromPaise(recommendedPricePaise);
+  const markupAmountPaise = recommendedPricePaise - totalCostPaise;
+  const markupAmount = fromPaise(markupAmountPaise);
 
-  const pricePerUnit = round2(recommendedPrice / qty);
-  const expectedProfit = round2(recommendedPrice - totalCost);
+  const pricePerUnit = fromPaise(Math.round(recommendedPricePaise / qty + 1e-9));
+  const expectedProfit = fromPaise(markupAmountPaise);
   const recommendedMarkupPct =
-    totalCost > 0 ? round2(((recommendedPrice - totalCost) / totalCost) * 100) : 0;
+    totalCostPaise > 0 ? round2((markupAmountPaise / totalCostPaise) * 100) : 0;
   const recommendedMarginPct =
-    recommendedPrice > 0 ? round2(((recommendedPrice - totalCost) / recommendedPrice) * 100) : 0;
+    recommendedPricePaise > 0 ? round2((markupAmountPaise / recommendedPricePaise) * 100) : 0;
 
   let buyerOfferAnalysis: BuyerOfferAssessment | null = null;
   if (input.buyerOffer !== null && Number.isFinite(input.buyerOffer) && input.buyerOffer >= 0) {
@@ -203,6 +312,9 @@ export function calculateCostEstimate(input: CostCalculatorInput): CostCalculati
     wastageBufferCost,
     totalCost,
     costPerUnit,
+    pieceRate,
+    materialCostPerUnit,
+    markupAmount,
     minimumViablePrice,
     recommendedPrice,
     pricePerUnit,
@@ -248,9 +360,13 @@ export const GOLDEN_COST_PRESET: CostCalculatorInput = {
 export interface ShgMemberProfile {
   memberId: string;
   name: string;
+  role?: "leader" | "member" | "checker";
+  doesProduction?: boolean;
   skills: string[];
+  skillProficiency?: Record<string, number>;
   availableCapacity: number;
   currentAssignedLoad: number;
+  dailyHours?: number;
   isAvailable: boolean;
   language: "mr" | "hi" | "en";
 }
@@ -278,7 +394,7 @@ export interface RecommendedAssignment {
 export interface ExcludedMemberInfo {
   memberId: string;
   memberName: string;
-  reasonCode: "wrong_skill" | "unavailable" | "at_capacity";
+  reasonCode: "wrong_skill" | "unavailable" | "at_capacity" | "coordinator_only";
   reason: string;
 }
 
@@ -323,6 +439,15 @@ export function computeAllocationRecommendation(
   const excludedMembers: ExcludedMemberInfo[] = [];
 
   for (const m of members) {
+    if (m.role === "leader" && m.doesProduction === false) {
+      excludedMembers.push({
+        memberId: m.memberId,
+        memberName: m.name,
+        reasonCode: "coordinator_only",
+        reason: "Coordinator only",
+      });
+      continue;
+    }
     const remCap = m.isAvailable ? Math.max(0, m.availableCapacity - m.currentAssignedLoad) : 0;
     const hasSkill = m.skills.some((s) => s.trim().toLowerCase() === normSkill);
     if (!hasSkill) {
@@ -339,7 +464,7 @@ export function computeAllocationRecommendation(
         memberId: m.memberId,
         memberName: m.name,
         reasonCode: "unavailable",
-        reason: "Marked unavailable for this order window.",
+        reason: "Marked Busy this week",
       });
       continue;
     }
@@ -375,7 +500,11 @@ export function computeAllocationRecommendation(
 
   const scored = eligible
     .map(({ member, remCap }) => {
-      const skillScore = 1.0;
+      const rawProf = member.skillProficiency?.[normSkill];
+      const skillScore =
+        rawProf !== undefined
+          ? Number(Math.max(0, Math.min(1, rawProf > 1 ? rawProf / 100 : rawProf)).toFixed(4))
+          : 1.0;
       const capacityScore = maxRemCap > 0 ? Number((remCap / maxRemCap).toFixed(4)) : 0;
       const balanceScore =
         maxLoad > 0 ? Number((1 - member.currentAssignedLoad / maxLoad).toFixed(4)) : 1.0;
@@ -442,7 +571,7 @@ export function computeAllocationRecommendation(
         balanceScore: row.balanceScore,
         compositeScore: row.compositeScore,
         language: row.member.language,
-        reason: `Skill match 100%, remaining capacity ${row.remCap} units, prior load ${row.member.currentAssignedLoad} units.`,
+        reason: `Skill match ${Math.round(row.skillScore * 100)}%, remaining capacity ${row.remCap} units, prior load ${row.member.currentAssignedLoad} units.`,
       };
     });
 

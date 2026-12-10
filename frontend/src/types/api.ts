@@ -44,6 +44,11 @@ export type Order = {
   status: OrderStatus;
   dueDate: ISODateTimeString;
   totalAmount: MoneyString;
+  pieceRate?: MoneyString;
+  materialCostPerUnit?: MoneyString;
+  totalCost?: MoneyString;
+  fairQuote?: MoneyString;
+  projectedGroupProfit?: MoneyString;
   buyerPaid: boolean;
   qualityPassed: boolean;
   quorumApproved: boolean;
@@ -127,12 +132,25 @@ export type MemberPayoutItem = {
   member_id: UUID;
   member_name: string;
   task_name: string;
+  assigned_quantity?: number;
   logged_quantity: number;
   accepted_quantity: number;
   rework_quantity: number;
   rejected_quantity: number;
+  uninspected_quantity?: number;
   unit_label?: string;
   piece_rate: MoneyString;
+  material_cost_per_unit?: MoneyString;
+  grade_a_pay?: MoneyString;
+  rework_payable_now?: MoneyString;
+  rework_held_potential?: MoneyString;
+  rejection_allowance_cap?: number;
+  stipend_eligible_rejected?: number;
+  uncapped_excess_rejected?: number;
+  stipend_rate_per_unit?: MoneyString;
+  rejected_stipend_pay?: MoneyString;
+  total_payable_now?: MoneyString;
+  rejected_material_loss?: MoneyString;
   gross_piece_earnings: MoneyString;
   bonus: MoneyString;
   deductions: MoneyString;
@@ -160,6 +178,7 @@ export type OrderPayoutSummary = {
   total_deductions: MoneyString;
   total_net_payout: MoneyString;
   items: MemberPayoutItem[];
+  profit_protection?: OverallQualitySummary | null;
 };
 
 export type AgentEventStatus =
@@ -234,6 +253,7 @@ export type AuthSessionResponse = {
   groupId: string;
   role: "leader" | "member" | "checker";
   displayName: string;
+  profileCompleted?: boolean;
 };
 
 export type OtpSendResponse = {
@@ -385,6 +405,7 @@ export type JoinInviteResponse = {
   canonical_role: "checker" | "member";
   preferred_language: "en" | "mr" | "hi";
   phone: string;
+  profile_completed?: boolean;
   accessToken: string;
   tokenType: string;
   expiresIn: number;
@@ -411,6 +432,7 @@ export type CreateShgGroupResponse = {
   role: "leader";
   preferred_language: "en" | "mr" | "hi";
   phone: string;
+  profile_completed?: boolean;
   invites: Record<string, string>;
   inviteCodes: Record<string, string>;
   codes: InviteCodeItem[];
@@ -418,6 +440,199 @@ export type CreateShgGroupResponse = {
   tokenType: string;
   expiresIn: number;
   createdAt: ISODateTimeString;
+};
+
+export type SkillLevelKey = "beginner" | "experienced" | "expert";
+
+export type SkillProficiencyItem = {
+  name: string;
+  level: SkillLevelKey;
+  score: 60 | 85 | 100;
+};
+
+export type ProfileMeResponse = {
+  user_id: string;
+  group_id: string;
+  role: "leader" | "member" | "quality_checker";
+  canonical_role: "leader" | "member" | "checker";
+  display_name: string;
+  phone?: string | null;
+  profile_completed: boolean;
+  skills: SkillProficiencyItem[];
+  daily_hours: number;
+  available_for_orders: boolean;
+  upi_id?: string | null;
+  shg_name: string;
+  village_area: string;
+  group_upi_id?: string | null;
+  does_production: boolean;
+  inspection_specialties: string[];
+  invite_codes: Record<string, string>;
+  updated_at: string;
+};
+
+export type ProfileMeUpdateInput = {
+  skills?: SkillProficiencyItem[];
+  daily_hours?: number;
+  available_for_orders?: boolean;
+  upi_id?: string | null;
+  shg_name?: string;
+  village_area?: string;
+  group_upi_id?: string | null;
+  does_production?: boolean;
+  inspection_specialties?: string[];
+  display_name?: string;
+};
+
+export type MemberItem = GroupMemberSummary & {
+  skillProfiles?: SkillProficiencyItem[];
+  dailyHours?: number;
+  availableForOrders?: boolean;
+  doesProduction?: boolean;
+  profileCompleted?: boolean;
+  upiId?: string | null;
+  inspectionSpecialties?: string[];
+};
+
+export type SimpleCostingPayload = {
+  order_id?: UUID | null;
+  order_quantity: number;
+  material_cost: number;
+  labour_hours: number;
+  hourly_rate: number;
+  overhead_cost: number;
+  markup_percent: number;
+  buyer_offer?: number | null;
+  labour_total_override?: number | null;
+};
+
+export type SimpleCostingResult = {
+  order_id?: UUID | null;
+  order_quantity: number;
+  material_cost: MoneyString;
+  labour_hours: string;
+  hourly_rate: MoneyString;
+  total_labour_cost: MoneyString;
+  overhead_cost: MoneyString;
+  total_cost: MoneyString;
+  markup_percent: string;
+  markup_amount: MoneyString;
+  fair_quote: MoneyString;
+  projected_group_profit: MoneyString;
+  profit_margin_percent: string;
+  piece_rate: MoneyString;
+  material_cost_per_unit: MoneyString;
+  daily_wage_equivalent: MoneyString;
+  min_wage_compliant: boolean;
+  buyer_offer?: MoneyString | null;
+  buyer_offer_profit?: MoneyString | null;
+  buyer_offer_shortfall?: MoneyString | null;
+  buyer_offer_warning?: boolean;
+};
+
+export type MemberQualityPayoutBreakdown = {
+  assigned_qty: number;
+  grade_a_qty: number;
+  rework_qty: number;
+  rejected_qty: number;
+  uninspected_qty: number;
+  piece_rate?: MoneyString | null;
+  material_cost_per_unit?: MoneyString | null;
+  grade_a_pay?: MoneyString | null;
+  rework_payable_now?: MoneyString | null;
+  rework_held_potential?: MoneyString | null;
+  rejection_allowance_cap: number;
+  stipend_eligible_rejected: number;
+  uncapped_excess_rejected: number;
+  stipend_rate_per_unit?: MoneyString | null;
+  rejected_stipend_pay?: MoneyString | null;
+  total_payable_now?: MoneyString | null;
+  rejected_material_loss?: MoneyString | null;
+  total_rejection_impact?: MoneyString | null;
+};
+
+export type MemberQualitySummaryRow = {
+  member_id: UUID;
+  member_name: string;
+  phone?: string | null;
+  task_name: string;
+  status?: "passed" | "needs_rework" | "pending";
+  assigned_qty: number;
+  grade_a_qty: number;
+  rework_qty: number;
+  rejected_qty: number;
+  uninspected_qty: number;
+  grade_a_pay?: MoneyString | null;
+  rework_held_potential?: MoneyString | null;
+  rejected_stipend_pay?: MoneyString | null;
+  total_payable_now?: MoneyString | null;
+  rejected_material_loss?: MoneyString | null;
+};
+
+export type OverallQualitySummary = {
+  total_assigned: number;
+  total_inspected: number;
+  total_grade_a: number;
+  total_rework: number;
+  total_rejected: number;
+  total_uninspected: number;
+  batch_quality_pass_pct?: string;
+  rejection_rate_pct?: string;
+  rejection_rate_percent?: string;
+  total_grade_a_pay?: MoneyString | null;
+  total_rework_held?: MoneyString | null;
+  total_rejected_stipend?: MoneyString | null;
+  total_member_payout_now?: MoneyString | null;
+  total_rejected_material_loss?: MoneyString | null;
+  total_rejection_impact?: MoneyString | null;
+  projected_group_profit?: MoneyString | null;
+  adjusted_group_profit?: MoneyString | null;
+  revised_group_profit?: MoneyString | null;
+  member_rows: MemberQualitySummaryRow[];
+};
+
+export type MemberQualityInspectionItem = {
+  member_id: UUID;
+  member_name: string;
+  phone?: string | null;
+  task_name: string;
+  stage: string;
+  assigned_qty: number;
+  grade_a_qty: number;
+  rework_qty: number;
+  rejected_qty: number;
+  checklist_results: QualityCheck[];
+  defect_tags: string[];
+  severity: "minor" | "major" | "critical";
+  notes: string;
+  inspector_name: string;
+  updated_at?: string | null;
+  payout: MemberQualityPayoutBreakdown;
+};
+
+export type OrderMemberQualityResponse = {
+  order_id: UUID;
+  order_title: string;
+  unit: string;
+  stage: string;
+  piece_rate?: MoneyString | null;
+  material_cost_per_unit?: MoneyString | null;
+  projected_group_profit?: MoneyString | null;
+  quality_passed: boolean;
+  overall_summary: OverallQualitySummary;
+  member_inspections: MemberQualityInspectionItem[];
+};
+
+export type MemberQualityUpdateInput = {
+  stage: string;
+  grade_a_qty: number;
+  rework_qty: number;
+  rejected_qty: number;
+  checklist_results: QualityCheck[];
+  defect_tags: string[];
+  severity: "minor" | "major" | "critical";
+  notes: string;
+  inspector_name?: string;
 };
 
 export type AnnouncementCategory =

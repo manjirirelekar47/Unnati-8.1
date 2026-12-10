@@ -25,7 +25,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { apiClient, apiRequest, isMockModeEnabled } from "@/lib/api";
+import { apiClient } from "@/lib/api";
 import {
   COSTING_ALLOCATION_COPY,
   COSTING_EXTRA_COPY,
@@ -36,6 +36,8 @@ import {
   type ShgMemberProfile,
 } from "@/lib/engines";
 import { useI18n } from "@/lib/i18n";
+import { usePageReadAloud } from "@/lib/read-aloud-context";
+import { buildAllocationReadAloudSummary } from "@/lib/read-aloud-summaries";
 import { enqueueOfflineItem } from "@/lib/offline-queue";
 import { useRole } from "@/lib/role-context";
 import {
@@ -52,6 +54,13 @@ import {
   localizeUnitLabel,
   SMS_SHARE_COPY,
 } from "@/lib/workspace-pages-i18n";
+import {
+  expandSkillAliases,
+  formatSkillOrSpecialtyDisplay,
+  getProfilePageCopy,
+  PROFILE_SKILL_IDS,
+  type ProfileSkillId,
+} from "@/lib/profile-i18n";
 import type { Order } from "@/types/api";
 
 interface AuditEditEntry {
@@ -63,18 +72,17 @@ interface AuditEditEntry {
   reason: string;
 }
 
-interface BackendMemberItem {
-  id: string;
-  name: string;
-  role: string;
-  skills: string[];
-  availableCapacity: number;
-  currentAssignedLoad: number;
-  isAvailable: boolean;
-  language: string;
-}
-
-const AVAILABLE_SKILLS = ["stitching", "cutting", "overlock", "finishing", "packaging", "embroidery"];
+const AVAILABLE_SKILLS = [
+  "stitching",
+  "cutting",
+  "overlock",
+  "finishing",
+  "ironing",
+  "packaging",
+  "craft",
+  "food_prep",
+  ...PROFILE_SKILL_IDS,
+];
 
 function findPreferredAllocationOrder(orderList: Order[]): Order | undefined {
   return (
@@ -92,6 +100,7 @@ export default function AllocationPage() {
   const { role } = useRole();
   const copy = COSTING_ALLOCATION_COPY[locale].allocation;
   const extra = COSTING_EXTRA_COPY[locale];
+  const profileCopy = useMemo(() => getProfilePageCopy(locale), [locale]);
 
   const [members, setMembers] = useState<ShgMemberProfile[]>(SEEDED_SHG_MEMBERS);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -137,27 +146,50 @@ export default function AllocationPage() {
         );
       });
 
-    if (isMockModeEnabled()) {
-      return () => {
-        active = false;
-      };
-    }
-    apiRequest<BackendMemberItem[]>("/api/members", {
-      method: "GET",
-      role,
-      locale,
-    })
+    apiClient
+      .listMembers({ role, locale })
       .then((fetched) => {
         if (!active || !Array.isArray(fetched) || fetched.length === 0) return;
-        const mapped: ShgMemberProfile[] = fetched.map((m) => ({
-          memberId: m.id,
-          name: m.name,
-          skills: Array.isArray(m.skills) ? m.skills : [],
-          availableCapacity: Number(m.availableCapacity) || 0,
-          currentAssignedLoad: Number(m.currentAssignedLoad) || 0,
-          isAvailable: Boolean(m.isAvailable),
-          language: m.language === "hi" || m.language === "en" ? m.language : "mr",
-        }));
+        const mapped: ShgMemberProfile[] = fetched.map((m) => {
+          const baseSkills = Array.isArray(m.skills) ? m.skills : [];
+          const expandedSkills = expandSkillAliases(baseSkills);
+          const proficiencyMap: Record<string, number> = {};
+          if (Array.isArray(m.skillProfiles) && m.skillProfiles.length > 0) {
+            for (const sp of m.skillProfiles) {
+              const key = sp.name.trim().toLowerCase();
+              const score = Number(sp.score) || 85;
+              proficiencyMap[key] = score;
+              for (const alias of expandSkillAliases([key])) {
+                proficiencyMap[alias] = Math.max(proficiencyMap[alias] ?? 0, score);
+              }
+            }
+          }
+          const canonicalRole =
+            m.role === "leader" || m.role === "checker" || m.role === "member"
+              ? m.role
+              : "member";
+          const cap =
+            typeof m.dailyHours === "number" && m.dailyHours > 0
+              ? Math.max(10, Math.round(m.dailyHours * 10))
+              : Number(m.availableCapacity) || 0;
+          return {
+            memberId: m.id,
+            name: m.name,
+            role: canonicalRole,
+            doesProduction: m.doesProduction !== false,
+            skills: expandedSkills.length > 0 ? expandedSkills : baseSkills,
+            skillProficiency:
+              Object.keys(proficiencyMap).length > 0 ? proficiencyMap : undefined,
+            availableCapacity: cap,
+            currentAssignedLoad: Number(m.currentAssignedLoad) || 0,
+            dailyHours: typeof m.dailyHours === "number" ? m.dailyHours : undefined,
+            isAvailable:
+              typeof m.availableForOrders === "boolean"
+                ? m.availableForOrders
+                : Boolean(m.isAvailable),
+            language: m.language === "hi" || m.language === "en" ? m.language : "mr",
+          };
+        });
         setMembers(mapped);
         setManualOverrides({});
       })
@@ -174,13 +206,14 @@ export default function AllocationPage() {
   }, [extra.allocationLoadError, locale, reloadNonce, role]);
 
   const skillOptions = useMemo(() => {
-    const set = new Set<string>(AVAILABLE_SKILLS);
+    const merged = new Set<string>(AVAILABLE_SKILLS);
     for (const m of members) {
-      for (const sk of m.skills) {
-        if (sk && sk.trim()) set.add(sk.trim().toLowerCase());
+      for (const s of m.skills) {
+        const clean = s.trim().toLowerCase();
+        if (clean) merged.add(clean);
       }
     }
-    return Array.from(set);
+    return Array.from(merged);
   }, [members]);
 
   const syncedMembers = useMemo(() => {
@@ -319,6 +352,35 @@ export default function AllocationPage() {
   const activeAllocationOrder =
     orders.find((o) => o.id === selectedOrderId) ?? orders[0];
 
+  const allocationReadAloudText = useMemo(
+    () =>
+      buildAllocationReadAloudSummary({
+        locale,
+        orderTitle: activeAllocationOrder
+          ? localizeOrderTitle(activeAllocationOrder.title, locale)
+          : "",
+        requiredSkill,
+        quantityRequired,
+        totalAllocated: totalEffectiveAllocated,
+        assignments: effectiveCards.map((c) => ({
+          memberName: c.memberName,
+          finalQty: c.finalQty,
+        })),
+        excludedCount: recommendation.excludedMembers.length,
+      }),
+    [
+      activeAllocationOrder,
+      effectiveCards,
+      locale,
+      quantityRequired,
+      recommendation.excludedMembers.length,
+      requiredSkill,
+      totalEffectiveAllocated,
+    ]
+  );
+
+  usePageReadAloud(allocationReadAloudText);
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -444,7 +506,8 @@ export default function AllocationPage() {
               >
                 {skillOptions.map((sk) => (
                   <option key={sk} value={sk}>
-                    {sk}
+                    {profileCopy.skillLabels[sk as ProfileSkillId] ??
+                      formatSkillOrSpecialtyDisplay(sk)}
                   </option>
                 ))}
               </select>

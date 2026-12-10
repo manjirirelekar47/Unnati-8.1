@@ -235,40 +235,74 @@ export function localizePayoutExplanation(
   const hasDeductions = Number.isFinite(deductionsNum) && deductionsNum > 0;
 
   if (locale === "mr") {
-    const base = `तुम्ही तपासणीत मंजूर झालेले ${item.accepted_quantity} ${unitLabel} प्रत्येकी ${formatInrAmount(
-      item.piece_rate
-    )} दराने पूर्ण केले (${formatInrAmount(item.gross_piece_earnings)}).`;
-    const bonusPart = hasBonus
-      ? ` यामध्ये वेळेवर काम पूर्ण केल्याबद्दल ${formatInrAmount(item.bonus)} बोनस समाविष्ट आहे.`
-      : "";
-    const deductionPart = hasDeductions
-      ? ` कपात: ${formatInrAmount(item.deductions)}.`
-      : " शून्य कपात.";
-    const reworkPart =
-      item.rework_quantity > 0
-        ? ` ${item.rework_quantity} ${unitLabel} दुरुस्तीसाठी बाकी आहेत.`
+    const parts: string[] = [
+      `तुम्ही तपासणीत मंजूर झालेले ${item.accepted_quantity} ${unitLabel} प्रत्येकी ${formatInrAmount(
+        item.piece_rate
+      )} दराने पूर्ण केले (${formatInrAmount(
+        item.grade_a_pay ?? item.gross_piece_earnings
+      )}).`,
+    ];
+    if (item.rework_quantity > 0) {
+      const heldPart = item.rework_held_potential
+        ? ` (सध्या ₹०.०० रोखलेले; दुरुस्तीनंतर ${formatInrAmount(item.rework_held_potential)} मिळतील)`
         : "";
-    return `${base}${bonusPart}${deductionPart}${reworkPart} एकूण निव्वळ मोबदला: ${formatInrAmount(
-      item.net_payout
-    )}.`;
+      parts.push(`${item.rework_quantity} ${unitLabel} दुरुस्तीसाठी बाकी आहेत${heldPart}.`);
+    }
+    if (item.rejected_quantity > 0) {
+      const eligible = item.stipend_eligible_rejected ?? item.rejected_quantity;
+      const stipendAmt = item.rejected_stipend_pay ?? "0.00";
+      parts.push(
+        `${eligible}/${item.rejected_quantity} नाकारलेल्या नगांवर १०% कष्ट मानधन = ${formatInrAmount(
+          stipendAmt
+        )}.`
+      );
+      if ((item.uncapped_excess_rejected ?? 0) > 0) {
+        parts.push(`मर्यादेबाहेरील ${item.uncapped_excess_rejected} नग = ₹०.००.`);
+      }
+    }
+    if (hasBonus) {
+      parts.push(`बोनस: ${formatInrAmount(item.bonus)}.`);
+    }
+    parts.push(
+      hasDeductions ? `कपात: ${formatInrAmount(item.deductions)}.` : "शून्य कपात."
+    );
+    parts.push(`आता एकूण देय मोबदला: ${formatInrAmount(item.net_payout)}.`);
+    return parts.join(" ");
   }
 
-  const base = `आपने जांच में स्वीकृत ${item.accepted_quantity} ${unitLabel} प्रति इकाई ${formatInrAmount(
-    item.piece_rate
-  )} की दर से पूरे किए (${formatInrAmount(item.gross_piece_earnings)})।`;
-  const bonusPart = hasBonus
-    ? ` इसमें समय पर काम पूरा करने का ${formatInrAmount(item.bonus)} बोनस शामिल है।`
-    : "";
-  const deductionPart = hasDeductions
-    ? ` कटौती: ${formatInrAmount(item.deductions)}।`
-    : " कोई कटौती नहीं।";
-  const reworkPart =
-    item.rework_quantity > 0
-      ? ` ${item.rework_quantity} ${unitLabel} सुधार के लिए बाकी हैं।`
+  const parts: string[] = [
+    `आपने जांच में स्वीकृत ${item.accepted_quantity} ${unitLabel} प्रति इकाई ${formatInrAmount(
+      item.piece_rate
+    )} की दर से पूरे किए (${formatInrAmount(
+      item.grade_a_pay ?? item.gross_piece_earnings
+    )})।`,
+  ];
+  if (item.rework_quantity > 0) {
+    const heldPart = item.rework_held_potential
+      ? ` (अभी ₹0.00 रोके गए; ठीक होने पर ${formatInrAmount(item.rework_held_potential)} मिलेंगे)`
       : "";
-  return `${base}${bonusPart}${deductionPart}${reworkPart} कुल शुद्ध भुगतान: ${formatInrAmount(
-    item.net_payout
-  )}।`;
+    parts.push(`${item.rework_quantity} ${unitLabel} सुधार के लिए बाकी हैं${heldPart}।`);
+  }
+  if (item.rejected_quantity > 0) {
+    const eligible = item.stipend_eligible_rejected ?? item.rejected_quantity;
+    const stipendAmt = item.rejected_stipend_pay ?? "0.00";
+    parts.push(
+      `${eligible}/${item.rejected_quantity} अस्वीकृत इकाइयों पर 10% श्रम भत्ता = ${formatInrAmount(
+        stipendAmt
+      )}।`
+    );
+    if ((item.uncapped_excess_rejected ?? 0) > 0) {
+      parts.push(`सीमा से अधिक ${item.uncapped_excess_rejected} इकाइयां = ₹0.00।`);
+    }
+  }
+  if (hasBonus) {
+    parts.push(`बोनस: ${formatInrAmount(item.bonus)}।`);
+  }
+  parts.push(
+    hasDeductions ? `कटौती: ${formatInrAmount(item.deductions)}।` : "कोई कटौती नहीं।"
+  );
+  parts.push(`अभी कुल शुद्ध भुगतान: ${formatInrAmount(item.net_payout)}।`);
+  return parts.join(" ");
 }
 
 const MOCK_PROPOSAL_TRANSLATIONS: Record<
@@ -1061,6 +1095,38 @@ export interface PayoutsPageCopy {
   shareSlipBtn: string;
   stopSpeechBtn: string;
   readAloudBtn: string;
+  tierBreakdown: {
+    gradeALabel: string;
+    reworkHeldLabel: string;
+    reworkHeldSuffix: (heldAmt: string) => string;
+    rejectedStipendLabel: string;
+    excessRejectedNote: (excess: number) => string;
+    totalPayableNowLabel: string;
+  };
+  profitProtection: {
+    title: string;
+    healthyNote: string;
+    alertNote: string;
+    projectedProfit: string;
+    materialLoss: string;
+    effortStipend: string;
+    revisedProfit: string;
+    rejectionRateLabel: string;
+  };
+  payoutRollup: {
+    title: string;
+    memberCol: string;
+    taskCol: string;
+    gradeACol: string;
+    reworkHeldCol: string;
+    rejectedCapCol: string;
+    payableNowCol: string;
+    totalRow: string;
+    qcRestrictedTitle: string;
+    qcRestrictedDesc: string;
+    openQualityLink: string;
+    memberSelfSubtitle: string;
+  };
   disputes: {
     title: string;
     subtitle: string;
@@ -1144,6 +1210,39 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
     shareSlipBtn: "Share Slip",
     stopSpeechBtn: "Stop",
     readAloudBtn: "Read Aloud",
+    tierBreakdown: {
+      gradeALabel: "Accepted Grade A (100%)",
+      reworkHeldLabel: "Rework held (0% now)",
+      reworkHeldSuffix: (heldAmt) => `${heldAmt} once fixed`,
+      rejectedStipendLabel: "Rejected 10% effort stipend",
+      excessRejectedNote: (excess) => `Excess ${excess} over 5% cap = ₹0.00`,
+      totalPayableNowLabel: "Total Payable Now",
+    },
+    profitProtection: {
+      title: "Group Profit Protection Strip",
+      healthyNote: "Material wastage is within safe limits.",
+      alertNote: "Material & stipend deductions active on rejected units.",
+      projectedProfit: "Projected Order Profit",
+      materialLoss: "Rejected Material Loss",
+      effortStipend: "Rejected Effort Stipend",
+      revisedProfit: "Revised Group Profit",
+      rejectionRateLabel: "Rejection Rate",
+    },
+    payoutRollup: {
+      title: "Member-Wise Payout Rollup",
+      memberCol: "Member",
+      taskCol: "Task",
+      gradeACol: "Grade A (100%)",
+      reworkHeldCol: "Rework (Held)",
+      rejectedCapCol: "Rejected (10% Cap)",
+      payableNowCol: "Payable Now",
+      totalRow: "Order Total",
+      qcRestrictedTitle: "Inspection Mode — Payout Ledger Restricted",
+      qcRestrictedDesc:
+        "Member earnings and group profit margins are visible only to the Group Leader and individual members.",
+      openQualityLink: "Return to Quality Inspection →",
+      memberSelfSubtitle: "Your personal earnings & transparency breakdown for this order.",
+    },
     disputes: {
       title: "Payout Questions & Disputes",
       subtitle: "Flag any piece-count, rate, or deduction question for transparent group review.",
@@ -1229,6 +1328,39 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
     shareSlipBtn: "पावती पाठवा",
     stopSpeechBtn: "थांबवा",
     readAloudBtn: "ऐका",
+    tierBreakdown: {
+      gradeALabel: "मंजूर ग्रेड A (१००%)",
+      reworkHeldLabel: "दुरुस्ती रोखलेले (सध्या ₹०)",
+      reworkHeldSuffix: (heldAmt) => `दुरुस्तीनंतर ${heldAmt}`,
+      rejectedStipendLabel: "नाकारलेले १०% कष्ट मानधन",
+      excessRejectedNote: (excess) => `मर्यादेबाहेरील ${excess} नग = ₹०.००`,
+      totalPayableNowLabel: "आता एकूण देय रक्कम",
+    },
+    profitProtection: {
+      title: "गट नफा संरक्षण पट्टी",
+      healthyNote: "साहित्याचे नुकसान मर्यादेत आहे.",
+      alertNote: "नाकारलेल्या नगांमुळे साहित्य नुकसान व मानधन कपात लागू आहे.",
+      projectedProfit: "अपेक्षित ऑर्डर नफा",
+      materialLoss: "नाकारलेले साहित्य नुकसान",
+      effortStipend: "नाकारलेले कष्ट मानधन",
+      revisedProfit: "सुधारित गट नफा",
+      rejectionRateLabel: "नाकारण्याचे प्रमाण",
+    },
+    payoutRollup: {
+      title: "सदस्यनिहाय मोबदला तक्ता",
+      memberCol: "सदस्य",
+      taskCol: "काम",
+      gradeACol: "ग्रेड A (१००%)",
+      reworkHeldCol: "दुरुस्ती (रोखलेले)",
+      rejectedCapCol: "नाकारलेले (१०% मर्यादा)",
+      payableNowCol: "आताचे देय",
+      totalRow: "एकूण बेरीज",
+      qcRestrictedTitle: "गुणवत्ता तपासणी कक्ष — मोबदला नोंदी मर्यादित",
+      qcRestrictedDesc:
+        "सदस्यांचा मोबदला आणि गटाचा नफा फक्त गट प्रमुख आणि संबंधित सदस्यालाच दिसतो.",
+      openQualityLink: "गुणवत्ता तपासणीकडे परत जा →",
+      memberSelfSubtitle: "या ऑर्डरसाठी तुमचा स्वतःचा मोबदला व पारदर्शक हिशोब.",
+    },
     disputes: {
       title: "मोबदला शंका व तक्रारी",
       subtitle: "कामाचे नग, दर किंवा वजावटीबाबत कोणतीही शंका गट तपासणीसाठी नोंदवा.",
@@ -1314,6 +1446,39 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
     shareSlipBtn: "स्लिप साझा करें",
     stopSpeechBtn: "रोकें",
     readAloudBtn: "सुनें",
+    tierBreakdown: {
+      gradeALabel: "स्वीकृत ग्रेड A (100%)",
+      reworkHeldLabel: "सुधार रोका गया (अभी ₹0)",
+      reworkHeldSuffix: (heldAmt) => `ठीक होने पर ${heldAmt}`,
+      rejectedStipendLabel: "अस्वीकृत 10% श्रम भत्ता",
+      excessRejectedNote: (excess) => `सीमा से अधिक ${excess} इकाइयां = ₹0.00`,
+      totalPayableNowLabel: "अभी कुल देय राशि",
+    },
+    profitProtection: {
+      title: "समूह लाभ सुरक्षा पट्टी",
+      healthyNote: "सामग्री नुकसान सुरक्षित सीमा के भीतर है।",
+      alertNote: "अस्वीकृत इकाइयों पर सामग्री नुकसान और 10% भत्ता लागू है।",
+      projectedProfit: "अनुमानित ऑर्डर लाभ",
+      materialLoss: "अस्वीकृत सामग्री नुकसान",
+      effortStipend: "अस्वीकृत श्रम भत्ता",
+      revisedProfit: "संशोधित समूह लाभ",
+      rejectionRateLabel: "अस्वीकृति दर",
+    },
+    payoutRollup: {
+      title: "सदस्य-वार भुगतान तालिका",
+      memberCol: "सदस्य",
+      taskCol: "कार्य",
+      gradeACol: "ग्रेड A (100%)",
+      reworkHeldCol: "सुधार (रोका गया)",
+      rejectedCapCol: "अस्वीकृत (10% सीमा)",
+      payableNowCol: "अभी देय",
+      totalRow: "कुल योग",
+      qcRestrictedTitle: "निरीक्षण मोड — भुगतान विवरण सीमित",
+      qcRestrictedDesc:
+        "सदस्यों की कमाई और समूह लाभ केवल समूह प्रमुख और संबंधित सदस्य के लिए ही दृश्यमान हैं।",
+      openQualityLink: "गुणवत्ता जांच पर लौटें →",
+      memberSelfSubtitle: "इस ऑर्डर के लिए आपकी व्यक्तिगत कमाई और पारदर्शी विवरण।",
+    },
     disputes: {
       title: "भुगतान प्रश्न और विवाद",
       subtitle: "इकाई गिनती, दर या कटौती से जुड़ा कोई भी प्रश्न समूह समीक्षा के लिए दर्ज करें।",

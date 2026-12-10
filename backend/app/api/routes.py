@@ -102,16 +102,20 @@ from app.schemas.api import (
     MaterialStockItemSchema,
     MaterialStockPatchInput,
     MaterialStockUpsertInput,
+    MemberQualityUpdateInput,
     MemberSchema,
     MonitorRunRequest,
     MonitorRunResponse,
     Order,
+    OrderMemberQualityResponse,
     OrderPayoutSummary,
     OrderReadiness,
     OrderRiskResponse,
     OtpSendRequest,
     OtpSendResponse,
     OtpVerifyRequest,
+    ProfileMeResponse,
+    ProfileMeUpdateInput,
     Proposal,
     ProposalDecisionInput,
     QualityCheckCreateInput,
@@ -122,6 +126,8 @@ from app.schemas.api import (
     RagIngestResponse,
     RagQueryRequest,
     RagQueryResponse,
+    SimpleCostingRequest,
+    SimpleCostingResponse,
     SmsApprovalRequest,
     SmsApprovalResponse,
     TranslateRequest,
@@ -138,6 +144,7 @@ from app.voice import (
     normalize_language,
     process_voice_intake,
     sanitize_transcript_data,
+    synthesize_tts_audio,
 )
 
 router = APIRouter()
@@ -311,6 +318,9 @@ def _issue_auth_session(
         groupId=DEMO_GROUP_ID,
         role=role_norm,
         displayName=display_name,
+        profileCompleted=db.is_member_profile_completed(
+            member_id=member_id, group_id=DEMO_GROUP_ID
+        ),
     )
 
 
@@ -499,6 +509,29 @@ def add_keypad_member(
         ) from exc
 
 
+@router.get("/profile/me", response_model=ProfileMeResponse, tags=["profile"])
+def get_my_profile(
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> ProfileMeResponse:
+    try:
+        return db.get_my_profile(ctx=ctx)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
+        raise _handle_domain_error(exc) from exc
+
+
+@router.put("/profile/me", response_model=ProfileMeResponse, tags=["profile"])
+def update_my_profile(
+    payload: ProfileMeUpdateInput,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> ProfileMeResponse:
+    try:
+        return db.update_my_profile(payload, ctx=ctx)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
+        raise _handle_domain_error(exc) from exc
+
+
 @router.get("/members", response_model=list[MemberSchema], tags=["setup"])
 def list_members(
     ctx: RequestContext = Depends(get_request_context),
@@ -637,6 +670,22 @@ def create_costing_snapshot(
     if not snapshot:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
     return snapshot
+
+
+@router.post(
+    "/costing",
+    response_model=SimpleCostingResponse,
+    tags=["costing"],
+)
+def compute_and_save_costing(
+    payload: SimpleCostingRequest,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> SimpleCostingResponse:
+    try:
+        return db.save_simple_costing(payload, ctx=ctx)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError, ValueError) as exc:
+        raise _handle_domain_error(exc) from exc
 
 
 # ---------------------------------------------------------------------------
@@ -779,6 +828,57 @@ def list_quality_checks(
     if not records:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
     return records
+
+
+@router.get(
+    "/quality/{order_id}",
+    response_model=OrderMemberQualityResponse,
+    response_model_exclude_none=True,
+    tags=["quality"],
+)
+def get_member_wise_quality(
+    order_id: str,
+    stage: str | None = Query(default=None),
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> OrderMemberQualityResponse:
+    try:
+        result = db.get_order_member_quality(
+            order_id,
+            group_id=ctx.group_id,
+            stage=stage or "before_dispatch",
+            exact_stage=stage is not None,
+            caller_role=ctx.role,
+        )
+    except CrossGroupAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    if not result:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return result
+
+
+@router.put(
+    "/quality/{order_id}/member/{member_id}",
+    response_model=OrderMemberQualityResponse,
+    response_model_exclude_none=True,
+    tags=["quality"],
+)
+def update_member_wise_quality(
+    order_id: str,
+    member_id: str,
+    payload: MemberQualityUpdateInput,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> OrderMemberQualityResponse:
+    try:
+        updated = db.upsert_member_quality_inspection(
+            order_id, member_id, payload, ctx=ctx
+        )
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError, ValueError) as exc:
+        raise _handle_domain_error(exc) from exc
+    if not updated:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return updated
 
 
 # ---------------------------------------------------------------------------
@@ -932,7 +1032,12 @@ def create_work_log(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/orders/{order_id}/payouts", response_model=OrderPayoutSummary, tags=["payouts"])
+@router.get(
+    "/orders/{order_id}/payouts",
+    response_model=OrderPayoutSummary,
+    response_model_exclude_none=True,
+    tags=["payouts"],
+)
 def get_order_payouts(
     order_id: str,
     lang: str | None = Query(default=None),
@@ -943,7 +1048,11 @@ def get_order_payouts(
     resolved_lang = _resolve_language(accept_language, lang)
     try:
         summary = db.get_payout_summary(
-            order_id, group_id=ctx.group_id, language=resolved_lang
+            order_id,
+            group_id=ctx.group_id,
+            language=resolved_lang,
+            caller_role=ctx.role,
+            caller_user_id=ctx.user_id,
         )
     except CrossGroupAccessError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
@@ -1253,75 +1362,35 @@ def voice_intake(
     )
 
 
-_DEVANAGARI_DIGITS_MAP = str.maketrans("0123456789", "०१२३४५६७८९")
-_ORDER_CODE_RE = re.compile(r"\bORD-(?:\d{4}-)?(\d+)\b", re.IGNORECASE)
-
-
-def _resolve_tts_voice(lang: str) -> str:
-    cleaned = lang.strip().lower()
-    if cleaned.startswith("mr"):
-        return "mr-IN-AarohiNeural"
-    if cleaned.startswith("hi"):
-        return "hi-IN-SwaraNeural"
-    return "en-IN-NeerjaNeural"
-
-
-def _sanitize_tts_text(text: str, lang: str) -> str:
-    cleaned = re.sub(r"\s+", " ", text).strip()
-    if not lang.strip().lower().startswith("mr"):
-        return cleaned
-
-    def _replace_order_code(match: re.Match[str]) -> str:
-        short_num = str(int(match.group(1)))
-        return f"ऑर्डर {short_num.translate(_DEVANAGARI_DIGITS_MAP)}"
-
-    cleaned = _ORDER_CODE_RE.sub(_replace_order_code, cleaned)
-    cleaned = cleaned.replace("•", ",").replace("·", ",")
-    return re.sub(r"\s+", " ", cleaned).strip()
-
-
 @router.post("/tts", tags=["voice"])
 async def synthesize_tts(payload: TtsRequest) -> Response:
-    """Synthesize natural neural TTS audio (MP3) using edge-tts."""
-    voice = _resolve_tts_voice(payload.lang)
-    spoken_text = _sanitize_tts_text(payload.text, payload.lang)
-    if not spoken_text:
+    """Synthesize natural neural TTS audio via Gemini TTS (v1beta Kore) with edge-tts & cache fallback."""
+    target_lang = payload.language or payload.lang
+    try:
+        result = await synthesize_tts_audio(payload.text, target_lang)
+    except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Text for TTS synthesis cannot be empty.",
-        )
-
-    try:
-        import edge_tts
+            detail=str(exc),
+        ) from exc
     except ImportError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="edge-tts package is not installed.",
         ) from exc
-
-    try:
-        communicate = edge_tts.Communicate(spoken_text, voice)
-        audio_chunks: list[bytes] = []
-        async for chunk in communicate.stream():
-            if chunk.get("type") == "audio" and chunk.get("data"):
-                audio_chunks.append(chunk["data"])
-        audio_bytes = b"".join(audio_chunks)
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Neural TTS synthesis failed: {exc}",
         ) from exc
 
-    if not audio_bytes:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Neural TTS returned empty audio.",
-        )
-
     return Response(
-        content=audio_bytes,
-        media_type="audio/mpeg",
-        headers={"Cache-Control": "no-store"},
+        content=result.audio_bytes,
+        media_type=result.media_type,
+        headers={
+            "Cache-Control": "no-store",
+            "X-TTS-Provider": result.provider,
+        },
     )
 
 

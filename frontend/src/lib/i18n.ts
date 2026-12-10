@@ -56,6 +56,7 @@ const dictionaries = {
       quality: "Quality",
       approvals: "Approvals",
       evidence: "Proofs",
+      profile: "Profile",
       announcements: "Announcements",
     },
     landing: {
@@ -197,6 +198,7 @@ const dictionaries = {
       quality: "गुणवत्ता",
       approvals: "मंजुरी",
       evidence: "पुरावे",
+      profile: "प्रोफाइल",
       announcements: "घोषणा",
     },
     landing: {
@@ -335,6 +337,7 @@ const dictionaries = {
       quality: "गुणवत्ता",
       approvals: "स्वीकृति",
       evidence: "प्रमाण",
+      profile: "प्रोफ़ाइल",
       announcements: "घोषणाएं",
     },
     landing: {

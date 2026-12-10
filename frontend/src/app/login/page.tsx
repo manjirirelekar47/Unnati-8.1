@@ -22,6 +22,8 @@ import {
 import { cn } from "cn";
 import { apiClient, isValidOptionalIndianMobile } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { usePageReadAloud } from "@/lib/read-aloud-context";
+import { buildLoginReadAloudSummary } from "@/lib/read-aloud-summaries";
 import {
   getInviteOnboardingCopy,
   getRoleSampleInviteCode,
@@ -127,6 +129,18 @@ export default function DemoLoginPage() {
     subMode
   );
   const roleSampleInviteCode = getRoleSampleInviteCode(selectedRole);
+
+  const loginReadAloudText = useMemo(
+    () =>
+      buildLoginReadAloudSummary({
+        locale,
+        selectedRole,
+        subMode: effectiveSubMode,
+      }),
+    [effectiveSubMode, locale, selectedRole]
+  );
+
+  usePageReadAloud(loginReadAloudText);
 
   const handleSelectRole = (nextRole: CanonicalRole) => {
     setPickedRole(nextRole);
@@ -274,7 +288,10 @@ export default function DemoLoginPage() {
         }
       }
 
-      const targetHome = getRoleNavigation(normalizeRoleKey(session.role)).postLoginHome;
+      const targetHome =
+        session.profileCompleted === false
+          ? "/profile"
+          : getRoleNavigation(normalizeRoleKey(session.role)).postLoginHome;
       router.push(targetHome);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "";
@@ -345,7 +362,13 @@ export default function DemoLoginPage() {
         groupName: res.group_name,
         accessToken: res.accessToken,
       });
-      router.push(res.role === "quality_checker" ? "/quality" : "/work-log");
+      router.push(
+        res.profile_completed === false
+          ? "/profile"
+          : res.role === "quality_checker"
+          ? "/quality"
+          : "/work-log"
+      );
     } catch (err) {
       setInviteError(
         err instanceof Error ? err.message : inviteCopy.inviteForm.joinFailedError
@@ -390,7 +413,7 @@ export default function DemoLoginPage() {
         groupName: res.group_name,
         accessToken: res.accessToken,
       });
-      router.push("/");
+      router.push(res.profile_completed === false ? "/profile" : "/");
     } catch (err) {
       setCreateShgError(
         err instanceof Error ? err.message : inviteCopy.createShgForm.createFailedError

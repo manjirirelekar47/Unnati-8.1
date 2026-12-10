@@ -276,6 +276,8 @@ export interface CostingExtraCopy {
   perUnitSuffix: string;
   materialsRow: string;
   labourRow: string;
+  pieceRateRow: string;
+  materialPerUnitRow: string;
   expensesRow: string;
   wastageRow: string;
   markupVsMarginLabel: string;
@@ -352,6 +354,8 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
     perUnitSuffix: "/ unit",
     materialsRow: "Materials",
     labourRow: "Labour",
+    pieceRateRow: "Derived Piece Rate / Unit",
+    materialPerUnitRow: "Material Cost / Unit",
     expensesRow: "Packaging + Transport + Overhead",
     wastageRow: "Wastage Buffer",
     markupVsMarginLabel: "Markup vs Margin",
@@ -444,6 +448,8 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
     perUnitSuffix: "/ नग",
     materialsRow: "कच्चा माल",
     labourRow: "मजुरी",
+    pieceRateRow: "प्रति नग मजुरी दर (Piece Rate)",
+    materialPerUnitRow: "प्रति नग कच्चा माल खर्च",
     expensesRow: "पॅकिंग + वाहतूक + इतर खर्च",
     wastageRow: "अतिरिक्त घट राखीव",
     markupVsMarginLabel: "मार्कअप विरुद्ध नफा",
@@ -535,6 +541,8 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
     perUnitSuffix: "/ इकाई",
     materialsRow: "कच्चा माल",
     labourRow: "मजदूरी",
+    pieceRateRow: "प्रति इकाई मजदूरी दर (Piece Rate)",
+    materialPerUnitRow: "प्रति इकाई कच्चा माल लागत",
     expensesRow: "पैकेजिंग + परिवहन + ऊपरी खर्च",
     wastageRow: "अतिरिक्त बर्बादी बफर",
     markupVsMarginLabel: "मार्कअप बनाम मार्जिन",
