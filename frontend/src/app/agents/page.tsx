@@ -25,6 +25,8 @@ import {
 import { apiClient, isMockModeEnabled } from "@/lib/api";
 import { formatTimeAgoOrClock } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { usePageReadAloud } from "@/lib/read-aloud-context";
+import { buildAgentsReadAloudSummary } from "@/lib/read-aloud-summaries";
 import { useRole } from "@/lib/role-context";
 import type { AgentEvent, AgentEventStatus } from "@/types/api";
 
@@ -201,6 +203,24 @@ export default function AgentsActivityPage() {
         : presentedEvents.filter((item) => item.presented.category === filter),
     [filter, presentedEvents]
   );
+
+  const agentsReadAloudText = useMemo(
+    () =>
+      buildAgentsReadAloudSummary({
+        locale,
+        events,
+        eventSummaries: presentedEvents.map((item) => ({
+          title: item.presented.title,
+          summary: item.presented.explanation,
+          needsAction:
+            item.event.status === "waiting_human" ||
+            Boolean(item.event.requiresApproval),
+        })),
+      }),
+    [events, locale, presentedEvents]
+  );
+
+  usePageReadAloud(agentsReadAloudText);
 
   return (
     <div className="space-y-8">

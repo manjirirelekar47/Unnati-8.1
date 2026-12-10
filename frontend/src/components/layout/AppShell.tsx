@@ -12,11 +12,13 @@ import {
   LogOut,
   Menu,
   UserCheck,
+  UserRound,
 } from "lucide-react";
 import { cn } from "cn";
 import { UnnatiLogo } from "@/components/brand/UnnatiLogo";
 import { UnnatiMark } from "@/components/brand/UnnatiMark";
 import { PolicyAssistantDrawer } from "@/components/assistant/PolicyAssistantDrawer";
+import { HeaderReadAloudButton } from "@/components/layout/HeaderReadAloudButton";
 import { Footer } from "@/components/layout/Footer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -352,6 +354,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               })}
             </div>
 
+            <HeaderReadAloudButton />
+
             {isBuyerPage && (
               <span className="inline-flex h-9 items-center rounded-full border border-border-warm bg-canvas-peach/65 px-3 text-xs font-semibold text-ink-plum">
                 {t.buyerViewBadge}
@@ -359,6 +363,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
 
             {!hideWorkspaceChrome && <PolicyAssistantDrawer />}
+
+            {!hideWorkspaceChrome && readyForClientRole && isSignedInSession && (
+              <Link
+                href="/profile"
+                data-testid="header-profile-link"
+                aria-label={t.nav.profile}
+                className={cn(
+                  "inline-flex h-9 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:h-10 sm:px-3",
+                  pathname === "/profile"
+                    ? "border-accent-terracotta bg-accent-terracotta text-white"
+                    : "border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
+                )}
+              >
+                <UserRound className="size-3.5 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">{t.nav.profile}</span>
+              </Link>
+            )}
 
             {!hideWorkspaceChrome &&
               readyForClientRole &&
@@ -467,6 +488,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </SheetHeader>
                     <div className="flex-1 overflow-y-auto px-3 py-4">
                       {renderDrawerNavigation()}
+                      <div className="mt-2 px-1">
+                        <Link
+                          href="/profile"
+                          onClick={() => setDrawerOpen(false)}
+                          className={cn(
+                            "flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors",
+                            pathname === "/profile"
+                              ? "bg-accent-terracotta text-white font-semibold"
+                              : "text-ink-plum hover:bg-canvas-peach"
+                          )}
+                        >
+                          <UserRound className="size-4 shrink-0" />
+                          <span>{t.nav.profile}</span>
+                        </Link>
+                      </div>
                       <Separator className="my-5 bg-border-warm" />
                       <div className="space-y-3 rounded-xl bg-canvas-peach/65 p-3.5 text-xs">
                         <div>

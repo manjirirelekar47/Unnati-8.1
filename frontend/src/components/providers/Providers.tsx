@@ -3,13 +3,16 @@
 import React from "react";
 import { MotionConfig } from "framer-motion";
 import { I18nProvider } from "@/lib/i18n";
+import { ReadAloudProvider } from "@/lib/read-aloud-context";
 import { RoleProvider } from "@/lib/role-context";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <MotionConfig reducedMotion="user">
       <I18nProvider>
-        <RoleProvider>{children}</RoleProvider>
+        <RoleProvider>
+          <ReadAloudProvider>{children}</ReadAloudProvider>
+        </RoleProvider>
       </I18nProvider>
     </MotionConfig>
   );

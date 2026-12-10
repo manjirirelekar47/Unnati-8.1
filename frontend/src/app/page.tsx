@@ -22,6 +22,8 @@ import { GroupInviteRosterCard } from "@/components/group/GroupInviteRosterCard"
 import { apiClient, isMockModeEnabled } from "@/lib/api";
 import { useTranslatedTextLookup } from "@/lib/dynamic-translate";
 import { useI18n } from "@/lib/i18n";
+import { usePageReadAloud } from "@/lib/read-aloud-context";
+import { buildHomeReadAloudSummary } from "@/lib/read-aloud-summaries";
 import { useRole } from "@/lib/role-context";
 import { localizeUnitLabel } from "@/lib/workspace-pages-i18n";
 import type { Order, OrderReadiness } from "@/types/api";
@@ -52,10 +54,12 @@ const HERO_ITEM_VARIANTS = {
 
 export default function LandingPage() {
   const { t, locale } = useI18n();
-  const { role } = useRole();
+  const { role, groupName, userProfile } = useRole();
   const mockMode = isMockModeEnabled();
 
   const [activeOrder, setActiveOrder] = useState<Order | null>(null);
+  const [ordersCount, setOrdersCount] = useState<number>(0);
+  const [pendingProposalsCount, setPendingProposalsCount] = useState<number>(0);
   const [readiness, setReadiness] = useState<OrderReadiness | null>(null);
   const [loadingReadiness, setLoadingReadiness] = useState<boolean>(true);
   const [loadFailed, setLoadFailed] = useState<boolean>(false);
@@ -72,9 +76,16 @@ export default function LandingPage() {
       setLoadingReadiness(true);
       setLoadFailed(false);
       try {
-        const orders = await apiClient.listOrders({ role, locale });
+        const [orders, proposals] = await Promise.all([
+          apiClient.listOrders({ role, locale }),
+          apiClient.listProposals({ role, locale }).catch(() => []),
+        ]);
         if (!active) return;
 
+        setOrdersCount(orders.length);
+        setPendingProposalsCount(
+          proposals.filter((p) => p.status === "pending").length
+        );
         const primaryOrder = orders[0] ?? null;
         setActiveOrder(primaryOrder);
 
@@ -128,6 +139,40 @@ export default function LandingPage() {
       ? 50
       : 25
     : 0;
+
+  const homeReadAloudText = useMemo(
+    () =>
+      buildHomeReadAloudSummary({
+        locale,
+        groupName: userProfile?.shg_name || groupName || "",
+        role,
+        ordersCount,
+        activeOrderTitle: activeOrder ? tx(activeOrder.title) : undefined,
+        productionPct,
+        qualityPct,
+        pendingProposalsCount,
+        alertCount: readiness?.block_reasons?.length ?? 0,
+        hasInviteCodes: Boolean(
+          userProfile?.invite_codes &&
+            Object.keys(userProfile.invite_codes).length > 0
+        ),
+      }),
+    [
+      activeOrder,
+      groupName,
+      locale,
+      ordersCount,
+      pendingProposalsCount,
+      productionPct,
+      qualityPct,
+      readiness,
+      role,
+      tx,
+      userProfile,
+    ]
+  );
+
+  usePageReadAloud(homeReadAloudText);
 
   const categoryPills = [
     {

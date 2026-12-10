@@ -1,6 +1,6 @@
 import type { Locale } from "./i18n";
 
-function resolveTtsEndpoint(): string {
+export function resolveTtsEndpoint(): string {
   const raw = process.env.NEXT_PUBLIC_API_URL?.trim();
   const rootUrl = raw
     ? raw.replace(/\/+$/, "").replace(/\/api$/, "")
@@ -137,15 +137,38 @@ export interface PlayTtsOptions {
   onUnsupported?: () => void;
 }
 
-function speakWithBrowserFallback(params: {
+export function stripTextForSpeech(text: string, locale: Locale): string {
+  let cleaned = (text || "")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/[*_`~#>]+/g, " ")
+    .replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F]/gu, " ")
+    .replace(/[•·|→]+/g, ", ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!cleaned) return "";
+  cleaned = cleaned.replace(/₹\s*([0-9०-९,]+(?:\.[0-9०-९]+)?)/g, (_m, amt: string) => {
+    let num = amt.replace(/,/g, "");
+    if (num.endsWith(".00") || num.endsWith(".००")) {
+      num = num.slice(0, -3);
+    }
+    if (locale === "mr") return `${num} रुपये`;
+    if (locale === "hi") return `${num} रुपए`;
+    return `${num} rupees`;
+  });
+  return sanitizeTextForTts(cleaned, locale);
+}
+
+export function speakWithBrowserSpeech(params: {
   spokenText: string;
   locale: Locale;
-  token: number;
+  isCurrent?: () => boolean;
   onStart?: () => void;
   onEnd?: () => void;
   onUnsupported?: () => void;
 }): boolean {
-  const { spokenText, locale, token, onStart, onEnd, onUnsupported } = params;
+  const { spokenText, locale, isCurrent, onStart, onEnd, onUnsupported } = params;
+  const checkCurrent = () => (isCurrent ? isCurrent() : true);
   if (
     typeof window === "undefined" ||
     !("speechSynthesis" in window) ||
@@ -174,23 +197,23 @@ function speakWithBrowserFallback(params: {
     utterance.rate = 0.95;
 
     utterance.onstart = () => {
-      if (token === playbackToken) onStart?.();
+      if (checkCurrent()) onStart?.();
     };
     utterance.onend = () => {
-      if (token === playbackToken) onEnd?.();
+      if (checkCurrent()) onEnd?.();
     };
     utterance.onerror = () => {
-      if (token === playbackToken) {
+      if (checkCurrent()) {
         onEnd?.();
         onUnsupported?.();
       }
     };
 
-    if (token === playbackToken) onStart?.();
+    if (checkCurrent()) onStart?.();
     synth.speak(utterance);
     return true;
   } catch {
-    if (token === playbackToken) {
+    if (checkCurrent()) {
       onEnd?.();
       onUnsupported?.();
     }
@@ -225,7 +248,7 @@ export async function playTtsReadback(options: PlayTtsOptions): Promise<void> {
   const browserOffline =
     offline || (typeof navigator !== "undefined" && navigator.onLine === false);
 
-  if (locale === "mr" && !browserOffline && fetchImpl && typeof Audio !== "undefined") {
+  if (!browserOffline && fetchImpl && typeof Audio !== "undefined") {
     const controller = new AbortController();
     activeFetchController = controller;
     const timeoutId = setTimeout(() => controller.abort(), 8000);
@@ -275,10 +298,10 @@ export async function playTtsReadback(options: PlayTtsOptions): Promise<void> {
       audio.onerror = () => {
         if (token !== playbackToken) return;
         cleanupAudioElement();
-        speakWithBrowserFallback({
+        speakWithBrowserSpeech({
           spokenText,
           locale,
-          token,
+          isCurrent: () => token === playbackToken,
           onStart,
           onEnd,
           onUnsupported,
@@ -304,10 +327,10 @@ export async function playTtsReadback(options: PlayTtsOptions): Promise<void> {
   }
 
   if (token !== playbackToken) return;
-  speakWithBrowserFallback({
+  speakWithBrowserSpeech({
     spokenText,
     locale,
-    token,
+    isCurrent: () => token === playbackToken,
     onStart,
     onEnd,
     onUnsupported,

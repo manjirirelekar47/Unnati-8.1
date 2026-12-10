@@ -58,7 +58,10 @@ import { MOCK_PROPOSALS } from "@/lib/mock-data";
 import { readMockProposalDecisions } from "@/lib/mock-store";
 import { buildIdempotencyKey, enqueueOfflineItem } from "@/lib/offline-queue";
 import { useRole } from "@/lib/role-context";
-import { playTtsReadback, stopTtsPlayback } from "@/lib/tts";
+import {
+  usePageReadAloud,
+  useReadAloud,
+} from "@/lib/read-aloud-context";
 import type { Proposal, ProposalStatus } from "@/types/api";
 
 interface ProposalVoteState {
@@ -148,8 +151,17 @@ export default function ApprovalsPage() {
   const [browserOnline, setBrowserOnline] = useState<boolean>(true);
   const [loading, setLoading] = useState<boolean>(false);
   const [submittingVote, setSubmittingVote] = useState<boolean>(false);
-  const [speaking, setSpeaking] = useState<boolean>(false);
-  const [ttsNotice, setTtsNotice] = useState<string | null>(null);
+  const {
+    speak,
+    stop,
+    isSpeaking: globalIsSpeaking,
+    isLoading: globalIsLoading,
+    activeId: globalActiveId,
+    error: readAloudError,
+  } = useReadAloud();
+  const speaking =
+    (globalIsSpeaking || globalIsLoading) && globalActiveId === "approvals-card";
+  const ttsNotice = readAloudError;
   const [smsNotice, setSmsNotice] = useState<string | null>(null);
   const smsCopy = SMS_SHARE_COPY[locale];
   const [feedback, setFeedback] = useState<{
@@ -173,12 +185,6 @@ export default function ApprovalsPage() {
   }, []);
 
   useEffect(() => {
-    return () => {
-      stopTtsPlayback();
-    };
-  }, []);
-
-  useEffect(() => {
     let active = true;
     Promise.all([
       apiClient.listProposals({ role, locale }),
@@ -194,7 +200,7 @@ export default function ApprovalsPage() {
             ? membersRes.length
             : DEFAULT_ELIGIBLE_MEMBERS;
         setEligibleMembersCount(resolvedEligible);
-        if (fetched.length > 0) {
+        if (!isMockModeEnabled() || fetched.length > 0) {
           setProposals(fetched);
           setSelectedProposalId((prev) =>
             fetched.some((p) => p.id === prev)
@@ -339,9 +345,19 @@ export default function ApprovalsPage() {
     : null;
 
   const listenSentence = useMemo(() => {
-    if (!selectedProposal) return "";
+    if (!selectedProposal) {
+      if (locale === "mr") {
+        return "गट मंजुरी स्क्रीन. सध्या मतदानासाठी कोणताही प्रस्ताव उपलब्ध नाही.";
+      }
+      if (locale === "hi") {
+        return "समूह मंजूरी स्क्रीन। अभी मतदान के लिए कोई प्रस्ताव उपलब्ध नहीं है।";
+      }
+      return "Group approvals screen. No proposals are currently waiting for group voting.";
+    }
     return buildApprovalListenSentence(selectedProposal, quorum, locale);
   }, [locale, quorum, selectedProposal]);
+
+  usePageReadAloud(listenSentence);
 
   const handleToggleExpirySimulation = () => {
     if (!selectedProposal) return;
@@ -359,24 +375,11 @@ export default function ApprovalsPage() {
   };
 
   const handleSpeakSummary = () => {
-    setTtsNotice(null);
     if (speaking) {
-      stopTtsPlayback();
-      setSpeaking(false);
+      stop();
       return;
     }
-
-    void playTtsReadback({
-      text: listenSentence,
-      locale,
-      offline: effectiveOffline,
-      onStart: () => setSpeaking(true),
-      onEnd: () => setSpeaking(false),
-      onUnsupported: () => {
-        setSpeaking(false);
-        setTtsNotice(copy.ttsUnavailable);
-      },
-    });
+    void speak(listenSentence, "approvals-card");
   };
 
   const handleCastOwnVote = async (rawReply: string) => {
@@ -685,7 +688,6 @@ export default function ApprovalsPage() {
                 onClick={() => {
                   setSelectedProposalId(proposal.id);
                   setFeedback(null);
-                  setTtsNotice(null);
                   setSmsNotice(null);
                 }}
                 data-testid={`proposal-card-${proposal.id}`}

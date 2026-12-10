@@ -49,8 +49,16 @@ import { MOCK_ORDERS } from "@/lib/mock-data";
 import { buildIdempotencyKey, enqueueOfflineItem } from "@/lib/offline-queue";
 import { useTranslatedTextLookup } from "@/lib/dynamic-translate";
 import { useRole } from "@/lib/role-context";
+import Link from "next/link";
+import {
+  doesOrderMatchMemberSkills,
+  getProfilePageCopy,
+} from "@/lib/profile-i18n";
 import { localizeCategoryLabel } from "@/lib/workspace-pages-i18n";
-import { playTtsReadback, stopTtsPlayback } from "@/lib/tts";
+import {
+  usePageReadAloud,
+  useReadAloud,
+} from "@/lib/read-aloud-context";
 import {
   buildWorkLogReadback,
   extractWorkLogLocally,
@@ -129,8 +137,15 @@ function findPreferredWorkLogOrder(orderList: Order[]): Order | undefined {
 
 export default function WorkLogPage() {
   const { locale } = useI18n();
-  const { role, demoAccountName, isHydrated } = useRole();
+  const { role, demoAccountName, isHydrated, userProfile } = useRole();
   const copy = WORK_LOG_COPY[locale];
+  const profileCopy = getProfilePageCopy(locale);
+  const isMember = role === "member";
+  const memberSkills = useMemo(
+    () => userProfile?.skills ?? [],
+    [userProfile?.skills]
+  );
+  const hasMemberSkills = memberSkills.length > 0;
 
   const [demoAccounts, setDemoAccounts] = useState<
     Array<{ memberId: string; role: string; displayName: string }>
@@ -169,8 +184,17 @@ export default function WorkLogPage() {
 
   const [listeningMode, setListeningMode] = useState<"idle" | "speech" | "audio">("idle");
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
-  const [speaking, setSpeaking] = useState<boolean>(false);
-  const [ttsNotice, setTtsNotice] = useState<string | null>(null);
+  const {
+    speak,
+    stop,
+    isSpeaking: globalIsSpeaking,
+    isLoading: globalIsLoading,
+    activeId: globalActiveId,
+    error: readAloudError,
+  } = useReadAloud();
+  const speaking =
+    (globalIsSpeaking || globalIsLoading) && globalActiveId === "worklog-card";
+  const ttsNotice = readAloudError;
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [submitFeedback, setSubmitFeedback] = useState<{
     kind: "success" | "offline" | "error";
@@ -350,7 +374,6 @@ export default function WorkLogPage() {
         mediaRecorderRef.current.stop();
       }
       mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
-      stopTtsPlayback();
     };
   }, []);
 
@@ -567,25 +590,26 @@ export default function WorkLogPage() {
     applyKeypadState(keypadQtyText, taskName, unit, locale);
   };
 
+  const workLogPageSummary = useMemo(() => {
+    const todayUnits = recentLogs.reduce((sum, l) => sum + (l.quantity || 0), 0);
+    const activeTitle = selectedOrder?.title ? tx(selectedOrder.title) : "";
+    if (locale === "mr") {
+      return `${copy.title}. ${activeTitle ? `सध्याची ऑर्डर: ${activeTitle}. ` : ""}बोलून किंवा बटण पॅडने पूर्ण झालेले काम नोंदवा. ${extracted.readback}. आजच्या सत्रात ${todayUnits} नग नोंदवले आहेत.`;
+    }
+    if (locale === "hi") {
+      return `${copy.title}। ${activeTitle ? `वर्तमान ऑर्डर: ${activeTitle}। ` : ""}आवाज़ या कीपैड बटन से पूरा किया गया काम दर्ज करें। ${extracted.readback}। आज इस सत्र में ${todayUnits} इकाइयां दर्ज की गई हैं।`;
+    }
+    return `${copy.title}. ${activeTitle ? `Selected order: ${activeTitle}. ` : ""}Log completed work by voice or 1-tap keypad. ${extracted.readback}. Total units logged today: ${todayUnits}.`;
+  }, [copy.title, extracted.readback, locale, recentLogs, selectedOrder, tx]);
+
+  usePageReadAloud(workLogPageSummary);
+
   const handleSpeakReadback = () => {
-    setTtsNotice(null);
     if (speaking) {
-      stopTtsPlayback();
-      setSpeaking(false);
+      stop();
       return;
     }
-
-    void playTtsReadback({
-      text: extracted.readback,
-      locale,
-      offline: effectiveOffline,
-      onStart: () => setSpeaking(true),
-      onEnd: () => setSpeaking(false),
-      onUnsupported: () => {
-        setSpeaking(false);
-        setTtsNotice(copy.ttsUnsupportedNotice);
-      },
-    });
+    void speak(extracted.readback, "worklog-card");
   };
 
   const handleSubmitWorkLog = async () => {
@@ -727,6 +751,28 @@ export default function WorkLogPage() {
         onToggleSimulatedOffline={setSimulatedOffline}
       />
 
+      {isMember && !hasMemberSkills && (
+        <div
+          data-testid="work-log-no-skills-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2C98A] bg-[#FBF2DB]/80 px-4 py-3 text-sm text-[#7D510D]"
+        >
+          <div className="flex items-center gap-2">
+            <Sparkles className="size-4 shrink-0 text-[#9B5F0D]" />
+            <span>{profileCopy.ordersIntegration.noSkillsBanner}</span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            nativeButton={false}
+            render={<Link href="/profile" />}
+            className="h-9 rounded-full border-[#D6B46A] bg-white px-4 text-xs font-semibold text-[#5C3A06] hover:bg-[#FAF6F1]"
+          >
+            {profileCopy.ordersIntegration.updateProfileCta}
+          </Button>
+        </div>
+      )}
+
       {loadError && (
         <div
           role="alert"
@@ -760,9 +806,23 @@ export default function WorkLogPage() {
       <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
         <CardContent className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-0.5">
-            <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-              {copy.orderLabel}
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                {copy.orderLabel}
+              </p>
+              {isMember &&
+                hasMemberSkills &&
+                selectedOrder &&
+                doesOrderMatchMemberSkills(selectedOrder, memberSkills) && (
+                  <Badge
+                    variant="outline"
+                    className="border-[#C2DEC8] bg-[#EEF6F0] text-[10px] font-semibold text-[#244D32]"
+                  >
+                    <Sparkles className="mr-1 size-3" />
+                    {profileCopy.ordersIntegration.matchesSkillBadge}
+                  </Badge>
+                )}
+            </div>
             <p className="text-sm font-medium text-ink-body">
               {tx(selectedOrder?.buyerName)} •{" "}
               {selectedOrder?.categoryLabel
@@ -797,11 +857,21 @@ export default function WorkLogPage() {
               </SelectValue>
             </SelectTrigger>
             <SelectContent className="border-border-warm bg-surface-ivory">
-              {orders.map((order) => (
-                <SelectItem key={order.id} value={order.id} className="min-h-10">
-                  {order.code} — {tx(order.title)}
-                </SelectItem>
-              ))}
+              {orders.map((order) => {
+                const isSkillMatch =
+                  isMember &&
+                  hasMemberSkills &&
+                  doesOrderMatchMemberSkills(order, memberSkills);
+                return (
+                  <SelectItem key={order.id} value={order.id} className="min-h-10">
+                    {isSkillMatch ? "★ " : ""}
+                    {order.code} — {tx(order.title)}
+                    {isSkillMatch
+                      ? ` (${profileCopy.ordersIntegration.matchesSkillBadge})`
+                      : ""}
+                  </SelectItem>
+                );
+              })}
             </SelectContent>
           </Select>
         </CardContent>
