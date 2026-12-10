@@ -58,6 +58,7 @@ const dictionaries = {
       evidence: "Proofs",
       profile: "Profile",
       announcements: "Announcements",
+      workOffers: "Work Offers",
     },
     landing: {
       eyebrow: "Empowering Women’s Self-Help Groups",
@@ -200,6 +201,7 @@ const dictionaries = {
       evidence: "पुरावे",
       profile: "प्रोफाइल",
       announcements: "घोषणा",
+      workOffers: "कामाच्या संधी",
     },
     landing: {
       eyebrow: "महिला बचत गट सक्षमीकरण",
@@ -339,6 +341,7 @@ const dictionaries = {
       evidence: "प्रमाण",
       profile: "प्रोफ़ाइल",
       announcements: "घोषणाएं",
+      workOffers: "काम के प्रस्ताव",
     },
     landing: {
       eyebrow: "महिला स्वयं सहायता समूह सशक्तिकरण",

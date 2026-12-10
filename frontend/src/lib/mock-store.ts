@@ -17,6 +17,7 @@ import {
   sortAnnouncementsNewestFirst,
 } from "./announcements";
 import { parseApprovalSmsLocally, type ApprovalDecision } from "./approvals-quorum";
+import { clearWorkOfferResponses } from "./work-offers";
 import type {
   AgentEvent,
   Announcement,
@@ -264,6 +265,7 @@ export function clearAllMockStoreData(): void {
     }
   }
   clearDismissedAnnouncements();
+  clearWorkOfferResponses();
 }
 
 export function readMockCreatedOrders(): Order[] {

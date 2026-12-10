@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
+  Briefcase,
   Calculator,
   Camera,
   CheckCircle2,
@@ -110,6 +111,14 @@ export const NAV_ROUTES: NavRouteItem[] = [
     owner: "Sharvari",
     icon: ClipboardList,
     summary: "Simple daily production check-ins in your product's own units",
+  },
+  {
+    href: "/work-offers",
+    labelKey: "workOffers",
+    group: "execution",
+    owner: "Sharvari",
+    icon: Briefcase,
+    summary: "View active group orders, accept work, and commit units before deadline",
   },
   {
     href: "/quality",
