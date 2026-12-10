@@ -17,6 +17,7 @@ import {
 import { apiClient } from "@/lib/api";
 import { type Locale, useI18n } from "@/lib/i18n";
 import { getInviteOnboardingCopy } from "@/lib/invite-onboarding-i18n";
+import { useIsClientHydrated } from "@/lib/persisted-store";
 import { useRole } from "@/lib/role-context";
 import { copyTextToClipboard, getWhatsAppShareUrl } from "@/lib/share-slip";
 import {
@@ -30,6 +31,7 @@ import type { GroupInvitesResponse, KeypadMember } from "@/types/api";
 export function GroupInviteRosterCard() {
   const { locale } = useI18n();
   const { role, groupId } = useRole();
+  const isClientHydrated = useIsClientHydrated();
   const copy = getInviteOnboardingCopy(locale);
 
   const [data, setData] = useState<GroupInvitesResponse | null>(null);
@@ -80,7 +82,7 @@ export function GroupInviteRosterCard() {
     };
   }, [copy.leaderCard.rosterLoadError, groupId, locale, reloadNonce, role]);
 
-  if (role !== "leader") {
+  if (!isClientHydrated || role !== "leader") {
     return null;
   }
 
@@ -88,7 +90,9 @@ export function GroupInviteRosterCard() {
   const memCode = data?.inviteCodes?.member || "UNNATI-MEM-482";
   const groupName = data?.groupName || "Savitribai Mahila Bachat Gat";
   const loginUrl =
-    typeof window !== "undefined" ? `${window.location.origin}/login` : "";
+    isClientHydrated && typeof window !== "undefined"
+      ? `${window.location.origin}/login`
+      : "";
 
   const handleCopyCode = async (key: string, code: string) => {
     const ok = await copyTextToClipboard(code);
