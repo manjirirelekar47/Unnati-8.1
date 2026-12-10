@@ -35,10 +35,12 @@ import { useIsClientHydrated } from "@/lib/persisted-store";
 import {
   type CanonicalRole,
   getLoginPageCopy,
-  getRoleNavigation,
   normalizeRoleKey,
 } from "@/lib/role-access";
-import { useRole } from "@/lib/role-context";
+import {
+  AFTER_LOGIN_PROFILE_ROUTE,
+  useRole,
+} from "@/lib/role-context";
 
 interface DemoAccountSummary {
   memberId: string;
@@ -288,11 +290,7 @@ export default function DemoLoginPage() {
         }
       }
 
-      const targetHome =
-        session.profileCompleted === false
-          ? "/profile"
-          : getRoleNavigation(normalizeRoleKey(session.role)).postLoginHome;
-      router.push(targetHome);
+      router.push(AFTER_LOGIN_PROFILE_ROUTE);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "";
       if (/10-digit|mobile/i.test(msg)) {
@@ -362,13 +360,7 @@ export default function DemoLoginPage() {
         groupName: res.group_name,
         accessToken: res.accessToken,
       });
-      router.push(
-        res.profile_completed === false
-          ? "/profile"
-          : res.role === "quality_checker"
-          ? "/quality"
-          : "/work-log"
-      );
+      router.push(AFTER_LOGIN_PROFILE_ROUTE);
     } catch (err) {
       setInviteError(
         err instanceof Error ? err.message : inviteCopy.inviteForm.joinFailedError
@@ -413,7 +405,7 @@ export default function DemoLoginPage() {
         groupName: res.group_name,
         accessToken: res.accessToken,
       });
-      router.push(res.profile_completed === false ? "/profile" : "/");
+      router.push(AFTER_LOGIN_PROFILE_ROUTE);
     } catch (err) {
       setCreateShgError(
         err instanceof Error ? err.message : inviteCopy.createShgForm.createFailedError
