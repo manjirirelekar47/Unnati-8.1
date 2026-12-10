@@ -2076,4 +2076,226 @@ def test_section_ab_onboarding_rework_resolution_caps_and_schema_parity(
     )
 
 
+def test_section_c_lot_defect_attribution_and_evidence_persistence() -> None:
+    client, db = _make_client()
+
+    # 1. Create a 2-worker order and allocate 50/50
+    order_res = client.post(
+        "/api/orders",
+        json={
+            "code": "ORD-SEC-C-1",
+            "title": "Embroidered Scarves Batch",
+            "category": "garments",
+            "categoryLabel": "Garments & Stitching",
+            "quantity": 100,
+            "unit": "pieces",
+            "deadlineDays": 12,
+            "dueDate": "2026-12-28T10:00:00Z",
+            "quotedRatePerUnit": "140.00",
+            "buyerName": "LoomCraft Collective",
+            "buyerType": "boutique",
+        },
+        headers={"X-Demo-Role": "leader"},
+    )
+    assert order_res.status_code == 201
+    oid = order_res.json()["id"]
+
+    assert (
+        client.post(
+            f"/api/orders/{oid}/cost-estimate",
+            json={
+                "orderQuantity": 100,
+                "materials": [{"name": "Cotton silk", "quantity": 100, "rate": "30.00", "unit": "meters"}],
+                "labourTotal": "6000.00",
+            },
+            headers={"X-Demo-Role": "leader"},
+        ).status_code
+        == 201
+    )
+
+    m_a = "22222222-2222-4222-8222-000000000002"
+    m_b = "22222222-2222-4222-8222-000000000004"
+    assert (
+        client.post(
+            "/api/allocation/approve",
+            json={
+                "orderId": oid,
+                "requiredSkill": "stitching",
+                "quantityRequired": 100,
+                "dueDate": "2026-12-28",
+                "assignments": [
+                    {"memberId": m_a, "memberName": "Careful Worker A", "assignedQuantity": 50},
+                    {"memberId": m_b, "memberName": "Worker B", "assignedQuantity": 50},
+                ],
+            },
+            headers={"X-Demo-Role": "leader"},
+        ).status_code
+        == 201
+    )
+    assigns = client.get(f"/api/orders/{oid}/assignments").json()
+    assign_by_member = {a["memberId"]: a["id"] for a in assigns}
+    assert set(assign_by_member.keys()) == {m_a, m_b}
+
+    # 2. Workers log against explicit assignmentId (quota enforced)
+    assert (
+        client.post(
+            "/api/work-logs",
+            json={
+                "orderId": oid,
+                "assignmentId": assign_by_member[m_a],
+                "memberId": m_a,
+                "unitsCompleted": 55,
+                "unit": "pieces",
+            },
+            headers={"X-Demo-Role": "leader"},
+        ).status_code
+        == 400
+    )
+    wl_a = client.post(
+        "/api/work-logs",
+        json={
+            "orderId": oid,
+            "assignmentId": assign_by_member[m_a],
+            "memberId": m_a,
+            "unitsCompleted": 50,
+            "unit": "pieces",
+        },
+        headers={"X-Demo-Role": "leader"},
+    ).json()
+    wl_b = client.post(
+        "/api/work-logs",
+        json={
+            "orderId": oid,
+            "assignmentId": assign_by_member[m_b],
+            "memberId": m_b,
+            "unitsCompleted": 50,
+            "unit": "pieces",
+        },
+        headers={"X-Demo-Role": "leader"},
+    ).json()
+
+    # 3. QC inspects Worker A (50 A) and Worker B (40 A, 10 B rework) by workLogId
+    assert (
+        client.post(
+            f"/api/orders/{oid}/quality-checks",
+            json={"workLogId": wl_a["id"], "grade": "A", "quantity": 55},
+            headers={"X-Demo-Role": "checker"},
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            f"/api/orders/{oid}/quality-checks",
+            json={"workLogId": wl_a["id"], "grade": "A", "quantity": 50},
+            headers={"X-Demo-Role": "checker"},
+        ).status_code
+        == 201
+    )
+    qc_b_res = client.post(
+        f"/api/orders/{oid}/quality-checks",
+        json={
+            "workLogId": wl_b["id"],
+            "acceptedQuantity": 40,
+            "reworkQuantity": 10,
+            "rejectedQuantity": 0,
+            "defectType": "hem_skip",
+            "notes": "10 hems loose on B lot",
+        },
+        headers={"X-Demo-Role": "checker"},
+    )
+    assert qc_b_res.status_code == 201
+    qc_b_body = qc_b_res.json()
+    assert qc_b_body["qualityCheck"]["workLogId"] == wl_b["id"]
+    assert qc_b_body["qualityCheck"]["assignmentId"] == assign_by_member[m_b]
+    assert qc_b_body["qualityCheck"]["memberId"] == m_b
+    assert qc_b_body["defect"]["workLogId"] == wl_b["id"]
+    assert qc_b_body["defect"]["assignmentId"] == assign_by_member[m_b]
+    assert qc_b_body["defect"]["memberId"] == m_b
+    assert qc_b_body["rework"]["assignedMemberId"] == m_b
+
+    # 4. Careful Worker A keeps full 50 accepted & 0 rework in payouts; only Worker B gets 10 rework
+    payouts = client.get(f"/api/orders/{oid}/payouts", headers={"X-Demo-Role": "leader"}).json()
+    payout_by_member = {m["memberId"]: m for m in payouts["members"]}
+    assert payout_by_member[m_a]["acceptedQuantity"] == 50
+    assert payout_by_member[m_a]["reworkQuantity"] == 0
+    assert payout_by_member[m_a]["netAmount"] == "3000.00"
+    assert payout_by_member[m_b]["acceptedQuantity"] == 40
+    assert payout_by_member[m_b]["reworkQuantity"] == 10
+    assert payout_by_member[m_b]["netAmount"] == "2400.00"
+
+    # Resolving B's rework unlocks B's full 50 accepted payout without touching A
+    rw_id = qc_b_body["rework"]["id"]
+    assert (
+        client.post(
+            f"/api/orders/{oid}/rework/{rw_id}/resolve",
+            json={"acceptedQuantity": 10, "rejectedQuantity": 0},
+            headers={"X-Demo-Role": "checker"},
+        ).status_code
+        == 200
+    )
+    payouts_after = client.get(f"/api/orders/{oid}/payouts", headers={"X-Demo-Role": "leader"}).json()
+    after_by_member = {m["memberId"]: m for m in payouts_after["members"]}
+    assert after_by_member[m_a]["netAmount"] == "3000.00"
+    assert after_by_member[m_b]["acceptedQuantity"] == 50
+    assert after_by_member[m_b]["reworkQuantity"] == 0
+    assert after_by_member[m_b]["netAmount"] == "3000.00"
+
+    # 5. Evidence photo validation (blocks SVG & >650 KB bloat) and preserves imageDataUrl on reload
+    assert (
+        client.post(
+            "/api/evidence",
+            json={
+                "orderId": oid,
+                "proofType": "batch_completion",
+                "caption": "Invalid SVG",
+                "fileName": "bad.svg",
+                "mimeType": "image/svg+xml",
+                "originalBytes": 1200,
+                "compressedBytes": 1200,
+                "imageDataUrl": "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=",
+            },
+            headers={"X-Demo-Role": "checker"},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/api/evidence",
+            json={
+                "orderId": oid,
+                "proofType": "batch_completion",
+                "caption": "Too huge",
+                "fileName": "huge.jpg",
+                "mimeType": "image/jpeg",
+                "originalBytes": 2_000_000,
+                "compressedBytes": 900_000,
+                "imageDataUrl": "data:image/jpeg;base64," + ("A" * 1000),
+            },
+            headers={"X-Demo-Role": "checker"},
+        ).status_code
+        == 422
+    )
+    sample_url = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/"
+    created_ev = client.post(
+        "/api/evidence",
+        json={
+            "orderId": oid,
+            "proofType": "batch_completion",
+            "caption": "Packed scarves batch",
+            "fileName": "scarves-batch.jpg",
+            "mimeType": "image/jpeg",
+            "originalBytes": 350000,
+            "compressedBytes": 42000,
+            "imageDataUrl": sample_url,
+        },
+        headers={"X-Demo-Role": "checker"},
+    )
+    assert created_ev.status_code == 201
+    assert created_ev.json()["imageDataUrl"] == sample_url
+    listed_ev = client.get("/api/evidence").json()["proofs"]
+    matched_ev = next(p for p in listed_ev if p["id"] == created_ev.json()["id"])
+    assert matched_ev["imageDataUrl"] == sample_url
+
+
+
 

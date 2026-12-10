@@ -47,6 +47,7 @@ import {
   EVIDENCE_COPY,
   formatBandwidthSaved,
   resolveProofUploaderRole,
+  validateEvidencePhotoBudget,
   type CompressedPhotoResult,
   type EvidenceProofCategory,
 } from "@/lib/evidence-scorecard";
@@ -103,20 +104,29 @@ function writeCachedProofThumbnail(
   uploadedByRole?: string
 ): void {
   if (typeof window === "undefined" || !dataUrl) return;
-  try {
-    const current = readCachedProofThumbnails();
-    const key = thumbCacheEntryKey(orderId, fileName, compressedBytes);
-    const next = {
-      ...current,
-      [key]: { dataUrl, uploadedByRole },
-    };
-    const keys = Object.keys(next);
-    if (keys.length > 20) {
-      delete next[keys[0]];
+  const current = readCachedProofThumbnails();
+  const key = thumbCacheEntryKey(orderId, fileName, compressedBytes);
+  const next: Record<string, { dataUrl: string; uploadedByRole?: string }> = {
+    ...current,
+    [key]: { dataUrl, uploadedByRole },
+  };
+  let keys = Object.keys(next);
+  while (keys.length > 15) {
+    delete next[keys[0]];
+    keys = Object.keys(next);
+  }
+  while (keys.length > 0) {
+    try {
+      window.localStorage.setItem(THUMB_CACHE_KEY, JSON.stringify(next));
+      return;
+    } catch {
+      const evictKey = keys.find((k) => k !== key);
+      if (!evictKey) {
+        return;
+      }
+      delete next[evictKey];
+      keys = Object.keys(next);
     }
-    window.localStorage.setItem(THUMB_CACHE_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore storage quota errors cleanly
   }
 }
 
@@ -272,6 +282,7 @@ export default function EvidencePage() {
                 mimeType: string;
                 originalBytes: number;
                 compressedBytes: number;
+                imageDataUrl?: string;
                 uploadedBy?: string;
                 createdAt: string;
               }>)
@@ -284,6 +295,19 @@ export default function EvidencePage() {
                 const cached =
                   thumbCache[thumbCacheEntryKey(p.orderId, p.fileName, p.compressedBytes)];
                 const category = p.proofType as EvidenceProofCategory;
+                const resolvedDataUrl =
+                  (p.imageDataUrl && p.imageDataUrl.trim()) ||
+                  cached?.dataUrl ||
+                  fallbackThumbnailForProof(category);
+                if (p.imageDataUrl && p.imageDataUrl.trim()) {
+                  writeCachedProofThumbnail(
+                    p.orderId,
+                    p.fileName,
+                    p.compressedBytes,
+                    p.imageDataUrl.trim(),
+                    p.uploadedBy
+                  );
+                }
                 return {
                   id: p.id,
                   orderId: p.orderId,
@@ -291,7 +315,7 @@ export default function EvidencePage() {
                   proofType: category,
                   caption: p.caption,
                   photo: hydratePhotoMeta({
-                    dataUrl: cached?.dataUrl || fallbackThumbnailForProof(category),
+                    dataUrl: resolvedDataUrl,
                     fileName: p.fileName,
                     mimeType: p.mimeType,
                     originalBytes: p.originalBytes,
@@ -502,6 +526,11 @@ export default function EvidencePage() {
     setFeedback(null);
     if (!compressedPhoto) {
       setFeedback({ kind: "error", text: copy.needPhotoWarning });
+      return;
+    }
+    const budgetError = validateEvidencePhotoBudget(compressedPhoto);
+    if (budgetError) {
+      setFeedback({ kind: "error", text: budgetError });
       return;
     }
 

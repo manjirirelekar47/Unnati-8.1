@@ -1,11 +1,16 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { validateEvidencePhotoBudget } from "../evidence-scorecard";
 import { analyzeMultiOrderCapacity } from "../material-capacity";
 import { MOCK_ORDERS } from "../mock-data";
 import {
+  appendMockEvidenceProof,
   appendMockMember,
+  appendMockWorkLog,
   clearAllMockStoreData,
   computeMockOrderPayouts,
+  consumeMockEvidenceQuotaNotice,
   listMockReworkRecords,
+  readMockEvidenceProofs,
   readMockMembers,
   resolveMockRework,
   updateMockMember,
@@ -97,5 +102,94 @@ describe("Section A & B Feature Loophole Fixes", () => {
       expect(copy.registerGroupTitle.length).toBeGreaterThan(5);
       expect(copy.registerGroupCta.length).toBeGreaterThan(5);
     }
+  });
+
+  it("persists assignmentId on mock work logs and enforces evidence budget & quota eviction", () => {
+    const entry = appendMockWorkLog(
+      {
+        orderId: MOCK_ORDERS[0].id,
+        assignmentId: "assign-scarf-lot-1",
+        memberId: "22222222-2222-4222-8222-000000000002",
+        taskName: "stitching",
+        quantity: 12,
+        unitLabel: "sets",
+      },
+      "wl-test-assign-1"
+    );
+    expect(entry.assignmentId).toBe("assign-scarf-lot-1");
+
+    expect(
+      validateEvidencePhotoBudget({
+        mimeType: "image/svg+xml",
+        compressedBytes: 512,
+        dataUrl: "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=",
+      })
+    ).toContain("JPEG, PNG, and WebP");
+    expect(
+      validateEvidencePhotoBudget({
+        mimeType: "image/jpeg",
+        compressedBytes: 700 * 1024,
+        dataUrl: "data:image/jpeg;base64,/9j/4AAQ",
+      })
+    ).toContain("600 KB");
+    expect(
+      validateEvidencePhotoBudget({
+        mimeType: "image/jpeg",
+        compressedBytes: 40_000,
+        dataUrl: "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+      })
+    ).toBeNull();
+
+    // Simulate tight localStorage quota during second upload so oldest thumbnail is evicted safely
+    const store: Record<string, string> = {};
+    let throwOnce = false;
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (k: string) => store[k] ?? null,
+        setItem: (k: string, v: string) => {
+          if (v.length > 260 && !throwOnce) {
+            throwOnce = true;
+            throw new Error("QuotaExceededError");
+          }
+          store[k] = v;
+        },
+        removeItem: (k: string) => {
+          delete store[k];
+        },
+      },
+    });
+    consumeMockEvidenceQuotaNotice();
+    appendMockEvidenceProof({
+      id: "ev-1",
+      orderId: MOCK_ORDERS[0].id,
+      orderTitle: "Order 1",
+      proofType: "batch_completion",
+      caption: "First",
+      fileName: "1.jpg",
+      mimeType: "image/jpeg",
+      originalBytes: 100000,
+      compressedBytes: 40000,
+      imageDataUrl: "data:image/jpeg;base64," + "A".repeat(120),
+      timestamp: "10:00",
+    });
+    appendMockEvidenceProof({
+      id: "ev-2",
+      orderId: MOCK_ORDERS[0].id,
+      orderTitle: "Order 1",
+      proofType: "packaging",
+      caption: "Second",
+      fileName: "2.jpg",
+      mimeType: "image/jpeg",
+      originalBytes: 100000,
+      compressedBytes: 40000,
+      imageDataUrl: "data:image/jpeg;base64,BBBB",
+      timestamp: "10:01",
+    });
+    const after = readMockEvidenceProofs();
+    expect(after[0].id).toBe("ev-2");
+    expect(after[0].imageDataUrl).toBe("data:image/jpeg;base64,BBBB");
+    expect(after[1].imageDataUrl).toBe("");
+    expect(consumeMockEvidenceQuotaNotice()).toBeGreaterThanOrEqual(1);
+    vi.unstubAllGlobals();
   });
 });

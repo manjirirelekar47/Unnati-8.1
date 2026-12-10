@@ -215,6 +215,12 @@ class UnnatiDatabase:
             ("members", "mobile_e164", "TEXT"),
             ("members", "is_active", "INTEGER NOT NULL DEFAULT 1"),
             ("orders", "labor_rate_per_unit", "TEXT"),
+            ("quality_checks", "work_log_id", "TEXT"),
+            ("quality_checks", "assignment_id", "TEXT"),
+            ("quality_checks", "member_id", "TEXT"),
+            ("defects", "work_log_id", "TEXT"),
+            ("defects", "assignment_id", "TEXT"),
+            ("defects", "member_id", "TEXT"),
             ("rework_records", "resolved_quantity", "INTEGER NOT NULL DEFAULT 0"),
             ("rework_records", "rejected_quantity", "INTEGER NOT NULL DEFAULT 0"),
             ("otp_challenges", "group_id", "TEXT"),
@@ -2349,6 +2355,170 @@ class UnnatiDatabase:
                 }
         return list(linked.values())
 
+    def _allocate_member_quality_counts_locked(
+        self,
+        *,
+        order_id: str,
+        group_id: str,
+        linked: list[dict[str, Any]],
+        total_accepted: int,
+        total_rework: int,
+        total_rejected: int,
+    ) -> dict[str, tuple[int, int, int, int]]:
+        """Resolve per-member (assigned_qty, accepted, rework, rejected) favoring direct lot attribution."""
+        insp_rows = self._conn.execute(
+            """
+            SELECT * FROM member_quality_inspections
+            WHERE order_id = ? AND group_id = ?
+            ORDER BY CASE WHEN stage = 'before_dispatch' THEN 0 ELSE 1 END, updated_at DESC
+            """,
+            (order_id, group_id),
+        ).fetchall()
+        insp_by_member: dict[str, sqlite3.Row] = {}
+        mqc_latest_ts = ""
+        for ir in insp_rows:
+            mid = str(ir["member_id"])
+            ts = str(ir["updated_at"] or "")
+            if ts > mqc_latest_ts:
+                mqc_latest_ts = ts
+            if mid not in insp_by_member:
+                insp_by_member[mid] = ir
+
+        qc_rows = self._conn.execute(
+            """
+            SELECT member_id,
+                   COALESCE(SUM(accepted_quantity), 0) AS accepted,
+                   COALESCE(SUM(rework_quantity), 0) AS rework,
+                   COALESCE(SUM(rejected_quantity), 0) AS rejected,
+                   COALESCE(MAX(created_at), '') AS latest_ts
+            FROM quality_checks
+            WHERE order_id = ? AND group_id = ? AND member_id IS NOT NULL AND member_id != ''
+            GROUP BY member_id
+            """,
+            (order_id, group_id),
+        ).fetchall()
+        qc_overall_ts_row = self._conn.execute(
+            "SELECT COALESCE(MAX(created_at), '') AS latest_ts FROM quality_checks WHERE order_id = ? AND group_id = ?",
+            (order_id, group_id),
+        ).fetchone()
+        qc_latest_ts = str(qc_overall_ts_row["latest_ts"] or "") if qc_overall_ts_row else ""
+
+        rw_rows = self._conn.execute(
+            """
+            SELECT assigned_member_id AS member_id,
+                   COALESCE(SUM(rework_quantity), 0) AS rework_total,
+                   COALESCE(SUM(resolved_quantity), 0) AS resolved,
+                   COALESCE(SUM(rejected_quantity), 0) AS rew_rejected
+            FROM rework_records
+            WHERE order_id = ? AND group_id = ? AND assigned_member_id IS NOT NULL AND assigned_member_id != ''
+            GROUP BY assigned_member_id
+            """,
+            (order_id, group_id),
+        ).fetchall()
+        rw_by_member = {str(r["member_id"]): r for r in rw_rows}
+
+        att_qc_by_member: dict[str, tuple[int, int, int]] = {}
+        for qr in qc_rows:
+            mid = str(qr["member_id"])
+            raw_acc = int(qr["accepted"] or 0)
+            raw_rew = int(qr["rework"] or 0)
+            raw_rej = int(qr["rejected"] or 0)
+            rwr = rw_by_member.get(mid)
+            if rwr is not None:
+                applied = min(raw_rew, int(rwr["resolved"] or 0))
+                rw_rej = min(applied, int(rwr["rew_rejected"] or 0))
+                rw_acc = max(0, applied - rw_rej)
+                att_qc_by_member[mid] = (
+                    raw_acc + rw_acc,
+                    max(0, raw_rew - applied),
+                    raw_rej + rw_rej,
+                )
+            else:
+                att_qc_by_member[mid] = (raw_acc, raw_rew, raw_rej)
+
+        use_mqc = bool(insp_by_member) and (not qc_latest_ts or mqc_latest_ts >= qc_latest_ts)
+        allocated: dict[str, list[int]] = {}
+        rem_acc = max(0, total_accepted)
+        rem_rew = max(0, total_rework)
+        rem_rej = max(0, total_rejected)
+
+        # Pass 1: Lock directly attributed member inspections, QC checks, or rework records
+        for b in linked:
+            mid = str(b["member_id"])
+            cap = max(int(b["assigned_qty"]), int(b["logged_qty"]))
+            acc = rew = rej = 0
+            if use_mqc and mid in insp_by_member:
+                insp = insp_by_member[mid]
+                raw_acc = int(insp["grade_a_qty"])
+                raw_rew = int(insp["rework_qty"])
+                raw_rej = int(insp["rejected_qty"])
+                rwr = rw_by_member.get(mid)
+                if rwr is not None:
+                    applied = min(raw_rew, int(rwr["resolved"] or 0))
+                    rw_rej = min(applied, int(rwr["rew_rejected"] or 0))
+                    rw_acc = max(0, applied - rw_rej)
+                    acc = raw_acc + rw_acc
+                    rew = max(0, raw_rew - applied)
+                    rej = raw_rej + rw_rej
+                else:
+                    acc, rew, rej = raw_acc, raw_rew, raw_rej
+                cap = max(cap, acc + rew + rej)
+            elif mid in att_qc_by_member:
+                att_acc, att_rew, att_rej = att_qc_by_member[mid]
+                rew = min(att_rew, rem_rew) if rem_rew > 0 else att_rew
+                rej = min(att_rej, rem_rej) if rem_rej > 0 else att_rej
+                acc = min(att_acc, rem_acc) if rem_acc > 0 else att_acc
+                cap = max(cap, acc + rew + rej)
+            elif mid in rw_by_member:
+                rwr = rw_by_member[mid]
+                pending_rw = max(
+                    0,
+                    int(rwr["rework_total"] or 0) - int(rwr["resolved"] or 0),
+                )
+                rw_rej = int(rwr["rew_rejected"] or 0)
+                rew = min(cap, pending_rw, rem_rew)
+                rej = min(max(0, cap - rew), rw_rej, rem_rej)
+
+            rem_acc = max(0, rem_acc - acc)
+            rem_rew = max(0, rem_rew - rew)
+            rem_rej = max(0, rem_rej - rej)
+            allocated[mid] = [cap, acc, rew, rej]
+
+        # Pass 2: Distribute only genuinely unattributed remainder across remaining slack capacity
+        slack_members = [
+            b
+            for b in linked
+            if max(0, allocated[str(b["member_id"])][0] - sum(allocated[str(b["member_id"])][1:])) > 0
+            and not (use_mqc and str(b["member_id"]) in insp_by_member)
+        ]
+        total_slack = sum(
+            max(0, allocated[str(b["member_id"])][0] - sum(allocated[str(b["member_id"])][1:]))
+            for b in slack_members
+        )
+        if total_slack > 0 and (rem_acc > 0 or rem_rew > 0 or rem_rej > 0):
+            for idx, b in enumerate(slack_members):
+                mid = str(b["member_id"])
+                cap, cur_acc, cur_rew, cur_rej = allocated[mid]
+                free_cap = max(0, cap - (cur_acc + cur_rew + cur_rej))
+                if idx == len(slack_members) - 1:
+                    add_acc = min(free_cap, rem_acc)
+                    add_rew = min(max(0, free_cap - add_acc), rem_rew)
+                    add_rej = min(max(0, free_cap - add_acc - add_rew), rem_rej)
+                else:
+                    share = Decimal(free_cap) / Decimal(total_slack)
+                    add_acc = min(free_cap, int(round(float(share * rem_acc))))
+                    add_rew = min(max(0, free_cap - add_acc), int(round(float(share * rem_rew))))
+                    add_rej = min(
+                        max(0, free_cap - add_acc - add_rew),
+                        int(round(float(share * rem_rej))),
+                    )
+                rem_acc = max(0, rem_acc - add_acc)
+                rem_rew = max(0, rem_rew - add_rew)
+                rem_rej = max(0, rem_rej - add_rej)
+                allocated[mid] = [cap, cur_acc + add_acc, cur_rew + add_rew, cur_rej + add_rej]
+
+        return {mid: (vals[0], vals[1], vals[2], vals[3]) for mid, vals in allocated.items()}
+
     def _recompute_order_payouts_locked(
         self, order_id: str, group_id: str
     ) -> None:
@@ -2361,19 +2531,14 @@ class UnnatiDatabase:
         if not linked:
             return
 
-        insp_rows = self._conn.execute(
-            """
-            SELECT * FROM member_quality_inspections
-            WHERE order_id = ? AND group_id = ?
-            ORDER BY CASE WHEN stage = 'before_dispatch' THEN 0 ELSE 1 END, updated_at DESC
-            """,
+        has_mqc = self._conn.execute(
+            "SELECT 1 FROM member_quality_inspections WHERE order_id = ? AND group_id = ? LIMIT 1",
             (order_id, group_id),
-        ).fetchall()
-        insp_by_member: dict[str, sqlite3.Row] = {}
-        for ir in insp_rows:
-            mid = str(ir["member_id"])
-            if mid not in insp_by_member:
-                insp_by_member[mid] = ir
+        ).fetchone()
+        has_att_qc = self._conn.execute(
+            "SELECT 1 FROM quality_checks WHERE order_id = ? AND group_id = ? AND member_id IS NOT NULL AND member_id != '' LIMIT 1",
+            (order_id, group_id),
+        ).fetchone()
 
         existing_payouts = {
             str(r["member_id"]): r
@@ -2383,8 +2548,21 @@ class UnnatiDatabase:
             ).fetchall()
         }
 
-        if not insp_by_member and not existing_payouts:
+        if not has_mqc and not has_att_qc and not existing_payouts:
             return
+
+        readiness = self.get_order_readiness(order_id, group_id=group_id)
+        tot_acc = int(readiness.acceptedQuantity) if readiness else 0
+        tot_rew = int(readiness.reworkQuantity) if readiness else 0
+        tot_rej = int(readiness.rejectedQuantity) if readiness else 0
+        per_member = self._allocate_member_quality_counts_locked(
+            order_id=order_id,
+            group_id=group_id,
+            linked=linked,
+            total_accepted=tot_acc,
+            total_rework=tot_rew,
+            total_rejected=tot_rej,
+        )
 
         stage = "work_done"
         if order.quorumApproved and order.buyerPaid and order.qualityPassed:
@@ -2399,14 +2577,9 @@ class UnnatiDatabase:
             mid = str(mem["member_id"])
             assigned_qty = int(mem["assigned_qty"])
             logged_qty = max(int(mem["logged_qty"]), assigned_qty)
-            insp = insp_by_member.get(mid)
             prev = existing_payouts.get(mid)
-
-            if insp is not None:
-                ga = int(insp["grade_a_qty"])
-                rw = int(insp["rework_qty"])
-                rj = int(insp["rejected_qty"])
-                eff_assigned = max(assigned_qty, ga + rw + rj)
+            if has_mqc or has_att_qc:
+                eff_assigned, ga, rw, rj = per_member.get(mid, (assigned_qty, 0, 0, 0))
             elif prev is not None:
                 ga = int(prev["accepted_quantity"])
                 rw = int(prev["rework_quantity"])
@@ -2555,21 +2728,6 @@ class UnnatiDatabase:
                 members=[],
             )
 
-        insp_rows = self._conn.execute(
-            """
-            SELECT * FROM member_quality_inspections
-            WHERE order_id = ? AND group_id = ?
-            ORDER BY CASE WHEN stage = 'before_dispatch' THEN 0 ELSE 1 END, updated_at DESC
-            """,
-            (order.id, group_id),
-        ).fetchall()
-        insp_by_member: dict[str, sqlite3.Row] = {}
-        for ir in insp_rows:
-            mid = str(ir["member_id"])
-            if mid not in insp_by_member:
-                insp_by_member[mid] = ir
-
-        total_logged = sum(max(int(b["logged_qty"]), int(b["assigned_qty"])) for b in linked)
         total_accepted = int(readiness.acceptedQuantity) if readiness else 0
         total_rework = int(readiness.reworkQuantity) if readiness else 0
         total_rejected = int(readiness.rejectedQuantity) if readiness else 0
@@ -2582,40 +2740,26 @@ class UnnatiDatabase:
                 or order.quotedRatePerUnit
                 or "0.00"
             )
-        remaining_acc = total_accepted
-        remaining_rew = total_rework
-        remaining_rej = total_rejected
+        per_member = self._allocate_member_quality_counts_locked(
+            order_id=order.id,
+            group_id=group_id,
+            linked=linked,
+            total_accepted=total_accepted,
+            total_rework=total_rework,
+            total_rejected=total_rejected,
+        )
 
         member_items: list[PayoutMemberItem] = []
         sum_gross = Decimal("0.00")
         sum_net = Decimal("0.00")
         sum_accepted_units = 0
 
-        for idx, b in enumerate(linked):
+        for b in linked:
             mid = str(b["member_id"])
-            assigned_qty = max(int(b["assigned_qty"]), int(b["logged_qty"]))
-            insp = insp_by_member.get(mid)
-            if insp is not None:
-                acc = int(insp["grade_a_qty"])
-                rew = int(insp["rework_qty"])
-                rej = int(insp["rejected_qty"])
-                assigned_qty = max(assigned_qty, acc + rew + rej)
-            else:
-                is_last = idx == len(linked) - 1
-                if total_logged <= 0:
-                    acc = rew = rej = 0
-                elif is_last:
-                    acc = min(assigned_qty, remaining_acc)
-                    rew = min(max(0, assigned_qty - acc), remaining_rew)
-                    rej = min(max(0, assigned_qty - acc - rew), remaining_rej)
-                else:
-                    share = Decimal(assigned_qty) / Decimal(total_logged)
-                    acc = min(assigned_qty, int(round(float(share * total_accepted))))
-                    rew = min(max(0, assigned_qty - acc), int(round(float(share * total_rework))))
-                    rej = min(max(0, assigned_qty - acc - rew), int(round(float(share * total_rejected))))
-                    remaining_acc = max(0, remaining_acc - acc)
-                    remaining_rew = max(0, remaining_rew - rew)
-                    remaining_rej = max(0, remaining_rej - rej)
+            assigned_qty, acc, rew, rej = per_member.get(
+                mid,
+                (max(int(b["assigned_qty"]), int(b["logged_qty"])), 0, 0, 0),
+            )
 
             calc = calculate_member_quality_payout(
                 assigned_qty=assigned_qty,
@@ -3743,6 +3887,25 @@ class UnnatiDatabase:
                     )
                 resolved_assignment_id = str(assign_row["id"])
                 resolved_task_id = str(assign_row["task_id"])
+            else:
+                candidate_rows = self._conn.execute(
+                    """
+                    SELECT * FROM assignments
+                    WHERE order_id = ? AND group_id = ? AND member_id = ?
+                    ORDER BY created_at ASC
+                    """,
+                    (payload.orderId, ctx.group_id, member_id),
+                ).fetchall()
+                for cand in candidate_rows:
+                    cand_logged_row = self._conn.execute(
+                        "SELECT COALESCE(SUM(units_completed), 0) AS total FROM work_logs WHERE assignment_id = ? AND group_id = ?",
+                        (cand["id"], ctx.group_id),
+                    ).fetchone()
+                    cand_logged = int(cand_logged_row["total"] or 0) if cand_logged_row else 0
+                    if cand_logged + units <= int(cand["assigned_quantity"]):
+                        resolved_assignment_id = str(cand["id"])
+                        resolved_task_id = str(cand["task_id"]) if cand["task_id"] else None
+                        break
 
             if resolved_member_name == "SHG Member":
                 m_row = self._conn.execute(
@@ -6587,6 +6750,67 @@ class UnnatiDatabase:
                 raise DomainValidationError(
                     f"Total inspected units ({already_inspected + inspected_qty}) cannot exceed logged production ({logged_qty})."
                 )
+
+            resolved_wl_id: str | None = None
+            resolved_assign_id: str | None = None
+            resolved_member_id: str | None = None
+
+            if payload.workLogId:
+                wl_row = self._conn.execute(
+                    "SELECT * FROM work_logs WHERE id = ?",
+                    (payload.workLogId,),
+                ).fetchone()
+                if not wl_row:
+                    raise DomainValidationError("Referenced workLogId does not exist.")
+                if wl_row["group_id"] != ctx.group_id:
+                    raise CrossGroupAccessError("Work log belongs to another SHG group.")
+                if wl_row["order_id"] != order_id:
+                    raise DomainValidationError("Work log does not belong to this order.")
+                wl_insp_row = self._conn.execute(
+                    "SELECT COALESCE(SUM(inspected_quantity), 0) AS total FROM quality_checks WHERE work_log_id = ? AND group_id = ?",
+                    (payload.workLogId, ctx.group_id),
+                ).fetchone()
+                wl_insp = int(wl_insp_row["total"] or 0) if wl_insp_row else 0
+                if wl_insp + inspected_qty > int(wl_row["units_completed"]):
+                    raise DomainValidationError(
+                        f"Inspected units ({wl_insp + inspected_qty}) exceed work log lot quantity ({wl_row['units_completed']})."
+                    )
+                resolved_wl_id = str(wl_row["id"])
+                resolved_member_id = str(wl_row["member_id"])
+                if wl_row["assignment_id"]:
+                    resolved_assign_id = str(wl_row["assignment_id"])
+
+            if payload.assignmentId:
+                assign_row = self._conn.execute(
+                    "SELECT * FROM assignments WHERE id = ?",
+                    (payload.assignmentId,),
+                ).fetchone()
+                if not assign_row:
+                    raise DomainValidationError("Referenced assignmentId does not exist.")
+                if assign_row["group_id"] != ctx.group_id:
+                    raise CrossGroupAccessError("Assignment belongs to another SHG group.")
+                if assign_row["order_id"] != order_id:
+                    raise DomainValidationError("Assignment does not belong to this order.")
+                if resolved_assign_id and resolved_assign_id != str(assign_row["id"]):
+                    raise DomainValidationError("workLogId and assignmentId point to different assignments.")
+                resolved_assign_id = str(assign_row["id"])
+                assign_mid = str(assign_row["member_id"])
+                if resolved_member_id and resolved_member_id != assign_mid:
+                    raise DomainValidationError("workLogId and assignmentId belong to different members.")
+                resolved_member_id = assign_mid
+
+            requested_member = payload.memberId or payload.assignedMemberId
+            if requested_member:
+                if resolved_member_id and resolved_member_id != requested_member:
+                    raise DomainValidationError("Specified memberId does not match the referenced work log / assignment.")
+                m_exists = self._conn.execute(
+                    "SELECT id FROM members WHERE id = ? AND group_id = ?",
+                    (requested_member, ctx.group_id),
+                ).fetchone()
+                if not m_exists:
+                    raise DomainValidationError("Attributed member does not belong to this SHG group.")
+                resolved_member_id = requested_member
+
             passed = (
                 payload.reworkQuantity == 0
                 and payload.rejectedQuantity == 0
@@ -6596,9 +6820,10 @@ class UnnatiDatabase:
                 """
                 INSERT INTO quality_checks (
                     id, group_id, order_id, checkpoint_stage, checklist_item_id,
+                    work_log_id, assignment_id, member_id,
                     label, required, passed, inspected_quantity, accepted_quantity,
                     rework_quantity, rejected_quantity, checked_by, notes, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     qc_id,
@@ -6606,6 +6831,9 @@ class UnnatiDatabase:
                     order_id,
                     payload.checkpointStage,
                     payload.checklistItemId,
+                    resolved_wl_id,
+                    resolved_assign_id,
+                    resolved_member_id,
                     payload.label,
                     1 if passed else 0,
                     inspected_qty,
@@ -6629,15 +6857,19 @@ class UnnatiDatabase:
                 self._conn.execute(
                     """
                     INSERT INTO defects (
-                        id, group_id, order_id, quality_check_id, issue_type,
-                        affected_quantity, severity, notes, reported_by, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        id, group_id, order_id, quality_check_id,
+                        work_log_id, assignment_id, member_id,
+                        issue_type, affected_quantity, severity, notes, reported_by, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         defect_id,
                         ctx.group_id,
                         order_id,
                         qc_id,
+                        resolved_wl_id,
+                        resolved_assign_id,
+                        resolved_member_id,
                         issue_type,
                         affected,
                         payload.severity,
@@ -6651,6 +6883,9 @@ class UnnatiDatabase:
                     groupId=ctx.group_id,
                     orderId=order_id,
                     qualityCheckId=qc_id,
+                    workLogId=resolved_wl_id,
+                    assignmentId=resolved_assign_id,
+                    memberId=resolved_member_id,
                     issueType=issue_type,
                     affectedQuantity=affected,
                     severity=payload.severity,
@@ -6673,7 +6908,7 @@ class UnnatiDatabase:
                             ctx.group_id,
                             order_id,
                             defect_id,
-                            payload.assignedMemberId,
+                            resolved_member_id,
                             payload.reworkQuantity,
                             payload.notes or "Rework required before counts can be accepted.",
                             now,
@@ -6684,7 +6919,7 @@ class UnnatiDatabase:
                         groupId=ctx.group_id,
                         orderId=order_id,
                         defectId=defect_id,
-                        assignedMemberId=payload.assignedMemberId,
+                        assignedMemberId=resolved_member_id,
                         reworkQuantity=payload.reworkQuantity,
                         followUpNotes=payload.notes,
                         recheckPassed=False,
@@ -6703,6 +6938,7 @@ class UnnatiDatabase:
                 "UPDATE orders SET quality_passed = ?, updated_at = ? WHERE id = ? AND group_id = ?",
                 (1 if all_passed else 0, now, order_id, ctx.group_id),
             )
+            self._recompute_order_payouts_locked(order_id, ctx.group_id)
             self._write_audit_event(
                 group_id=ctx.group_id,
                 entity_type="quality_check",
@@ -6712,6 +6948,9 @@ class UnnatiDatabase:
                 actor_role=ctx.role,
                 details={
                     "orderId": order_id,
+                    "workLogId": resolved_wl_id,
+                    "assignmentId": resolved_assign_id,
+                    "memberId": resolved_member_id,
                     "acceptedQuantity": payload.acceptedQuantity,
                     "reworkQuantity": payload.reworkQuantity,
                     "rejectedQuantity": payload.rejectedQuantity,
@@ -6729,6 +6968,9 @@ class UnnatiDatabase:
                     orderId=order_id,
                     checkpointStage=payload.checkpointStage,
                     checklistItemId=payload.checklistItemId,
+                    workLogId=resolved_wl_id,
+                    assignmentId=resolved_assign_id,
+                    memberId=resolved_member_id,
                     label=payload.label,
                     required=True,
                     passed=passed,
@@ -6776,6 +7018,9 @@ class UnnatiDatabase:
                     orderId=r["order_id"],
                     checkpointStage=r["checkpoint_stage"],
                     checklistItemId=r["checklist_item_id"],
+                    workLogId=r["work_log_id"] if "work_log_id" in r.keys() else None,
+                    assignmentId=r["assignment_id"] if "assignment_id" in r.keys() else None,
+                    memberId=r["member_id"] if "member_id" in r.keys() else None,
                     label=r["label"],
                     required=bool(r["required"]),
                     passed=bool(r["passed"]),
@@ -6795,6 +7040,9 @@ class UnnatiDatabase:
                     groupId=r["group_id"],
                     orderId=r["order_id"],
                     qualityCheckId=r["quality_check_id"],
+                    workLogId=r["work_log_id"] if "work_log_id" in r.keys() else None,
+                    assignmentId=r["assignment_id"] if "assignment_id" in r.keys() else None,
+                    memberId=r["member_id"] if "member_id" in r.keys() else None,
                     issueType=r["issue_type"],
                     affectedQuantity=int(r["affected_quantity"]),
                     severity=r["severity"],
@@ -6924,6 +7172,7 @@ class UnnatiDatabase:
                 "UPDATE orders SET quality_passed = ?, updated_at = ? WHERE id = ? AND group_id = ?",
                 (1 if all_passed else 0, now, order_id, ctx.group_id),
             )
+            self._recompute_order_payouts_locked(order_id, ctx.group_id)
             self._write_audit_event(
                 group_id=ctx.group_id,
                 entity_type="rework_record",
@@ -8194,6 +8443,7 @@ class UnnatiDatabase:
                         mimeType=existing["mime_type"],
                         originalBytes=int(existing["original_bytes"]),
                         compressedBytes=int(existing["compressed_bytes"]),
+                        imageDataUrl=existing["image_data_url"] or "",
                         uploadedBy=existing["uploaded_by"],
                         deduplicated=True,
                         createdAt=existing["created_at"],
@@ -8260,6 +8510,7 @@ class UnnatiDatabase:
                 mimeType=payload.mimeType.strip(),
                 originalBytes=payload.originalBytes,
                 compressedBytes=payload.compressedBytes,
+                imageDataUrl=payload.imageDataUrl,
                 uploadedBy=ctx.user_id,
                 deduplicated=False,
                 createdAt=now,
@@ -8270,7 +8521,8 @@ class UnnatiDatabase:
             rows = self._conn.execute(
                 """
                 SELECT id, group_id, order_id, proof_type, caption, file_name,
-                       mime_type, original_bytes, compressed_bytes, uploaded_by, created_at
+                       mime_type, original_bytes, compressed_bytes, image_data_url,
+                       uploaded_by, created_at
                 FROM evidence_proofs
                 WHERE group_id = ?
                 ORDER BY created_at DESC
@@ -8288,6 +8540,7 @@ class UnnatiDatabase:
                     mimeType=r["mime_type"],
                     originalBytes=int(r["original_bytes"]),
                     compressedBytes=int(r["compressed_bytes"]),
+                    imageDataUrl=r["image_data_url"] or "",
                     uploadedBy=r["uploaded_by"],
                     deduplicated=False,
                     createdAt=r["created_at"],

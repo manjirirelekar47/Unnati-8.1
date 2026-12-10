@@ -302,11 +302,28 @@ export type AgentEvent = {
 export type WorkLogInput = {
   orderId: UUID;
   itemId?: UUID;
+  assignmentId?: UUID;
   memberId: UUID;
   taskName: string;
   quantity: number;
   unitLabel: string;
   notes?: string;
+};
+
+export type OrderAssignmentItem = {
+  id: UUID;
+  groupId: UUID;
+  orderId: UUID;
+  taskId: UUID;
+  memberId: UUID;
+  memberName: string;
+  assignedQuantity: number;
+  unit: string;
+  dueDate: string;
+  status: "not_started" | "in_progress" | "done" | "stalled";
+  reason?: string;
+  createdAt: string;
+  updatedAt: string;
 };
 
 export type EnterpriseCategoryConfig = {

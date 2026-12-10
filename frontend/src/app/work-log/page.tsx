@@ -70,7 +70,7 @@ import {
   WORK_LOG_COPY,
   type ExtractedWorkLog,
 } from "@/lib/work-log-voice";
-import type { Order, WorkLogInput } from "@/types/api";
+import type { Order, OrderAssignmentItem, WorkLogInput } from "@/types/api";
 
 interface BrowserSpeechRecognitionAlternative {
   transcript: string;
@@ -201,6 +201,8 @@ export default function WorkLogPage() {
   } | null>(null);
 
   const [recentLogs, setRecentLogs] = useState<RecordedWorkLogItem[]>([]);
+  const [orderAssignments, setOrderAssignments] = useState<OrderAssignmentItem[]>([]);
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState<string>("");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState<number>(0);
 
@@ -302,6 +304,32 @@ export default function WorkLogPage() {
       }),
     [demoAccountName, demoAccounts, isHydrated, role]
   );
+
+  useEffect(() => {
+    const targetOrderId = selectedOrderId || orders[0]?.id;
+    if (!targetOrderId) {
+      return;
+    }
+    let active = true;
+    apiClient
+      .listOrderAssignments(targetOrderId, { role, locale })
+      .then((rows) => {
+        if (!active) return;
+        setOrderAssignments(rows);
+        const ownMatch =
+          rows.find((a) => a.memberId === activeMember.memberId && a.status !== "done") ??
+          rows.find((a) => a.memberId === activeMember.memberId);
+        setSelectedAssignmentId(ownMatch?.id ?? "");
+      })
+      .catch(() => {
+        if (!active) return;
+        setOrderAssignments([]);
+        setSelectedAssignmentId("");
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeMember.memberId, locale, orders, role, selectedOrderId]);
 
   useEffect(() => {
     const syncStatus = () => {
@@ -628,6 +656,7 @@ export default function WorkLogPage() {
     const payload: WorkLogInput = {
       orderId: targetOrderId,
       itemId: selectedOrder?.items[0]?.id,
+      ...(selectedAssignmentId ? { assignmentId: selectedAssignmentId } : {}),
       memberId: activeMember.memberId,
       taskName: extracted.task_name,
       quantity,
@@ -828,6 +857,24 @@ export default function WorkLogPage() {
                 ? localizeCategoryLabel(selectedOrder.categoryLabel, locale)
                 : ""}
             </p>
+            {selectedAssignmentId && (
+              <p
+                data-testid="active-assignment-badge"
+                className="text-xs font-medium text-[#244D32]"
+              >
+                {(() => {
+                  const matched = orderAssignments.find(
+                    (a) => a.id === selectedAssignmentId
+                  );
+                  if (!matched) return null;
+                  return locale === "mr"
+                    ? `नेमलेले काम: ${matched.assignedQuantity} ${localizeUnitName(matched.unit, locale)}`
+                    : locale === "hi"
+                    ? `सौंपा गया कार्य: ${matched.assignedQuantity} ${localizeUnitName(matched.unit, locale)}`
+                    : `Assigned lot: ${matched.assignedQuantity} ${localizeUnitName(matched.unit, locale)}`;
+                })()}
+              </p>
+            )}
           </div>
           <Select
             value={selectedOrderId}

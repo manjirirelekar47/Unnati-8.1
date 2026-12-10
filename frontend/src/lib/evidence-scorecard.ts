@@ -6,7 +6,42 @@ export type EvidenceProofCategory =
   | "dispatch_receipt";
 
 export const IMAGE_COMPRESSION_THRESHOLD_BYTES = 100 * 1024;
+export const MAX_EVIDENCE_COMPRESSED_BYTES = 600 * 1024;
 export const DEFAULT_MAX_IMAGE_DIMENSION = 1280;
+
+const ALLOWED_EVIDENCE_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+]);
+
+export function validateEvidencePhotoBudget(photo: {
+  mimeType: string;
+  compressedBytes: number;
+  dataUrl: string;
+}): string | null {
+  const mime = (photo.mimeType || "").trim().toLowerCase();
+  if (!ALLOWED_EVIDENCE_MIME_TYPES.has(mime)) {
+    return "Only JPEG, PNG, and WebP photos are supported for evidence proofs.";
+  }
+  if (photo.compressedBytes > MAX_EVIDENCE_COMPRESSED_BYTES) {
+    return "Compressed photo exceeds the 600 KB storage budget. Please capture or choose a smaller image.";
+  }
+  const raw = (photo.dataUrl || "").trim();
+  if (!raw.startsWith("data:image/")) {
+    return "Invalid photo payload; please re-select the image.";
+  }
+  const header = raw.split(",", 1)[0]?.toLowerCase() ?? "";
+  if (!header.includes(";base64")) {
+    return "Invalid base64 image encoding.";
+  }
+  const approxBytes = estimateDataUrlBytes(raw);
+  if (approxBytes > 650 * 1024) {
+    return "Encoded photo payload exceeds 650 KB limit.";
+  }
+  return null;
+}
 
 export interface CompressedPhotoResult {
   fileName: string;
@@ -144,24 +179,36 @@ export async function compressImageOnCanvas(
     }
     ctx.drawImage(img, 0, 0, target.width, target.height);
 
-    const blob =
-      typeof canvas.toBlob === "function"
-        ? await new Promise<Blob | null>((resolve) =>
-            canvas.toBlob((result) => resolve(result), "image/jpeg", quality)
-          )
-        : null;
+    const encodeAttempt = async (q: number): Promise<{ dataUrl: string; bytes: number }> => {
+      const blob =
+        typeof canvas.toBlob === "function"
+          ? await new Promise<Blob | null>((resolve) =>
+              canvas.toBlob((result) => resolve(result), "image/jpeg", q)
+            )
+          : null;
+      if (blob) {
+        return {
+          bytes: blob.size,
+          dataUrl: await readFileAsDataUrl(blob),
+        };
+      }
+      const dUrl = canvas.toDataURL("image/jpeg", q);
+      return {
+        dataUrl: dUrl,
+        bytes: estimateDataUrlBytes(dUrl),
+      };
+    };
 
-    let dataUrl: string;
-    let compressedBytes: number;
-    if (blob) {
-      compressedBytes = blob.size;
-      dataUrl = await readFileAsDataUrl(blob);
-    } else {
-      dataUrl = canvas.toDataURL("image/jpeg", quality);
-      compressedBytes = estimateDataUrlBytes(dataUrl);
+    let { dataUrl, bytes: compressedBytes } = await encodeAttempt(quality);
+    for (const fallbackQuality of [0.55, 0.4, 0.3]) {
+      if (compressedBytes <= MAX_EVIDENCE_COMPRESSED_BYTES) {
+        break;
+      }
+      if (fallbackQuality >= quality) continue;
+      ({ dataUrl, bytes: compressedBytes } = await encodeAttempt(fallbackQuality));
     }
 
-    if (compressedBytes >= file.size) {
+    if (compressedBytes >= file.size && file.size <= MAX_EVIDENCE_COMPRESSED_BYTES) {
       const originalDataUrl = await readFileAsDataUrl(file);
       const stats = computeCompressionStats(file.size, file.size);
       return {
@@ -176,6 +223,10 @@ export async function compressImageOnCanvas(
         keptOriginal: true,
         keptOriginalReason: "no_reduction",
       };
+    }
+
+    if (compressedBytes > MAX_EVIDENCE_COMPRESSED_BYTES) {
+      throw new Error("Compressed photo still exceeds 600 KB storage limit.");
     }
 
     const stats = computeCompressionStats(file.size, compressedBytes);

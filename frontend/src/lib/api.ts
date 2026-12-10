@@ -1,3 +1,4 @@
+import { validateEvidencePhotoBudget } from "./evidence-scorecard";
 import {
   DEFAULT_ENTERPRISE_CATEGORIES,
   MOCK_ORDERS,
@@ -27,6 +28,7 @@ import {
   listMockReworkRecords,
   listMockRolePayouts,
   readMockAgentEvents,
+  readMockAllocationPlans,
   readMockAnnouncements,
   readMockBuyerPayments,
   readMockCostingSnapshots,
@@ -80,6 +82,7 @@ import type {
   MemberRecord,
   MonitorRunResponse,
   Order,
+  OrderAssignmentItem,
   OrderMemberQualityResponse,
   OrderPayoutSummary,
   OrderReadiness,
@@ -1270,6 +1273,14 @@ export const apiClient = {
     },
     opts?: { idempotencyKey?: string; role?: string; locale?: string }
   ): Promise<void> => {
+    const budgetError = validateEvidencePhotoBudget({
+      mimeType: payload.mimeType,
+      compressedBytes: payload.compressedBytes,
+      dataUrl: payload.imageDataUrl,
+    });
+    if (budgetError) {
+      throw new ApiError(budgetError, 400);
+    }
     const key = opts?.idempotencyKey ?? createIdempotencyKey();
     if (isMockModeEnabled()) {
       appendMockEvidenceProof({
@@ -1455,6 +1466,47 @@ export const apiClient = {
       body: input,
       ...opts,
     });
+  },
+
+  listOrderAssignments: async (
+    orderId: string,
+    opts?: { role?: string; locale?: string }
+  ): Promise<OrderAssignmentItem[]> => {
+    const buildMock = (): OrderAssignmentItem[] => {
+      const plan = readMockAllocationPlans()[orderId];
+      if (!plan?.assignments?.length) return [];
+      return plan.assignments.map((a, idx) => ({
+        id: `mock-assign-${orderId}-${idx}-${a.memberId}`,
+        groupId: "11111111-1111-4111-8111-000000000001",
+        orderId,
+        taskId: `mock-task-${orderId}`,
+        memberId: a.memberId,
+        memberName: a.memberName,
+        assignedQuantity: a.assignedQuantity,
+        unit: "units",
+        dueDate: a.dueDate ?? "",
+        status: "in_progress" as const,
+        createdAt: plan.approvedAt,
+        updatedAt: plan.approvedAt,
+      }));
+    };
+    if (isMockModeEnabled()) {
+      return buildMock();
+    }
+    try {
+      return await apiRequest<OrderAssignmentItem[]>(
+        `/api/orders/${orderId}/assignments`,
+        {
+          method: "GET",
+          ...opts,
+        }
+      );
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return buildMock();
+      }
+      return [];
+    }
   },
 
   submitWorkLog: async (
