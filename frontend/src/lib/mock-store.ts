@@ -8,13 +8,17 @@ import {
 import { parseApprovalSmsLocally, type ApprovalDecision } from "./approvals-quorum";
 import type {
   AgentEvent,
+  CreateMemberPayload,
   MemberPayoutItem,
+  MemberRecord,
   Order,
   OrderPayoutSummary,
   OrderReadiness,
   Proposal,
   ProposalStatus,
   QualityCheck,
+  ReworkRecord,
+  UpdateMemberPayload,
   WorkLogInput,
 } from "../types/api";
 
@@ -29,6 +33,8 @@ const PROPOSAL_DECISIONS_STORAGE_KEY = "unnati_proposal_decisions_v1";
 const ALLOCATION_PLANS_STORAGE_KEY = "unnati_allocation_plans_v1";
 const EVIDENCE_PROOFS_STORAGE_KEY = "unnati_evidence_proofs_v1";
 const MOCK_AGENT_EVENTS_STORAGE_KEY = "unnati_agent_events_v1";
+const MOCK_MEMBERS_STORAGE_KEY = "unnati_members_v1";
+const MOCK_REWORK_RESOLVED_STORAGE_KEY = "unnati_rework_resolved_v1";
 
 export interface StoredBuyerPayment {
   paymentRef: string;
@@ -155,6 +161,8 @@ export function clearAllMockStoreData(): void {
     ALLOCATION_PLANS_STORAGE_KEY,
     EVIDENCE_PROOFS_STORAGE_KEY,
     MOCK_AGENT_EVENTS_STORAGE_KEY,
+    MOCK_MEMBERS_STORAGE_KEY,
+    MOCK_REWORK_RESOLVED_STORAGE_KEY,
   ];
   for (const k of keys) {
     memoryStore.delete(k);
@@ -649,9 +657,10 @@ export function computeMockOrderPayouts(orderId: string): OrderPayoutSummary {
   const quorumApproved = Boolean(approvedMap[orderId] || base.quorum_approved);
 
   const defaultPieceRate =
+    matchedOrder?.laborRatePerUnit ??
     base.items[0]?.piece_rate ??
     (matchedOrder && matchedOrder.items[0]?.quantity
-      ? ((Number(matchedOrder.totalAmount) * 0.7) / matchedOrder.items[0].quantity).toFixed(2)
+      ? ((Number(matchedOrder.totalAmount) * 0.4) / matchedOrder.items[0].quantity).toFixed(2)
       : "70.00");
 
   const items: MemberPayoutItem[] = base.items.map((it) => ({ ...it }));
@@ -740,4 +749,215 @@ export function computeMockOrderPayouts(orderId: string): OrderPayoutSummary {
     total_net_payout: totalNet.toFixed(2),
     items: items.map((it) => ({ ...it, stage: nextStage })),
   };
+}
+
+const DEFAULT_SEEDED_MOCK_MEMBERS: MemberRecord[] = [
+  {
+    id: "22222222-2222-4222-8222-000000000001",
+    groupId: "11111111-1111-4111-8111-000000000001",
+    name: "Demo Leader (Group A)",
+    role: "leader",
+    mobileNumber: "+91******0001",
+    skills: ["coordination", "costing", "packaging"],
+    availableCapacity: 40,
+    currentAssignedLoad: 10,
+    remainingCapacity: 30,
+    isAvailable: true,
+    isActive: true,
+    language: "mr",
+    createdAt: "2026-11-20T08:05:00Z",
+  },
+  {
+    id: "22222222-2222-4222-8222-000000000002",
+    groupId: "11111111-1111-4111-8111-000000000001",
+    name: "Member A (Demo)",
+    role: "member",
+    mobileNumber: "+91******0002",
+    skills: ["stitching", "pickling", "pottery_painting"],
+    availableCapacity: 50,
+    currentAssignedLoad: 35,
+    remainingCapacity: 15,
+    isAvailable: true,
+    isActive: true,
+    language: "mr",
+    createdAt: "2026-11-20T08:05:00Z",
+  },
+  {
+    id: "22222222-2222-4222-8222-000000000003",
+    groupId: "11111111-1111-4111-8111-000000000001",
+    name: "Quality Checker (Demo)",
+    role: "checker",
+    mobileNumber: "+91******0003",
+    skills: ["quality_inspection", "packaging"],
+    availableCapacity: 45,
+    currentAssignedLoad: 15,
+    remainingCapacity: 30,
+    isAvailable: true,
+    isActive: true,
+    language: "mr",
+    createdAt: "2026-11-20T08:05:00Z",
+  },
+  {
+    id: "22222222-2222-4222-8222-000000000004",
+    groupId: "11111111-1111-4222-8222-000000000004",
+    name: "Member B (Demo)",
+    role: "member",
+    mobileNumber: "+91******0004",
+    skills: ["stitching", "spice_grinding"],
+    availableCapacity: 50,
+    currentAssignedLoad: 35,
+    remainingCapacity: 15,
+    isAvailable: true,
+    isActive: true,
+    language: "hi",
+    createdAt: "2026-11-20T08:05:00Z",
+  },
+  {
+    id: "22222222-2222-4222-8222-000000000005",
+    groupId: "11111111-1111-4111-8111-000000000001",
+    name: "Member C (Demo)",
+    role: "member",
+    mobileNumber: "+91******0005",
+    skills: ["packaging", "labeling", "basket_weaving"],
+    availableCapacity: 45,
+    currentAssignedLoad: 30,
+    remainingCapacity: 15,
+    isAvailable: true,
+    isActive: true,
+    language: "mr",
+    createdAt: "2026-11-20T08:05:00Z",
+  },
+  {
+    id: "22222222-2222-4222-8222-000000000006",
+    groupId: "11111111-1111-4111-8111-000000000001",
+    name: "Member D (Demo)",
+    role: "member",
+    mobileNumber: "+91******0006",
+    skills: ["pickling", "jar_sealing"],
+    availableCapacity: 60,
+    currentAssignedLoad: 40,
+    remainingCapacity: 20,
+    isAvailable: true,
+    isActive: true,
+    language: "en",
+    createdAt: "2026-11-20T08:05:00Z",
+  },
+];
+
+export function readMockMembers(): MemberRecord[] {
+  const stored = readJson<MemberRecord[] | null>(MOCK_MEMBERS_STORAGE_KEY, null);
+  const list = stored ?? DEFAULT_SEEDED_MOCK_MEMBERS;
+  return list.filter((m) => m.isActive !== false);
+}
+
+export function appendMockMember(payload: CreateMemberPayload): MemberRecord {
+  const all = readJson<MemberRecord[] | null>(MOCK_MEMBERS_STORAGE_KEY, null) ?? [
+    ...DEFAULT_SEEDED_MOCK_MEMBERS,
+  ];
+  const digits = (payload.mobileNumber ?? "").replace(/\D/g, "");
+  const masked =
+    digits.length >= 10 ? `+91******${digits.slice(-4)}` : undefined;
+  const created: MemberRecord = {
+    id: `mock-mem-${Date.now()}`,
+    groupId: "11111111-1111-4111-8111-000000000001",
+    name: payload.name.trim(),
+    role: payload.role,
+    mobileNumber: masked ?? null,
+    skills: payload.skills ?? [],
+    availableCapacity: payload.availableCapacity ?? 30,
+    currentAssignedLoad: 0,
+    remainingCapacity: payload.isAvailable === false ? 0 : (payload.availableCapacity ?? 30),
+    isAvailable: payload.isAvailable ?? true,
+    isActive: true,
+    language: payload.language ?? "mr",
+    createdAt: new Date().toISOString(),
+  };
+  writeJson(MOCK_MEMBERS_STORAGE_KEY, [...all, created]);
+  return created;
+}
+
+export function updateMockMember(
+  memberId: string,
+  patch: UpdateMemberPayload
+): MemberRecord | null {
+  const all = readJson<MemberRecord[] | null>(MOCK_MEMBERS_STORAGE_KEY, null) ?? [
+    ...DEFAULT_SEEDED_MOCK_MEMBERS,
+  ];
+  const idx = all.findIndex((m) => m.id === memberId);
+  if (idx < 0) return null;
+  const prev = all[idx];
+  const nextAvail = patch.isAvailable ?? prev.isAvailable;
+  const nextActive = patch.isActive ?? prev.isActive;
+  const nextCap = patch.availableCapacity ?? prev.availableCapacity;
+  const updated: MemberRecord = {
+    ...prev,
+    ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
+    ...(patch.role !== undefined ? { role: patch.role } : {}),
+    ...(patch.skills !== undefined ? { skills: patch.skills } : {}),
+    ...(patch.language !== undefined ? { language: patch.language } : {}),
+    availableCapacity: nextCap,
+    isAvailable: nextAvail,
+    isActive: nextActive,
+    remainingCapacity:
+      nextAvail && nextActive ? Math.max(0, nextCap - prev.currentAssignedLoad) : 0,
+  };
+  const nextList = [...all];
+  nextList[idx] = updated;
+  writeJson(MOCK_MEMBERS_STORAGE_KEY, nextList);
+  return updated;
+}
+
+export function listMockReworkRecords(orderId: string): ReworkRecord[] {
+  const readiness = computeMockOrderReadiness(orderId);
+  const resolvedMap = readJson<Record<string, boolean>>(
+    MOCK_REWORK_RESOLVED_STORAGE_KEY,
+    {}
+  );
+  if (resolvedMap[orderId]) return [];
+  if (readiness.rework_quantity <= 0) return [];
+  return [
+    {
+      id: `rework-${orderId}`,
+      groupId: "11111111-1111-4111-8111-000000000001",
+      orderId,
+      reworkQuantity: readiness.rework_quantity,
+      resolvedQuantity: 0,
+      rejectedQuantity: 0,
+      followUpNotes: "Pending rework re-inspection",
+      recheckPassed: false,
+      createdAt: new Date().toISOString(),
+    },
+  ];
+}
+
+export function resolveMockRework(
+  orderId: string,
+  input: { acceptedQuantity: number; rejectedQuantity?: number; notes?: string }
+): OrderReadiness {
+  const cur = computeMockOrderReadiness(orderId);
+  const resolvedAccept = Math.max(0, input.acceptedQuantity);
+  const resolvedReject = Math.max(0, input.rejectedQuantity ?? 0);
+  const nextAccepted = cur.accepted_quantity + resolvedAccept;
+  const nextRework = Math.max(0, cur.rework_quantity - (resolvedAccept + resolvedReject));
+  const nextRejected = cur.rejected_quantity + resolvedReject;
+  const gatePassed =
+    nextAccepted >= cur.ordered_quantity &&
+    nextRework === 0 &&
+    cur.pending_inspection_quantity === 0;
+  saveMockQualityInspection(orderId, {
+    accepted: nextAccepted,
+    rework: nextRework,
+    rejected: nextRejected,
+    gatePassed,
+    notes: input.notes,
+  });
+  const resolvedMap = readJson<Record<string, boolean>>(
+    MOCK_REWORK_RESOLVED_STORAGE_KEY,
+    {}
+  );
+  if (nextRework === 0) {
+    resolvedMap[orderId] = true;
+    writeJson(MOCK_REWORK_RESOLVED_STORAGE_KEY, resolvedMap);
+  }
+  return computeMockOrderReadiness(orderId);
 }

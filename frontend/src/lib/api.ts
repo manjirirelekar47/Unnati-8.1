@@ -12,6 +12,7 @@ import { clearOfflineQueue } from "./offline-queue";
 import {
   appendMockCreatedProposal,
   appendMockEvidenceProof,
+  appendMockMember,
   appendMockWorkLog,
   applyMockProposalDecision,
   applyMockSmsApproval,
@@ -20,15 +21,19 @@ import {
   computeMockOrderReadiness,
   getAllMockOrdersHydrated,
   getAllMockProposals,
+  listMockReworkRecords,
   readMockAgentEvents,
   readMockBuyerPayments,
   readMockCostingSnapshots,
   readMockCreatedOrders,
   readMockEvidenceProofs,
+  readMockMembers,
   readMockPayoutApprovals,
+  resolveMockRework,
   saveMockAllocationPlan,
   saveMockCostingSnapshot,
   saveMockQualityInspection,
+  updateMockMember,
   writeMockBuyerPayments,
   writeMockCreatedOrders,
   writeMockPayoutApprovals,
@@ -42,17 +47,23 @@ import type {
   BuyerMilestoneResponse,
   BuyerPaymentConfirmInput,
   BuyerPaymentLinkResponse,
+  CreateMemberPayload,
   CreateOrderInput,
   EnterpriseCategoryConfig,
+  GroupRegisterPayload,
+  GroupRegisterResponse,
   MaterialStockInput,
   MaterialStockItem,
+  MemberRecord,
   Order,
   OrderPayoutSummary,
   OrderReadiness,
   OtpSendResponse,
   Proposal,
   QualityCheck,
+  QualityChecksListResponse,
   RagQueryResponse,
+  UpdateMemberPayload,
   WorkLogInput,
 } from "../types/api";
 
@@ -410,6 +421,7 @@ export const apiClient = {
       totalCost?: string;
       recommendedPrice?: string;
       buyerOffer?: string | null;
+      laborRatePerUnit?: string;
       warnings?: string[];
       summary?: string;
       plainExplanation?: string;
@@ -583,6 +595,82 @@ export const apiClient = {
       body: snapshot,
       ...opts,
     });
+  },
+
+  saveOrderCostEstimate: async (
+    orderId: string,
+    input: {
+      orderQuantity: number;
+      materials: Array<{ name: string; quantity: number; rate: number; unit: string }>;
+      labourTotal?: number;
+      pieceRate?: number;
+      packagingCost?: number;
+      transportCost?: number;
+      utilitiesCost?: number;
+      sharedOverheadCost?: number;
+      expectedWastagePct?: number;
+      pricingMode?: "markup" | "margin";
+      targetPct?: number;
+      buyerOffer?: number | null;
+      estimatedPersonDays?: number;
+      skillLevel?: string;
+    },
+    opts?: { role?: string; locale?: string }
+  ): Promise<Record<string, unknown>> => {
+    if (isMockModeEnabled()) {
+      return { orderId, ok: true };
+    }
+    return apiRequest<Record<string, unknown>>(
+      `/api/orders/${orderId}/cost-estimate`,
+      {
+        method: "POST",
+        body: input,
+        ...opts,
+      }
+    );
+  },
+
+  listQualityChecks: async (
+    orderId: string,
+    opts?: { role?: string; locale?: string }
+  ): Promise<QualityChecksListResponse> => {
+    if (isMockModeEnabled()) {
+      return {
+        orderId,
+        qualityChecks: [],
+        reworkRecords: listMockReworkRecords(orderId),
+        readiness: computeMockOrderReadiness(orderId),
+      };
+    }
+    return apiRequest<QualityChecksListResponse>(
+      `/api/orders/${orderId}/quality-checks`,
+      { method: "GET", ...opts }
+    );
+  },
+
+  resolveOrderRework: async (
+    orderId: string,
+    reworkId: string,
+    input: { acceptedQuantity: number; rejectedQuantity?: number; notes?: string },
+    opts?: { role?: string; locale?: string }
+  ): Promise<QualityChecksListResponse> => {
+    if (isMockModeEnabled()) {
+      const readiness = resolveMockRework(orderId, input);
+      return {
+        orderId,
+        qualityChecks: [],
+        reworkRecords: listMockReworkRecords(orderId),
+        readiness,
+      };
+    }
+    return apiRequest<QualityChecksListResponse>(
+      `/api/orders/${orderId}/rework/${reworkId}/resolve`,
+      {
+        method: "POST",
+        body: input,
+        ...opts,
+      }
+    );
   },
 
   approveAllocation: async (
@@ -1304,6 +1392,101 @@ export const apiClient = {
     return apiRequest<MaterialStockItem>(`/api/materials/${materialId}`, {
       method: "PATCH",
       body: patch,
+      ...opts,
+    });
+  },
+
+  registerGroup: async (
+    input: GroupRegisterPayload
+  ): Promise<GroupRegisterResponse> => {
+    if (isMockModeEnabled()) {
+      const gid = createIdempotencyKey();
+      const now = new Date().toISOString();
+      const leader = appendMockMember({
+        name: input.leaderName,
+        role: "leader",
+        mobileNumber: input.leaderMobile,
+        skills: ["coordination", "costing"],
+        availableCapacity: 40,
+        language: input.primaryLanguage,
+      });
+      const session = await apiClient.createAuthSession({
+        role: "leader",
+        memberId: leader.id,
+        mobileNumber: input.leaderMobile,
+      });
+      return {
+        group: {
+          id: gid,
+          name: input.groupName.trim(),
+          primaryLanguage: input.primaryLanguage,
+          createdAt: now,
+          leaderMemberId: leader.id,
+          accessToken: session.accessToken,
+        },
+        leader,
+        session,
+      };
+    }
+    const res = await apiRequest<GroupRegisterResponse>("/api/auth/register-group", {
+      method: "POST",
+      body: input,
+    });
+    setAuthToken(res.session.accessToken);
+    return res;
+  },
+
+  listMembers: async (opts?: {
+    role?: string;
+    locale?: string;
+  }): Promise<MemberRecord[]> => {
+    if (isMockModeEnabled()) {
+      return readMockMembers();
+    }
+    return apiRequest<MemberRecord[]>("/api/members", {
+      method: "GET",
+      ...opts,
+    });
+  },
+
+  createMember: async (
+    input: CreateMemberPayload,
+    opts?: { role?: string; locale?: string }
+  ): Promise<MemberRecord> => {
+    if (isMockModeEnabled()) {
+      return appendMockMember(input);
+    }
+    return apiRequest<MemberRecord>("/api/members", {
+      method: "POST",
+      body: input,
+      ...opts,
+    });
+  },
+
+  updateMember: async (
+    memberId: string,
+    patch: UpdateMemberPayload,
+    opts?: { role?: string; locale?: string }
+  ): Promise<MemberRecord | null> => {
+    if (isMockModeEnabled()) {
+      return updateMockMember(memberId, patch);
+    }
+    return apiRequest<MemberRecord>(`/api/members/${memberId}`, {
+      method: "PATCH",
+      body: patch,
+      ...opts,
+    });
+  },
+
+  deactivateMember: async (
+    memberId: string,
+    opts?: { role?: string; locale?: string }
+  ): Promise<MemberRecord | null> => {
+    if (isMockModeEnabled()) {
+      return updateMockMember(memberId, { isAvailable: false, isActive: false });
+    }
+    return apiRequest<MemberRecord>(`/api/members/${memberId}`, {
+      method: "DELETE",
       ...opts,
     });
   },

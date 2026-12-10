@@ -9,6 +9,7 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core.auth import create_session_token, normalize_role
 from app.db.database import UnnatiDatabase, get_db
 from app.main import create_app
 from app.mocks.seed_data import (
@@ -16,6 +17,7 @@ from app.mocks.seed_data import (
     GROUP_1_ID,
     GROUP_2_ID,
     MEMBER_G2_LEADER_ID,
+    ORDER_G1_CRAFTS_ID,
     ORDER_G1_FOOD_ID,
     ORDER_G1_GARMENTS_ID,
     ORDER_G2_FOOD_ID,
@@ -32,13 +34,11 @@ def _make_client() -> tuple[TestClient, UnnatiDatabase]:
 
 
 def _make_bearer_token(*, sub: str, group_id: str, role: str = "leader") -> str:
-    header = base64.urlsafe_b64encode(
-        json.dumps({"alg": "HS256", "typ": "JWT"}).encode("utf-8")
-    ).rstrip(b"=").decode("ascii")
-    payload = base64.urlsafe_b64encode(
-        json.dumps({"sub": sub, "group_id": group_id, "role": role}).encode("utf-8")
-    ).rstrip(b"=").decode("ascii")
-    return f"{header}.{payload}.demo-signature"
+    return create_session_token(
+        user_id=sub,
+        group_id=group_id,
+        role=normalize_role(role),
+    )
 
 
 def test_health_and_api_health_endpoints() -> None:
@@ -133,6 +133,7 @@ def test_proposals_sms_approval_and_audit() -> None:
     sms_res = client.post(
         "/api/approvals/sms",
         json={"proposalId": PROPOSAL_G1_PAYOUT_ID, "smsText": "YES 1"},
+        headers={"X-Demo-Role": "member"},
     )
     assert sms_res.status_code == 200
     assert sms_res.json()["decision"] == "approved"
@@ -168,10 +169,10 @@ def test_work_log_idempotency_key_deduplication() -> None:
     client, db = _make_client()
     idem_key = str(uuid.uuid4())
     payload = {
-        "orderId": ORDER_G1_GARMENTS_ID,
+        "orderId": ORDER_G1_CRAFTS_ID,
         "memberName": "Member A (Demo)",
         "unitsCompleted": 25,
-        "unit": "sets",
+        "unit": "pieces",
         "hoursWorked": 3.5,
     }
 
@@ -456,10 +457,20 @@ def test_step3_full_golden_lifecycle_end_to_end() -> None:
     assert agent_body["proposal"]["type"] == agent_body["proposal"]["proposalType"]
 
     prop_id = agent_body["proposalId"]
-    for step in range(3):
+    voter_ids = [
+        "22222222-2222-4222-8222-000000000001",
+        "22222222-2222-4222-8222-000000000002",
+        "22222222-2222-4222-8222-000000000004",
+    ]
+    for step, voter_id in enumerate(voter_ids):
+        voter_role = "leader" if step == 0 else "member"
+        voter_tok = _make_bearer_token(
+            sub=voter_id, group_id=GROUP_1_ID, role=voter_role
+        )
         dec = client.post(
             f"/api/proposals/{prop_id}/decision",
             json={"decision": "approved", "note": f"Quorum vote {step + 1}"},
+            headers={"Authorization": f"Bearer {voter_tok}"},
         )
         assert dec.status_code == 200
     assert dec.json()["status"] == "approved"
@@ -1561,7 +1572,7 @@ def test_mobile_sms_otp_send_verify_and_provider_dispatch(
 
     live_send = client.post(
         "/api/auth/otp/send",
-        json={"mobileNumber": "9765011223", "role": "leader"},
+        json={"mobileNumber": "9823000001", "role": "leader"},
     )
     assert live_send.status_code == 200
     live_body = live_send.json()
@@ -1569,6 +1580,500 @@ def test_mobile_sms_otp_send_verify_and_provider_dispatch(
     assert live_body["devOtp"] is None
     assert len(sent_requests) == 1
     assert sent_requests[0]["url"] == "https://www.fast2sms.com/dev/bulkV2"
+
+
+def test_security_jwt_signature_live_otp_scoping_and_rbac_hardening(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from datetime import datetime, timedelta, timezone
+    import httpx
+    from app.core.auth import DEMO_ACCOUNTS
+
+    client, db = _make_client()
+
+    # 1. Demo reset is leader-only, mock-mode-only, and scoped to ctx.group_id
+    assert (
+        client.post("/api/demo/reset", headers={"X-Demo-Role": "member"}).status_code
+        == 403
+    )
+    assert (
+        client.post("/api/demo/reset", headers={"X-Demo-Role": "checker"}).status_code
+        == 403
+    )
+
+    g2_before = db._conn.execute(
+        "SELECT title FROM orders WHERE group_id = ?", (GROUP_2_ID,)
+    ).fetchall()
+    assert len(g2_before) >= 1
+    db._conn.execute(
+        "UPDATE orders SET title = ? WHERE id = ?",
+        ("Group 2 Preserved Title", ORDER_G2_FOOD_ID),
+    )
+    db._conn.commit()
+    assert client.post("/api/demo/reset").status_code == 200
+    g2_after = db._conn.execute(
+        "SELECT title FROM orders WHERE id = ?", (ORDER_G2_FOOD_ID,)
+    ).fetchone()
+    assert g2_after is not None and g2_after["title"] == "Group 2 Preserved Title"
+
+    # 2. Proposal voting blocks checker (403), duplicate member votes (400), and post-decision edits (400)
+    assert (
+        client.post(
+            f"/api/proposals/{PROPOSAL_G1_PAYOUT_ID}/decision",
+            json={"decision": "approved", "channel": "app"},
+            headers={"X-Demo-Role": "checker"},
+        ).status_code
+        == 403
+    )
+    first_vote = client.post(
+        f"/api/proposals/{PROPOSAL_G1_PAYOUT_ID}/decision",
+        json={"decision": "approved", "channel": "app"},
+        headers={"X-Demo-Role": "member"},
+    )
+    assert first_vote.status_code == 200
+    dup_vote = client.post(
+        f"/api/proposals/{PROPOSAL_G1_PAYOUT_ID}/decision",
+        json={"decision": "approved", "channel": "app"},
+        headers={"X-Demo-Role": "member"},
+    )
+    assert dup_vote.status_code == 400
+    assert "already voted" in dup_vote.json()["detail"].lower()
+
+    # 3. Non-leader memberId spoofing is blocked across work logs, disputes, and SMS approvals
+    leader_id, _ = DEMO_ACCOUNTS["leader"]
+    member_id, _ = DEMO_ACCOUNTS["member"]
+    assert (
+        client.post(
+            "/api/work-logs",
+            json={
+                "orderId": ORDER_G1_FOOD_ID,
+                "taskName": "Labeling",
+                "memberId": leader_id,
+                "unitsCompleted": 5,
+            },
+            headers={"X-Demo-Role": "member"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/work-logs",
+            json={
+                "orderId": ORDER_G1_FOOD_ID,
+                "taskName": "Labeling",
+                "memberId": member_id,
+                "unitsCompleted": 5,
+            },
+            headers={"X-Demo-Role": "member"},
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            f"/api/orders/{ORDER_G1_FOOD_ID}/disputes",
+            json={"reason": "Rate mismatch", "memberId": leader_id},
+            headers={"X-Demo-Role": "member"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/approvals/sms",
+            json={
+                "proposalId": PROPOSAL_G1_PAYOUT_ID,
+                "memberId": leader_id,
+                "smsText": "YES 1",
+            },
+            headers={"X-Demo-Role": "member"},
+        ).status_code
+        == 403
+    )
+
+    # 4. OTP sends: prior unconsumed OTP invalidation & non-blocking HTTP dispatch outside db._lock
+    first_otp = client.post(
+        "/api/auth/otp/send",
+        json={"mobileNumber": "9811002233", "role": "member"},
+    ).json()
+    past_created = (
+        (datetime.now(timezone.utc) - timedelta(seconds=35))
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
+    db._conn.execute(
+        "UPDATE otp_challenges SET created_at = ? WHERE id = ?",
+        (past_created, first_otp["challengeId"]),
+    )
+    db._conn.commit()
+    second_otp = client.post(
+        "/api/auth/otp/send",
+        json={"mobileNumber": "9811002233", "role": "member"},
+    ).json()
+    assert second_otp["challengeId"] != first_otp["challengeId"]
+    old_verify = client.post(
+        "/api/auth/otp/verify",
+        json={
+            "challengeId": first_otp["challengeId"],
+            "mobileNumber": "9811002233",
+            "otp": first_otp["devOtp"],
+        },
+    )
+    assert old_verify.status_code == 400
+    assert "already been used" in old_verify.json()["detail"].lower()
+
+    # 5. Live mode guards: forged JWTs (401), missing exp (401), /auth/session (403), /demo/reset (403), devOtp hidden, and lock released during HTTP SMS send
+    monkeypatch.setenv("MOCK_MODE", "false")
+    monkeypatch.setenv("SMS_PROVIDER", "mock")
+
+    hdr = base64.urlsafe_b64encode(
+        json.dumps({"alg": "HS256", "typ": "JWT"}).encode("utf-8")
+    ).rstrip(b"=").decode("ascii")
+    pay_no_exp = base64.urlsafe_b64encode(
+        json.dumps({"sub": leader_id, "group_id": GROUP_1_ID, "role": "leader"}).encode("utf-8")
+    ).rstrip(b"=").decode("ascii")
+    forged = f"{hdr}.{pay_no_exp}.demo-signature"
+    assert (
+        client.get("/api/orders", headers={"Authorization": f"Bearer {forged}"}).status_code
+        == 401
+    )
+
+    # Signed token without exp claim is also rejected
+    from app.core.auth import _sign_hmac
+    from app.core.config import get_settings
+
+    signed_no_exp = f"{hdr}.{pay_no_exp}.{_sign_hmac(f'{hdr}.{pay_no_exp}', get_settings().auth_secret)}"
+    assert (
+        client.get(
+            "/api/orders", headers={"Authorization": f"Bearer {signed_no_exp}"}
+        ).status_code
+        == 401
+    )
+
+    assert (
+        client.post("/api/auth/session", json={"role": "leader"}).status_code == 403
+    )
+    valid_leader_tok = _make_bearer_token(
+        sub=leader_id, group_id=GROUP_1_ID, role="leader"
+    )
+    assert (
+        client.post(
+            "/api/demo/reset",
+            headers={"Authorization": f"Bearer {valid_leader_tok}"},
+        ).status_code
+        == 403
+    )
+
+    # Unregistered mobile is blocked in live mode (403)
+    unreg_otp = client.post(
+        "/api/auth/otp/send",
+        json={"mobileNumber": "9822003344", "role": "leader"},
+    )
+    assert unreg_otp.status_code == 403
+
+    # Registered member mobile hides devOtp even with SMS_PROVIDER=mock
+    live_mock_otp = client.post(
+        "/api/auth/otp/send",
+        json={"mobileNumber": "9823000001", "role": "leader"},
+    )
+    assert live_mock_otp.status_code == 200
+    assert live_mock_otp.json()["devOtp"] is None
+
+    monkeypatch.setenv("SMS_PROVIDER", "fast2sms")
+    monkeypatch.setenv("FAST2SMS_API_KEY", "test-fast2sms-key")
+    lock_held_during_http: list[bool] = []
+
+    class FakeResp2:
+        status_code = 200
+        text = '{"return": true}'
+
+        def json(self) -> dict[str, object]:
+            return {"return": True, "request_id": "f2s-lock-check"}
+
+    def lock_checking_post(url: str, **kwargs: object) -> FakeResp2:
+        lock_held_during_http.append(bool(db._lock._is_owned()))  # type: ignore[attr-defined]
+        return FakeResp2()
+
+    monkeypatch.setattr(httpx, "post", lock_checking_post)
+    lock_test_res = client.post(
+        "/api/auth/otp/send",
+        json={"mobileNumber": "9823000002", "role": "member"},
+    )
+    assert lock_test_res.status_code == 200
+    assert lock_held_during_http == [False]
+
+
+def test_section_ab_onboarding_rework_resolution_caps_and_schema_parity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from datetime import datetime, timedelta, timezone
+    from pathlib import Path
+
+    client, db = _make_client()
+
+    # 1. Postgres schema parity check for all 6 operational tables & new columns
+    root = Path(__file__).resolve().parents[2]
+    pg_sql = (root / "database" / "supabase_postgres_schema.sql").read_text(
+        encoding="utf-8"
+    )
+    for table_name in (
+        "buyer_payments",
+        "material_stock",
+        "costing_snapshots",
+        "allocation_approvals",
+        "evidence_proofs",
+        "otp_challenges",
+    ):
+        assert f"CREATE TABLE IF NOT EXISTS {table_name}" in pg_sql
+        assert f"ALTER TABLE {table_name} ENABLE ROW LEVEL SECURITY" in pg_sql
+    assert "mobile_e164 TEXT" in pg_sql
+    assert "labor_rate_per_unit NUMERIC(14, 2)" in pg_sql
+    assert "resolved_quantity INTEGER" in pg_sql
+
+    # 2. Self-serve group registration + member onboarding/update/deactivation + live OTP binding
+    reg_res = client.post(
+        "/api/auth/register-group",
+        json={
+            "groupName": "Navchetna Mahila Bachat Gat",
+            "primaryLanguage": "mr",
+            "leaderName": "Sunita Tai",
+            "leaderMobile": "9876500111",
+        },
+    )
+    assert reg_res.status_code == 201
+    reg_body = reg_res.json()
+    new_gid = reg_body["group"]["id"]
+    new_leader_tok = reg_body["session"]["accessToken"]
+    new_headers = {"Authorization": f"Bearer {new_leader_tok}"}
+
+    # New group sees only its own group, isolated from Group 1 orders
+    assert client.get("/api/orders", headers=new_headers).json() == []
+    assert client.get("/api/groups", headers=new_headers).json()[0]["id"] == new_gid
+
+    # Onboard member with phone, update availability, then deactivate
+    mem_res = client.post(
+        "/api/members",
+        json={
+            "name": "Meena More",
+            "role": "member",
+            "mobileNumber": "9876500222",
+            "skills": ["stitching"],
+            "availableCapacity": 40,
+            "language": "mr",
+        },
+        headers=new_headers,
+    )
+    assert mem_res.status_code == 201
+    mem_obj = mem_res.json()
+    assert mem_obj["mobileNumber"] == "+91******0222"
+
+    patch_mem = client.patch(
+        f"/api/members/{mem_obj['id']}",
+        json={"isAvailable": False, "availableCapacity": 55},
+        headers=new_headers,
+    )
+    assert patch_mem.status_code == 200
+    assert patch_mem.json()["isAvailable"] is False
+    assert patch_mem.json()["remainingCapacity"] == 0
+
+    # Live mode OTP binds strictly to DB member role/group even if client claims role="leader"
+    monkeypatch.setenv("MOCK_MODE", "false")
+    assert (
+        client.post(
+            "/api/auth/otp/send",
+            json={"mobileNumber": "9876599999", "role": "leader"},
+        ).status_code
+        == 403
+    )
+
+    send_mem = client.post(
+        "/api/auth/otp/send",
+        json={"mobileNumber": "9876500222", "role": "leader"},
+    )
+    assert send_mem.status_code == 200
+    # Grab challenge code by hashing / or verify via db row in live mode test:
+    chg_id = send_mem.json()["challengeId"]
+    ok_otp = "456789"
+    db._conn.execute(
+        "UPDATE otp_challenges SET otp_hash = ? WHERE id = ?",
+        (db._hash_otp(chg_id, "+919876500222", ok_otp), chg_id),
+    )
+    db._conn.commit()
+    verify_mem = client.post(
+        "/api/auth/otp/verify",
+        json={"challengeId": chg_id, "mobileNumber": "9876500222", "otp": ok_otp},
+    )
+    assert verify_mem.status_code == 200
+    v_body = verify_mem.json()
+    assert v_body["role"] == "member"
+    assert v_body["groupId"] == new_gid
+    assert v_body["memberId"] == mem_obj["id"]
+
+    # Deactivating member blocks future OTP login in live mode
+    assert client.delete(f"/api/members/{mem_obj['id']}", headers=new_headers).status_code == 200
+    assert (
+        client.post(
+            "/api/auth/otp/send",
+            json={"mobileNumber": "9876500222", "role": "member"},
+        ).status_code
+        == 403
+    )
+    monkeypatch.setenv("MOCK_MODE", "true")
+
+    # 3. Rework resolution unlocks ORD-2026-102 dispatch readiness
+    food_qc = client.get(f"/api/orders/{ORDER_G1_FOOD_ID}/quality-checks").json()
+    assert food_qc["readiness"]["rework_quantity"] == 6
+    assert food_qc["readiness"]["dispatch_ready"] is False
+    rw_id = food_qc["reworkRecords"][0]["id"]
+
+    # Log remaining 16 jars (104 -> 120) and pass remaining 8 + 16 = 24 pending inspection
+    assert (
+        client.post(
+            "/api/work-logs",
+            json={"orderId": ORDER_G1_FOOD_ID, "unitsCompleted": 16, "unit": "jars"},
+            headers={"X-Demo-Role": "member"},
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            f"/api/orders/{ORDER_G1_FOOD_ID}/quality-checks",
+            json={"grade": "A", "quantity": 24, "label": "Remaining Batch Inspection"},
+            headers={"X-Demo-Role": "checker"},
+        ).status_code
+        == 201
+    )
+    # Resolving all 6 rework jars marks qualityPassed=True & dispatchReady=True
+    resolved = client.post(
+        f"/api/orders/{ORDER_G1_FOOD_ID}/rework/{rw_id}/resolve",
+        json={"acceptedQuantity": 6, "rejectedQuantity": 0, "notes": "Clean labels re-applied"},
+        headers={"X-Demo-Role": "checker"},
+    )
+    assert resolved.status_code == 200
+    res_ready = resolved.json()["readiness"]
+    assert res_ready["rework_quantity"] == 0
+    assert res_ready["accepted_quantity"] == 120
+    assert res_ready["dispatch_ready"] is True
+
+    # 4. Over-reporting caps, material stock auto-deduction, labor vs COGS piece rate, allocation load, expired proposal
+    ord_res = client.post(
+        "/api/orders",
+        json={
+            "title": "Quilted Bags Batch",
+            "category": "garments",
+            "quantity": 50,
+            "unit": "sets",
+            "quotedRatePerUnit": "220.00",
+        },
+        headers=new_headers,
+    )
+    assert ord_res.status_code == 201
+    new_oid = ord_res.json()["id"]
+
+    # Cost estimate sets laborRatePerUnit = 80.00 (4000 / 50), separate from COGS 180.00
+    ce_res = client.post(
+        f"/api/orders/{new_oid}/cost-estimate",
+        json={
+            "orderQuantity": 50,
+            "materials": [{"name": "Cotton", "quantity": 50, "rate": "80.00", "unit": "m"}],
+            "labourTotal": "4000.00",
+            "sharedOverheadCost": "1000.00",
+        },
+        headers=new_headers,
+    )
+    assert ce_res.status_code == 201
+    assert ce_res.json()["laborRatePerUnit"] == "80.00"
+    assert ce_res.json()["costPerUnit"] == "180.00"
+
+    # Seed material stock and onboard worker, then verify allocation decrements remaining capacity & work log deducts stock
+    client.post(
+        f"/api/orders/{new_oid}/materials",
+        json={"materialName": "Cotton Fabric", "unit": "m", "purchasedQty": 100, "consumedQty": 0, "unitCost": "80.00"},
+        headers=new_headers,
+    )
+    worker = client.post(
+        "/api/members",
+        json={"name": "Sita Worker", "role": "member", "skills": ["stitching"], "availableCapacity": 50},
+        headers=new_headers,
+    ).json()
+
+    alloc1 = client.post(
+        f"/api/orders/{new_oid}/allocate",
+        json={"requiredSkill": "stitching", "quantityRequired": 30},
+        headers=new_headers,
+    )
+    assert alloc1.status_code == 200
+    assert alloc1.json()["allocatedQuantity"] == 30
+
+    # Concurrent second allocation for 30 units sees only 20 remaining capacity (cannot double-book 30 again)
+    alloc2 = client.post(
+        f"/api/orders/{new_oid}/allocate",
+        json={"requiredSkill": "stitching", "quantityRequired": 30},
+        headers=new_headers,
+    )
+    assert alloc2.status_code == 200
+    assert alloc2.json()["allocatedQuantity"] == 20
+    assert alloc2.json()["shortfallQuantity"] == 10
+
+    # Work log > order.quantity blocked (400), valid 25 auto-deducts 50% of material stock (50m)
+    assert (
+        client.post(
+            "/api/work-logs",
+            json={"orderId": new_oid, "memberId": worker["id"], "unitsCompleted": 60, "unit": "sets"},
+            headers=new_headers,
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/work-logs",
+            json={"orderId": new_oid, "memberId": worker["id"], "unitsCompleted": 25, "unit": "sets"},
+            headers=new_headers,
+        ).status_code
+        == 201
+    )
+    mats_after = client.get(f"/api/orders/{new_oid}/materials", headers=new_headers).json()
+    assert mats_after[0]["consumedQty"] == 50.0
+
+    # QC inspection > logged units blocked (400)
+    assert (
+        client.post(
+            f"/api/orders/{new_oid}/quality-checks",
+            json={"grade": "A", "quantity": 30},
+            headers=new_headers,
+        ).status_code
+        == 400
+    )
+
+    # Payout calculation uses worker piece rate 80.00, NOT COGS 180.00
+    client.post(
+        f"/api/orders/{new_oid}/quality-checks",
+        json={"grade": "A", "quantity": 25},
+        headers=new_headers,
+    )
+    payouts = client.get(f"/api/orders/{new_oid}/payouts", headers=new_headers).json()
+    assert payouts["members"][0]["pieceRate"] == "80.00"
+    assert payouts["totalNetPayout"] == "2000.00"
+
+    # Expired proposal voting is blocked (400)
+    exp_prop = client.post(
+        "/api/proposals",
+        json={"orderId": new_oid, "orderName": "Quilted Bags Batch", "orderQuantity": 50, "recommendedPrice": "11000.00"},
+        headers=new_headers,
+    ).json()
+    past_iso = (
+        (datetime.now(timezone.utc) - timedelta(hours=1))
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
+    db._conn.execute("UPDATE proposals SET expires_at = ? WHERE id = ?", (past_iso, exp_prop["id"]))
+    db._conn.commit()
+    assert (
+        client.post(
+            f"/api/proposals/{exp_prop['id']}/decision",
+            json={"decision": "approved"},
+            headers=new_headers,
+        ).status_code
+        == 400
+    )
 
 
 

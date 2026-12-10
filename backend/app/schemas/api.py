@@ -119,6 +119,7 @@ class Order(BaseModel):
         "completed",
     ]
     fairWageFloorPerUnit: str | None = None
+    laborRatePerUnit: str | None = None
     estimatedMarginPct: str | None = None
     qualityChecklist: list[QualityCheckItem] = Field(default_factory=list)
     items: list[OrderItemSchema] = Field(default_factory=list)
@@ -231,6 +232,7 @@ class Proposal(BaseModel):
     plainExplanation: str = ""
     proposedRatePerUnit: str
     fairWageFloorPerUnit: str
+    laborRatePerUnit: str | None = None
     totalCost: str | None = None
     recommendedPrice: str | None = None
     buyerOffer: str | None = None
@@ -288,6 +290,7 @@ class CreateProposalInput(BaseModel):
     plainExplanation: str | None = None
     proposedRatePerUnit: str | int | float | None = None
     fairWageFloorPerUnit: str | int | float | None = None
+    laborRatePerUnit: str | int | float | None = None
     totalCost: str | int | float | None = None
     recommendedPrice: str | int | float | None = None
     buyerOffer: str | int | float | None = None
@@ -505,6 +508,7 @@ class OrderPayoutSummary(BaseModel):
 class WorkLogInput(BaseModel):
     orderId: str
     itemId: str | None = None
+    assignmentId: str | None = None
     memberId: str | None = None
     memberName: str = "SHG Member"
     taskName: str | None = None
@@ -670,6 +674,8 @@ class CreateGroupInput(BaseModel):
     name: str = Field(..., min_length=1)
     primaryLanguage: Literal["en", "mr", "hi"] = "en"
     fairnessWeights: dict[str, float] | None = None
+    leaderName: str | None = None
+    leaderMobile: str | None = None
 
 
 class GroupSchema(BaseModel):
@@ -678,11 +684,27 @@ class GroupSchema(BaseModel):
     primaryLanguage: Literal["en", "mr", "hi"] = "en"
     fairnessWeights: dict[str, float] = Field(default_factory=dict)
     createdAt: str
+    leaderMemberId: str | None = None
+    accessToken: str | None = None
+
+
+class GroupRegisterInput(BaseModel):
+    groupName: str = Field(..., min_length=2, max_length=120)
+    primaryLanguage: Literal["en", "mr", "hi"] = "mr"
+    leaderName: str = Field(..., min_length=2, max_length=120)
+    leaderMobile: str = Field(..., min_length=10, max_length=24)
+
+
+class GroupRegisterResponse(BaseModel):
+    group: GroupSchema
+    leader: "MemberSchema"
+    session: "AuthSessionResponse"
 
 
 class CreateMemberInput(BaseModel):
     name: str = Field(..., min_length=1)
     role: Literal["leader", "member", "checker"] = "member"
+    mobileNumber: str | None = None
     skills: list[str] = Field(default_factory=list)
     availableCapacity: int = Field(default=30, ge=0)
     currentAssignedLoad: int = Field(default=0, ge=0)
@@ -690,16 +712,29 @@ class CreateMemberInput(BaseModel):
     language: Literal["en", "mr", "hi"] = "mr"
 
 
+class UpdateMemberInput(BaseModel):
+    name: str | None = Field(default=None, min_length=1)
+    role: Literal["leader", "member", "checker"] | None = None
+    mobileNumber: str | None = None
+    skills: list[str] | None = None
+    availableCapacity: int | None = Field(default=None, ge=0)
+    isAvailable: bool | None = None
+    isActive: bool | None = None
+    language: Literal["en", "mr", "hi"] | None = None
+
+
 class MemberSchema(BaseModel):
     id: str
     groupId: str
     name: str
     role: Literal["leader", "member", "checker"]
+    mobileNumber: str | None = None
     skills: list[str] = Field(default_factory=list)
     availableCapacity: int
     currentAssignedLoad: int
     remainingCapacity: int
     isAvailable: bool
+    isActive: bool = True
     language: str
     consentRecorded: bool = True
     createdAt: str
@@ -748,6 +783,7 @@ class CostEstimateResponse(BaseModel):
     wastageBufferCost: str
     totalCost: str
     costPerUnit: str
+    laborRatePerUnit: str | None = None
     minimumViablePrice: str
     recommendedPrice: str
     pricePerUnit: str
@@ -910,11 +946,27 @@ class ReworkRecord(BaseModel):
     defectId: str | None = None
     assignedMemberId: str | None = None
     reworkQuantity: int
+    resolvedQuantity: int = 0
+    rejectedQuantity: int = 0
     followUpNotes: str | None = None
     recheckPassed: bool = False
     recheckBy: str | None = None
     createdAt: str
     resolvedAt: str | None = None
+
+
+class ReworkResolveInput(BaseModel):
+    acceptedQuantity: int = Field(..., ge=0)
+    rejectedQuantity: int = Field(default=0, ge=0)
+    notes: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_positive_resolution(self) -> ReworkResolveInput:
+        if self.acceptedQuantity + self.rejectedQuantity <= 0:
+            raise ValueError(
+                "Provide at least 1 accepted or rejected unit when resolving rework."
+            )
+        return self
 
 
 class QualityCheckMutationResponse(BaseModel):
@@ -1320,3 +1372,6 @@ class MaterialStockPatchInput(BaseModel):
     purchasedQty: float | None = Field(default=None, ge=0)
     consumedQty: float | None = Field(default=None, ge=0)
     notes: str | None = None
+
+
+GroupRegisterResponse.model_rebuild()

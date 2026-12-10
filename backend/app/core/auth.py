@@ -169,14 +169,36 @@ def verify_buyer_payment_token(token: str, order_id: str) -> dict[str, object]:
 
 
 def _decode_jwt_claims(token: str) -> dict[str, object]:
-    """Decode JWT payload claims and enforce basic structural/expiry checks."""
+    """Verify HS256 JWT signature and decode payload claims with mandatory expiry check."""
     parts = token.strip().split(".")
     if len(parts) != 3 or not all(parts):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid bearer token format.",
         )
-    payload_b64 = parts[1]
+    header_b64, payload_b64, signature_b64 = parts
+    try:
+        header = json.loads(_b64url_decode(header_b64).decode("utf-8"))
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid bearer token header.",
+        ) from exc
+
+    if not isinstance(header, dict) or header.get("alg") != "HS256":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Unsupported bearer token algorithm.",
+        )
+
+    settings = get_settings()
+    expected_sig = _sign_hmac(f"{header_b64}.{payload_b64}", settings.auth_secret)
+    if not hmac.compare_digest(signature_b64, expected_sig):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid bearer token signature.",
+        )
+
     try:
         claims = json.loads(_b64url_decode(payload_b64).decode("utf-8"))
     except Exception as exc:
@@ -192,13 +214,17 @@ def _decode_jwt_claims(token: str) -> dict[str, object]:
         )
 
     exp = claims.get("exp")
-    if isinstance(exp, (int, float)):
-        now_ts = datetime.now(timezone.utc).timestamp()
-        if exp < now_ts:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Bearer token has expired.",
-            )
+    if not isinstance(exp, (int, float)) or isinstance(exp, bool):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Bearer token must include a numeric 'exp' claim.",
+        )
+    now_ts = datetime.now(timezone.utc).timestamp()
+    if exp < now_ts:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Bearer token has expired.",
+        )
 
     user_id = str(claims.get("sub") or claims.get("user_id") or "").strip()
     group_id = str(claims.get("group_id") or "").strip()

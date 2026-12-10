@@ -21,10 +21,12 @@ CREATE TABLE IF NOT EXISTS members (
     group_id UUID NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     role TEXT NOT NULL CHECK (role IN ('leader', 'member', 'checker')),
+    mobile_e164 TEXT,
     skills JSONB NOT NULL DEFAULT '[]'::jsonb,
     available_capacity INTEGER NOT NULL DEFAULT 0,
     current_assigned_load INTEGER NOT NULL DEFAULT 0,
     is_available BOOLEAN NOT NULL DEFAULT TRUE,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
     language TEXT NOT NULL DEFAULT 'mr',
     consent_recorded BOOLEAN NOT NULL DEFAULT TRUE,
     consent_recorded_at TIMESTAMPTZ,
@@ -49,6 +51,7 @@ CREATE TABLE IF NOT EXISTS orders (
     shg_name TEXT NOT NULL,
     status TEXT NOT NULL,
     fair_wage_floor_per_unit NUMERIC(14, 2),
+    labor_rate_per_unit NUMERIC(14, 2),
     estimated_margin_pct NUMERIC(6, 2),
     quality_checklist JSONB NOT NULL DEFAULT '[]'::jsonb,
     items JSONB NOT NULL DEFAULT '[]'::jsonb,
@@ -181,6 +184,8 @@ CREATE TABLE IF NOT EXISTS rework_records (
     defect_id UUID REFERENCES defects (id) ON DELETE SET NULL,
     assigned_member_id UUID,
     rework_quantity INTEGER NOT NULL CHECK (rework_quantity > 0),
+    resolved_quantity INTEGER NOT NULL DEFAULT 0 CHECK (resolved_quantity >= 0),
+    rejected_quantity INTEGER NOT NULL DEFAULT 0 CHECK (rejected_quantity >= 0),
     follow_up_notes TEXT,
     recheck_passed BOOLEAN NOT NULL DEFAULT FALSE,
     recheck_by UUID,
@@ -497,3 +502,124 @@ CREATE POLICY chunks_group_or_shared ON chunks
     );
 CREATE POLICY chunks_insert_own ON chunks
     FOR INSERT WITH CHECK (group_id = (auth.jwt() ->> 'group_id')::uuid);
+
+CREATE TABLE IF NOT EXISTS buyer_payments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    group_id UUID NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+    order_id UUID NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+    payment_ref TEXT NOT NULL DEFAULT '',
+    payer_name TEXT NOT NULL DEFAULT '',
+    paid_amount NUMERIC(14, 2) NOT NULL DEFAULT 0.00,
+    notes TEXT,
+    confirmed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS material_stock (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    group_id UUID NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+    order_id UUID NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+    material_name TEXT NOT NULL,
+    unit TEXT NOT NULL DEFAULT 'units',
+    purchased_qty NUMERIC(14, 2) NOT NULL DEFAULT 0.00,
+    consumed_qty NUMERIC(14, 2) NOT NULL DEFAULT 0.00,
+    unit_cost NUMERIC(14, 2) NOT NULL DEFAULT 0.00,
+    supplier TEXT,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS costing_snapshots (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    group_id UUID NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+    order_id UUID REFERENCES orders (id) ON DELETE SET NULL,
+    version INTEGER NOT NULL DEFAULT 1,
+    order_name TEXT NOT NULL,
+    order_quantity INTEGER NOT NULL,
+    total_cost NUMERIC(14, 2) NOT NULL,
+    recommended_price NUMERIC(14, 2) NOT NULL,
+    buyer_offer NUMERIC(14, 2),
+    status TEXT NOT NULL DEFAULT 'no_offer',
+    breakdown_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    client_created_at TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS allocation_approvals (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    group_id UUID NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+    order_id UUID REFERENCES orders (id) ON DELETE SET NULL,
+    required_skill TEXT NOT NULL,
+    quantity_required INTEGER NOT NULL,
+    due_date TEXT NOT NULL,
+    weights_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    allocated_total INTEGER NOT NULL,
+    shortfall_quantity INTEGER NOT NULL DEFAULT 0,
+    assignments_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    audit_log_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    approved_by TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS evidence_proofs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    group_id UUID NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+    order_id UUID NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+    proof_type TEXT NOT NULL,
+    caption TEXT NOT NULL DEFAULT '',
+    file_name TEXT NOT NULL,
+    mime_type TEXT NOT NULL DEFAULT 'image/jpeg',
+    original_bytes INTEGER NOT NULL DEFAULT 0,
+    compressed_bytes INTEGER NOT NULL DEFAULT 0,
+    image_data_url TEXT NOT NULL,
+    uploaded_by TEXT NOT NULL,
+    idempotency_key TEXT UNIQUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS otp_challenges (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    mobile_e164 TEXT NOT NULL,
+    otp_hash TEXT NOT NULL,
+    role TEXT NOT NULL,
+    member_id TEXT,
+    group_id UUID REFERENCES groups (id) ON DELETE CASCADE,
+    provider TEXT NOT NULL DEFAULT 'mock',
+    external_sid TEXT,
+    expires_at TIMESTAMPTZ NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    consumed BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_members_mobile_e164 ON members (mobile_e164);
+CREATE INDEX IF NOT EXISTS idx_otp_challenges_mobile_pg ON otp_challenges (mobile_e164, created_at);
+
+ALTER TABLE buyer_payments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE material_stock ENABLE ROW LEVEL SECURITY;
+ALTER TABLE costing_snapshots ENABLE ROW LEVEL SECURITY;
+ALTER TABLE allocation_approvals ENABLE ROW LEVEL SECURITY;
+ALTER TABLE evidence_proofs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE otp_challenges ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY buyer_payments_group_isolation ON buyer_payments
+    FOR ALL USING (group_id = (auth.jwt() ->> 'group_id')::uuid)
+    WITH CHECK (group_id = (auth.jwt() ->> 'group_id')::uuid);
+
+CREATE POLICY material_stock_group_isolation ON material_stock
+    FOR ALL USING (group_id = (auth.jwt() ->> 'group_id')::uuid)
+    WITH CHECK (group_id = (auth.jwt() ->> 'group_id')::uuid);
+
+CREATE POLICY costing_snapshots_group_isolation ON costing_snapshots
+    FOR ALL USING (group_id = (auth.jwt() ->> 'group_id')::uuid)
+    WITH CHECK (group_id = (auth.jwt() ->> 'group_id')::uuid);
+
+CREATE POLICY allocation_approvals_group_isolation ON allocation_approvals
+    FOR ALL USING (group_id = (auth.jwt() ->> 'group_id')::uuid)
+    WITH CHECK (group_id = (auth.jwt() ->> 'group_id')::uuid);
+
+CREATE POLICY evidence_proofs_group_isolation ON evidence_proofs
+    FOR ALL USING (group_id = (auth.jwt() ->> 'group_id')::uuid)
+    WITH CHECK (group_id = (auth.jwt() ->> 'group_id')::uuid);
+
+CREATE POLICY otp_challenges_group_isolation ON otp_challenges
+    FOR ALL USING (group_id IS NULL OR group_id = (auth.jwt() ->> 'group_id')::uuid)
+    WITH CHECK (group_id IS NULL OR group_id = (auth.jwt() ->> 'group_id')::uuid);

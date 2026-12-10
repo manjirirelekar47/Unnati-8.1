@@ -57,7 +57,7 @@ import {
 } from "@/lib/quality-inspection";
 import { useRole } from "@/lib/role-context";
 import { playTtsReadback, stopTtsPlayback } from "@/lib/tts";
-import type { Order, OrderReadiness, QualityCheck } from "@/types/api";
+import type { Order, OrderReadiness, QualityCheck, ReworkRecord } from "@/types/api";
 
 interface OrderInspectionDraft {
   stage: CheckpointStage;
@@ -161,6 +161,8 @@ export default function QualityPage() {
   const [browserOnline, setBrowserOnline] = useState<boolean>(true);
   const [loading, setLoading] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
+  const [resolvingReworkId, setResolvingReworkId] = useState<string | null>(null);
+  const [reworkRecords, setReworkRecords] = useState<ReworkRecord[]>([]);
   const [speaking, setSpeaking] = useState<boolean>(false);
   const [ttsNotice, setTtsNotice] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
@@ -364,6 +366,80 @@ export default function QualityPage() {
     const usedNonAccepted = activeDraft.rework + activeDraft.rejected;
     const nextAccepted = Math.max(0, batchQty - usedNonAccepted);
     updateDraft({ accepted: nextAccepted });
+  };
+
+  useEffect(() => {
+    if (!selectedOrderId) return;
+    let active = true;
+    apiClient
+      .listQualityChecks(selectedOrderId, { role, locale })
+      .then((res) => {
+        if (!active) return;
+        setReworkRecords(res.reworkRecords ?? []);
+        if (res.readiness) {
+          setReadinessByOrder((prev) => ({
+            ...prev,
+            [selectedOrderId]: res.readiness,
+          }));
+        }
+      })
+      .catch(() => {
+        if (active) setReworkRecords([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [locale, role, selectedOrderId]);
+
+  const handleResolveRework = async (rw: ReworkRecord) => {
+    if (!selectedOrder || resolvingReworkId) return;
+    const pendingUnits = Math.max(0, rw.reworkQuantity - rw.resolvedQuantity);
+    if (pendingUnits <= 0) return;
+    setResolvingReworkId(rw.id);
+    try {
+      const updated = await apiClient.resolveOrderRework(
+        selectedOrder.id,
+        rw.id,
+        {
+          acceptedQuantity: pendingUnits,
+          rejectedQuantity: 0,
+          notes: "Passed follow-up re-inspection.",
+        },
+        { role, locale }
+      );
+      setReworkRecords(updated.reworkRecords ?? []);
+      if (updated.readiness) {
+        setReadinessByOrder((prev) => ({
+          ...prev,
+          [selectedOrder.id]: updated.readiness,
+        }));
+        setDrafts((prev) => ({
+          ...prev,
+          [selectedOrder.id]: {
+            ...(prev[selectedOrder.id] ?? activeDraft),
+            accepted: updated.readiness.accepted_quantity,
+            rework: updated.readiness.rework_quantity,
+            rejected: updated.readiness.rejected_quantity,
+          },
+        }));
+      }
+      setFeedback({
+        kind: updated.readiness?.dispatch_ready ? "passed" : "blocked",
+        text:
+          locale === "mr"
+            ? `${pendingUnits} दुरुस्त नग पुन्हा तपासून मंजूर केले.`
+            : locale === "hi"
+            ? `${pendingUnits} सुधारित नग पुनः जांच में पास किए गए।`
+            : `Passed follow-up check for ${pendingUnits} reworked units.`,
+      });
+    } catch (err) {
+      setFeedback({
+        kind: "error",
+        text: err instanceof Error ? err.message : copy.overAllocatedError,
+      });
+    } finally {
+      setResolvingReworkId(null);
+    }
   };
 
   const toggleDefectTag = (tagId: string, defaultSeverity: DefectSeverity) => {
@@ -739,6 +815,70 @@ export default function QualityPage() {
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Left: Per-Order Checklist & Unit Counters */}
         <div className="space-y-5 lg:col-span-7">
+          {reworkRecords.some((rw) => !rw.recheckPassed && rw.reworkQuantity - rw.resolvedQuantity > 0) && (
+            <Card
+              data-testid="pending-rework-card"
+              className="rounded-2xl border-[#E5B88B] bg-[#FFF8F0] shadow-none"
+            >
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-2 text-base font-bold text-[#7A3E0A]">
+                  <Wrench className="size-4" />
+                  {locale === "mr"
+                    ? "प्रलंबित दुरुस्ती बॅचेस"
+                    : locale === "hi"
+                    ? "लंबित सुधार बैच"
+                    : "Pending Rework Re-Inspection"}
+                </CardTitle>
+                <CardDescription className="text-xs text-[#8C531E]">
+                  {locale === "mr"
+                    ? "दुरुस्ती पूर्ण झाल्यावर पुन्हा तपासून मंजूर करा म्हणजे डिस्पॅच तयार होईल."
+                    : locale === "hi"
+                    ? "सुधार पूरा होने पर पुनः जांच कर पास करें ताकि डिस्पैच तैयार हो सके।"
+                    : "Pass follow-up inspection once reworked units are fixed to unlock dispatch readiness."}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {reworkRecords
+                  .filter((rw) => !rw.recheckPassed && rw.reworkQuantity - rw.resolvedQuantity > 0)
+                  .map((rw) => {
+                    const remainingUnits = Math.max(0, rw.reworkQuantity - rw.resolvedQuantity);
+                    return (
+                      <div
+                        key={rw.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5C9A8] bg-white px-3.5 py-2.5"
+                      >
+                        <div>
+                          <p className="text-sm font-semibold text-ink-plum">
+                            {remainingUnits} {unitLabel}
+                          </p>
+                          <p className="text-xs text-ink-body">
+                            {rw.followUpNotes || "Pending rework inspection"}
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={resolvingReworkId === rw.id}
+                          onClick={() => void handleResolveRework(rw)}
+                          data-testid={`resolve-rework-btn-${rw.id}`}
+                          className="h-9 rounded-full bg-[#244D32] px-4 text-xs font-semibold text-white hover:bg-[#1a3824]"
+                        >
+                          <CheckCircle2 className="size-3.5" />
+                          <span>
+                            {locale === "mr"
+                              ? "दुरुस्ती मंजूर करा"
+                              : locale === "hi"
+                              ? "सुधार पास करें"
+                              : "Pass Rework Check"}
+                          </span>
+                        </Button>
+                      </div>
+                    );
+                  })}
+              </CardContent>
+            </Card>
+          )}
+
           {/* Per-Order Checklist */}
           <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">

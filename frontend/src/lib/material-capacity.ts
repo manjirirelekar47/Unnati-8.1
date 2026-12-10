@@ -310,10 +310,11 @@ export function analyzeMultiOrderCapacity(params: {
 
   // Find spare members eligible for the active task skill for rescue suggestions
   const preliminaryTotals = params.members.map((m) => {
-    const concurrent = overlapping.reduce((sum, ord) => {
+    const overlapSum = overlapping.reduce((sum, ord) => {
       const hit = ord.memberAllocations.find((a) => a.memberId === m.memberId);
       return sum + (hit?.units ?? 0);
     }, 0);
+    const concurrent = overlapSum > 0 ? overlapSum : m.currentAssignedLoad;
     const draft = draftMap.get(m.memberId) ?? 0;
     return {
       member: m,
@@ -346,6 +347,20 @@ export function analyzeMultiOrderCapacity(params: {
           units: hit.units,
         });
       }
+    }
+    if (concurrentUnits === 0 && m.currentAssignedLoad > 0) {
+      concurrentUnits = m.currentAssignedLoad;
+      overlappingOrders.push({
+        orderCode: "ACTIVE",
+        orderTitle:
+          params.locale === "mr"
+            ? "सक्रिय ऑर्डर वाटप"
+            : params.locale === "hi"
+            ? "सक्रिय ऑर्डर कार्य"
+            : "Active Order Commitments",
+        dueDate: params.targetDueDate,
+        units: m.currentAssignedLoad,
+      });
     }
 
     const draftUnits = draftMap.get(m.memberId) ?? 0;

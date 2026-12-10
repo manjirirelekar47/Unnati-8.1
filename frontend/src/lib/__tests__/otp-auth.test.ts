@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, apiClient, getAuthToken, setAuthToken } from "../api";
+import { getLoginPageCopy } from "../role-access";
 
 describe("Mobile SMS OTP Login Flow", () => {
   afterEach(() => {
@@ -91,5 +92,13 @@ describe("Mobile SMS OTP Login Flow", () => {
     });
     expect(session.accessToken).toBe("hdr.pay.sig");
     expect(getAuthToken()).toBe("hdr.pay.sig");
+  });
+
+  it("provides localized live-mode OTP required hints across EN, MR, and HI", () => {
+    for (const locale of ["en", "mr", "hi"] as const) {
+      const copy = getLoginPageCopy(locale);
+      expect(copy.mobileRequiredHint.length).toBeGreaterThan(5);
+      expect(copy.mobileRequiredLiveError.length).toBeGreaterThan(10);
+    }
   });
 });

@@ -213,6 +213,37 @@ export default function CostingPage() {
       return;
     }
 
+    if (!offline && selectedOrderId) {
+      await apiClient.saveOrderCostEstimate(
+        selectedOrderId,
+        {
+          orderQuantity: form.orderQuantity,
+          materials: form.materials.map((m) => ({
+            name: m.name,
+            quantity: m.quantity,
+            rate: m.rate,
+            unit: m.unit,
+          })),
+          ...(form.labourMode === "fixed"
+            ? { labourTotal: form.labourTotal }
+            : form.labourMode === "piece"
+            ? { pieceRate: form.pieceRate }
+            : { labourTotal: result.totalLabourCost }),
+          packagingCost: form.packagingCost,
+          transportCost: form.transportCost,
+          utilitiesCost: form.utilitiesCost,
+          sharedOverheadCost: form.sharedOverheadCost,
+          expectedWastagePct: form.expectedWastagePct,
+          pricingMode: form.pricingMode,
+          targetPct: form.targetPct,
+          buyerOffer: form.buyerOffer,
+          estimatedPersonDays: form.estimatedPersonDays,
+          skillLevel: form.skillLevel,
+        },
+        { role, locale }
+      ).catch(() => null);
+    }
+
     await apiClient.saveCostingSnapshot(
       {
         ...(selectedOrderId ? { orderId: selectedOrderId } : {}),
@@ -221,6 +252,10 @@ export default function CostingPage() {
       },
       { role, locale }
     );
+    const refreshedOrders = await apiClient.listOrders({ role, locale }).catch(() => null);
+    if (refreshedOrders && refreshedOrders.length > 0) {
+      setOrders(refreshedOrders);
+    }
     setStatusMessage(`Saved cost snapshot v${nextVersion} (₹${formatInr(result.totalCost)}).`);
   };
 
@@ -237,6 +272,9 @@ export default function CostingPage() {
         : null,
     ].filter((w): w is string => Boolean(w));
 
+    const laborRatePerUnit = (
+      result.totalLabourCost / Math.max(1, form.orderQuantity)
+    ).toFixed(2);
     const payload = {
       ...(selectedOrderId ? { orderId: selectedOrderId } : {}),
       type: "pricing_quote" as const,
@@ -247,6 +285,7 @@ export default function CostingPage() {
       totalCost: result.totalCost.toFixed(2),
       recommendedPrice: result.recommendedPrice.toFixed(2),
       buyerOffer: form.buyerOffer !== null ? form.buyerOffer.toFixed(2) : null,
+      laborRatePerUnit,
       warnings,
     };
 
