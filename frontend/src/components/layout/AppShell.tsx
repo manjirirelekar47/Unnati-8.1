@@ -256,18 +256,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     )}
                   >
                     <Icon className="size-4 shrink-0" />
-                    <span className="flex-1">{t.nav[item.labelKey]}</span>
+                    <span>{t.nav[item.labelKey]}</span>
                     {item.href === "/announcements" && unreadAnnouncementCount > 0 && (
                       <span
+                        aria-label={`${unreadAnnouncementCount} unread`}
                         className={cn(
-                          "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold",
-                          isActive
-                            ? "bg-surface-ivory text-ink-plum"
-                            : "bg-accent-terracotta text-white"
+                          "ml-auto inline-block size-2 shrink-0 rounded-full",
+                          isActive ? "bg-surface-ivory" : "bg-accent-terracotta"
                         )}
-                      >
-                        {unreadAnnouncementCount}
-                      </span>
+                      />
                     )}
                   </Link>
                 );
@@ -317,7 +314,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     key={item.href}
                     href={item.href}
                     className={cn(
-                      "relative inline-flex min-h-10 items-center whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum xl:px-4",
+                      "relative inline-flex min-h-10 items-center whitespace-nowrap rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
                       isActive
                         ? "text-white"
                         : "text-ink-plum hover:bg-canvas-peach/70"
@@ -343,7 +340,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   aria-haspopup="menu"
                   onClick={() => setMoreOpen((prev) => !prev)}
                   className={cn(
-                    "relative inline-flex min-h-10 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum xl:px-4",
+                    "relative inline-flex min-h-10 items-center gap-1 whitespace-nowrap rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
                     isPartnerRouteActive
                       ? "text-white"
                       : "text-ink-plum hover:bg-canvas-peach/70"
@@ -357,22 +354,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       aria-hidden="true"
                     />
                   )}
-                  <span className="relative z-10 flex items-center gap-1">
-                    <span>{t.moreLabel}</span>
-                    {hasAnnouncementsInMore && unreadAnnouncementCount > 0 && (
-                      <span
-                        data-testid="more-announcements-unread-badge"
-                        className={cn(
-                          "inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold",
-                          isPartnerRouteActive
-                            ? "bg-surface-ivory text-ink-plum"
-                            : "bg-accent-terracotta text-white"
-                        )}
-                      >
-                        {unreadAnnouncementCount}
-                      </span>
-                    )}
-                  </span>
+                  <span className="relative z-10">{t.moreLabel}</span>
+                  {hasAnnouncementsInMore && unreadAnnouncementCount > 0 && (
+                    <span
+                      data-testid="more-announcements-unread-badge"
+                      aria-label={`${unreadAnnouncementCount} unread`}
+                      className={cn(
+                        "relative z-10 inline-block size-2 shrink-0 rounded-full",
+                        isPartnerRouteActive ? "bg-surface-ivory" : "bg-accent-terracotta"
+                      )}
+                    />
+                  )}
                   <ChevronDown
                     className={cn(
                       "relative z-10 size-4 transition-transform duration-150",
@@ -407,14 +399,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           )}
                         >
                           <Icon className="size-4 shrink-0 text-accent-terracotta" />
-                          <span className="flex-1">{t.nav[item.labelKey]}</span>
+                          <span>{t.nav[item.labelKey]}</span>
                           {item.href === "/announcements" && unreadAnnouncementCount > 0 && (
                             <span
                               data-testid="menu-announcements-unread-badge"
-                              className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-terracotta px-1.5 text-[11px] font-bold text-white"
-                            >
-                              {unreadAnnouncementCount}
-                            </span>
+                              aria-label={`${unreadAnnouncementCount} unread`}
+                              className="ml-auto inline-block size-2 shrink-0 rounded-full bg-accent-terracotta"
+                            />
                           )}
                         </Link>
                       );
@@ -647,7 +638,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       {latestUnseenAnnouncement.orderCode}
                     </span>
                   )}
-                  <p className="font-serif text-sm font-bold text-white">
+                  <p className="text-sm font-bold text-white">
                     {latestUnseenAnnouncement.title}
                   </p>
                 </div>
@@ -816,9 +807,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               <Menu className="size-4 shrink-0" />
               {unreadAnnouncementCount > 0 && (
-                <span className="absolute top-1 right-2 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-terracotta px-1 text-[10px] font-bold text-white">
-                  {unreadAnnouncementCount}
-                </span>
+                <span
+                  aria-label={`${unreadAnnouncementCount} unread`}
+                  className="absolute top-1.5 right-3 inline-block size-2 rounded-full bg-accent-terracotta"
+                />
               )}
               <span className="line-clamp-2 max-w-full break-words">
                 {t.menuButtonLabel}
