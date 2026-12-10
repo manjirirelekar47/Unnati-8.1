@@ -620,7 +620,7 @@ export default function ApprovalsPage() {
             </p>
           </div>
         </div>
-        <Badge className="w-fit shrink-0 rounded-full bg-ink-plum px-3.5 py-1 text-xs font-semibold text-white">
+        <Badge className="h-auto w-fit shrink-0 rounded-full bg-ink-plum px-3.5 py-1 text-center text-xs font-semibold whitespace-normal text-white">
           {locale === "mr"
             ? `${quorum.totalEligibleMembers} पैकी ${quorum.requiredApprovals} आवश्यक`
             : locale === "hi"
@@ -657,7 +657,7 @@ export default function ApprovalsPage() {
       {/* Proposal List + Live Quorum & Single-Member Voting */}
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Left: Proposals Queue */}
-        <div className="space-y-3 lg:col-span-5">
+        <div className="min-w-0 space-y-3 lg:col-span-5">
           <h2 className="text-sm font-bold tracking-wide text-ink-plum uppercase">
             {copy.proposalListTitle}
           </h2>
@@ -700,13 +700,13 @@ export default function ApprovalsPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Badge
                     variant="outline"
-                    className="border-border-warm bg-canvas-peach/70 text-[11px] font-semibold text-ink-plum"
+                    className="h-auto border-border-warm bg-canvas-peach/70 text-left text-[11px] font-semibold whitespace-normal text-ink-plum"
                   >
                     {copy.typeLabels[proposal.type] ?? proposal.type}
                   </Badge>
                   <Badge
                     variant="outline"
-                    className={`text-[11px] font-semibold ${STATUS_BADGE_CLASS[evalSummary.status]}`}
+                    className={`h-auto text-left text-[11px] font-semibold whitespace-normal ${STATUS_BADGE_CLASS[evalSummary.status]}`}
                   >
                     {copy.statusLabels[evalSummary.status]}
                   </Badge>
@@ -724,7 +724,7 @@ export default function ApprovalsPage() {
                     : `Due ${formatShortDate(proposal.expiresAt, locale)}`}
                 </p>
 
-                <div className="mt-3 flex items-center justify-between text-xs font-semibold text-ink-plum">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-ink-plum">
                   <span>
                     {locale === "mr"
                       ? `${evalSummary.yesCount} / ${evalSummary.requiredApprovals} होकार (${evalSummary.totalEligibleMembers} सदस्य)`
@@ -742,7 +742,7 @@ export default function ApprovalsPage() {
         </div>
 
         {/* Right: Active Quorum Tally + Plain Summary + Single-Member Your Decision */}
-        <div className="space-y-5 lg:col-span-7">
+        <div className="min-w-0 space-y-5 lg:col-span-7">
           {selectedProposal && (
             <>
               {/* Live Quorum Tally Card */}
@@ -781,7 +781,7 @@ export default function ApprovalsPage() {
                   />
 
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    <div className="rounded-xl border border-[#BDD3B9] bg-[#E6EFE4]/70 p-3">
+                    <div className="min-w-0 rounded-xl border border-[#BDD3B9] bg-[#E6EFE4]/70 p-3">
                       <p className="text-[11px] font-semibold text-[#244D32]">
                         {copy.yesVotesLabel}
                       </p>
@@ -793,7 +793,7 @@ export default function ApprovalsPage() {
                       </p>
                     </div>
 
-                    <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-3">
+                    <div className="min-w-0 rounded-xl border border-destructive/30 bg-destructive/5 p-3">
                       <p className="text-[11px] font-semibold text-destructive">
                         {copy.noVotesLabel}
                       </p>
@@ -805,7 +805,7 @@ export default function ApprovalsPage() {
                       </p>
                     </div>
 
-                    <div className="rounded-xl border border-border-warm bg-canvas-peach/65 p-3">
+                    <div className="min-w-0 rounded-xl border border-border-warm bg-canvas-peach/65 p-3">
                       <p className="text-[11px] font-semibold text-ink-plum">
                         {copy.silentMembersLabel}
                       </p>
@@ -817,7 +817,7 @@ export default function ApprovalsPage() {
                       </p>
                     </div>
 
-                    <div className="rounded-xl border border-[#E2C98A] bg-[#FBF2DB]/80 p-3">
+                    <div className="min-w-0 rounded-xl border border-[#E2C98A] bg-[#FBF2DB]/80 p-3">
                       <p className="text-[11px] font-semibold text-[#7D510D]">
                         {copy.invalidRepliesLabel}
                       </p>
@@ -838,7 +838,7 @@ export default function ApprovalsPage() {
                       size="sm"
                       onClick={handleToggleExpirySimulation}
                       data-testid="toggle-expiry-btn"
-                      className="h-8 rounded-full border-border-warm bg-surface-ivory text-xs font-semibold text-ink-plum hover:bg-canvas-peach"
+                      className="min-h-11 h-auto rounded-full border-border-warm bg-surface-ivory py-2 whitespace-normal text-xs font-semibold text-ink-plum hover:bg-canvas-peach sm:h-8 sm:min-h-0 sm:py-0"
                     >
                       <Clock className="size-3.5 text-accent-terracotta" />
                       <span>
@@ -921,7 +921,7 @@ export default function ApprovalsPage() {
                           setSmsNotice(smsCopy.smsReadyToast);
                           setTimeout(() => setSmsNotice(null), 3200);
                         }}
-                        className="h-10 w-full rounded-full border-border-warm bg-[#FBF2DB] px-4 text-xs font-semibold text-ink-plum hover:bg-[#F5E7C3] sm:w-auto"
+                        className="min-h-11 h-auto w-full rounded-full border-border-warm bg-[#FBF2DB] px-4 py-2.5 whitespace-normal text-center text-xs font-semibold text-ink-plum hover:bg-[#F5E7C3] sm:w-auto"
                       >
                         <MessageSquare className="size-4 shrink-0 text-accent-terracotta" />
                         {smsCopy.sendQuorumSms}
@@ -950,7 +950,7 @@ export default function ApprovalsPage() {
                     <Badge
                       variant="outline"
                       data-testid="voting-as-badge"
-                      className="border-border-warm bg-canvas-peach/70 px-3 py-1 text-xs font-semibold text-ink-plum"
+                      className="h-auto max-w-full border-border-warm bg-canvas-peach/70 px-3 py-1 text-left text-xs font-semibold whitespace-normal text-ink-plum"
                     >
                       <UserCheck className="mr-1.5 size-3.5 text-accent-terracotta" />
                       {copy.votingAsLabel}: {activeMember.displayName}
@@ -982,9 +982,9 @@ export default function ApprovalsPage() {
                       }
                       onClick={() => void handleCastOwnVote("YES")}
                       data-testid="decision-approve-btn"
-                      className="h-12 rounded-xl bg-[#244D32] text-sm font-bold text-white hover:bg-[#1a3824] disabled:cursor-not-allowed disabled:opacity-50"
+                      className="min-h-12 h-auto rounded-xl bg-[#244D32] py-2.5 whitespace-normal text-sm font-bold text-white hover:bg-[#1a3824] disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      <CheckCircle2 className="size-4" />
+                      <CheckCircle2 className="size-4 shrink-0" />
                       <span>{copy.approveButton}</span>
                     </Button>
 
@@ -995,7 +995,7 @@ export default function ApprovalsPage() {
                       }
                       onClick={() => void handleCastOwnVote("NO")}
                       data-testid="decision-reject-btn"
-                      className="h-12 rounded-xl bg-destructive text-sm font-bold text-white hover:bg-destructive/90 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="min-h-12 h-auto rounded-xl bg-destructive py-2.5 whitespace-normal text-sm font-bold text-white hover:bg-destructive/90 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <XCircle className="size-4" />
                       <span>{copy.rejectButton}</span>
@@ -1021,7 +1021,7 @@ export default function ApprovalsPage() {
                       onClick={() => setSmsHelperOpen((prev) => !prev)}
                       aria-expanded={smsHelperOpen}
                       data-testid="sms-helper-toggle"
-                      className="flex min-h-10 w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-xs font-semibold text-ink-plum hover:bg-canvas-peach/60"
+                      className="flex min-h-11 w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-xs font-semibold text-ink-plum hover:bg-canvas-peach/60"
                     >
                       <span className="flex items-center gap-2">
                         <MessageSquare className="size-3.5 text-accent-terracotta" />
@@ -1062,7 +1062,7 @@ export default function ApprovalsPage() {
                                 hasCurrentMemberVoted ||
                                 isVotingClosed
                               }
-                              className="h-10 flex-1 rounded-xl border border-border-warm bg-surface-ivory px-3 text-sm font-medium text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none focus:ring-2 focus:ring-ink-plum/20"
+                              className="h-11 flex-1 rounded-xl border border-border-warm bg-surface-ivory px-3 text-sm font-medium text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none focus:ring-2 focus:ring-ink-plum/20 sm:h-10"
                             />
                             <Button
                               type="submit"
@@ -1073,7 +1073,7 @@ export default function ApprovalsPage() {
                                 isVotingClosed
                               }
                               data-testid="send-sms-btn"
-                              className="h-10 rounded-full border-border-warm bg-surface-ivory px-4 text-xs font-semibold text-ink-plum hover:bg-canvas-peach"
+                              className="h-11 w-full rounded-full border-border-warm bg-surface-ivory px-4 text-xs font-semibold text-ink-plum hover:bg-canvas-peach sm:h-10 sm:w-auto"
                             >
                               <Send className="size-3.5 text-accent-terracotta" />
                               <span>{copy.sendSmsButton}</span>

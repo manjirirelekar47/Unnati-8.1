@@ -794,7 +794,7 @@ export default function WorkLogPage() {
             size="sm"
             nativeButton={false}
             render={<Link href="/profile" />}
-            className="h-9 rounded-full border-[#D6B46A] bg-white px-4 text-xs font-semibold text-[#5C3A06] hover:bg-[#FAF6F1]"
+            className="min-h-11 h-auto rounded-full border-[#D6B46A] bg-white px-4 py-2 whitespace-normal text-center text-xs font-semibold text-[#5C3A06] hover:bg-[#FAF6F1] sm:h-9 sm:min-h-0 sm:py-0"
           >
             {profileCopy.ordersIntegration.updateProfileCta}
           </Button>
@@ -819,7 +819,7 @@ export default function WorkLogPage() {
               setLoadError(null);
               setReloadNonce((n) => n + 1);
             }}
-            className="rounded-full"
+            className="min-h-11 rounded-full sm:min-h-8"
           >
             {locale === "mr"
               ? "पुन्हा प्रयत्न करा"
@@ -844,9 +844,9 @@ export default function WorkLogPage() {
                 doesOrderMatchMemberSkills(selectedOrder, memberSkills) && (
                   <Badge
                     variant="outline"
-                    className="border-[#C2DEC8] bg-[#EEF6F0] text-[10px] font-semibold text-[#244D32]"
+                    className="h-auto border-[#C2DEC8] bg-[#EEF6F0] py-0.5 text-left text-[10px] font-semibold whitespace-normal text-[#244D32]"
                   >
-                    <Sparkles className="mr-1 size-3" />
+                    <Sparkles className="mr-1 size-3 shrink-0" />
                     {profileCopy.ordersIntegration.matchesSkillBadge}
                   </Badge>
                 )}
@@ -926,7 +926,7 @@ export default function WorkLogPage() {
       {/* Main Two-Column Input & Live Structured Confirmation Grid */}
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Left: Voice Mic & 1-Tap Keypad */}
-        <div className="space-y-5 lg:col-span-7">
+        <div className="min-w-0 space-y-5 lg:col-span-7">
           <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
             <CardHeader className="pb-2">
               <Tabs
@@ -940,21 +940,21 @@ export default function WorkLogPage() {
                   }
                 }}
               >
-                <TabsList className="grid h-12 w-full grid-cols-2 rounded-full border border-border-warm bg-canvas-peach/70 p-1">
+                <TabsList className="grid min-h-[52px] h-auto w-full grid-cols-2 rounded-full border border-border-warm bg-canvas-peach/70 p-1">
                   <TabsTrigger
                     value="voice"
                     data-testid="tab-voice-mode"
-                    className="h-10 rounded-full text-sm font-semibold data-active:bg-accent-terracotta data-active:text-white"
+                    className="min-h-11 h-auto rounded-full py-1.5 text-center text-sm leading-tight font-semibold whitespace-normal data-active:bg-accent-terracotta data-active:text-white lg:h-10"
                   >
-                    <Mic className="size-4" />
+                    <Mic className="size-4 shrink-0" />
                     <span>{copy.modeVoice}</span>
                   </TabsTrigger>
                   <TabsTrigger
                     value="keypad"
                     data-testid="tab-keypad-mode"
-                    className="h-10 rounded-full text-sm font-semibold data-active:bg-accent-terracotta data-active:text-white"
+                    className="min-h-11 h-auto rounded-full py-1.5 text-center text-sm leading-tight font-semibold whitespace-normal data-active:bg-accent-terracotta data-active:text-white lg:h-10"
                   >
-                    <Keyboard className="size-4" />
+                    <Keyboard className="size-4 shrink-0" />
                     <span>{copy.modeKeypad}</span>
                   </TabsTrigger>
                 </TabsList>
@@ -1017,7 +1017,7 @@ export default function WorkLogPage() {
                             setKeypadTaskName(option.taskName);
                             setKeypadUnit(option.unit);
                           }}
-                          className="min-h-10 rounded-full border border-border-warm bg-canvas-peach/60 px-3.5 py-1.5 text-xs font-medium text-ink-plum transition-colors hover:border-accent-terracotta hover:bg-accent-terracotta hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
+                          className="min-h-11 rounded-full border border-border-warm bg-canvas-peach/60 px-3.5 py-1.5 text-left text-xs font-medium text-ink-plum transition-colors hover:border-accent-terracotta hover:bg-accent-terracotta hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:min-h-10"
                         >
                           {option.samplePhrase[locale]}
                         </button>
@@ -1029,7 +1029,7 @@ export default function WorkLogPage() {
                 {/* 1-Tap Keypad & Quick-Phrase Mode */}
                 <TabsContent value="keypad" className="mt-5 space-y-5">
                   <div className="space-y-3">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                         {copy.keypadQuantityLabel}
                       </span>
@@ -1160,20 +1160,20 @@ export default function WorkLogPage() {
         </div>
 
         {/* Right: Live Structured Extraction, TTS Read-Back & Submit */}
-        <div className="space-y-5 lg:col-span-5">
+        <div className="min-w-0 space-y-5 lg:col-span-5">
           <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
             <CardHeader className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-2 text-lg font-bold text-ink-plum">
-                  <Sparkles className="size-4 text-accent-terracotta" />
+                  <Sparkles className="size-4 shrink-0 text-accent-terracotta" />
                   <span>{copy.extractedTitle}</span>
                 </CardTitle>
                 <Badge
                   variant="outline"
                   className={
                     extracted.needs_clarification
-                      ? "border-[#E2C98A] bg-[#FBF2DB] text-[#7D510D]"
-                      : "border-[#BDD3B9] bg-[#E6EFE4] text-[#244D32]"
+                      ? "h-auto whitespace-normal border-[#E2C98A] bg-[#FBF2DB] text-[#7D510D]"
+                      : "h-auto whitespace-normal border-[#BDD3B9] bg-[#E6EFE4] text-[#244D32]"
                   }
                 >
                   {extracted.needs_clarification
@@ -1199,19 +1199,19 @@ export default function WorkLogPage() {
               )}
 
               <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-border-warm bg-canvas-peach/50 p-3">
+                <div className="min-w-0 rounded-xl border border-border-warm bg-canvas-peach/50 p-3">
                   <p className="text-[11px] font-semibold text-muted-foreground">
                     {copy.fieldTask}
                   </p>
                   <p
                     data-testid="extracted-task-name"
-                    className="mt-1 text-sm font-bold text-ink-plum"
+                    className="mt-1 text-sm font-bold break-words text-ink-plum"
                   >
                     {localizeTaskName(extracted.task_name, locale)}
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-border-warm bg-canvas-peach/50 p-3">
+                <div className="min-w-0 rounded-xl border border-border-warm bg-canvas-peach/50 p-3">
                   <p className="text-[11px] font-semibold text-muted-foreground">
                     {copy.fieldQuantity}
                   </p>
@@ -1223,19 +1223,19 @@ export default function WorkLogPage() {
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-border-warm bg-canvas-peach/50 p-3">
+                <div className="min-w-0 rounded-xl border border-border-warm bg-canvas-peach/50 p-3">
                   <p className="text-[11px] font-semibold text-muted-foreground">
                     {copy.fieldUnit}
                   </p>
                   <p
                     data-testid="extracted-unit"
-                    className="mt-1 text-sm font-bold text-ink-plum"
+                    className="mt-1 text-sm font-bold break-words text-ink-plum"
                   >
                     {localizeUnitName(extracted.unit, locale)}
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-border-warm bg-canvas-peach/50 p-3">
+                <div className="min-w-0 rounded-xl border border-border-warm bg-canvas-peach/50 p-3">
                   <p className="text-[11px] font-semibold text-muted-foreground">
                     {copy.fieldClarification}
                   </p>
@@ -1374,8 +1374,8 @@ export default function WorkLogPage() {
                   key={log.id}
                   className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-warm bg-canvas-peach/45 px-4 py-3"
                 >
-                  <div>
-                    <p className="text-sm font-semibold text-ink-plum">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold break-words text-ink-plum">
                       {localizeTaskName(log.taskName, locale)} — {log.quantity}{" "}
                       {localizeUnitName(log.unitLabel, locale)}
                     </p>

@@ -102,7 +102,7 @@ export function Footer({ hasMobileBottomNav = false }: FooterProps) {
       aria-label="UNNATI Footer"
       className={cn(
         "border-t border-border-warm/60 bg-surface-ivory text-ink-body print:hidden",
-        hasMobileBottomNav && "pb-18 md:pb-0"
+        hasMobileBottomNav && "pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0"
       )}
     >
       <div className="mx-auto max-w-7xl px-4 py-7 sm:px-6 sm:py-8 lg:px-8">

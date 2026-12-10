@@ -167,28 +167,28 @@ export default function ProposalsPage() {
         value={filter}
         onValueChange={(v) => setFilter(v as "all" | ProposalStatus)}
       >
-        <TabsList className="inline-flex h-auto flex-wrap items-center gap-1 rounded-full border border-border-warm bg-surface-ivory p-1">
+        <TabsList className="flex h-auto w-full items-center gap-1 overflow-x-auto rounded-full border border-border-warm bg-surface-ivory p-1 sm:inline-flex sm:w-auto sm:flex-wrap sm:overflow-visible">
           <TabsTrigger
             value="all"
-            className="h-9 rounded-full px-4 text-sm font-medium text-ink-body data-active:bg-accent-terracotta data-active:text-white data-active:shadow-none"
+            className="min-h-11 shrink-0 rounded-full px-4 text-sm font-medium whitespace-nowrap text-ink-body data-active:bg-accent-terracotta data-active:text-white data-active:shadow-none sm:h-9 sm:min-h-0"
           >
             {copy.tabs.all} ({proposals.length})
           </TabsTrigger>
           <TabsTrigger
             value="pending"
-            className="h-9 rounded-full px-4 text-sm font-medium text-ink-body data-active:bg-accent-terracotta data-active:text-white data-active:shadow-none"
+            className="min-h-11 shrink-0 rounded-full px-4 text-sm font-medium whitespace-nowrap text-ink-body data-active:bg-accent-terracotta data-active:text-white data-active:shadow-none sm:h-9 sm:min-h-0"
           >
             {copy.tabs.pending} ({proposals.filter((p) => p.status === "pending").length})
           </TabsTrigger>
           <TabsTrigger
             value="approved"
-            className="h-9 rounded-full px-4 text-sm font-medium text-ink-body data-active:bg-accent-terracotta data-active:text-white data-active:shadow-none"
+            className="min-h-11 shrink-0 rounded-full px-4 text-sm font-medium whitespace-nowrap text-ink-body data-active:bg-accent-terracotta data-active:text-white data-active:shadow-none sm:h-9 sm:min-h-0"
           >
             {copy.tabs.approved} ({proposals.filter((p) => p.status === "approved").length})
           </TabsTrigger>
           <TabsTrigger
             value="rejected"
-            className="h-9 rounded-full px-4 text-sm font-medium text-ink-body data-active:bg-accent-terracotta data-active:text-white data-active:shadow-none"
+            className="min-h-11 shrink-0 rounded-full px-4 text-sm font-medium whitespace-nowrap text-ink-body data-active:bg-accent-terracotta data-active:text-white data-active:shadow-none sm:h-9 sm:min-h-0"
           >
             {copy.tabs.rejected} ({proposals.filter((p) => p.status === "rejected").length})
           </TabsTrigger>
@@ -208,7 +208,7 @@ export default function ProposalsPage() {
             variant="outline"
             size="sm"
             onClick={() => void loadProposals()}
-            className="rounded-full"
+            className="min-h-11 rounded-full sm:min-h-8"
           >
             {copy.tryAgain}
           </Button>
@@ -293,7 +293,7 @@ export default function ProposalsPage() {
                     </div>
                     <Badge
                       variant="outline"
-                      className={STATUS_BADGE[proposal.status]}
+                      className={`h-auto whitespace-normal ${STATUS_BADGE[proposal.status]}`}
                     >
                       {copy.statusLabels[proposal.status]}
                     </Badge>
@@ -308,7 +308,7 @@ export default function ProposalsPage() {
                   {(proposal.totalCost || proposal.recommendedPrice || proposal.buyerOffer) && (
                     <div className="grid gap-5 rounded-2xl bg-[#F7EAE1]/40 p-5 sm:grid-cols-3">
                       {proposal.totalCost && (
-                        <div>
+                        <div className="min-w-0">
                           <p className="text-xs text-muted-foreground">{copy.estimatedCost}</p>
                           <p className="mt-1 font-sans text-lg font-bold text-ink-plum tabular-nums">
                             {formatInrAmount(proposal.totalCost)}
@@ -316,7 +316,7 @@ export default function ProposalsPage() {
                         </div>
                       )}
                       {proposal.recommendedPrice && (
-                        <div>
+                        <div className="min-w-0">
                           <p className="text-xs text-muted-foreground">{copy.suggestedPrice}</p>
                           <p className="mt-1 font-sans text-lg font-bold text-ink-plum tabular-nums">
                             {formatInrAmount(proposal.recommendedPrice)}
@@ -324,7 +324,7 @@ export default function ProposalsPage() {
                         </div>
                       )}
                       {proposal.buyerOffer && (
-                        <div>
+                        <div className="min-w-0">
                           <p className="text-xs text-muted-foreground">{copy.buyerOffer}</p>
                           <p className="mt-1 font-sans text-lg font-bold text-accent-terracotta tabular-nums">
                             {formatInrAmount(proposal.buyerOffer)}
@@ -363,7 +363,7 @@ export default function ProposalsPage() {
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap justify-end gap-2.5 md:col-span-5">
+                    <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:justify-end md:col-span-5">
                       {proposal.status === "pending" && (
                         <>
                           <Button
@@ -373,9 +373,9 @@ export default function ProposalsPage() {
                             onClick={() =>
                               void handleDecision(proposal.id, "rejected")
                             }
-                            className="h-11 rounded-full border-border-warm px-4 text-ink-plum hover:bg-canvas-peach"
+                            className="min-h-11 h-auto w-full rounded-full border-border-warm px-4 py-2.5 whitespace-normal text-center text-ink-plum hover:bg-canvas-peach sm:w-auto"
                           >
-                            <XCircle className="size-4" />
+                            <XCircle className="size-4 shrink-0" />
                             {copy.requestChanges}
                           </Button>
                           <Button
@@ -384,7 +384,7 @@ export default function ProposalsPage() {
                             onClick={() =>
                               void handleDecision(proposal.id, "approved")
                             }
-                            className="h-11 rounded-full bg-accent-terracotta px-5 text-white hover:opacity-95"
+                            className="min-h-11 h-auto w-full rounded-full bg-accent-terracotta px-5 py-2.5 whitespace-normal text-center text-white hover:opacity-95 sm:w-auto"
                           >
                             <CheckCircle2 className="size-4" />
                             {busyId === proposal.id ? copy.saving : copy.approve}

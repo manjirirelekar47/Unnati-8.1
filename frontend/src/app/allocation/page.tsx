@@ -428,7 +428,7 @@ export default function AllocationPage() {
                 setLoadError(null);
                 setReloadNonce((n) => n + 1);
               }}
-              className="rounded-full"
+              className="min-h-11 rounded-full sm:min-h-8"
             >
               {extra.retryLabel}
             </Button>
@@ -560,7 +560,7 @@ export default function AllocationPage() {
             <div
               role="radiogroup"
               aria-label={copy.workSplitModeLabel}
-              className="grid gap-3 sm:grid-cols-3"
+              className="grid grid-cols-1 gap-3 md:grid-cols-3"
             >
               {(
                 [
@@ -602,7 +602,7 @@ export default function AllocationPage() {
                         : "border-border-warm bg-surface-ivory hover:bg-canvas-peach/35"
                     }`}
                   >
-                    <div className="flex w-full items-center justify-between gap-2">
+                    <div className="flex w-full flex-wrap items-center justify-between gap-2">
                       <span className="font-sans text-sm font-bold text-ink-plum">
                         {option.modeCopy.title}
                       </span>
@@ -655,7 +655,7 @@ export default function AllocationPage() {
 
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Recommended Member Task Cards */}
-        <div className="space-y-4 lg:col-span-8">
+        <div className="min-w-0 space-y-4 lg:col-span-8">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-bold text-foreground">
               {copy.recommendedCards} ({effectiveCards.length})
@@ -688,11 +688,11 @@ export default function AllocationPage() {
                   }
                 >
                   <CardHeader className="pb-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
                         <CardTitle className="flex items-center gap-2 text-base">
-                          <UserCheck className="size-4 text-[#244D32]" />
-                          {card.memberName}
+                          <UserCheck className="size-4 shrink-0 text-[#244D32]" />
+                          <span className="break-words">{card.memberName}</span>
                         </CardTitle>
                         <CardDescription className="text-xs">
                           {extra.scoreCapacityLine(
@@ -707,7 +707,7 @@ export default function AllocationPage() {
                     </div>
                   </CardHeader>
                   <CardContent className="space-y-3">
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
                       <label
                         htmlFor={`qty-${card.memberId}`}
                         className="text-xs font-medium text-muted-foreground"
@@ -728,7 +728,7 @@ export default function AllocationPage() {
                             Number(e.target.value)
                           )
                         }
-                        className="h-10 w-24 rounded-lg border border-input bg-background px-2.5 text-right font-mono text-sm font-semibold"
+                        className="h-11 w-24 rounded-lg border border-input bg-background px-2.5 text-right font-mono text-sm font-semibold sm:h-10"
                       />
                     </div>
 
@@ -772,7 +772,7 @@ export default function AllocationPage() {
                           );
                           setTimeout(() => setSmsNotice(null), 3200);
                         }}
-                        className="h-9 w-full rounded-full border-border-warm bg-[#FBF2DB] px-3.5 text-xs font-semibold text-ink-plum hover:bg-[#F5E7C3]"
+                        className="min-h-11 h-auto w-full rounded-full border-border-warm bg-[#FBF2DB] px-3.5 py-2 whitespace-normal text-center text-xs font-semibold text-ink-plum hover:bg-[#F5E7C3] sm:h-9 sm:min-h-0"
                       >
                         <MessageSquare className="size-3.5 text-accent-terracotta" />
                         {smsCopy.sendTaskSms}
@@ -790,7 +790,7 @@ export default function AllocationPage() {
               size="lg"
               disabled={hasValidationErrors || effectiveCards.length === 0 || approving}
               onClick={() => void handleApproveAllocation()}
-              className="h-12 w-full rounded-xl text-base sm:w-auto"
+              className="min-h-12 h-auto w-full rounded-xl py-2.5 whitespace-normal text-center text-base sm:w-auto"
               data-testid="approve-allocation-btn"
             >
               <ClipboardCheck className="size-5" />
@@ -800,7 +800,7 @@ export default function AllocationPage() {
         </div>
 
         {/* Right: Excluded Members + Availability Toggles + Audit Log */}
-        <div className="space-y-5 lg:col-span-4">
+        <div className="min-w-0 space-y-5 lg:col-span-4">
           <Card className="border-border bg-card shadow-xs">
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
@@ -828,6 +828,7 @@ export default function AllocationPage() {
                         type="button"
                         variant="outline"
                         size="xs"
+                        className="min-h-11 px-3 sm:min-h-6 sm:px-2"
                         onClick={() => toggleAvailability(ex.memberId)}
                       >
                         {extra.markAvailableBtn}
@@ -849,13 +850,14 @@ export default function AllocationPage() {
                     key={m.memberId}
                     className="flex items-center justify-between gap-2 text-xs"
                   >
-                    <span className="truncate font-medium text-foreground">
+                    <span className="min-w-0 flex-1 truncate font-medium text-foreground">
                       {m.name} ({Math.max(0, m.availableCapacity - m.currentAssignedLoad)})
                     </span>
                     <Button
                       type="button"
                       variant="outline"
                       size="xs"
+                      className="min-h-11 shrink-0 px-3 sm:min-h-6 sm:px-2"
                       onClick={() => void toggleAvailability(m.memberId)}
                     >
                       {m.isAvailable

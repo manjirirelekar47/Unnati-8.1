@@ -799,7 +799,7 @@ export default function QualityPage() {
               <Badge
                 data-testid="qc-specialty-match-badge"
                 variant="outline"
-                className="border-[#C2DEC8] bg-[#EEF6F0] text-xs font-semibold text-[#244D32]"
+                className="h-auto border-[#C2DEC8] bg-[#EEF6F0] py-1 text-left text-xs font-semibold whitespace-normal text-[#244D32]"
               >
                 {profileCopy.ordersIntegration.qcHighlightBadge}
               </Badge>
@@ -969,7 +969,7 @@ export default function QualityPage() {
             size="sm"
             onClick={() => void handleRefresh()}
             disabled={loading}
-            className="rounded-full"
+            className="min-h-11 rounded-full sm:min-h-8"
           >
             {locale === "mr"
               ? "पुन्हा प्रयत्न करा"
@@ -1099,7 +1099,7 @@ export default function QualityPage() {
                     key={rw.id}
                     className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5C9A8] bg-white px-3.5 py-2.5"
                   >
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <p className="text-sm font-semibold text-ink-plum">
                         {remainingUnits} {unitLabel}
                       </p>
@@ -1113,7 +1113,7 @@ export default function QualityPage() {
                       disabled={resolvingReworkId === rw.id}
                       onClick={() => void handleResolveRework(rw)}
                       data-testid={`resolve-rework-btn-${rw.id}`}
-                      className="h-9 rounded-full bg-[#244D32] px-4 text-xs font-semibold text-white hover:bg-[#1a3824]"
+                      className="min-h-11 w-full rounded-full bg-[#244D32] px-4 text-xs font-semibold text-white hover:bg-[#1a3824] sm:h-9 sm:min-h-0 sm:w-auto"
                     >
                       <CheckCircle2 className="size-3.5" />
                       <span>
@@ -1136,7 +1136,7 @@ export default function QualityPage() {
         role="tablist"
         aria-label="Member Inspection Tabs"
         data-testid="quality-member-tablist"
-        className="flex flex-wrap items-center gap-2 rounded-2xl border border-border-warm bg-surface-ivory p-2"
+        className="flex flex-nowrap items-center gap-2 overflow-x-auto rounded-2xl border border-border-warm bg-surface-ivory p-2 md:flex-wrap md:overflow-visible"
       >
         <button
           type="button"
@@ -1147,7 +1147,7 @@ export default function QualityPage() {
             setActiveMemberTab("overall");
             setFeedback(null);
           }}
-          className={`inline-flex min-h-10 items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
+          className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold whitespace-nowrap transition-colors md:min-h-10 ${
             activeMemberTab === "overall"
               ? "bg-accent-terracotta text-white shadow-xs"
               : "bg-canvas-peach/50 text-ink-plum hover:bg-canvas-peach"
@@ -1175,7 +1175,7 @@ export default function QualityPage() {
                 setFeedback(null);
                 setReworkSmsNotice(null);
               }}
-              className={`inline-flex min-h-10 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
+              className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors md:min-h-10 ${
                 isSelected
                   ? "bg-ink-plum text-white shadow-xs"
                   : "bg-canvas-peach/50 text-ink-plum hover:bg-canvas-peach"
@@ -1229,28 +1229,28 @@ export default function QualityPage() {
         <div data-testid="quality-overall-summary" className="space-y-5">
           {/* 5 Pure-Quality KPI Cards */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            <div className="rounded-2xl border border-border-warm bg-surface-ivory p-4">
+            <div className="min-w-0 rounded-2xl border border-border-warm bg-surface-ivory p-4">
               <p className="text-xs text-muted-foreground">{mCopy.totalAssignedLabel}</p>
               <p className="mt-1 font-mono text-2xl font-bold text-ink-plum tabular-nums">
                 {overall.total_assigned}
               </p>
               <p className="text-[11px] text-muted-foreground">{unitLabel}</p>
             </div>
-            <div className="rounded-2xl border border-[#BDD3B9] bg-[#E6EFE4]/70 p-4">
+            <div className="min-w-0 rounded-2xl border border-[#BDD3B9] bg-[#E6EFE4]/70 p-4">
               <p className="text-xs font-semibold text-[#244D32]">{mCopy.gradeAAcceptedLabel}</p>
               <p className="mt-1 font-mono text-2xl font-bold text-[#244D32] tabular-nums">
                 {overall.total_grade_a}
               </p>
               <p className="text-[11px] text-[#244D32]">{unitLabel}</p>
             </div>
-            <div className="rounded-2xl border border-[#E2C98A] bg-[#FBF2DB]/80 p-4">
+            <div className="min-w-0 rounded-2xl border border-[#E2C98A] bg-[#FBF2DB]/80 p-4">
               <p className="text-xs font-semibold text-[#7D510D]">{mCopy.reworkHeldLabel}</p>
               <p className="mt-1 font-mono text-2xl font-bold text-[#7D510D] tabular-nums">
                 {overall.total_rework}
               </p>
               <p className="text-[11px] text-[#7D510D]">{unitLabel}</p>
             </div>
-            <div className="rounded-2xl border border-destructive/35 bg-[#F9EBEC] p-4">
+            <div className="min-w-0 rounded-2xl border border-destructive/35 bg-[#F9EBEC] p-4">
               <p className="text-xs font-semibold text-[#8E1E1B]">{mCopy.rejectedLabel}</p>
               <p className="mt-1 font-mono text-2xl font-bold text-[#8E1E1B] tabular-nums">
                 {overall.total_rejected}
@@ -1260,7 +1260,7 @@ export default function QualityPage() {
                 {overall.rejection_rate_percent ?? overall.rejection_rate_pct ?? "0.0"}%
               </p>
             </div>
-            <div className="col-span-2 rounded-2xl border border-accent-terracotta/40 bg-canvas-peach/70 p-4 sm:col-span-1">
+            <div className="col-span-2 min-w-0 rounded-2xl border border-accent-terracotta/40 bg-canvas-peach/70 p-4 sm:col-span-1">
               <p className="text-xs font-semibold text-ink-plum">{mCopy.batchQualityPassLabel}</p>
               <p
                 data-testid="overall-batch-pass-pct"
@@ -1370,7 +1370,7 @@ export default function QualityPage() {
                             size="sm"
                             onClick={() => setActiveMemberTab(row.member_id)}
                             data-testid={`inspect-member-btn-${row.member_id}`}
-                            className="h-8 rounded-full border-border-warm bg-canvas-peach/60 px-3 text-xs font-semibold text-ink-plum hover:bg-canvas-peach"
+                            className="min-h-11 rounded-full border-border-warm bg-canvas-peach/60 px-3.5 text-xs font-semibold text-ink-plum hover:bg-canvas-peach md:h-8 md:min-h-0 md:px-3"
                           >
                             {mCopy.inspectBtn}
                           </Button>
@@ -1413,11 +1413,11 @@ export default function QualityPage() {
           className="grid gap-6 lg:grid-cols-12"
         >
           {/* Left: Member Context, Checklist & Highlighted 3-Tier Unit Counters */}
-          <div className="space-y-5 lg:col-span-7">
+          <div className="min-w-0 space-y-5 lg:col-span-7">
             {/* Member Context Header */}
             <Card className="rounded-2xl border-border-warm bg-gradient-to-br from-[#FFFDF9] to-[#F7ECDD] shadow-none">
               <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
-                <div>
+                <div className="min-w-0 flex-1">
                   <h2 className="text-lg font-bold text-ink-plum">
                     {activeMember.member_name}
                   </h2>
@@ -1432,7 +1432,7 @@ export default function QualityPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge
                     variant="outline"
-                    className="border-[#E5A9A6] bg-[#FDECEC] font-mono text-xs font-semibold text-[#8E1E1B]"
+                    className="h-auto border-[#E5A9A6] bg-[#FDECEC] py-0.5 text-left font-mono text-xs font-semibold whitespace-normal text-[#8E1E1B]"
                   >
                     {mCopy.qcRejectedBadge(liveMemberPayout.rejectionAllowanceCap)}
                   </Badge>
@@ -1460,7 +1460,7 @@ export default function QualityPage() {
                   size="sm"
                   onClick={handleMarkAllRequiredPassed}
                   data-testid="mark-all-required-btn"
-                  className="h-9 rounded-full border-border-warm bg-canvas-peach/60 text-xs font-semibold text-ink-plum hover:bg-canvas-peach"
+                  className="min-h-11 rounded-full border-border-warm bg-canvas-peach/60 text-xs font-semibold text-ink-plum hover:bg-canvas-peach sm:h-9 sm:min-h-0"
                 >
                   <CheckCircle2 className="size-3.5 text-[#244D32]" />
                   <span>{copy.markAllRequired}</span>
@@ -1498,13 +1498,13 @@ export default function QualityPage() {
                         </div>
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-2">
+                      <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
                         <Button
                           type="button"
                           size="sm"
                           variant={isPassed ? "default" : "outline"}
                           onClick={() => handleToggleChecklistItem(item.id, true)}
-                          className={`h-9 rounded-full px-3.5 text-xs font-semibold ${
+                          className={`min-h-11 flex-1 rounded-full px-3.5 text-xs font-semibold sm:h-9 sm:min-h-0 sm:flex-initial ${
                             isPassed
                               ? "bg-[#244D32] text-white hover:bg-[#1b3a25]"
                               : "border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
@@ -1518,7 +1518,7 @@ export default function QualityPage() {
                           size="sm"
                           variant={isFailed ? "destructive" : "outline"}
                           onClick={() => handleToggleChecklistItem(item.id, false)}
-                          className={`h-9 rounded-full px-3.5 text-xs font-semibold ${
+                          className={`min-h-11 flex-1 rounded-full px-3.5 text-xs font-semibold sm:h-9 sm:min-h-0 sm:flex-initial ${
                             isFailed
                               ? ""
                               : "border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
@@ -1551,7 +1551,7 @@ export default function QualityPage() {
                   size="sm"
                   onClick={handleFillRemainingGradeA}
                   data-testid="fill-remaining-btn"
-                  className="h-9 rounded-full border-border-warm bg-canvas-peach/60 text-xs font-semibold text-ink-plum hover:bg-canvas-peach"
+                  className="min-h-11 rounded-full border-border-warm bg-canvas-peach/60 text-xs font-semibold text-ink-plum hover:bg-canvas-peach sm:h-9 sm:min-h-0"
                 >
                   {copy.fillRemainingAccepted}
                 </Button>
@@ -1612,7 +1612,7 @@ export default function QualityPage() {
                         className={`flex flex-col justify-between space-y-3 rounded-2xl p-3.5 ${tier.boxClass}`}
                       >
                         <div className="space-y-1.5">
-                          <Badge className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${tier.badgeClass}`}>
+                          <Badge className={`h-auto rounded-full px-2.5 py-0.5 text-left text-[10px] font-bold whitespace-normal ${tier.badgeClass}`}>
                             {tier.policyBadge}
                           </Badge>
                           <p className={`text-xs font-bold ${tier.textClass}`}>
@@ -1638,21 +1638,21 @@ export default function QualityPage() {
                                   Number.parseInt(e.target.value, 10)
                                 )
                               }
-                              className={`w-20 rounded-xl border border-border-warm bg-surface-ivory px-2.5 py-1.5 text-center font-mono text-xl font-bold tabular-nums ${tier.textClass}`}
+                              className={`min-h-11 w-24 rounded-xl border border-border-warm bg-surface-ivory px-2.5 py-1.5 text-center font-mono text-xl font-bold tabular-nums sm:w-20 lg:min-h-10 ${tier.textClass}`}
                             />
                             <span className="text-xs font-medium text-muted-foreground">
                               {unitLabel}
                             </span>
                           </div>
 
-                          <div className="grid grid-cols-4 gap-1">
+                          <div className="grid grid-cols-4 gap-1.5 sm:gap-1">
                             <Button
                               type="button"
                               variant="outline"
                               size="sm"
                               disabled={tier.value <= 0}
                               onClick={() => adjustMemberCounter(tier.field, -10)}
-                              className="h-9 rounded-lg border-border-warm bg-surface-ivory px-1 text-xs font-semibold text-ink-plum"
+                              className="min-h-11 rounded-lg border-border-warm bg-surface-ivory px-1 text-xs font-semibold text-ink-plum lg:h-9 lg:min-h-0"
                             >
                               -10
                             </Button>
@@ -1663,7 +1663,7 @@ export default function QualityPage() {
                               disabled={tier.value <= 0}
                               onClick={() => adjustMemberCounter(tier.field, -1)}
                               aria-label={`Decrease ${tier.field}`}
-                              className="h-9 rounded-lg border-border-warm bg-surface-ivory px-1 text-ink-plum"
+                              className="min-h-11 rounded-lg border-border-warm bg-surface-ivory px-1 text-ink-plum lg:h-9 lg:min-h-0"
                             >
                               <Minus className="size-3.5" />
                             </Button>
@@ -1675,7 +1675,7 @@ export default function QualityPage() {
                               onClick={() => adjustMemberCounter(tier.field, 1)}
                               aria-label={`Increase ${tier.field}`}
                               data-testid={`counter-inc-${tier.testSuffix}`}
-                              className="h-9 rounded-lg border-border-warm bg-surface-ivory px-1 text-ink-plum"
+                              className="min-h-11 rounded-lg border-border-warm bg-surface-ivory px-1 text-ink-plum lg:h-9 lg:min-h-0"
                             >
                               <Plus className="size-3.5" />
                             </Button>
@@ -1685,7 +1685,7 @@ export default function QualityPage() {
                               size="sm"
                               disabled={atCap}
                               onClick={() => adjustMemberCounter(tier.field, 10)}
-                              className="h-9 rounded-lg border-border-warm bg-surface-ivory px-1 text-xs font-semibold text-ink-plum"
+                              className="min-h-11 rounded-lg border-border-warm bg-surface-ivory px-1 text-xs font-semibold text-ink-plum lg:h-9 lg:min-h-0"
                             >
                               +10
                             </Button>
@@ -1775,7 +1775,7 @@ export default function QualityPage() {
           </div>
 
           {/* Right: Per-Member Defect Tags, Plain Notes, TTS & Save */}
-          <div className="space-y-5 lg:col-span-5">
+          <div className="min-w-0 space-y-5 lg:col-span-5">
             <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base font-bold text-ink-plum">
@@ -1798,7 +1798,7 @@ export default function QualityPage() {
                         onClick={() => toggleDefectTag(tag.id, tag.defaultSeverity)}
                         aria-pressed={selected}
                         data-testid={`defect-tag-${tag.id}`}
-                        className={`min-h-10 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum ${
+                        className={`min-h-11 rounded-full border px-3.5 py-1.5 text-left text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:min-h-10 ${
                           selected
                             ? "border-accent-terracotta bg-accent-terracotta text-white"
                             : "border-border-warm bg-canvas-peach/55 text-ink-plum hover:bg-canvas-peach"
@@ -1823,7 +1823,7 @@ export default function QualityPage() {
                           type="button"
                           onClick={() => updateActiveMemberDraft({ severity: sev })}
                           aria-pressed={active}
-                          className={`min-h-10 rounded-xl border px-3 text-xs font-semibold transition-colors ${
+                          className={`min-h-11 rounded-xl border px-3 text-xs font-semibold transition-colors sm:min-h-10 ${
                             active
                               ? "border-ink-plum bg-ink-plum text-white"
                               : "border-border-warm bg-canvas-peach/50 text-ink-plum hover:bg-canvas-peach"
@@ -1902,7 +1902,7 @@ export default function QualityPage() {
                         );
                         setTimeout(() => setReworkSmsNotice(null), 3200);
                       }}
-                      className="h-10 w-full rounded-full border-border-warm bg-surface-ivory px-4 text-xs font-semibold text-ink-plum hover:bg-canvas-peach"
+                      className="min-h-11 h-auto w-full rounded-full border-border-warm bg-surface-ivory px-4 py-2.5 whitespace-normal text-center text-xs font-semibold text-ink-plum hover:bg-canvas-peach"
                     >
                       <MessageSquare className="size-4 shrink-0 text-accent-terracotta" />
                       <span>{mCopy.sendReworkSmsToMemberBtn(activeMember.member_name)}</span>
@@ -1974,7 +1974,7 @@ export default function QualityPage() {
                   disabled={submitting}
                   onClick={() => void handleSaveMemberInspection()}
                   data-testid="submit-quality-btn"
-                  className="h-12 w-full rounded-full bg-accent-terracotta text-sm font-semibold text-white hover:bg-ink-plum"
+                  className="min-h-12 h-auto w-full rounded-full bg-accent-terracotta py-2.5 whitespace-normal text-center text-sm font-semibold text-white hover:bg-ink-plum"
                 >
                   <Send className="size-4" />
                   <span>

@@ -110,8 +110,8 @@ export function OfflineQueueBanner({
           variant="outline"
           className={
             effectiveOffline
-              ? "border-[#E2C98A] bg-[#FBF2DB] text-[#7D510D]"
-              : "border-[#BDD3B9] bg-[#E6EFE4] text-[#244D32]"
+              ? "h-auto whitespace-normal border-[#E2C98A] bg-[#FBF2DB] text-[#7D510D]"
+              : "h-auto whitespace-normal border-[#BDD3B9] bg-[#E6EFE4] text-[#244D32]"
           }
         >
           {effectiveOffline ? (
@@ -125,7 +125,7 @@ export function OfflineQueueBanner({
         {pendingItems.length > 0 && (
           <Badge
             data-testid="saved-offline-badge"
-            className="gap-1.5 bg-[#C9861F] text-white"
+            className="h-auto gap-1.5 bg-[#C9861F] whitespace-normal text-white"
           >
             <CloudOff className="size-3.5" />
             <span>
@@ -146,7 +146,7 @@ export function OfflineQueueBanner({
           type="button"
           variant={simulatedOffline ? "default" : "outline"}
           size="sm"
-          className="h-9 rounded-xl"
+          className="min-h-11 h-auto rounded-xl whitespace-normal sm:h-9"
           onClick={() => onToggleSimulatedOffline(!simulatedOffline)}
           data-testid="toggle-offline-btn"
         >
@@ -158,7 +158,7 @@ export function OfflineQueueBanner({
             type="button"
             variant="secondary"
             size="sm"
-            className="h-9 rounded-xl"
+            className="min-h-11 h-auto rounded-xl whitespace-normal sm:h-9"
             disabled={effectiveOffline || syncing}
             onClick={() => void handleSync()}
             data-testid="sync-queue-btn"

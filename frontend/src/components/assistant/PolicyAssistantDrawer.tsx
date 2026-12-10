@@ -346,7 +346,7 @@ export function PolicyAssistantDrawer() {
             variant="outline"
             data-testid="open-policy-assistant-btn"
             aria-label={copy.triggerLabel}
-            className="h-10 shrink-0 gap-1.5 rounded-full border-border-warm bg-surface-ivory px-2.5 text-xs font-semibold text-ink-plum hover:bg-canvas-peach sm:px-3"
+            className="min-h-11 shrink-0 gap-1.5 rounded-full border-border-warm bg-surface-ivory px-2.5 text-xs font-semibold text-ink-plum hover:bg-canvas-peach sm:h-10 sm:min-h-0 sm:px-3"
           />
         }
       >
@@ -357,9 +357,9 @@ export function PolicyAssistantDrawer() {
 
       <SheetContent
         side="right"
-        className="flex w-[94vw] max-w-lg flex-col border-border-warm bg-surface-ivory p-0"
+        className="flex h-dvh max-h-dvh w-[94vw] max-w-lg flex-col border-border-warm bg-surface-ivory p-0"
       >
-        <SheetHeader className="border-b border-border-warm px-5 py-4">
+        <SheetHeader className="max-h-[45dvh] shrink-0 overflow-y-auto border-b border-border-warm px-5 py-4 pr-12">
           <SheetTitle className="flex items-center gap-2 font-sans text-lg font-bold text-ink-plum">
             <Sparkles className="size-5 text-accent-terracotta" />
             <span>{copy.title}</span>
@@ -368,7 +368,7 @@ export function PolicyAssistantDrawer() {
             {copy.subtitle}
           </SheetDescription>
 
-          <div className="flex flex-wrap gap-1.5 pt-2">
+          <div className="flex flex-nowrap gap-1.5 overflow-x-auto pt-2 pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
             {TOPIC_FILTERS.map((topic) => (
               <button
                 key={topic.id}
@@ -376,7 +376,7 @@ export function PolicyAssistantDrawer() {
                 aria-pressed={docType === topic.id}
                 data-testid={`rag-topic-${topic.id}`}
                 onClick={() => setDocType(topic.id)}
-                className={`min-h-8 cursor-pointer rounded-full px-3 text-[11px] font-semibold transition-colors ${
+                className={`min-h-11 shrink-0 cursor-pointer rounded-full px-3 text-[11px] font-semibold whitespace-nowrap transition-colors sm:min-h-8 ${
                   docType === topic.id
                     ? "bg-ink-plum text-white"
                     : "border border-border-warm bg-canvas-peach/45 text-ink-plum hover:bg-canvas-peach"
@@ -402,7 +402,7 @@ export function PolicyAssistantDrawer() {
                     type="button"
                     disabled={loading}
                     onClick={() => void submitQuestion(q)}
-                    className="cursor-pointer rounded-full border border-border-warm bg-canvas-peach/55 px-2.5 py-1 text-left text-[11px] font-medium text-ink-plum transition-colors hover:bg-canvas-peach disabled:opacity-60"
+                    className="min-h-11 cursor-pointer rounded-full border border-border-warm bg-canvas-peach/55 px-3 py-2 text-left text-[11px] font-medium text-ink-plum transition-colors hover:bg-canvas-peach disabled:opacity-60 sm:min-h-7 sm:px-2.5 sm:py-1"
                   >
                     {q}
                   </button>
@@ -469,7 +469,7 @@ export function PolicyAssistantDrawer() {
                           ? "Stop reading answer"
                           : "Read answer aloud"
                       }
-                      className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full border border-border-warm bg-surface-ivory text-ink-plum transition-colors hover:bg-canvas-peach"
+                      className="mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-full border border-border-warm bg-surface-ivory text-ink-plum transition-colors hover:bg-canvas-peach sm:size-8"
                     >
                       {(isSpeaking || isLoading) && activeId === `policy-${turn.id}` ? (
                         <VolumeX className="size-3.5 text-[#C25233]" />
@@ -528,7 +528,7 @@ export function PolicyAssistantDrawer() {
         {/* Question Form */}
         <form
           onSubmit={handleFormSubmit}
-          className="border-t border-border-warm bg-surface-ivory p-4"
+          className="border-t border-border-warm bg-surface-ivory p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
         >
           <label htmlFor="rag-question-input" className="sr-only">
             {copy.inputLabel}
