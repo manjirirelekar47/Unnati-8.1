@@ -1215,11 +1215,18 @@ class QualityCheckCreateInput(BaseModel):
     rejectedQuantity: int = Field(default=0, ge=0)
     defectType: str | None = None
     severity: Literal["minor", "major", "critical"] = "minor"
+    workLogId: str | None = None
+    assignmentId: str | None = None
+    memberId: str | None = None
     assignedMemberId: str | None = None
     notes: str | None = None
 
     @model_validator(mode="after")
     def _resolve_grade_quantities(self) -> QualityCheckCreateInput:
+        if self.memberId and not self.assignedMemberId:
+            self.assignedMemberId = self.memberId
+        elif self.assignedMemberId and not self.memberId:
+            self.memberId = self.assignedMemberId
         if self.grade is not None and self.quantity is not None:
             if self.grade == "A":
                 self.acceptedQuantity = self.quantity
@@ -1248,6 +1255,9 @@ class QualityCheckRecord(BaseModel):
     orderId: str
     checkpointStage: str
     checklistItemId: str | None = None
+    workLogId: str | None = None
+    assignmentId: str | None = None
+    memberId: str | None = None
     label: str
     required: bool = True
     passed: bool
@@ -1265,6 +1275,9 @@ class DefectRecord(BaseModel):
     groupId: str
     orderId: str
     qualityCheckId: str | None = None
+    workLogId: str | None = None
+    assignmentId: str | None = None
+    memberId: str | None = None
     issueType: str
     affectedQuantity: int
     severity: str
@@ -1427,15 +1440,40 @@ class MonitorRunResponse(BaseModel):
     rescueActions: list[str] = Field(default_factory=list)
 
 
+MAX_EVIDENCE_COMPRESSED_BYTES = 650_000
+MAX_EVIDENCE_DATA_URL_CHARS = 950_000
+
+
 class EvidenceCreateInput(BaseModel):
     orderId: str = Field(..., min_length=1)
     proofType: Literal["batch_completion", "packaging", "dispatch_receipt"]
-    caption: str = ""
-    fileName: str = Field(..., min_length=1)
-    mimeType: str = Field(default="image/jpeg", min_length=1)
-    originalBytes: int = Field(..., ge=0)
-    compressedBytes: int = Field(..., ge=0)
-    imageDataUrl: str = Field(..., min_length=1)
+    caption: str = Field(default="", max_length=500)
+    fileName: str = Field(..., min_length=1, max_length=260)
+    mimeType: Literal["image/jpeg", "image/jpg", "image/png", "image/webp"] = "image/jpeg"
+    originalBytes: int = Field(..., ge=0, le=25_000_000)
+    compressedBytes: int = Field(..., ge=0, le=MAX_EVIDENCE_COMPRESSED_BYTES)
+    imageDataUrl: str = Field(..., min_length=1, max_length=MAX_EVIDENCE_DATA_URL_CHARS)
+
+    @model_validator(mode="after")
+    def _validate_image_payload(self) -> EvidenceCreateInput:
+        raw = self.imageDataUrl.strip()
+        if not raw.startswith("data:image/"):
+            raise ValueError("imageDataUrl must be a base64 raster image data URL.")
+        header, _, b64_part = raw.partition(",")
+        if not b64_part or ";base64" not in header.lower():
+            raise ValueError("imageDataUrl must include a valid base64 image header.")
+        mime_part = header[5:].split(";", 1)[0].strip().lower()
+        if mime_part not in {"image/jpeg", "image/jpg", "image/png", "image/webp"}:
+            raise ValueError(
+                "Only JPEG, PNG, and WebP raster images are permitted for evidence proofs."
+            )
+        decoded_approx = (len(b64_part) * 3) // 4
+        if decoded_approx > MAX_EVIDENCE_COMPRESSED_BYTES:
+            raise ValueError(
+                f"Compressed evidence image ({decoded_approx} bytes) exceeds 650 KB limit."
+            )
+        self.imageDataUrl = raw
+        return self
 
 
 class EvidenceProofRecord(BaseModel):
@@ -1448,6 +1486,7 @@ class EvidenceProofRecord(BaseModel):
     mimeType: str
     originalBytes: int
     compressedBytes: int
+    imageDataUrl: str = ""
     uploadedBy: str
     deduplicated: bool = False
     createdAt: str

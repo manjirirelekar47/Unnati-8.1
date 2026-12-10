@@ -228,6 +228,7 @@ export interface StoredBuyerPayment {
 export interface StoredWorkLogEntry {
   id: string;
   orderId: string;
+  assignmentId?: string;
   memberId: string;
   memberName: string;
   taskName: string;
@@ -401,6 +402,7 @@ export function appendMockWorkLog(
   const entry: StoredWorkLogEntry = {
     id,
     orderId: payload.orderId,
+    assignmentId: payload.assignmentId,
     memberId: payload.memberId,
     memberName: payload.memberId === "22222222-2222-4222-8222-000000000002"
       ? "SHG Member (Demo)"
@@ -670,14 +672,63 @@ export function saveMockAllocationPlan(plan: StoredAllocationPlan): StoredAlloca
   return plan;
 }
 
+export const MOCK_EVIDENCE_MAX_ITEMS = 15;
+let evidenceQuotaNoticeCount = 0;
+
+export function consumeMockEvidenceQuotaNotice(): number {
+  const count = evidenceQuotaNoticeCount;
+  evidenceQuotaNoticeCount = 0;
+  return count;
+}
+
 export function readMockEvidenceProofs(): StoredEvidenceProof[] {
   return readJson<StoredEvidenceProof[]>(EVIDENCE_PROOFS_STORAGE_KEY, []);
 }
 
 export function appendMockEvidenceProof(proof: StoredEvidenceProof): StoredEvidenceProof[] {
   const existing = readMockEvidenceProofs();
-  const next = [proof, ...existing];
-  writeJson(EVIDENCE_PROOFS_STORAGE_KEY, next);
+  let next = [proof, ...existing].slice(0, MOCK_EVIDENCE_MAX_ITEMS);
+  memoryStore.set(EVIDENCE_PROOFS_STORAGE_KEY, JSON.stringify(next));
+
+  if (typeof window !== "undefined" && window.localStorage) {
+    let persisted = false;
+    let candidate = next.map((item) => ({ ...item }));
+    while (!persisted && candidate.length > 0) {
+      try {
+        window.localStorage.setItem(EVIDENCE_PROOFS_STORAGE_KEY, JSON.stringify(candidate));
+        next = candidate;
+        memoryStore.set(EVIDENCE_PROOFS_STORAGE_KEY, JSON.stringify(candidate));
+        persisted = true;
+      } catch {
+        // Evict oldest thumbnail data first, then drop oldest entry if still tight
+        const oldestWithImgIdx = (() => {
+          for (let i = candidate.length - 1; i >= 1; i -= 1) {
+            if (candidate[i].imageDataUrl) return i;
+          }
+          return -1;
+        })();
+        if (oldestWithImgIdx >= 1) {
+          candidate[oldestWithImgIdx] = { ...candidate[oldestWithImgIdx], imageDataUrl: "" };
+          evidenceQuotaNoticeCount += 1;
+        } else if (candidate.length > 1) {
+          candidate = candidate.slice(0, candidate.length - 1);
+          evidenceQuotaNoticeCount += 1;
+        } else {
+          // Even single newest entry exceeds storage quota -> keep metadata cleanly without crashing
+          candidate[0] = { ...candidate[0], imageDataUrl: "" };
+          evidenceQuotaNoticeCount += 1;
+          try {
+            window.localStorage.setItem(EVIDENCE_PROOFS_STORAGE_KEY, JSON.stringify(candidate));
+            next = candidate;
+            memoryStore.set(EVIDENCE_PROOFS_STORAGE_KEY, JSON.stringify(candidate));
+          } catch {
+            throw new Error("Browser storage quota exceeded while saving evidence proof.");
+          }
+          persisted = true;
+        }
+      }
+    }
+  }
   return next;
 }
 
