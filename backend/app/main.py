@@ -60,11 +60,7 @@ def run_scheduled_monitor_pass(db: UnnatiDatabase | None = None) -> int:
             prev_signature = database.get_agent_memory(
                 group_id=group_id, memory_key="last_monitor_scan_signature"
             )
-            if (
-                prev_signature == signature
-                and risk_level == "low"
-                and risk_score < 30
-            ):
+            if prev_signature == signature:
                 scanned_groups += 1
                 continue
 

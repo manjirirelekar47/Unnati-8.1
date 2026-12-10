@@ -11,6 +11,7 @@ import React, {
   useState,
 } from "react";
 import { usePathname } from "next/navigation";
+import { isMockModeEnabled } from "./api";
 import { useI18n } from "./i18n";
 import { extractVisibleMainText } from "./read-aloud-dom";
 import {
@@ -249,10 +250,10 @@ export function ReadAloudProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      if (!isOffline && typeof fetch !== "undefined" && typeof Audio !== "undefined") {
+      if (!isOffline && !isMockModeEnabled() && typeof fetch !== "undefined" && typeof Audio !== "undefined") {
         const controller = new AbortController();
         fetchAbortRef.current = controller;
-        const timeoutId = setTimeout(() => controller.abort(), 14000);
+        const timeoutId = setTimeout(() => controller.abort(), 5000);
         setIsLoadingState(true);
         setIsSpeakingState(false);
         setActiveIdState(id);
