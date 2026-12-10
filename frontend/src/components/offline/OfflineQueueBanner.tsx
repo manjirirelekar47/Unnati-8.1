@@ -4,11 +4,10 @@ import React, { useCallback, useEffect, useState } from "react";
 import { CloudOff, RefreshCw, Wifi, WifiOff } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { apiRequest, isMockModeEnabled } from "@/lib/api";
+import { flushOfflineQueueWithReplay } from "@/lib/api";
 import { COSTING_ALLOCATION_COPY } from "@/lib/costing-allocation-i18n";
 import { useI18n } from "@/lib/i18n";
 import {
-  flushOfflineQueue,
   listQueuedItems,
   subscribeOfflineQueue,
   type OfflineQueueItem,
@@ -43,20 +42,7 @@ export function OfflineQueueBanner({
     }
     setSyncing(true);
     try {
-      await flushOfflineQueue(async (item) => {
-        if (isMockModeEnabled()) {
-          return;
-        }
-        await apiRequest(item.endpoint, {
-          method: item.method,
-          body: item.payload,
-          role,
-          locale,
-          headers: {
-            "Idempotency-Key": item.idempotencyKey,
-          },
-        });
-      });
+      await flushOfflineQueueWithReplay({ role, locale });
     } finally {
       setSyncing(false);
       await refreshItems();

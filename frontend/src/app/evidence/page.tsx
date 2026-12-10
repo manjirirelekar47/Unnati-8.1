@@ -590,7 +590,7 @@ export default function EvidencePage() {
     try {
       if (effectiveOffline) {
         await enqueueOfflineItem({
-          actionType: "work_log",
+          actionType: "evidence_proof",
           endpoint: "/api/evidence",
           method: "POST",
           payload,
@@ -625,7 +625,7 @@ export default function EvidencePage() {
           return;
         }
         await enqueueOfflineItem({
-          actionType: "work_log",
+          actionType: "evidence_proof",
           endpoint: "/api/evidence",
           method: "POST",
           payload,

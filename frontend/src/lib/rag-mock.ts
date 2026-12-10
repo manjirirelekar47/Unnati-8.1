@@ -373,6 +373,113 @@ function scoreMockChunks(
     .slice(0, topK);
 }
 
+const CUSTOM_RAG_STORAGE_KEY = "unnati_custom_rag_docs_v1";
+let memoryCustomChunks: SeedPolicyChunk[] = [];
+
+function readCustomMockChunks(): SeedPolicyChunk[] {
+  if (typeof window === "undefined") {
+    return [...memoryCustomChunks];
+  }
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_RAG_STORAGE_KEY);
+    if (!raw) return [...memoryCustomChunks];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as SeedPolicyChunk[]) : [];
+  } catch {
+    return [...memoryCustomChunks];
+  }
+}
+
+export function clearMockCustomRagDocs(): void {
+  memoryCustomChunks = [];
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.removeItem(CUSTOM_RAG_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}
+
+export function ingestMockRagDocument(input: {
+  docId?: string;
+  title: string;
+  docType: string;
+  language?: "en" | "mr" | "hi";
+  content: string;
+}): {
+  docId: string;
+  title: string;
+  docType: string;
+  chunksCreated: number;
+  totalDocuments: number;
+} {
+  const cleanTitle = input.title.trim() || "Uploaded SHG Policy";
+  const cleanContent = input.content.trim();
+  const docId = input.docId || `mock-doc-${Date.now()}`;
+  const tokens = cleanContent
+    .toLowerCase()
+    .split(/[\s,?.!।:;()]+/)
+    .filter((t) => t.length >= 3 && !MOCK_STOPWORDS.has(t));
+  const chunk: SeedPolicyChunk = {
+    doc_id: docId,
+    title: cleanTitle,
+    doc_type: (input.docType || "buyer_spec") as SeedPolicyChunk["doc_type"],
+    section: "Uploaded Policy",
+    keywords: Array.from(new Set([...cleanTitle.toLowerCase().split(/\s+/), ...tokens])).slice(0, 32),
+    excerpt: cleanContent.slice(0, 320),
+    answerEn: cleanContent.slice(0, 420),
+    answerMr: cleanContent.slice(0, 420),
+    answerHi: cleanContent.slice(0, 420),
+  };
+  const existing = readCustomMockChunks().filter((c) => c.doc_id !== docId);
+  const next = [chunk, ...existing];
+  memoryCustomChunks = next;
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(CUSTOM_RAG_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+  return {
+    docId,
+    title: cleanTitle,
+    docType: chunk.doc_type,
+    chunksCreated: 1,
+    totalDocuments: POLICY_CHUNKS.length + next.length,
+  };
+}
+
+export function listMockRagDocuments(): Array<{
+  docId: string;
+  title: string;
+  docType: string;
+  language: string;
+  source: "seeded" | "uploaded";
+}> {
+  const custom = readCustomMockChunks().map((c) => ({
+    docId: c.doc_id,
+    title: c.title,
+    docType: c.doc_type,
+    language: "en",
+    source: "uploaded" as const,
+  }));
+  const seen = new Set<string>(custom.map((d) => d.docId));
+  const seeded = POLICY_CHUNKS.filter((c) => {
+    if (seen.has(c.doc_id)) return false;
+    seen.add(c.doc_id);
+    return true;
+  }).map((c) => ({
+    docId: c.doc_id,
+    title: c.title,
+    docType: c.doc_type,
+    language: "en",
+    source: "seeded" as const,
+  }));
+  return [...custom, ...seeded];
+}
+
 export function queryMockRag(params: {
   query: string;
   topK?: number;
@@ -398,16 +505,17 @@ export function queryMockRag(params: {
     };
   }
 
+  const allChunks = [...readCustomMockChunks(), ...POLICY_CHUNKS];
   const tokens = q
     .split(/[\s,?.!।]+/)
     .filter((t) => t.length >= 2 && !MOCK_STOPWORDS.has(t));
-  const filteredCandidates = POLICY_CHUNKS.filter(
+  const filteredCandidates = allChunks.filter(
     (c) => !params.docType || params.docType === "all" || c.doc_type === params.docType
   );
 
   let scored = scoreMockChunks(q, tokens, filteredCandidates, topK);
   if (scored.length === 0 && params.docType && params.docType !== "all") {
-    scored = scoreMockChunks(q, tokens, POLICY_CHUNKS, topK);
+    scored = scoreMockChunks(q, tokens, allChunks, topK);
   }
 
   if (scored.length === 0) {

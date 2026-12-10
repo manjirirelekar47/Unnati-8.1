@@ -865,6 +865,12 @@ class VoiceIntakeRequest(BaseModel):
     locale: str = Field(default="hi-IN")
 
 
+class VoiceAudioIntakeRequest(BaseModel):
+    audioBase64: str = Field(..., min_length=4)
+    mimeType: str = Field(default="audio/webm", min_length=3, max_length=80)
+    locale: str = Field(default="hi-IN")
+
+
 class VoiceIntakeResponse(BaseModel):
     transcript: str
     locale: str
@@ -910,6 +916,15 @@ class RagIngestResponse(BaseModel):
     docType: str
     chunksCreated: int
     totalDocuments: int
+
+
+class RagDocumentSummary(BaseModel):
+    docId: str
+    title: str
+    docType: str
+    language: str
+    source: Literal["seeded", "uploaded"] = "uploaded"
+    createdAt: str | None = None
 
 
 class SmsApprovalRequest(BaseModel):

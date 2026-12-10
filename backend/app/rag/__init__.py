@@ -2,6 +2,7 @@
 
 from .chunker import DocumentChunk, DocumentInput, chunk_document, count_tokens
 from .embeddings import DEFAULT_EMBEDDING_DIM, cosine_similarity, embed_text, embed_text_local
+from .pdf_extract import extract_pdf_text
 from .retriever import (
     NOT_FOUND_MESSAGES,
     Citation,
@@ -37,5 +38,6 @@ __all__ = [
     "count_tokens",
     "embed_text",
     "embed_text_local",
+    "extract_pdf_text",
     "retrieve_documents",
 ]

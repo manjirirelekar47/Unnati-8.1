@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import re
 import threading
@@ -48,10 +49,12 @@ from app.db.database import (
     get_db,
 )
 from app.rag import (
+    SEED_DOCUMENTS,
     DocumentInput,
     InMemoryVectorStore,
     answer_question_with_rag,
     build_seeded_rag_store,
+    extract_pdf_text,
 )
 from app.schemas.api import (
     AgentEvent,
@@ -128,6 +131,7 @@ from app.schemas.api import (
     QualityCheckItem,
     QualityCheckMutationResponse,
     QualityChecksListResponse,
+    RagDocumentSummary,
     RagIngestRequest,
     RagIngestResponse,
     RagQueryRequest,
@@ -144,6 +148,7 @@ from app.schemas.api import (
     TtsRequest,
     UnitOption,
     UpdateMemberInput,
+    VoiceAudioIntakeRequest,
     VoiceIntakeRequest,
     VoiceIntakeResponse,
     WorkLogInput,
@@ -160,7 +165,7 @@ from app.voice import (
 router = APIRouter()
 
 _RAG_STORE_LOCK = threading.RLock()
-_RAG_STORE: InMemoryVectorStore | None = None
+_RAG_STORES: dict[tuple[int, str], InMemoryVectorStore] = {}
 
 _RAG_EVAL_PATH = Path(__file__).resolve().parents[1] / "rag" / "eval_report.json"
 _VOICE_EVAL_PATH = Path(__file__).resolve().parents[2] / "evals" / "report.json"
@@ -216,12 +221,26 @@ _DEFAULT_CATEGORIES: list[EnterpriseCategoryConfig] = [
 ]
 
 
-def _get_rag_store() -> InMemoryVectorStore:
-    global _RAG_STORE
+def _get_rag_store(db: UnnatiDatabase | None = None, group_id: str = "global") -> InMemoryVectorStore:
+    active_db = db or get_db()
+    cache_key = (id(active_db), group_id)
     with _RAG_STORE_LOCK:
-        if _RAG_STORE is None:
-            _RAG_STORE = build_seeded_rag_store()
-        return _RAG_STORE
+        store = _RAG_STORES.get(cache_key)
+        if store is None:
+            store = build_seeded_rag_store()
+            for row in active_db.list_rag_documents(group_id=group_id if group_id != "global" else None):
+                store.ingest_document(
+                    DocumentInput(
+                        doc_id=row["docId"],
+                        title=row["title"],
+                        doc_type=row["docType"],
+                        language=row["language"],
+                        content=row["content"],
+                        metadata=row.get("metadata") or {},
+                    )
+                )
+            _RAG_STORES[cache_key] = store
+        return store
 
 
 def _resolve_language(accept_language: str | None, explicit_lang: str | None = None) -> str:
@@ -272,7 +291,10 @@ def demo_reset(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only an SHG group leader can reset demo data.",
         )
-    return db.reset_demo_data(group_id=ctx.group_id)
+    res = db.reset_demo_data(group_id=ctx.group_id)
+    with _RAG_STORE_LOCK:
+        _RAG_STORES.pop((id(db), ctx.group_id), None)
+    return res
 
 
 @router.get("/demo/accounts", response_model=DemoAccountsResponse, tags=["demo"])
@@ -681,10 +703,22 @@ def list_orders(
 )
 def create_order(
     payload: CreateOrderInput,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     ctx: RequestContext = Depends(get_request_context),
     db: UnnatiDatabase = Depends(get_db),
 ) -> Order:
-    return db.create_order(payload, ctx=ctx)
+    try:
+        return db.execute_idempotent(
+            idempotency_key,
+            group_id=ctx.group_id,
+            method="POST",
+            path="/orders",
+            status_code=status.HTTP_201_CREATED,
+            model_cls=Order,
+            fn=lambda: db.create_order(payload, ctx=ctx),
+        )
+    except (CrossGroupAccessError, DomainValidationError) as exc:
+        raise _handle_domain_error(exc) from exc
 
 
 @router.get("/orders/{order_id}/readiness", response_model=OrderReadiness, tags=["orders"])
@@ -711,11 +745,20 @@ def get_order_readiness(
 def create_order_cost_estimate(
     order_id: str,
     payload: CostEstimateRequest,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     ctx: RequestContext = Depends(get_request_context),
     db: UnnatiDatabase = Depends(get_db),
 ) -> CostEstimateResponse:
     try:
-        estimate = db.save_cost_estimate(order_id, payload, ctx=ctx)
+        estimate = db.execute_idempotent(
+            idempotency_key,
+            group_id=ctx.group_id,
+            method="POST",
+            path=f"/orders/{order_id}/cost-estimate",
+            status_code=status.HTTP_201_CREATED,
+            model_cls=CostEstimateResponse,
+            fn=lambda: db.save_cost_estimate(order_id, payload, ctx=ctx),
+        )
     except (CrossGroupAccessError, DomainValidationError, ValueError) as exc:
         raise _handle_domain_error(exc) from exc
     if not estimate:
@@ -763,11 +806,20 @@ def list_costing_snapshots(
 )
 def create_costing_snapshot(
     payload: CostingSnapshotCreateInput,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     ctx: RequestContext = Depends(get_request_context),
     db: UnnatiDatabase = Depends(get_db),
 ) -> CostingSnapshotResponse:
     try:
-        snapshot = db.save_costing_snapshot(payload, ctx=ctx)
+        snapshot = db.execute_idempotent(
+            idempotency_key,
+            group_id=ctx.group_id,
+            method="POST",
+            path="/costing/snapshots",
+            status_code=status.HTTP_201_CREATED,
+            model_cls=CostingSnapshotResponse,
+            fn=lambda: db.save_costing_snapshot(payload, ctx=ctx),
+        )
     except (CrossGroupAccessError, RolePermissionError, DomainValidationError, ValueError) as exc:
         raise _handle_domain_error(exc) from exc
     if not snapshot:
@@ -876,11 +928,20 @@ def patch_assignment(
 )
 def approve_allocation_plan(
     payload: AllocationApproveInput,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     ctx: RequestContext = Depends(get_request_context),
     db: UnnatiDatabase = Depends(get_db),
 ) -> AllocationApproveResponse:
     try:
-        approved = db.approve_allocation(payload, ctx=ctx)
+        approved = db.execute_idempotent(
+            idempotency_key,
+            group_id=ctx.group_id,
+            method="POST",
+            path="/allocation/approve",
+            status_code=status.HTTP_201_CREATED,
+            model_cls=AllocationApproveResponse,
+            fn=lambda: db.approve_allocation(payload, ctx=ctx),
+        )
     except (CrossGroupAccessError, RolePermissionError, DomainValidationError, ValueError) as exc:
         raise _handle_domain_error(exc) from exc
     if not approved:
@@ -1045,11 +1106,20 @@ def create_proposal(
 def decide_proposal(
     proposal_id: str,
     payload: ProposalDecisionInput,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     ctx: RequestContext = Depends(get_request_context),
     db: UnnatiDatabase = Depends(get_db),
 ) -> Proposal:
     try:
-        proposal = db.decide_proposal(proposal_id, payload, ctx=ctx)
+        proposal = db.execute_idempotent(
+            idempotency_key,
+            group_id=ctx.group_id,
+            method="POST",
+            path=f"/proposals/{proposal_id}/decision",
+            status_code=status.HTTP_200_OK,
+            model_cls=Proposal,
+            fn=lambda: db.decide_proposal(proposal_id, payload, ctx=ctx),
+        )
     except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
         raise _handle_domain_error(exc) from exc
     if not proposal:
@@ -1071,7 +1141,7 @@ def decide_proposal(
                     db=db,
                 )
             except Exception:
-                # In-memory checkpointer may not survive process restarts; DB state is already updated
+                # Persistent SQLite checkpoints handle restarts; guard against non-workflow proposals
                 pass
 
     return proposal
@@ -1281,12 +1351,21 @@ def get_order_payouts(
 )
 def approve_order_payouts(
     order_id: str,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     ctx: RequestContext = Depends(get_request_context),
     db: UnnatiDatabase = Depends(get_db),
 ) -> OrderPayoutSummary:
     try:
-        summary = db.approve_payout(order_id, ctx=ctx)
-    except (CrossGroupAccessError, RolePermissionError, PayoutGateError) as exc:
+        summary = db.execute_idempotent(
+            idempotency_key,
+            group_id=ctx.group_id,
+            method="POST",
+            path=f"/orders/{order_id}/payouts/approve",
+            status_code=status.HTTP_200_OK,
+            model_cls=OrderPayoutSummary,
+            fn=lambda: db.approve_payout(order_id, ctx=ctx),
+        )
+    except (CrossGroupAccessError, RolePermissionError, PayoutGateError, DomainValidationError) as exc:
         raise _handle_domain_error(exc) from exc
     if not summary:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
@@ -1432,16 +1511,29 @@ async def stream_agent_events(
     order_id: str | None = Query(default=None),
     once: bool = Query(default=False),
     maxEvents: int | None = Query(default=None, ge=1),
+    lastEventId: str | None = Query(default=None),
+    last_event_id_header: str | None = Header(default=None, alias="Last-Event-ID"),
     ctx: RequestContext = Depends(get_stream_request_context),
     db: UnnatiDatabase = Depends(get_db),
 ) -> StreamingResponse:
     target_order = orderId or order_id
+    resume_after_id = (last_event_id_header or lastEventId or "").strip() or None
     try:
         initial_events = db.list_timeline_events(
             group_id=ctx.group_id, order_id=target_order
         )
     except CrossGroupAccessError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+    if resume_after_id:
+        for idx, evt in enumerate(initial_events):
+            if evt.id == resume_after_id:
+                initial_events = initial_events[idx + 1 :]
+                break
+
+    seen_ids: set[str] = {evt.id for evt in initial_events}
+    if resume_after_id:
+        seen_ids.add(resume_after_id)
 
     async def event_generator() -> AsyncIterator[str]:
         loop = asyncio.get_running_loop()
@@ -1465,6 +1557,9 @@ async def stream_agent_events(
                     return
                 try:
                     live_evt = await asyncio.wait_for(queue.get(), timeout=15.0)
+                    if live_evt.id in seen_ids:
+                        continue
+                    seen_ids.add(live_evt.id)
                     payload = json.dumps(live_evt.model_dump())
                     yield f"id: {live_evt.id}\ndata: {payload}\n\n"
                     emitted += 1
@@ -1599,6 +1694,98 @@ def voice_intake(
             "needsClarification": parsed.needs_clarification,
             "injectionDetected": injection_detected,
             "readback": readback,
+            "source": parsed.source,
+            "sourceType": parsed.source_type,
+        },
+    )
+
+
+@router.post("/voice/intake-audio", response_model=VoiceIntakeResponse, tags=["voice"])
+async def voice_intake_audio(
+    request: Request,
+    ctx: RequestContext = Depends(get_request_context),
+) -> VoiceIntakeResponse:
+    del ctx
+    content_type = (request.headers.get("content-type") or "").lower()
+    audio_bytes: bytes = b""
+    mime_type = "audio/webm"
+    raw_locale = "hi-IN"
+
+    if "application/json" in content_type:
+        body_json = await request.json()
+        parsed_req = VoiceAudioIntakeRequest.model_validate(body_json)
+        b64_payload = parsed_req.audioBase64.strip()
+        if "," in b64_payload and b64_payload.lower().startswith("data:"):
+            header, b64_payload = b64_payload.split(",", 1)
+            header_mime = header[5:].split(";")[0].strip()
+            if header_mime:
+                mime_type = header_mime
+        if parsed_req.mimeType.strip():
+            mime_type = parsed_req.mimeType.strip()
+        raw_locale = parsed_req.locale
+        try:
+            audio_bytes = base64.b64decode(b64_payload, validate=True)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid base64 audio payload.",
+            ) from exc
+    else:
+        form = await request.form()
+        upload = form.get("file") or form.get("audio")
+        if upload is None or not hasattr(upload, "read"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Audio file field 'file' is required.",
+            )
+        audio_bytes = await upload.read()
+        mime_type = str(
+            form.get("mimeType")
+            or getattr(upload, "content_type", None)
+            or "audio/webm"
+        ).strip()
+        raw_locale = str(form.get("locale") or "hi-IN").strip()
+
+    if not audio_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Recorded audio file cannot be empty.",
+        )
+    if len(audio_bytes) > 8 * 1024 * 1024:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Audio recording exceeds 8 MB upload limit.",
+        )
+
+    lang = normalize_language(raw_locale.split("-")[0])
+    parsed = process_voice_intake(
+        audio_bytes=audio_bytes,
+        mime_type=mime_type,
+        language=lang,
+    )
+    cleaned, injection_detected = sanitize_transcript_data(parsed.transcript)
+    readback = generate_readback(parsed, language=lang)
+    intent = (
+        "work_log"
+        if parsed.quantity_done is not None
+        else "general_query"
+    )
+    return VoiceIntakeResponse(
+        transcript=cleaned,
+        locale=lang,
+        intent=intent,
+        extracted={
+            "rawLength": len(cleaned),
+            "audioBytes": len(audio_bytes),
+            "mimeType": mime_type,
+            "taskName": parsed.task_name,
+            "quantityDone": parsed.quantity_done,
+            "unit": parsed.unit,
+            "needsClarification": parsed.needs_clarification,
+            "injectionDetected": injection_detected,
+            "readback": readback,
+            "source": parsed.source,
+            "sourceType": parsed.source_type,
         },
     )
 
@@ -1639,9 +1826,9 @@ async def synthesize_tts(payload: TtsRequest) -> Response:
 def rag_query(
     payload: RagQueryRequest,
     ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
 ) -> RagQueryResponse:
-    del ctx
-    store = _get_rag_store()
+    store = _get_rag_store(db=db, group_id=ctx.group_id)
     with _RAG_STORE_LOCK:
         result = answer_question_with_rag(
             payload.query,
@@ -1670,6 +1857,38 @@ def rag_query(
     )
 
 
+@router.get("/rag/documents", response_model=list[RagDocumentSummary], tags=["knowledge"])
+def list_rag_documents_route(
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> list[RagDocumentSummary]:
+    uploaded = db.list_rag_documents(group_id=ctx.group_id)
+    seen = {row["docId"] for row in uploaded}
+    out: list[RagDocumentSummary] = [
+        RagDocumentSummary(
+            docId=row["docId"],
+            title=row["title"],
+            docType=row["docType"],
+            language=row["language"],
+            source="uploaded",
+            createdAt=row["createdAt"],
+        )
+        for row in uploaded
+    ]
+    for seed in SEED_DOCUMENTS:
+        if seed.doc_id not in seen:
+            out.append(
+                RagDocumentSummary(
+                    docId=seed.doc_id,
+                    title=seed.title,
+                    docType=seed.doc_type,
+                    language=seed.language,
+                    source="seeded",
+                )
+            )
+    return out
+
+
 @router.post("/translate", response_model=TranslateResponse, tags=["knowledge"])
 def translate_ui_texts(payload: TranslateRequest) -> TranslateResponse:
     """Translate user-entered order/buyer/checklist strings with cache and safe fallback."""
@@ -1689,6 +1908,7 @@ def translate_ui_texts(payload: TranslateRequest) -> TranslateResponse:
 def rag_ingest(
     payload: RagIngestRequest,
     ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
 ) -> RagIngestResponse:
     if ctx.role != "leader":
         raise HTTPException(
@@ -1696,7 +1916,16 @@ def rag_ingest(
             detail="Only an SHG leader may ingest new reference documents.",
         )
     doc_id = payload.docId or f"doc_{uuid.uuid4().hex[:10]}"
-    store = _get_rag_store()
+    store = _get_rag_store(db=db, group_id=ctx.group_id)
+    db.save_rag_document(
+        doc_id=doc_id,
+        group_id=ctx.group_id,
+        title=payload.title,
+        doc_type=payload.docType,
+        language=payload.language,
+        content=payload.content,
+        metadata=payload.metadata,
+    )
     doc = DocumentInput(
         doc_id=doc_id,
         title=payload.title,
@@ -1712,6 +1941,112 @@ def rag_ingest(
         docId=doc_id,
         title=payload.title,
         docType=payload.docType,
+        chunksCreated=len(chunks),
+        totalDocuments=total_docs,
+    )
+
+
+@router.post(
+    "/rag/ingest-pdf",
+    response_model=RagIngestResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["knowledge"],
+)
+async def rag_ingest_pdf(
+    request: Request,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> RagIngestResponse:
+    if ctx.role != "leader":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only an SHG leader may upload PDF policy documents.",
+        )
+
+    content_type = (request.headers.get("content-type") or "").lower()
+    raw_bytes: bytes = b""
+    title = ""
+    doc_type = "buyer_spec"
+    language = "en"
+    filename = "policy.pdf"
+
+    if "application/json" in content_type:
+        body = await request.json()
+        title = str(body.get("title") or "").strip()
+        doc_type = str(body.get("docType") or "buyer_spec").strip()
+        language = normalize_language(str(body.get("language") or "en").split("-")[0])
+        filename = str(body.get("fileName") or "policy.pdf").strip()
+        raw_b64 = str(body.get("pdfBase64") or "").strip()
+        if "," in raw_b64 and raw_b64.lower().startswith("data:"):
+            raw_b64 = raw_b64.split(",", 1)[1]
+        try:
+            raw_bytes = base64.b64decode(raw_b64, validate=True)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid base64 document payload.",
+            ) from exc
+    else:
+        form = await request.form()
+        upload = form.get("file")
+        if upload is None or not hasattr(upload, "read"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Document file field 'file' is required.",
+            )
+        raw_bytes = await upload.read()
+        filename = str(getattr(upload, "filename", None) or "policy.pdf").strip()
+        title = str(form.get("title") or "").strip()
+        doc_type = str(form.get("docType") or "buyer_spec").strip()
+        language = normalize_language(str(form.get("language") or "en").split("-")[0])
+
+    if not raw_bytes:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded document is empty.")
+    if len(raw_bytes) > 5 * 1024 * 1024:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Uploaded document exceeds 5 MB limit.",
+        )
+
+    valid_types = {"buyer_spec", "group_rules", "wage_notification", "faq", "general"}
+    if doc_type not in valid_types:
+        doc_type = "general"
+
+    try:
+        extracted_text = extract_pdf_text(raw_bytes, filename=filename)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    resolved_title = title or Path(filename).stem.replace("_", " ").replace("-", " ").strip() or "SHG Policy Document"
+    doc_id = f"doc_{uuid.uuid4().hex[:10]}"
+    meta = {"sourceFile": filename, "format": "pdf" if filename.lower().endswith(".pdf") else "text"}
+
+    store = _get_rag_store(db=db, group_id=ctx.group_id)
+    db.save_rag_document(
+        doc_id=doc_id,
+        group_id=ctx.group_id,
+        title=resolved_title,
+        doc_type=doc_type,
+        language=language,
+        content=extracted_text,
+        metadata=meta,
+    )
+    doc = DocumentInput(
+        doc_id=doc_id,
+        title=resolved_title,
+        doc_type=doc_type,
+        language=language,
+        content=extracted_text,
+        metadata=meta,
+    )
+    with _RAG_STORE_LOCK:
+        chunks = store.ingest_document(doc)
+        total_docs = store.document_count
+
+    return RagIngestResponse(
+        docId=doc_id,
+        title=resolved_title,
+        docType=doc_type,
         chunksCreated=len(chunks),
         totalDocuments=total_docs,
     )
@@ -1867,6 +2202,7 @@ def confirm_buyer_order_payment(
     buyer_token_header: str | None = Header(default=None, alias="X-Buyer-Token"),
     authorization: str | None = Header(default=None, alias="Authorization"),
     demo_role: str | None = Header(default=None, alias="X-Demo-Role"),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     db: UnnatiDatabase = Depends(get_db),
 ) -> BuyerMilestoneResponse:
     settings = get_settings()
@@ -1900,8 +2236,16 @@ def confirm_buyer_order_payment(
 
     actor_role = "buyer" if token_claims else (ctx.role if ctx else "buyer")
     try:
-        milestone = db.confirm_buyer_payment(order_id, payload, actor_role=actor_role)
-    except DomainValidationError as exc:
+        milestone = db.execute_idempotent(
+            idempotency_key,
+            group_id=existing.order.groupId,
+            method="POST",
+            path=f"/buyer/orders/{order_id}/confirm-payment",
+            status_code=status.HTTP_200_OK,
+            model_cls=BuyerMilestoneResponse,
+            fn=lambda: db.confirm_buyer_payment(order_id, payload, actor_role=actor_role),
+        )
+    except (CrossGroupAccessError, DomainValidationError) as exc:
         raise _handle_domain_error(exc) from exc
     if not milestone:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
@@ -1936,13 +2280,22 @@ def list_order_materials(
 def add_order_material(
     order_id: str,
     payload: MaterialStockUpsertInput,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     ctx: RequestContext = Depends(get_request_context),
     db: UnnatiDatabase = Depends(get_db),
 ) -> MaterialStockItemSchema:
     try:
-        item = db.upsert_material_stock(order_id, payload, ctx=ctx)
-    except CrossGroupAccessError as exc:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        item = db.execute_idempotent(
+            idempotency_key,
+            group_id=ctx.group_id,
+            method="POST",
+            path=f"/orders/{order_id}/materials",
+            status_code=status.HTTP_201_CREATED,
+            model_cls=MaterialStockItemSchema,
+            fn=lambda: db.upsert_material_stock(order_id, payload, ctx=ctx),
+        )
+    except (CrossGroupAccessError, DomainValidationError) as exc:
+        raise _handle_domain_error(exc) from exc
     if not item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
     return item
@@ -1956,13 +2309,22 @@ def add_order_material(
 def update_order_material(
     material_id: str,
     payload: MaterialStockPatchInput,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     ctx: RequestContext = Depends(get_request_context),
     db: UnnatiDatabase = Depends(get_db),
 ) -> MaterialStockItemSchema:
     try:
-        item = db.patch_material_stock(material_id, payload, ctx=ctx)
-    except CrossGroupAccessError as exc:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        item = db.execute_idempotent(
+            idempotency_key,
+            group_id=ctx.group_id,
+            method="PATCH",
+            path=f"/materials/{material_id}",
+            status_code=status.HTTP_200_OK,
+            model_cls=MaterialStockItemSchema,
+            fn=lambda: db.patch_material_stock(material_id, payload, ctx=ctx),
+        )
+    except (CrossGroupAccessError, DomainValidationError) as exc:
+        raise _handle_domain_error(exc) from exc
     if not item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Material lot not found")
     return item

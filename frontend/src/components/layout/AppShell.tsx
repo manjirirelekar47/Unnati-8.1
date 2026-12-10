@@ -55,7 +55,7 @@ import {
   getUnseenAnnouncements,
   readDismissedAnnouncementIds,
 } from "@/lib/announcements";
-import { apiClient, isMockModeEnabled } from "@/lib/api";
+import { apiClient, flushOfflineQueueWithReplay, isMockModeEnabled } from "@/lib/api";
 import { LOCALE_OPTIONS, type Locale, useI18n } from "@/lib/i18n";
 import { ANNOUNCEMENTS_STORAGE_KEY, readMockAnnouncements } from "@/lib/mock-store";
 import { NAV_GROUP_ORDER } from "@/lib/navigation";
@@ -175,6 +175,45 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       window.removeEventListener("storage", handleStorage);
     };
   }, [hideWorkspaceChrome, isSignedInSession]);
+
+  // Global Service Worker registration + background/reconnect offline queue replay on every page
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+    }
+
+    const triggerGlobalSync = () => {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+      void flushOfflineQueueWithReplay({ role: effectiveRole, locale });
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        triggerGlobalSync();
+      }
+    };
+
+    const handleSwMessage = (event: MessageEvent) => {
+      if (event.data && typeof event.data === "object" && (event.data as { type?: string }).type === "UNNATI_BG_SYNC") {
+        triggerGlobalSync();
+      }
+    };
+
+    triggerGlobalSync();
+    window.addEventListener("online", triggerGlobalSync);
+    document.addEventListener("visibilitychange", handleVisibility);
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.addEventListener("message", handleSwMessage);
+    }
+    return () => {
+      window.removeEventListener("online", triggerGlobalSync);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.removeEventListener("message", handleSwMessage);
+      }
+    };
+  }, [effectiveRole, locale]);
 
   const dismissedAnnouncementIds = useMemo(() => {
     void announcementSyncNonce;

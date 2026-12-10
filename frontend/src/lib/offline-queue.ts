@@ -1,6 +1,15 @@
 import Dexie, { type Table } from "dexie";
 
-export type OfflineActionType = "work_log" | "cost_snapshot" | "allocation_approval";
+export type OfflineActionType =
+  | "work_log"
+  | "cost_snapshot"
+  | "allocation_approval"
+  | "evidence_proof"
+  | "order_create"
+  | "proposal_decision"
+  | "payout_approval"
+  | "buyer_payment"
+  | "material_stock";
 export type OfflineItemStatus = "saved_offline" | "syncing" | "synced" | "failed";
 
 export interface OfflineQueueItem<TPayload = Record<string, unknown>> {
@@ -78,6 +87,20 @@ function notifyQueueChanged(): void {
   }
 }
 
+async function registerBackgroundSyncTag(): Promise<void> {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  try {
+    const reg = (await navigator.serviceWorker.ready) as ServiceWorkerRegistration & {
+      sync?: { register: (tag: string) => Promise<void> };
+    };
+    if (reg?.sync && typeof reg.sync.register === "function") {
+      await reg.sync.register("unnati-offline-sync");
+    }
+  } catch {
+    // Background Sync API is unavailable or denied in this browser
+  }
+}
+
 export function subscribeOfflineQueue(listener: () => void): () => void {
   if (typeof window === "undefined") return () => {};
   window.addEventListener(QUEUE_CHANGE_EVENT, listener);
@@ -146,6 +169,7 @@ export async function enqueueOfflineItem<TPayload = Record<string, unknown>>(par
     };
     await db.queue.put(item as OfflineQueueItem);
     notifyQueueChanged();
+    void registerBackgroundSyncTag();
     return { item, deduplicated: false };
   }
 
@@ -168,6 +192,7 @@ export async function enqueueOfflineItem<TPayload = Record<string, unknown>>(par
   items.push(item as OfflineQueueItem);
   writeFallbackItems(items);
   notifyQueueChanged();
+  void registerBackgroundSyncTag();
   return { item, deduplicated: false };
 }
 
@@ -216,40 +241,54 @@ export interface FlushQueueResult {
   remainingPending: number;
 }
 
+let activeFlushPromise: Promise<FlushQueueResult> | null = null;
+
 /**
  * Flush all pending offline entries exactly once per idempotency key.
  */
 export async function flushOfflineQueue(sender: OfflineSyncSender): Promise<FlushQueueResult> {
-  const pending = await listPendingOfflineItems();
-  let syncedCount = 0;
-  let failedCount = 0;
-
-  for (const item of pending) {
-    await updateQueuedItem(item.idempotencyKey, {
-      status: "syncing",
-      attempts: item.attempts + 1,
-    });
-    try {
-      await sender(item);
-      await updateQueuedItem(item.idempotencyKey, {
-        status: "synced",
-        lastError: undefined,
-      });
-      syncedCount += 1;
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : "Sync failed";
-      await updateQueuedItem(item.idempotencyKey, {
-        status: "failed",
-        lastError: msg,
-      });
-      failedCount += 1;
-    }
+  if (activeFlushPromise) {
+    return activeFlushPromise;
   }
 
-  const remaining = await listPendingOfflineItems();
-  return {
-    syncedCount,
-    failedCount,
-    remainingPending: remaining.length,
-  };
+  activeFlushPromise = (async () => {
+    const pending = await listPendingOfflineItems();
+    let syncedCount = 0;
+    let failedCount = 0;
+
+    for (const item of pending) {
+      await updateQueuedItem(item.idempotencyKey, {
+        status: "syncing",
+        attempts: item.attempts + 1,
+      });
+      try {
+        await sender(item);
+        await updateQueuedItem(item.idempotencyKey, {
+          status: "synced",
+          lastError: undefined,
+        });
+        syncedCount += 1;
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : "Sync failed";
+        await updateQueuedItem(item.idempotencyKey, {
+          status: "failed",
+          lastError: msg,
+        });
+        failedCount += 1;
+      }
+    }
+
+    const remaining = await listPendingOfflineItems();
+    return {
+      syncedCount,
+      failedCount,
+      remainingPending: remaining.length,
+    };
+  })();
+
+  try {
+    return await activeFlushPromise;
+  } finally {
+    activeFlushPromise = null;
+  }
 }

@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { apiClient } from "../api";
+import { apiClient, flushOfflineQueueWithReplay } from "../api";
+import { readStoredMaterialStock } from "../material-capacity";
+import { enqueueOfflineItem, clearOfflineQueue } from "../offline-queue";
+import { ingestMockRagDocument, queryMockRag } from "../rag-mock";
 import { validateEvidencePhotoBudget } from "../evidence-scorecard";
 import { analyzeMultiOrderCapacity } from "../material-capacity";
 import { MOCK_ORDERS } from "../mock-data";
@@ -339,6 +342,153 @@ describe("Section A & B Feature Loophole Fixes", () => {
       expect(pdfText.startsWith("%PDF-1.4\n")).toBe(true);
       expect(pdfText.trim().endsWith("%%EOF")).toBe(true);
     } finally {
+      if (prevMockMode === undefined) {
+        delete process.env.NEXT_PUBLIC_MOCK_MODE;
+      } else {
+        process.env.NEXT_PUBLIC_MOCK_MODE = prevMockMode;
+      }
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("replays all offline queue actions into mock-store, indexes custom RAG docs, and reconnects SSE with Last-Event-ID", async () => {
+    const prevMockMode = process.env.NEXT_PUBLIC_MOCK_MODE;
+    process.env.NEXT_PUBLIC_MOCK_MODE = "true";
+    const store: Record<string, string> = {};
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (k: string) => store[k] ?? null,
+        setItem: (k: string, v: string) => {
+          store[k] = v;
+        },
+        removeItem: (k: string) => {
+          delete store[k];
+        },
+      },
+      dispatchEvent: () => true,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    });
+
+    try {
+      await clearOfflineQueue();
+
+      await enqueueOfflineItem({
+        actionType: "order_create",
+        endpoint: "/api/orders",
+        method: "POST",
+        payload: {
+          title: "Offline Export Cotton Stoles",
+          buyerName: "Solapur Looms",
+          categoryLabel: "Garments",
+          dueDate: "2026-12-30",
+          totalAmount: "9000.00",
+          items: [{ taskName: "Weaving", quantity: 100, ratePerUnit: "90.00" }],
+        },
+        idempotencyKey: "idem-off-order-1",
+      });
+
+      await enqueueOfflineItem({
+        actionType: "material_stock",
+        endpoint: `/api/orders/${MOCK_ORDERS[0].id}/materials`,
+        method: "POST",
+        payload: {
+          orderId: MOCK_ORDERS[0].id,
+          materialName: "Organic Indigo Dye",
+          unit: "kg",
+          requiredQty: 5,
+          purchasedQty: 5,
+          consumedQty: 1,
+          costPerUnit: "220.00",
+        },
+        idempotencyKey: "idem-off-mat-1",
+      });
+
+      const flushRes = await flushOfflineQueueWithReplay({ role: "leader", locale: "en" });
+      expect(flushRes.syncedCount).toBe(2);
+      expect(flushRes.remainingPending).toBe(0);
+
+      const ordersAfter = await apiClient.listOrders({ role: "leader" });
+      expect(ordersAfter.some((o) => o.id === "idem-off-order-1")).toBe(true);
+      expect(
+        (readStoredMaterialStock()[MOCK_ORDERS[0].id] ?? []).some(
+          (m) => m.materialName === "Organic Indigo Dye"
+        )
+      ).toBe(true);
+
+      // Custom policy ingestion in mock RAG
+      const ingested = ingestMockRagDocument({
+        title: "Export Dye Safety Rulebook",
+        docType: "buyer_spec",
+        language: "en",
+        content: "Organic indigo dye baths must use azofree mordants and 30 minute rinse.",
+      });
+      expect(ingested.chunksCreated).toBe(1);
+      const ragOut = queryMockRag({
+        query: "azofree mordants rinse rule",
+        docType: "buyer_spec",
+        language: "en",
+      });
+      expect(ragOut.found).toBe(true);
+      expect(ragOut.citations[0].title).toBe("Export Dye Safety Rulebook");
+
+      // Live SSE reconnect sends Last-Event-ID on drop
+      process.env.NEXT_PUBLIC_MOCK_MODE = "false";
+      const seenHeaders: Array<string | null> = [];
+      let callCount = 0;
+      const receivedEvents: string[] = [];
+      const enc = new TextEncoder();
+
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (_url: string, init?: RequestInit) => {
+          callCount += 1;
+          const hdrs = new Headers(init?.headers);
+          seenHeaders.push(hdrs.get("Last-Event-ID"));
+          if (callCount === 1) {
+            return new Response(
+              new ReadableStream({
+                start(ctrl) {
+                  ctrl.enqueue(
+                    enc.encode(
+                      'id: evt-101\ndata: {"id":"evt-101","orderId":"o1","orderTitle":"O1","agentName":"Monitor","stepTitle":"Step 1","plainExplanation":"OK","status":"completed","timestamp":"2026-12-10T10:00:00Z"}\n\n'
+                    )
+                  );
+                  ctrl.close();
+                },
+              }),
+              { status: 200, headers: { "Content-Type": "text/event-stream" } }
+            );
+          }
+          return new Response(
+            new ReadableStream({
+              start(ctrl) {
+                ctrl.enqueue(
+                  enc.encode(
+                    'id: evt-102\ndata: {"id":"evt-102","orderId":"o1","orderTitle":"O1","agentName":"Monitor","stepTitle":"Step 2","plainExplanation":"Done","status":"completed","timestamp":"2026-12-10T10:01:00Z"}\n\n'
+                  )
+                );
+              },
+            }),
+            { status: 200, headers: { "Content-Type": "text/event-stream" } }
+          );
+        })
+      );
+
+      const unsub = apiClient.subscribeAgentEvents(
+        (evt) => {
+          receivedEvents.push(evt.id);
+        },
+        undefined,
+        "o1"
+      );
+      await new Promise((r) => setTimeout(r, 1250));
+      unsub();
+      expect(receivedEvents).toEqual(["evt-101", "evt-102"]);
+      expect(seenHeaders[0]).toBeNull();
+      expect(seenHeaders[1]).toBe("evt-101");
+    } finally {
+      await clearOfflineQueue();
       if (prevMockMode === undefined) {
         delete process.env.NEXT_PUBLIC_MOCK_MODE;
       } else {
