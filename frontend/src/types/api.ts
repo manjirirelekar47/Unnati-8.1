@@ -44,6 +44,8 @@ export type Order = {
   status: OrderStatus;
   dueDate: ISODateTimeString;
   totalAmount: MoneyString;
+  fairWageFloorPerUnit?: MoneyString | null;
+  laborRatePerUnit?: MoneyString | null;
   pieceRate?: MoneyString;
   materialCostPerUnit?: MoneyString;
   totalCost?: MoneyString;
@@ -114,6 +116,7 @@ export type Proposal = {
   totalCost?: MoneyString;
   recommendedPrice?: MoneyString;
   buyerOffer?: MoneyString | null;
+  laborRatePerUnit?: MoneyString | null;
   quantity?: number;
   unitLabel?: string;
   warnings: string[];
@@ -454,14 +457,92 @@ export type GroupMemberSummary = {
   groupId: UUID;
   name: string;
   role: "leader" | "member" | "checker";
+  mobileNumber?: string | null;
   skills: string[];
   availableCapacity: number;
   currentAssignedLoad: number;
   remainingCapacity: number;
   isAvailable: boolean;
+  isActive?: boolean;
+  consentRecorded?: boolean;
   language: string;
-  consentRecorded: boolean;
   createdAt: ISODateTimeString;
+};
+
+export type MemberRecord = MemberItem;
+
+export type CreateMemberPayload = {
+  name: string;
+  role: "leader" | "member" | "checker";
+  mobileNumber?: string;
+  skills?: string[];
+  availableCapacity?: number;
+  isAvailable?: boolean;
+  language?: "en" | "mr" | "hi";
+};
+
+export type UpdateMemberPayload = {
+  name?: string;
+  role?: "leader" | "member" | "checker";
+  mobileNumber?: string;
+  skills?: string[];
+  availableCapacity?: number;
+  isAvailable?: boolean;
+  isActive?: boolean;
+  language?: "en" | "mr" | "hi";
+};
+
+export type GroupRegisterPayload = {
+  groupName: string;
+  primaryLanguage: "en" | "mr" | "hi";
+  leaderName: string;
+  leaderMobile: string;
+};
+
+export type GroupRegisterResponse = {
+  group: {
+    id: string;
+    name: string;
+    primaryLanguage: "en" | "mr" | "hi";
+    createdAt: string;
+    leaderMemberId?: string | null;
+    accessToken?: string | null;
+  };
+  leader: MemberRecord;
+  session: AuthSessionResponse;
+};
+
+export type ReworkRecord = {
+  id: string;
+  groupId: string;
+  orderId: string;
+  defectId?: string | null;
+  assignedMemberId?: string | null;
+  reworkQuantity: number;
+  resolvedQuantity: number;
+  rejectedQuantity: number;
+  followUpNotes?: string | null;
+  recheckPassed: boolean;
+  recheckBy?: string | null;
+  createdAt: string;
+  resolvedAt?: string | null;
+};
+
+export type QualityChecksListResponse = {
+  orderId: string;
+  qualityChecks: Array<{
+    id: string;
+    label: string;
+    passed: boolean;
+    inspectedQuantity: number;
+    acceptedQuantity: number;
+    reworkQuantity: number;
+    rejectedQuantity: number;
+    notes?: string | null;
+    createdAt: string;
+  }>;
+  reworkRecords: ReworkRecord[];
+  readiness: OrderReadiness;
 };
 
 export type KeypadMember = {

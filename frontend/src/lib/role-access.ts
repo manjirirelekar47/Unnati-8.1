@@ -290,11 +290,14 @@ export function getLoginPageCopy(locale: Locale) {
       selectRoleLabel: "तुमची भूमिका निवडा",
       mobileLabel: "मोबाईल नंबर",
       mobileOptionalHint: "डेमोसाठी ऐच्छिक",
+      mobileRequiredHint: "SMS OTP साठी आवश्यक",
       mobileOtpHelper:
         "१-क्लिक डेमो प्रवेशासाठी रिकामा ठेवा, किंवा SMS OTP तपासणीसाठी १०-अंकी नंबर टाका.",
-      mobilePlaceholder: "उदा. 9823011223 किंवा +91 9823011223",
       invalidMobileError:
         "कृपया वैध १०-अंकी मोबाईल नंबर टाका (किंवा रिकामा ठेवा).",
+      mobileRequiredLiveError:
+        "SMS OTP द्वारे प्रवेशासाठी कृपया तुमचा १०-अंकी मोबाईल नंबर टाका.",
+      mobilePlaceholder: "उदा. 9823011223 किंवा +91 9823011223",
       continueCta: "पुढे जा",
       continuingCta: "कार्यक्षेत्र उघडत आहे...",
       sendOtpCta: "SMS द्वारे OTP पाठवा",
@@ -315,6 +318,13 @@ export function getLoginPageCopy(locale: Locale) {
       resettingDemoCta: "नमुना माहिती रीसेट होत आहे...",
       resetDemoSuccess: "नमुना माहिती पुन्हा पहिल्यासारखी केली आहे.",
       resetDemoError: "सध्या नमुना माहिती रीसेट करता आली नाही.",
+      registerGroupToggle: "नवीन बचत गट नोंदवा",
+      registerGroupTitle: "नवीन महिला बचत गट सुरू करा",
+      registerGroupNameLabel: "बचत गटाचे नाव",
+      registerLeaderNameLabel: "गट प्रमुखाचे नाव",
+      registerLeaderMobileLabel: "प्रमुखाचा १०-अंकी मोबाईल नंबर",
+      registerGroupCta: "नवीन गट तयार करा",
+      registeringGroupCta: "गट तयार होत आहे...",
       eyebrow: "सामायिक गट कार्यक्षेत्र • डेमो प्रवेश",
       pageTitle: "उन्नती डेमो लॉगिन",
       pageSubtitle:
@@ -379,11 +389,14 @@ export function getLoginPageCopy(locale: Locale) {
       selectRoleLabel: "अपनी भूमिका चुनें",
       mobileLabel: "मोबाइल नंबर",
       mobileOptionalHint: "डेमो में वैकल्पिक",
+      mobileRequiredHint: "SMS OTP के लिए आवश्यक",
       mobileOtpHelper:
         "1-क्लिक डेमो प्रवेश के लिए खाली छोड़ें, या SMS OTP जांच के लिए 10-अंकों का नंबर दर्ज करें।",
       mobilePlaceholder: "जैसे 9823011223 या +91 9823011223",
       invalidMobileError:
         "कृपया सही 10-अंकों का मोबाइल नंबर दर्ज करें (या खाली छोड़ दें)।",
+      mobileRequiredLiveError:
+        "SMS OTP से लॉगिन करने के लिए कृपया अपना 10-अंकों का मोबाइल नंबर दर्ज करें।",
       continueCta: "जारी रखें",
       continuingCta: "कार्यक्षेत्र खुल रहा है...",
       sendOtpCta: "SMS से OTP भेजें",
@@ -404,6 +417,13 @@ export function getLoginPageCopy(locale: Locale) {
       resettingDemoCta: "नमूना डेटा रीसेट हो रहा है...",
       resetDemoSuccess: "नमूना डेटा नए सिरे से रीसेट हो गया है।",
       resetDemoError: "अभी नमूना डेटा रीसेट नहीं हो सका।",
+      registerGroupToggle: "नया समूह पंजीकृत करें",
+      registerGroupTitle: "नया स्वयं सहायता समूह शुरू करें",
+      registerGroupNameLabel: "स्वयं सहायता समूह का नाम",
+      registerLeaderNameLabel: "समूह प्रमुख का नाम",
+      registerLeaderMobileLabel: "प्रमुख का 10-अंकीय मोबाइल नंबर",
+      registerGroupCta: "नया समूह बनाएं",
+      registeringGroupCta: "समूह बन रहा है...",
       eyebrow: "साझा समूह कार्यक्षेत्र • डेमो प्रवेश",
       pageTitle: "उन्नति डेमो लॉगिन",
       pageSubtitle:
@@ -467,11 +487,14 @@ export function getLoginPageCopy(locale: Locale) {
     selectRoleLabel: "Select your role",
     mobileLabel: "Mobile Number",
     mobileOptionalHint: "Optional in demo",
+    mobileRequiredHint: "Required for SMS OTP",
     mobileOtpHelper:
       "Leave blank for instant 1-click demo access, or enter a 10-digit mobile number to test SMS OTP verification.",
     mobilePlaceholder: "e.g. 9823011223 or +91 9823011223",
     invalidMobileError:
       "Please enter a valid 10-digit Indian mobile number (or leave it blank).",
+    mobileRequiredLiveError:
+      "Please enter your 10-digit Indian mobile number to sign in via SMS OTP.",
     continueCta: "Continue",
     continuingCta: "Opening workspace...",
     sendOtpCta: "Send SMS OTP",
@@ -492,6 +515,13 @@ export function getLoginPageCopy(locale: Locale) {
     resettingDemoCta: "Resetting sample data...",
     resetDemoSuccess: "Sample data restored to a clean demo state.",
     resetDemoError: "Could not reset sample data right now.",
+    registerGroupToggle: "Register a new SHG group",
+    registerGroupTitle: "Create a New SHG Workspace",
+    registerGroupNameLabel: "SHG Group Name",
+    registerLeaderNameLabel: "Leader Name",
+    registerLeaderMobileLabel: "Leader 10-digit Mobile Number",
+    registerGroupCta: "Create SHG & Continue",
+    registeringGroupCta: "Creating group...",
     eyebrow: "Shared SHG Workspace • Demo Sign-In",
     pageTitle: "UNNATI Demo Login",
     pageSubtitle:

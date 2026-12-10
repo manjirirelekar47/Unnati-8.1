@@ -67,6 +67,7 @@ import {
 } from "@/lib/sms-share";
 import type {
   EnterpriseCategoryConfig,
+  MemberRecord,
   Order,
   OrderReadiness,
   QualityCheck,
@@ -97,6 +98,15 @@ export default function OrdersPage() {
   const [error, setError] = useState<string | null>(null);
   const [activeSlip, setActiveSlip] = useState<QuoteSlipData | null>(null);
   const [buyerPortalPaths, setBuyerPortalPaths] = useState<Record<string, string>>({});
+  const [members, setMembers] = useState<MemberRecord[]>([]);
+  const [showMemberForm, setShowMemberForm] = useState(false);
+  const [newMemberName, setNewMemberName] = useState("");
+  const [newMemberMobile, setNewMemberMobile] = useState("");
+  const [newMemberRole, setNewMemberRole] = useState<"member" | "checker" | "leader">("member");
+  const [newMemberSkills, setNewMemberSkills] = useState("stitching, packaging");
+  const [newMemberCapacity, setNewMemberCapacity] = useState("35");
+  const [memberSaving, setMemberSaving] = useState(false);
+  const [memberFeedback, setMemberFeedback] = useState<string | null>(null);
   const [buyerMenuOpen, setBuyerMenuOpen] = useState<boolean>(false);
   const [smsNotice, setSmsNotice] = useState<string | null>(null);
   const buyerMenuRef = useRef<HTMLDivElement | null>(null);
@@ -150,12 +160,14 @@ export default function OrdersPage() {
   const [newCheckText, setNewCheckText] = useState<string>("");
 
   const fetchOrdersData = useCallback(async () => {
-    const [fetchedOrders, fetchedCategories] = await Promise.all([
+    const [fetchedOrders, fetchedCategories, fetchedMembers] = await Promise.all([
       apiClient.listOrders({ role, locale }),
       apiClient
         .getEnterpriseCategories()
         .catch(() => DEFAULT_ENTERPRISE_CATEGORIES),
+      apiClient.listMembers({ role, locale }).catch(() => [] as MemberRecord[]),
     ]);
+    setMembers(fetchedMembers);
     const readinessEntries = await Promise.all(
       fetchedOrders.map(async (order) => {
         try {
@@ -1198,6 +1210,205 @@ export default function OrdersPage() {
       )}
 
       <ShareSlipModal slip={activeSlip} onClose={() => setActiveSlip(null)} />
+
+      {/* Leader SHG Member Roster & Phone Onboarding */}
+      {role === "leader" && (
+        <Card
+          data-testid="shg-member-roster-card"
+          className="rounded-3xl border-border-warm bg-surface-ivory shadow-none"
+        >
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+            <div>
+              <CardTitle className="font-serif text-lg text-ink-plum">
+                {locale === "mr"
+                  ? "बचत गट सदस्य व मोबाईल नोंदणी"
+                  : locale === "hi"
+                  ? "समूह सदस्य और मोबाइल पंजीकरण"
+                  : "SHG Team Roster & Phone Onboarding"}
+              </CardTitle>
+              <CardDescription className="text-xs text-ink-body">
+                {locale === "mr"
+                  ? "SMS OTP प्रवेशासाठी सदस्यांचे मोबाईल नंबर जोडा, क्षमता पहा किंवा रजा नोंदवा."
+                  : locale === "hi"
+                  ? "SMS OTP लॉगिन के लिए सदस्यों के मोबाइल नंबर जोड़ें, क्षमता देखें या छुट्टी अपडेट करें।"
+                  : "Add member mobile numbers for verified SMS OTP login, track remaining capacity, or mark leave."}
+              </CardDescription>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="toggle-add-member-btn"
+              onClick={() => setShowMemberForm((prev) => !prev)}
+              className="h-9 rounded-full border-border-warm px-4 text-xs font-semibold text-ink-plum"
+            >
+              <Plus className="size-3.5" />
+              <span>
+                {locale === "mr"
+                  ? "नवीन सदस्य जोडा"
+                  : locale === "hi"
+                  ? "नया सदस्य जोड़ें"
+                  : "Add Member"}
+              </span>
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {showMemberForm && (
+              <form
+                data-testid="add-member-form"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!newMemberName.trim() || memberSaving) return;
+                  setMemberSaving(true);
+                  setMemberFeedback(null);
+                  try {
+                    const created = await apiClient.createMember(
+                      {
+                        name: newMemberName.trim(),
+                        role: newMemberRole,
+                        mobileNumber: newMemberMobile.trim() || undefined,
+                        skills: newMemberSkills
+                          .split(",")
+                          .map((s) => s.trim())
+                          .filter(Boolean),
+                        availableCapacity: Math.max(0, Number(newMemberCapacity) || 30),
+                        language: locale,
+                      },
+                      { role, locale }
+                    );
+                    setMembers((prev) => [...prev, created]);
+                    setNewMemberName("");
+                    setNewMemberMobile("");
+                    setShowMemberForm(false);
+                    setMemberFeedback(`Added ${created.name} to SHG roster.`);
+                  } catch (err) {
+                    setMemberFeedback(
+                      err instanceof Error ? err.message : "Could not add member."
+                    );
+                  } finally {
+                    setMemberSaving(false);
+                  }
+                }}
+                className="grid gap-3 rounded-2xl border border-border-warm bg-canvas-peach/45 p-4 sm:grid-cols-5"
+              >
+                <input
+                  type="text"
+                  required
+                  value={newMemberName}
+                  onChange={(e) => setNewMemberName(e.target.value)}
+                  placeholder="Member name"
+                  className="h-9 rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum"
+                />
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  value={newMemberMobile}
+                  onChange={(e) => setNewMemberMobile(e.target.value)}
+                  placeholder="10-digit mobile"
+                  className="h-9 rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum"
+                />
+                <select
+                  value={newMemberRole}
+                  onChange={(e) =>
+                    setNewMemberRole(e.target.value as "member" | "checker" | "leader")
+                  }
+                  className="h-9 rounded-xl border border-border-warm bg-white px-2.5 text-xs text-ink-plum"
+                >
+                  <option value="member">Member</option>
+                  <option value="checker">Quality Checker</option>
+                  <option value="leader">Leader</option>
+                </select>
+                <input
+                  type="text"
+                  value={newMemberSkills}
+                  onChange={(e) => setNewMemberSkills(e.target.value)}
+                  placeholder="Skills (comma separated)"
+                  className="h-9 rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum"
+                />
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={0}
+                    value={newMemberCapacity}
+                    onChange={(e) => setNewMemberCapacity(e.target.value)}
+                    aria-label="Daily capacity"
+                    className="h-9 w-20 rounded-xl border border-border-warm bg-white px-2.5 text-xs text-ink-plum"
+                  />
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={memberSaving}
+                    className="h-9 flex-1 rounded-full bg-accent-terracotta text-xs text-white"
+                  >
+                    Save
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            {memberFeedback && (
+              <p className="text-xs font-medium text-ink-plum">{memberFeedback}</p>
+            )}
+
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {members.map((m) => (
+                <div
+                  key={m.id}
+                  className="flex items-center justify-between gap-2 rounded-2xl border border-border-warm bg-white p-3 text-xs"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-ink-plum">{m.name}</p>
+                    <p className="text-[11px] text-ink-body">
+                      {m.role} · {m.mobileNumber ?? "No phone"} · Cap {m.remainingCapacity}/{m.availableCapacity}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={async () => {
+                        const updated = await apiClient
+                          .updateMember(
+                            m.id,
+                            { isAvailable: !m.isAvailable },
+                            { role, locale }
+                          )
+                          .catch(() => null);
+                        if (updated) {
+                          setMembers((prev) =>
+                            prev.map((row) => (row.id === m.id ? updated : row))
+                          );
+                        }
+                      }}
+                    >
+                      {m.isAvailable ? "On Duty" : "On Leave"}
+                    </Button>
+                    {m.role !== "leader" && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        aria-label={`Deactivate ${m.name}`}
+                        onClick={async () => {
+                          const removed = await apiClient
+                            .deactivateMember(m.id, { role, locale })
+                            .catch(() => null);
+                          if (removed) {
+                            setMembers((prev) => prev.filter((row) => row.id !== m.id));
+                          }
+                        }}
+                      >
+                        <Trash2 className="size-3.5 text-destructive" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

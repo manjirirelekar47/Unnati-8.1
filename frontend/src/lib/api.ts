@@ -13,6 +13,7 @@ import {
   appendMockAnnouncement,
   appendMockCreatedProposal,
   appendMockEvidenceProof,
+  appendMockMember,
   appendMockWorkLog,
   applyMockProposalDecision,
   applyMockSmsApproval,
@@ -23,6 +24,7 @@ import {
   getAllMockOrdersHydrated,
   getAllMockProposals,
   getMockOrderMemberQuality,
+  listMockReworkRecords,
   listMockRolePayouts,
   readMockAgentEvents,
   readMockAnnouncements,
@@ -30,7 +32,9 @@ import {
   readMockCostingSnapshots,
   readMockCreatedOrders,
   readMockEvidenceProofs,
+  readMockMembers,
   readMockPayoutApprovals,
+  resolveMockRework,
   saveMockAllocationPlan,
   saveMockCostingSnapshot,
   saveMockMemberQualityInspection,
@@ -38,6 +42,7 @@ import {
   saveMockSimpleCosting,
   settleMockOrderPayout,
   stripFinancialsForQualityRole,
+  updateMockMember,
   writeMockBuyerPayments,
   writeMockCreatedOrders,
   writeMockPayoutApprovals,
@@ -54,6 +59,7 @@ import type {
   BuyerPaymentLinkResponse,
   CreateAnnouncementInput,
   CreateKeypadMemberInput,
+  CreateMemberPayload,
   CreateOrderInput,
   CreateShgGroupRequest,
   CreateShgGroupResponse,
@@ -62,6 +68,8 @@ import type {
   EnterpriseCategoryConfig,
   GroupInvitesResponse,
   GroupMemberSummary,
+  GroupRegisterPayload,
+  GroupRegisterResponse,
   JoinInviteRequest,
   JoinInviteResponse,
   KeypadMember,
@@ -69,6 +77,7 @@ import type {
   MaterialStockItem,
   MemberItem,
   MemberQualityUpdateInput,
+  MemberRecord,
   MonitorRunResponse,
   Order,
   OrderMemberQualityResponse,
@@ -82,11 +91,13 @@ import type {
   ProfileMeUpdateInput,
   Proposal,
   QualityCheck,
+  QualityChecksListResponse,
   RagQueryResponse,
   RolePayoutOverviewResponse,
   SimpleCostingPayload,
   SimpleCostingResult,
   SkillProficiencyItem,
+  UpdateMemberPayload,
   WorkLogInput,
 } from "../types/api";
 
@@ -798,6 +809,7 @@ export const apiClient = {
       totalCost?: string;
       recommendedPrice?: string;
       buyerOffer?: string | null;
+      laborRatePerUnit?: string;
       warnings?: string[];
       summary?: string;
       plainExplanation?: string;
@@ -971,6 +983,82 @@ export const apiClient = {
       body: snapshot,
       ...opts,
     });
+  },
+
+  saveOrderCostEstimate: async (
+    orderId: string,
+    input: {
+      orderQuantity: number;
+      materials: Array<{ name: string; quantity: number; rate: number; unit: string }>;
+      labourTotal?: number;
+      pieceRate?: number;
+      packagingCost?: number;
+      transportCost?: number;
+      utilitiesCost?: number;
+      sharedOverheadCost?: number;
+      expectedWastagePct?: number;
+      pricingMode?: "markup" | "margin";
+      targetPct?: number;
+      buyerOffer?: number | null;
+      estimatedPersonDays?: number;
+      skillLevel?: string;
+    },
+    opts?: { role?: string; locale?: string }
+  ): Promise<Record<string, unknown>> => {
+    if (isMockModeEnabled()) {
+      return { orderId, ok: true };
+    }
+    return apiRequest<Record<string, unknown>>(
+      `/api/orders/${orderId}/cost-estimate`,
+      {
+        method: "POST",
+        body: input,
+        ...opts,
+      }
+    );
+  },
+
+  listQualityChecks: async (
+    orderId: string,
+    opts?: { role?: string; locale?: string }
+  ): Promise<QualityChecksListResponse> => {
+    if (isMockModeEnabled()) {
+      return {
+        orderId,
+        qualityChecks: [],
+        reworkRecords: listMockReworkRecords(orderId),
+        readiness: computeMockOrderReadiness(orderId),
+      };
+    }
+    return apiRequest<QualityChecksListResponse>(
+      `/api/orders/${orderId}/quality-checks`,
+      { method: "GET", ...opts }
+    );
+  },
+
+  resolveOrderRework: async (
+    orderId: string,
+    reworkId: string,
+    input: { acceptedQuantity: number; rejectedQuantity?: number; notes?: string },
+    opts?: { role?: string; locale?: string }
+  ): Promise<QualityChecksListResponse> => {
+    if (isMockModeEnabled()) {
+      const readiness = resolveMockRework(orderId, input);
+      return {
+        orderId,
+        qualityChecks: [],
+        reworkRecords: listMockReworkRecords(orderId),
+        readiness,
+      };
+    }
+    return apiRequest<QualityChecksListResponse>(
+      `/api/orders/${orderId}/rework/${reworkId}/resolve`,
+      {
+        method: "POST",
+        body: input,
+        ...opts,
+      }
+    );
   },
 
   approveAllocation: async (
@@ -1998,6 +2086,46 @@ export const apiClient = {
     });
   },
 
+  registerGroup: async (
+    input: GroupRegisterPayload
+  ): Promise<GroupRegisterResponse> => {
+    if (isMockModeEnabled()) {
+      const gid = createIdempotencyKey();
+      const now = new Date().toISOString();
+      const leader = appendMockMember({
+        name: input.leaderName,
+        role: "leader",
+        mobileNumber: input.leaderMobile,
+        skills: ["coordination", "costing"],
+        availableCapacity: 40,
+        language: input.primaryLanguage,
+      });
+      const session = await apiClient.createAuthSession({
+        role: "leader",
+        memberId: leader.id,
+        mobileNumber: input.leaderMobile,
+      });
+      return {
+        group: {
+          id: gid,
+          name: input.groupName.trim(),
+          primaryLanguage: input.primaryLanguage,
+          createdAt: now,
+          leaderMemberId: leader.id,
+          accessToken: session.accessToken,
+        },
+        leader,
+        session,
+      };
+    }
+    const res = await apiRequest<GroupRegisterResponse>("/api/auth/register-group", {
+      method: "POST",
+      body: input,
+    });
+    setAuthToken(res.session.accessToken);
+    return res;
+  },
+
   getGroupInvites: async (
     groupId: string,
     opts?: { role?: string; locale?: string }
@@ -2682,6 +2810,48 @@ export const apiClient = {
     }
   },
 
+  createMember: async (
+    input: CreateMemberPayload,
+    opts?: { role?: string; locale?: string }
+  ): Promise<MemberRecord> => {
+    if (isMockModeEnabled()) {
+      return appendMockMember(input);
+    }
+    return apiRequest<MemberRecord>("/api/members", {
+      method: "POST",
+      body: input,
+      ...opts,
+    });
+  },
+
+  updateMember: async (
+    memberId: string,
+    patch: UpdateMemberPayload,
+    opts?: { role?: string; locale?: string }
+  ): Promise<MemberRecord | null> => {
+    if (isMockModeEnabled()) {
+      return updateMockMember(memberId, patch);
+    }
+    return apiRequest<MemberRecord>(`/api/members/${memberId}`, {
+      method: "PATCH",
+      body: patch,
+      ...opts,
+    });
+  },
+
+  deactivateMember: async (
+    memberId: string,
+    opts?: { role?: string; locale?: string }
+  ): Promise<MemberRecord | null> => {
+    if (isMockModeEnabled()) {
+      return updateMockMember(memberId, { isAvailable: false, isActive: false });
+    }
+    return apiRequest<MemberRecord>(`/api/members/${memberId}`, {
+      method: "DELETE",
+      ...opts,
+    });
+  },
+
   listMembers: async (opts?: {
     role?: string;
     locale?: string;
@@ -2692,20 +2862,25 @@ export const apiClient = {
       const joined = readStoredMockList<GroupMemberSummary>(
         MOCK_JOINED_MEMBERS_KEY
       ).filter((m) => !baseIds.has(m.id));
+      const extraMockMembers = readMockMembers();
+      const extraById = new Map(extraMockMembers.map((m) => [m.id, m]));
       const allFromProfiles: MemberItem[] = Object.values(profilesMap).map((p) => {
         const cap = Math.max(10, Math.round((p.daily_hours || 4.5) * 10));
+        const extra = extraById.get(p.user_id);
         return {
           id: p.user_id,
           groupId: p.group_id,
           name: p.display_name,
           role: p.canonical_role,
+          mobileNumber: extra?.mobileNumber ?? p.phone ?? null,
           skills: p.skills.map((s) => s.name),
           skillProfiles: p.skills,
           availableCapacity: cap,
           currentAssignedLoad: p.user_id === "22222222-2222-4222-8222-000000000002" ? 15 : 0,
           remainingCapacity: p.available_for_orders ? cap : 0,
           dailyHours: p.daily_hours,
-          isAvailable: p.available_for_orders,
+          isAvailable: (extra?.isActive ?? true) && p.available_for_orders,
+          isActive: extra?.isActive ?? true,
           availableForOrders: p.available_for_orders,
           doesProduction: p.does_production,
           profileCompleted: p.profile_completed,
@@ -2716,7 +2891,11 @@ export const apiClient = {
           createdAt: p.updated_at,
         };
       });
-      return [...allFromProfiles, ...joined];
+      const existingIds = new Set([...allFromProfiles.map((m) => m.id), ...joined.map((m) => m.id)]);
+      const createdExtra = extraMockMembers.filter(
+        (m) => !existingIds.has(m.id) && (m.isActive ?? true)
+      );
+      return [...allFromProfiles.filter((m) => m.isActive ?? true), ...joined, ...createdExtra];
     };
 
     if (isMockModeEnabled()) {

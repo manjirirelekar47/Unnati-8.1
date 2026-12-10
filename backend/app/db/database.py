@@ -105,6 +105,8 @@ from app.schemas.api import (
     EvidenceProofRecord,
     GroupCreateWithInvitesResponse,
     GroupInvitesResponse,
+    GroupRegisterInput,
+    GroupRegisterResponse,
     GroupSchema,
     InviteCodeItem,
     JoinInviteResponse,
@@ -138,6 +140,7 @@ from app.schemas.api import (
     QualityCheckRecord,
     QualityChecksListResponse,
     ReworkRecord,
+    ReworkResolveInput,
     RolePayoutOverviewResponse,
     SimpleCostingRequest,
     SimpleCostingResponse,
@@ -145,6 +148,7 @@ from app.schemas.api import (
     SmsApprovalRequest,
     SmsApprovalResponse,
     UnitOption,
+    UpdateMemberInput,
     WorkLogInput,
     WorkLogResponse,
 )
@@ -206,7 +210,26 @@ class UnnatiDatabase:
         if SCHEMA_PATH.exists():
             sql = SCHEMA_PATH.read_text(encoding="utf-8")
             self._conn.executescript(sql)
-            self._conn.commit()
+        # Forward-compatible column migrations for existing local SQLite databases.
+        migrations = (
+            ("members", "mobile_e164", "TEXT"),
+            ("members", "is_active", "INTEGER NOT NULL DEFAULT 1"),
+            ("orders", "labor_rate_per_unit", "TEXT"),
+            ("rework_records", "resolved_quantity", "INTEGER NOT NULL DEFAULT 0"),
+            ("rework_records", "rejected_quantity", "INTEGER NOT NULL DEFAULT 0"),
+            ("otp_challenges", "group_id", "TEXT"),
+        )
+        for tbl, col, ddl in migrations:
+            existing_cols = {
+                str(r["name"])
+                for r in self._conn.execute(f"PRAGMA table_info({tbl})").fetchall()
+            }
+            if existing_cols and col not in existing_cols:
+                self._conn.execute(f"ALTER TABLE {tbl} ADD COLUMN {col} {ddl}")
+        self._conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_members_mobile_e164 ON members (mobile_e164)"
+        )
+        self._conn.commit()
         self._ensure_invite_schema_migrations()
         self._ensure_profile_schema_migrations()
         self._ensure_quality_costing_migrations()
@@ -412,8 +435,8 @@ class UnnatiDatabase:
             self._insert_seed_data()
 
     def reset_demo_data(self, *, group_id: str = GROUP_1_ID) -> DemoResetResponse:
-        """Idempotently clear all tables and re-seed clean demo state."""
-        tables_delete_order = (
+        """Idempotently reset one SHG group's tables and re-seed clean demo state."""
+        group_scoped_tables = (
             "announcements",
             "evidence_proofs",
             "allocation_approvals",
@@ -444,22 +467,23 @@ class UnnatiDatabase:
             "keypad_members",
             "group_invite_codes",
             "members",
-            "groups",
         )
-        cur = self._conn.cursor()
-        for tbl in tables_delete_order:
-            cur.execute(f"DELETE FROM {tbl}")
-        self._conn.commit()
-        self._insert_seed_data()
-        orders_cnt = cur.execute(
-            "SELECT COUNT(*) FROM orders WHERE group_id = ?", (group_id,)
-        ).fetchone()[0]
-        proposals_cnt = cur.execute(
-            "SELECT COUNT(*) FROM proposals WHERE group_id = ?", (group_id,)
-        ).fetchone()[0]
-        members_cnt = cur.execute(
-            "SELECT COUNT(*) FROM members WHERE group_id = ?", (group_id,)
-        ).fetchone()[0]
+        with self._lock:
+            cur = self._conn.cursor()
+            for tbl in group_scoped_tables:
+                cur.execute(f"DELETE FROM {tbl} WHERE group_id = ?", (group_id,))
+            cur.execute("DELETE FROM groups WHERE id = ?", (group_id,))
+            self._conn.commit()
+            self._insert_seed_data(only_group_id=group_id)
+            orders_cnt = cur.execute(
+                "SELECT COUNT(*) FROM orders WHERE group_id = ?", (group_id,)
+            ).fetchone()[0]
+            proposals_cnt = cur.execute(
+                "SELECT COUNT(*) FROM proposals WHERE group_id = ?", (group_id,)
+            ).fetchone()[0]
+            members_cnt = cur.execute(
+                "SELECT COUNT(*) FROM members WHERE group_id = ?", (group_id,)
+            ).fetchone()[0]
         return DemoResetResponse(
             status="reset",
             groupId=group_id,
@@ -469,9 +493,11 @@ class UnnatiDatabase:
             timestamp=_utc_now(),
         )
 
-    def _insert_seed_data(self) -> None:
+    def _insert_seed_data(self, *, only_group_id: str | None = None) -> None:
         cur = self._conn.cursor()
         for grp in SEED_GROUPS:
+            if only_group_id and grp["id"] != only_group_id:
+                continue
             cur.execute(
                 """
                 INSERT INTO groups (id, name, primary_language, village_area, group_upi_id, created_at)
@@ -489,28 +515,32 @@ class UnnatiDatabase:
             self._ensure_group_invites_locked(grp["id"], cur=cur)
 
         for m in SEED_MEMBERS:
+            if only_group_id and m["group_id"] != only_group_id:
+                continue
             avail_orders = bool(m.get("available_for_orders", True))
             cur.execute(
                 """
                 INSERT INTO members (
-                    id, group_id, name, role, skills_json, skills_profile_json,
+                    id, group_id, name, role, mobile_e164, skills_json, skills_profile_json,
                     available_capacity, current_assigned_load, daily_hours,
-                    is_available, available_for_orders, upi_id, does_production,
+                    is_available, is_active, available_for_orders, upi_id, does_production,
                     inspection_specialties_json, profile_completed, language,
                     consent_recorded, consent_recorded_at, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     m["id"],
                     m["group_id"],
                     m["name"],
                     m["role"],
+                    m.get("mobile_e164"),
                     json.dumps(m["skills"]),
                     json.dumps(m.get("skills_profile", [])),
                     m["available_capacity"],
                     m["current_assigned_load"],
                     float(m.get("daily_hours", 4.5)),
                     1 if avail_orders else 0,
+                    1,
                     1 if avail_orders else 0,
                     m.get("upi_id"),
                     1 if m.get("does_production", False) else 0,
@@ -524,18 +554,20 @@ class UnnatiDatabase:
             )
 
         for order in SEED_ORDERS:
+            if only_group_id and order.groupId != only_group_id:
+                continue
             cur.execute(
                 """
                 INSERT INTO orders (
                     id, group_id, code, title, category, category_label, quantity, unit,
                     unit_json, deadline_days, due_date, quoted_rate_per_unit, total_amount,
-                    buyer_name, shg_name, status, fair_wage_floor_per_unit,
+                    buyer_name, shg_name, status, fair_wage_floor_per_unit, labor_rate_per_unit,
                     estimated_margin_pct, piece_rate, material_cost_per_unit,
                     total_cost, fair_quote, projected_group_profit,
                     leader_coordination_fee, qc_inspection_fee,
                     quality_checklist_json, items_json,
                     buyer_paid, quality_passed, quorum_approved, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     order.id,
@@ -555,6 +587,7 @@ class UnnatiDatabase:
                     order.shgName,
                     order.status,
                     order.fairWageFloorPerUnit,
+                    order.laborRatePerUnit,
                     order.estimatedMarginPct,
                     order.pieceRate,
                     order.materialCostPerUnit,
@@ -572,6 +605,135 @@ class UnnatiDatabase:
                     order.updatedAt,
                 ),
             )
+
+        for order_id, summary in SEED_PAYOUT_SUMMARIES.items():
+            if only_group_id and summary.groupId != only_group_id:
+                continue
+            for idx, m in enumerate(summary.members, start=1):
+                cur.execute(
+                    """
+                    INSERT INTO payout_items (
+                        id, group_id, order_id, member_id, member_name, task_name,
+                        logged_quantity, accepted_quantity, rework_quantity, rejected_quantity,
+                        unit_label, piece_rate, gross_piece_earnings, bonus, deductions,
+                        net_payout, stage, status, explanation_text,
+                        explanation_facts_json, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        f"70000000-0000-4000-8000-00000000070{idx}",
+                        summary.groupId,
+                        order_id,
+                        m.memberId,
+                        m.memberName,
+                        m.taskName,
+                        m.loggedQuantity,
+                        m.acceptedQuantity,
+                        m.reworkQuantity,
+                        m.rejectedQuantity,
+                        m.unitLabel,
+                        m.pieceRate,
+                        m.grossAmount,
+                        m.bonus,
+                        m.deductions,
+                        m.netAmount,
+                        m.stage,
+                        m.status,
+                        m.explanationText,
+                        json.dumps(m.explanationFacts),
+                        "2026-12-03T08:00:00Z",
+                        "2026-12-03T08:00:00Z",
+                    ),
+                )
+
+        for prop in SEED_PROPOSALS:
+            if only_group_id and prop.groupId != only_group_id:
+                continue
+            cur.execute(
+                """
+                INSERT INTO proposals (
+                    id, group_id, order_id, proposal_type, title, summary,
+                    plain_explanation, proposed_rate_per_unit, fair_wage_floor_per_unit,
+                    total_cost, recommended_price, buyer_offer, warnings_json,
+                    payload_json, status, approvals_count, required_quorum,
+                    expires_at, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    prop.id,
+                    prop.groupId,
+                    prop.orderId,
+                    prop.proposalType,
+                    prop.title,
+                    prop.summary,
+                    prop.plainExplanation,
+                    prop.proposedRatePerUnit,
+                    prop.fairWageFloorPerUnit,
+                    prop.totalCost,
+                    prop.recommendedPrice,
+                    prop.buyerOffer,
+                    json.dumps(prop.warnings),
+                    "{}",
+                    prop.status,
+                    prop.approvalsCount,
+                    prop.requiredQuorum,
+                    prop.expiresAt,
+                    prop.createdAt,
+                    prop.updatedAt,
+                ),
+            )
+
+        for mat in SEED_MATERIAL_STOCK:
+            if only_group_id and mat["group_id"] != only_group_id:
+                continue
+            cur.execute(
+                """
+                INSERT INTO material_stock (
+                    id, group_id, order_id, material_name, unit,
+                    purchased_qty, consumed_qty, unit_cost, supplier, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    mat["id"],
+                    mat["group_id"],
+                    mat["order_id"],
+                    mat["material_name"],
+                    mat["unit"],
+                    mat["purchased_qty"],
+                    mat["consumed_qty"],
+                    mat["unit_cost"],
+                    mat["supplier"],
+                    mat["updated_at"],
+                ),
+            )
+
+        for evt in SEED_AGENT_EVENTS:
+            if only_group_id and evt.groupId != only_group_id:
+                continue
+            cur.execute(
+                """
+                INSERT INTO agent_events (
+                    id, group_id, order_id, agent_name, event_type, message,
+                    status, requires_approval, timestamp, metadata_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    evt.id,
+                    evt.groupId,
+                    evt.orderId,
+                    evt.agentName,
+                    evt.eventType,
+                    evt.message,
+                    evt.status,
+                    1 if evt.requiresApproval else 0,
+                    evt.timestamp,
+                    json.dumps(evt.metadata),
+                ),
+            )
+
+        if only_group_id not in (None, GROUP_1_ID):
+            self._conn.commit()
+            return
 
         # Seed golden costing snapshot for ORDER_G1_GARMENTS_ID
         g = GOLDEN_COST_ESTIMATE
@@ -885,99 +1047,24 @@ class UnnatiDatabase:
         )
 
         # Seed member-wise quality inspections for Orders 1 & 2
-        seeded_member_qc = [
-            ("66000000-0000-4000-8000-000000000661", ORDER_G1_GARMENTS_ID, MEMBER_G1_MEMBER_ID, "before_dispatch", 35, 35, 0, 0, "All 35 sets accepted"),
-            ("66000000-0000-4000-8000-000000000662", ORDER_G1_GARMENTS_ID, MEMBER_G1_M4_ID, "before_dispatch", 35, 35, 0, 0, "All 35 sets accepted"),
-            ("66000000-0000-4000-8000-000000000663", ORDER_G1_GARMENTS_ID, MEMBER_G1_M5_ID, "before_dispatch", 30, 30, 0, 0, "All 30 sets accepted"),
-            ("66000000-0000-4000-8000-000000000664", ORDER_G1_FOOD_ID, MEMBER_G1_M6_ID, "during_production", 104, 90, 6, 0, "6 jars need re-labeling"),
-        ]
-        for mqc_id, oid, mid, stg, asg, ga, rw, rj, mnotes in seeded_member_qc:
-            cur.execute(
-                """
-                INSERT INTO member_quality_inspections (
-                    id, group_id, order_id, member_id, stage, assigned_qty,
-                    grade_a_qty, rework_qty, rejected_qty, checklist_results_json,
-                    defect_tags_json, severity, notes, inspector_name, updated_by, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', '[]', 'minor', ?, 'Quality Checker (Demo)', ?, ?)
-                """,
-                (mqc_id, GROUP_1_ID, oid, mid, stg, asg, ga, rw, rj, mnotes, MEMBER_G1_CHECKER_ID, "2026-12-03T09:15:00Z"),
-            )
-
-        # Seed payout_items from SEED_PAYOUT_SUMMARIES
-        for order_id, summary in SEED_PAYOUT_SUMMARIES.items():
-            for idx, m in enumerate(summary.members, start=1):
+        if not only_group_id or only_group_id == GROUP_1_ID:
+            seeded_member_qc = [
+                ("66000000-0000-4000-8000-000000000661", ORDER_G1_GARMENTS_ID, MEMBER_G1_MEMBER_ID, "before_dispatch", 35, 35, 0, 0, "All 35 sets accepted"),
+                ("66000000-0000-4000-8000-000000000662", ORDER_G1_GARMENTS_ID, MEMBER_G1_M4_ID, "before_dispatch", 35, 35, 0, 0, "All 35 sets accepted"),
+                ("66000000-0000-4000-8000-000000000663", ORDER_G1_GARMENTS_ID, MEMBER_G1_M5_ID, "before_dispatch", 30, 30, 0, 0, "All 30 sets accepted"),
+                ("66000000-0000-4000-8000-000000000664", ORDER_G1_FOOD_ID, MEMBER_G1_M6_ID, "during_production", 104, 90, 6, 0, "6 jars need re-labeling"),
+            ]
+            for mqc_id, oid, mid, stg, asg, ga, rw, rj, mnotes in seeded_member_qc:
                 cur.execute(
                     """
-                    INSERT INTO payout_items (
-                        id, group_id, order_id, member_id, member_name, task_name,
-                        logged_quantity, accepted_quantity, rework_quantity, rejected_quantity,
-                        unit_label, piece_rate, gross_piece_earnings, bonus, deductions,
-                        net_payout, stage, status, explanation_text,
-                        explanation_facts_json, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO member_quality_inspections (
+                        id, group_id, order_id, member_id, stage, assigned_qty,
+                        grade_a_qty, rework_qty, rejected_qty, checklist_results_json,
+                        defect_tags_json, severity, notes, inspector_name, updated_by, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', '[]', 'minor', ?, 'Quality Checker (Demo)', ?, ?)
                     """,
-                    (
-                        f"70000000-0000-4000-8000-00000000070{idx}",
-                        summary.groupId,
-                        order_id,
-                        m.memberId,
-                        m.memberName,
-                        m.taskName,
-                        m.loggedQuantity,
-                        m.acceptedQuantity,
-                        m.reworkQuantity,
-                        m.rejectedQuantity,
-                        m.unitLabel,
-                        m.pieceRate,
-                        m.grossAmount,
-                        m.bonus,
-                        m.deductions,
-                        m.netAmount,
-                        m.stage,
-                        m.status,
-                        m.explanationText,
-                        json.dumps(m.explanationFacts),
-                        "2026-12-03T08:00:00Z",
-                        "2026-12-03T08:00:00Z",
-                    ),
+                    (mqc_id, GROUP_1_ID, oid, mid, stg, asg, ga, rw, rj, mnotes, MEMBER_G1_CHECKER_ID, "2026-12-03T09:15:00Z"),
                 )
-
-        # Seed proposals + approval_requests + approvals + notifications
-        for prop in SEED_PROPOSALS:
-            cur.execute(
-                """
-                INSERT INTO proposals (
-                    id, group_id, order_id, proposal_type, title, summary,
-                    plain_explanation, proposed_rate_per_unit, fair_wage_floor_per_unit,
-                    total_cost, recommended_price, buyer_offer, warnings_json,
-                    payload_json, status, approvals_count, required_quorum,
-                    expires_at, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    prop.id,
-                    prop.groupId,
-                    prop.orderId,
-                    prop.proposalType,
-                    prop.title,
-                    prop.summary,
-                    prop.plainExplanation,
-                    prop.proposedRatePerUnit,
-                    prop.fairWageFloorPerUnit,
-                    prop.totalCost,
-                    prop.recommendedPrice,
-                    prop.buyerOffer,
-                    json.dumps(prop.warnings),
-                    "{}",
-                    prop.status,
-                    prop.approvalsCount,
-                    prop.requiredQuorum,
-                    prop.expiresAt,
-                    prop.createdAt,
-                    prop.updatedAt,
-                ),
-            )
-
         req_id = "80000000-0000-4000-8000-000000000801"
         cur.execute(
             """
@@ -998,7 +1085,7 @@ class UnnatiDatabase:
                 3,
                 "50.0",
                 "pending",
-                "2026-12-08T18:00:00Z",
+                _future_utc(7),
                 "2026-12-02T09:30:00Z",
             ),
         )
@@ -1038,27 +1125,6 @@ class UnnatiDatabase:
                 ),
             )
 
-        for mat in SEED_MATERIAL_STOCK:
-            cur.execute(
-                """
-                INSERT INTO material_stock (
-                    id, group_id, order_id, material_name, unit,
-                    purchased_qty, consumed_qty, unit_cost, supplier, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    mat["id"],
-                    mat["group_id"],
-                    mat["order_id"],
-                    mat["material_name"],
-                    mat["unit"],
-                    mat["purchased_qty"],
-                    mat["consumed_qty"],
-                    mat["unit_cost"],
-                    mat["supplier"],
-                    mat["updated_at"],
-                ),
-            )
         cur.execute(
             """
             INSERT INTO notifications (
@@ -1211,28 +1277,6 @@ class UnnatiDatabase:
             ),
         )
 
-        for evt in SEED_AGENT_EVENTS:
-            cur.execute(
-                """
-                INSERT INTO agent_events (
-                    id, group_id, order_id, agent_name, event_type, message,
-                    status, requires_approval, timestamp, metadata_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    evt.id,
-                    evt.groupId,
-                    evt.orderId,
-                    evt.agentName,
-                    evt.eventType,
-                    evt.message,
-                    evt.status,
-                    1 if evt.requiresApproval else 0,
-                    evt.timestamp,
-                    json.dumps(evt.metadata),
-                ),
-            )
-
         cur.execute(
             """
             INSERT INTO audit_events (
@@ -1353,6 +1397,11 @@ class UnnatiDatabase:
             shgName=r["shg_name"],
             status=r["status"],
             fairWageFloorPerUnit=r["fair_wage_floor_per_unit"],
+            laborRatePerUnit=(
+                r["labor_rate_per_unit"]
+                if "labor_rate_per_unit" in r.keys()
+                else None
+            ),
             estimatedMarginPct=r["estimated_margin_pct"],
             pieceRate=(str(r["piece_rate"]) if "piece_rate" in row_keys and r["piece_rate"] else "0.00"),
             materialCostPerUnit=(
@@ -1527,12 +1576,12 @@ class UnnatiDatabase:
             INSERT INTO orders (
                 id, group_id, code, title, category, category_label, quantity, unit,
                 unit_json, deadline_days, due_date, quoted_rate_per_unit, total_amount,
-                buyer_name, shg_name, status, fair_wage_floor_per_unit,
+                buyer_name, shg_name, status, fair_wage_floor_per_unit, labor_rate_per_unit,
                 estimated_margin_pct, piece_rate, material_cost_per_unit,
                 total_cost, fair_quote, projected_group_profit,
                 quality_checklist_json, items_json,
                 buyer_paid, quality_passed, quorum_approved, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 order.id,
@@ -1552,6 +1601,7 @@ class UnnatiDatabase:
                 order.shgName,
                 order.status,
                 order.fairWageFloorPerUnit,
+                order.laborRatePerUnit,
                 order.estimatedMarginPct,
                 order.pieceRate,
                 order.materialCostPerUnit,
@@ -1600,40 +1650,65 @@ class UnnatiDatabase:
 
         mqc_rows = self._conn.execute(
             """
-            SELECT member_id, grade_a_qty, rework_qty, rejected_qty
+            SELECT member_id, grade_a_qty, rework_qty, rejected_qty, updated_at
             FROM member_quality_inspections
             WHERE order_id = ? AND group_id = ?
             ORDER BY CASE WHEN stage = 'before_dispatch' THEN 0 ELSE 1 END, updated_at DESC
             """,
             (order_id, group_id),
         ).fetchall()
-        if mqc_rows:
+        qc_row = self._conn.execute(
+            """
+            SELECT
+                COALESCE(SUM(inspected_quantity), 0) AS inspected,
+                COALESCE(SUM(accepted_quantity), 0) AS accepted,
+                COALESCE(SUM(rework_quantity), 0) AS rework,
+                COALESCE(SUM(rejected_quantity), 0) AS rejected,
+                COALESCE(MAX(created_at), '') AS latest_ts
+            FROM quality_checks
+            WHERE order_id = ? AND group_id = ?
+            """,
+            (order_id, group_id),
+        ).fetchone()
+        rw_row = self._conn.execute(
+            """
+            SELECT
+                COALESCE(SUM(resolved_quantity), 0) AS resolved,
+                COALESCE(SUM(rejected_quantity), 0) AS rew_rejected
+            FROM rework_records
+            WHERE order_id = ? AND group_id = ?
+            """,
+            (order_id, group_id),
+        ).fetchone()
+        mqc_latest_ts = max(
+            (str(mr["updated_at"] or "") for mr in mqc_rows),
+            default="",
+        )
+        qc_latest_ts = str(qc_row["latest_ts"] or "") if qc_row else ""
+        qc_inspected_val = int(qc_row["inspected"] or 0) if qc_row else 0
+        if mqc_rows and (qc_inspected_val == 0 or mqc_latest_ts >= qc_latest_ts):
             seen_mqc: dict[str, sqlite3.Row] = {}
             for mr in mqc_rows:
                 mk = str(mr["member_id"])
                 if mk not in seen_mqc:
                     seen_mqc[mk] = mr
-            accepted_qty = sum(int(r["grade_a_qty"] or 0) for r in seen_mqc.values())
-            rework_qty = sum(int(r["rework_qty"] or 0) for r in seen_mqc.values())
-            rejected_qty = sum(int(r["rejected_qty"] or 0) for r in seen_mqc.values())
-            inspected_qty = accepted_qty + rework_qty + rejected_qty
+            raw_accepted = sum(int(r["grade_a_qty"] or 0) for r in seen_mqc.values())
+            raw_rework = sum(int(r["rework_qty"] or 0) for r in seen_mqc.values())
+            raw_rejected = sum(int(r["rejected_qty"] or 0) for r in seen_mqc.values())
+            inspected_qty = raw_accepted + raw_rework + raw_rejected
         else:
-            qc_row = self._conn.execute(
-                """
-                SELECT
-                    COALESCE(SUM(inspected_quantity), 0) AS inspected,
-                    COALESCE(SUM(accepted_quantity), 0) AS accepted,
-                    COALESCE(SUM(rework_quantity), 0) AS rework,
-                    COALESCE(SUM(rejected_quantity), 0) AS rejected
-                FROM quality_checks
-                WHERE order_id = ? AND group_id = ?
-                """,
-                (order_id, group_id),
-            ).fetchone()
-            inspected_qty = int(qc_row["inspected"] or 0)
-            accepted_qty = int(qc_row["accepted"] or 0)
-            rework_qty = int(qc_row["rework"] or 0)
-            rejected_qty = int(qc_row["rejected"] or 0)
+            inspected_qty = qc_inspected_val
+            raw_accepted = int(qc_row["accepted"] or 0) if qc_row else 0
+            raw_rework = int(qc_row["rework"] or 0) if qc_row else 0
+            raw_rejected = int(qc_row["rejected"] or 0) if qc_row else 0
+        rw_resolved = int(rw_row["resolved"] or 0) if rw_row else 0
+        rw_rejected_raw = int(rw_row["rew_rejected"] or 0) if rw_row else 0
+        rw_applied = min(raw_rework, rw_resolved)
+        rw_rejected = min(rw_applied, rw_rejected_raw)
+        rw_accepted = max(0, rw_applied - rw_rejected)
+        accepted_qty = raw_accepted + rw_accepted
+        rework_qty = max(0, raw_rework - rw_applied)
+        rejected_qty = raw_rejected + rw_rejected
 
         pending_prod = max(0, order.quantity - logged_qty)
         pending_insp = max(0, logged_qty - inspected_qty)
@@ -1786,6 +1861,10 @@ class UnnatiDatabase:
             "SELECT title, category_label, quantity, unit FROM orders WHERE id = ?",
             (r["order_id"],),
         ).fetchone()
+        try:
+            payload_dict = json.loads(r["payload_json"] or "{}")
+        except Exception:
+            payload_dict = {}
         return Proposal(
             id=r["id"],
             groupId=r["group_id"],
@@ -1801,6 +1880,11 @@ class UnnatiDatabase:
             totalCost=r["total_cost"],
             recommendedPrice=r["recommended_price"],
             buyerOffer=r["buyer_offer"],
+            laborRatePerUnit=(
+                str(payload_dict["laborRatePerUnit"])
+                if isinstance(payload_dict, dict) and payload_dict.get("laborRatePerUnit")
+                else None
+            ),
             quantity=int(order_row["quantity"]) if order_row else None,
             unitLabel=order_row["unit"] if order_row else None,
             warnings=json.loads(r["warnings_json"] or "[]"),
@@ -1861,16 +1945,26 @@ class UnnatiDatabase:
                 if order_row["status"] in {"intake", "costing"}
                 else order_row["status"]
             )
+            labor_rate_val = (
+                payload.get("laborRatePerUnit")
+                or (
+                    order_row["labor_rate_per_unit"]
+                    if "labor_rate_per_unit" in order_row.keys()
+                    else None
+                )
+            )
             self._conn.execute(
                 """
                 UPDATE orders
                 SET quoted_rate_per_unit = ?, fair_wage_floor_per_unit = ?,
+                    labor_rate_per_unit = COALESCE(?, labor_rate_per_unit),
                     total_amount = ?, status = ?, updated_at = ?
                 WHERE id = ? AND group_id = ?
                 """,
                 (
                     format_inr(rate_dec),
                     format_inr(floor_dec),
+                    str(labor_rate_val) if labor_rate_val is not None else None,
                     total_str,
                     new_status,
                     now,
@@ -1947,6 +2041,15 @@ class UnnatiDatabase:
                             now,
                         ),
                     )
+                    if qty_assigned > 0:
+                        self._conn.execute(
+                            """
+                            UPDATE members
+                            SET current_assigned_load = current_assigned_load + ?
+                            WHERE id = ? AND group_id = ?
+                            """,
+                            (qty_assigned, member_id, group_id),
+                        )
             if order_row["status"] in {"intake", "costing", "awaiting_approval"}:
                 self._conn.execute(
                     "UPDATE orders SET status = 'in_production', updated_at = ? WHERE id = ?",
@@ -1984,7 +2087,13 @@ class UnnatiDatabase:
         payload: ProposalDecisionInput,
         *,
         ctx: RequestContext,
+        voter_id: str | None = None,
     ) -> Proposal | None:
+        if ctx.role not in {"leader", "member"}:
+            raise RolePermissionError(
+                "Only an SHG group leader or member can vote on proposals."
+            )
+        effective_voter_id = voter_id or ctx.user_id
         event_to_emit: AgentEvent | None = None
         with self._lock:
             r = self._conn.execute(
@@ -1994,6 +2103,43 @@ class UnnatiDatabase:
                 return None
             if r["group_id"] != ctx.group_id:
                 raise CrossGroupAccessError("Proposal belongs to another SHG group.")
+            if r["status"] != "pending":
+                raise DomainValidationError(
+                    f"Proposal is already '{r['status']}' and cannot be decided again."
+                )
+            if r["expires_at"]:
+                exp_dt: datetime | None = None
+                try:
+                    exp_dt = datetime.fromisoformat(
+                        str(r["expires_at"]).replace("Z", "+00:00")
+                    )
+                except ValueError:
+                    exp_dt = None
+                if exp_dt is not None and datetime.now(timezone.utc) >= exp_dt:
+                    raise DomainValidationError(
+                        f"Proposal '{proposal_id}' has expired and can no longer receive votes."
+                    )
+
+            existing_votes = self._conn.execute(
+                """
+                SELECT actor_id, details_json FROM audit_events
+                WHERE group_id = ? AND entity_type = 'proposal'
+                  AND entity_id = ? AND action = 'proposal_decided'
+                """,
+                (ctx.group_id, proposal_id),
+            ).fetchall()
+            for vrow in existing_votes:
+                prior_voter = vrow["actor_id"]
+                try:
+                    parsed_details = json.loads(vrow["details_json"] or "{}")
+                    if isinstance(parsed_details, dict) and parsed_details.get("voterId"):
+                        prior_voter = str(parsed_details["voterId"])
+                except Exception:
+                    pass
+                if prior_voter == effective_voter_id:
+                    raise DomainValidationError(
+                        f"Member '{effective_voter_id}' has already voted on proposal '{proposal_id}'."
+                    )
 
             now = _utc_now()
             approvals = int(r["approvals_count"])
@@ -2024,6 +2170,7 @@ class UnnatiDatabase:
                     "comment": comment,
                     "status": status,
                     "approvalsCount": approvals,
+                    "voterId": effective_voter_id,
                 },
                 timestamp=now,
             )
@@ -2428,6 +2575,13 @@ class UnnatiDatabase:
         total_rejected = int(readiness.rejectedQuantity) if readiness else 0
 
         piece_rate, mat_unit, _ = self._resolve_order_cost_metrics_locked(order)
+        if Decimal(piece_rate or "0.00") <= Decimal("0"):
+            piece_rate = str(
+                order.laborRatePerUnit
+                or order.fairWageFloorPerUnit
+                or order.quotedRatePerUnit
+                or "0.00"
+            )
         remaining_acc = total_accepted
         remaining_rew = total_rework
         remaining_rej = total_rejected
@@ -3542,11 +3696,54 @@ class UnnatiDatabase:
         if not order:
             return None
 
+        if payload.memberId and payload.memberId != ctx.user_id and ctx.role != "leader":
+            raise RolePermissionError(
+                "Only an SHG group leader can record work logs for another member."
+            )
+
         now = _utc_now()
         log_id = str(uuid.uuid4())
         member_id = payload.memberId or ctx.user_id
         resolved_member_name = payload.memberName
         with self._lock:
+            existing_logged_row = self._conn.execute(
+                "SELECT COALESCE(SUM(units_completed), 0) AS total FROM work_logs WHERE order_id = ? AND group_id = ?",
+                (payload.orderId, ctx.group_id),
+            ).fetchone()
+            existing_logged = int(existing_logged_row["total"] or 0) if existing_logged_row else 0
+            units = int(payload.unitsCompleted or 1)
+            if existing_logged + units > order.quantity:
+                raise DomainValidationError(
+                    f"Logged production ({existing_logged + units}) cannot exceed order quantity ({order.quantity})."
+                )
+
+            resolved_task_id: str | None = None
+            resolved_assignment_id: str | None = None
+            if payload.assignmentId:
+                assign_row = self._conn.execute(
+                    "SELECT * FROM assignments WHERE id = ?",
+                    (payload.assignmentId,),
+                ).fetchone()
+                if not assign_row:
+                    raise DomainValidationError("Referenced assignment does not exist.")
+                if assign_row["group_id"] != ctx.group_id:
+                    raise CrossGroupAccessError("Assignment belongs to another SHG group.")
+                if assign_row["order_id"] != payload.orderId:
+                    raise DomainValidationError("Assignment does not belong to this order.")
+                if ctx.role != "leader" and assign_row["member_id"] != member_id:
+                    raise RolePermissionError("Members can only log work against their own assignment.")
+                assign_logged_row = self._conn.execute(
+                    "SELECT COALESCE(SUM(units_completed), 0) AS total FROM work_logs WHERE assignment_id = ? AND group_id = ?",
+                    (payload.assignmentId, ctx.group_id),
+                ).fetchone()
+                assign_logged = int(assign_logged_row["total"] or 0) if assign_logged_row else 0
+                if assign_logged + units > int(assign_row["assigned_quantity"]):
+                    raise DomainValidationError(
+                        f"Logged units ({assign_logged + units}) exceed assigned quota ({assign_row['assigned_quantity']})."
+                    )
+                resolved_assignment_id = str(assign_row["id"])
+                resolved_task_id = str(assign_row["task_id"])
+
             if resolved_member_name == "SHG Member":
                 m_row = self._conn.execute(
                     "SELECT name FROM members WHERE id = ? AND group_id = ?",
@@ -3554,7 +3751,6 @@ class UnnatiDatabase:
                 ).fetchone()
                 if m_row:
                     resolved_member_name = m_row["name"]
-            units = int(payload.unitsCompleted or 1)
             unit_str = str(payload.unit or "units")
             hours_str = format_inr(payload.hoursWorked, field_name="hoursWorked")
             notes_val = payload.notes if payload.notes is not None else payload.taskName
@@ -3571,8 +3767,8 @@ class UnnatiDatabase:
                     log_id,
                     ctx.group_id,
                     payload.orderId,
-                    None,
-                    None,
+                    resolved_task_id,
+                    resolved_assignment_id,
                     member_id,
                     resolved_member_name,
                     units,
@@ -3584,6 +3780,21 @@ class UnnatiDatabase:
                     now,
                 ),
             )
+            # Proportionally auto-deduct material stock lots tied to this order.
+            stock_rows = self._conn.execute(
+                "SELECT id, purchased_qty, consumed_qty FROM material_stock WHERE order_id = ? AND group_id = ?",
+                (payload.orderId, ctx.group_id),
+            ).fetchall()
+            for sr in stock_rows:
+                purchased = float(sr["purchased_qty"])
+                consumed = float(sr["consumed_qty"])
+                delta = round(purchased * (units / max(1, order.quantity)), 2)
+                if delta > 0:
+                    new_consumed = round(consumed + delta, 2)
+                    self._conn.execute(
+                        "UPDATE material_stock SET consumed_qty = ?, updated_at = ? WHERE id = ? AND group_id = ?",
+                        (str(new_consumed), now, sr["id"], ctx.group_id),
+                    )
             self._write_audit_event(
                 group_id=ctx.group_id,
                 entity_type="work_log",
@@ -3694,7 +3905,7 @@ class UnnatiDatabase:
             rows = self._conn.execute(
                 """
                 SELECT * FROM members
-                WHERE group_id = ?
+                WHERE group_id = ? AND COALESCE(is_active, 1) = 1
                 ORDER BY created_at ASC, id ASC
                 """,
                 (group_id,),
@@ -3717,6 +3928,7 @@ class UnnatiDatabase:
                     "group_id": r["group_id"],
                     "name": r["name"],
                     "role": r["role"],
+                    "mobile_e164": r["mobile_e164"] if "mobile_e164" in r.keys() else None,
                     "skills": skills_list,
                     "skill_profiles": [sp.model_dump() for sp in skill_profiles],
                     "available_capacity": int(r["available_capacity"]),
@@ -3724,6 +3936,7 @@ class UnnatiDatabase:
                     "daily_hours": float(r["daily_hours"]) if "daily_hours" in r.keys() else 4.5,
                     "is_available": avail_orders and bool(r["is_available"]),
                     "available_for_orders": avail_orders,
+                    "is_active": bool(r["is_active"]) if "is_active" in r.keys() else True,
                     "does_production": (
                         bool(r["does_production"])
                         if "does_production" in r.keys()
@@ -4473,11 +4686,36 @@ class UnnatiDatabase:
     # Quality/Rework, Disputes, Approval Requests & SMS Quorum
     # ------------------------------------------------------------------
 
-    def list_groups(self, *, group_id: str) -> list[GroupSchema]:
+    def list_groups(
+        self, *, group_id: str, user_id: str | None = None
+    ) -> list[GroupSchema]:
         with self._lock:
+            group_ids = [group_id]
+            if user_id:
+                m_row = self._conn.execute(
+                    "SELECT mobile_e164 FROM members WHERE id = ? AND group_id = ?",
+                    (user_id, group_id),
+                ).fetchone()
+                mobile_e164 = (
+                    m_row["mobile_e164"]
+                    if m_row and "mobile_e164" in m_row.keys()
+                    else None
+                )
+                if mobile_e164:
+                    extra_rows = self._conn.execute(
+                        """
+                        SELECT DISTINCT group_id FROM members
+                        WHERE mobile_e164 = ? AND COALESCE(is_active, 1) = 1
+                        """,
+                        (mobile_e164,),
+                    ).fetchall()
+                    for er in extra_rows:
+                        if er["group_id"] not in group_ids:
+                            group_ids.append(str(er["group_id"]))
+            placeholders = ",".join("?" for _ in group_ids)
             rows = self._conn.execute(
-                "SELECT * FROM groups WHERE id = ? ORDER BY created_at ASC",
-                (group_id,),
+                f"SELECT * FROM groups WHERE id IN ({placeholders}) ORDER BY created_at ASC",
+                tuple(group_ids),
             ).fetchall()
         return [
             GroupSchema(
@@ -4490,11 +4728,67 @@ class UnnatiDatabase:
             for r in rows
         ]
 
+    def _row_to_member_schema(self, r: sqlite3.Row) -> MemberSchema:
+        cap = int(r["available_capacity"])
+        load = int(r["current_assigned_load"])
+        skills_list = json.loads(r["skills_json"] or "[]")
+        skill_profiles = self._parse_skill_profiles(
+            r["skills_profile_json"] if "skills_profile_json" in r.keys() else "[]",
+            skills_list,
+        )
+        avail_orders = (
+            bool(r["available_for_orders"])
+            if "available_for_orders" in r.keys()
+            else bool(r["is_available"])
+        )
+        is_avail = avail_orders and bool(r["is_available"])
+        is_act = bool(r["is_active"]) if "is_active" in r.keys() else True
+        mobile_val = r["mobile_e164"] if "mobile_e164" in r.keys() else None
+        return MemberSchema(
+            id=r["id"],
+            groupId=r["group_id"],
+            name=r["name"],
+            role=r["role"],
+            mobileNumber=mask_mobile_number(mobile_val) if mobile_val else None,
+            skills=skills_list,
+            skillProfiles=skill_profiles,
+            availableCapacity=cap,
+            currentAssignedLoad=load,
+            remainingCapacity=max(0, cap - load) if (is_avail and is_act) else 0,
+            dailyHours=float(r["daily_hours"]) if "daily_hours" in r.keys() else 4.5,
+            isAvailable=is_avail,
+            availableForOrders=avail_orders,
+            isActive=is_act,
+            doesProduction=(
+                bool(r["does_production"])
+                if "does_production" in r.keys()
+                else (str(r["role"]) != "leader")
+            ),
+            profileCompleted=(
+                bool(r["profile_completed"])
+                if "profile_completed" in r.keys()
+                else False
+            ),
+            upiId=r["upi_id"] if "upi_id" in r.keys() else None,
+            inspectionSpecialties=(
+                json.loads(r["inspection_specialties_json"] or "[]")
+                if "inspection_specialties_json" in r.keys()
+                else []
+            ),
+            language=r["language"],
+            consentRecorded=bool(r["consent_recorded"]),
+            createdAt=r["created_at"],
+        )
+
     def create_group(
         self, payload: CreateGroupInput, *, ctx: RequestContext
     ) -> GroupSchema:
         if ctx.role != "leader":
             raise RolePermissionError("Only an SHG leader can create a group.")
+        leader_mobile_e164: str | None = None
+        if payload.leaderMobile and payload.leaderMobile.strip():
+            leader_mobile_e164, _ = normalize_indian_mobile(payload.leaderMobile)
+
         with self._lock:
             gid = str(uuid.uuid4())
             now = _utc_now()
@@ -4510,24 +4804,165 @@ class UnnatiDatabase:
                 """,
                 (gid, payload.name, payload.primaryLanguage, json.dumps(weights), now),
             )
+            actor_row = self._conn.execute(
+                "SELECT name, mobile_e164 FROM members WHERE id = ? AND group_id = ?",
+                (ctx.user_id, ctx.group_id),
+            ).fetchone()
+            leader_name = (
+                payload.leaderName.strip()
+                if payload.leaderName and payload.leaderName.strip()
+                else (str(actor_row["name"]) if actor_row else "Group Coordinator")
+            )
+            if not leader_mobile_e164 and actor_row and "mobile_e164" in actor_row.keys():
+                leader_mobile_e164 = actor_row["mobile_e164"]
+
+            leader_mid = str(uuid.uuid4())
+            self._conn.execute(
+                """
+                INSERT INTO members (
+                    id, group_id, name, role, mobile_e164, skills_json, available_capacity,
+                    current_assigned_load, is_available, is_active, language, consent_recorded,
+                    consent_recorded_at, created_at
+                ) VALUES (?, ?, ?, 'leader', ?, ?, 40, 0, 1, 1, ?, 1, ?, ?)
+                """,
+                (
+                    leader_mid,
+                    gid,
+                    leader_name,
+                    leader_mobile_e164,
+                    json.dumps(["coordination", "costing"]),
+                    payload.primaryLanguage,
+                    now,
+                    now,
+                ),
+            )
             self._ensure_group_invites_locked(gid)
             self._write_audit_event(
-                group_id=ctx.group_id,
+                group_id=gid,
                 entity_type="group",
                 entity_id=gid,
                 action="group_created",
-                actor_id=ctx.user_id,
-                actor_role=ctx.role,
-                details={"name": payload.name, "primaryLanguage": payload.primaryLanguage},
+                actor_id=leader_mid,
+                actor_role="leader",
+                details={
+                    "name": payload.name,
+                    "primaryLanguage": payload.primaryLanguage,
+                    "leaderMemberId": leader_mid,
+                },
                 timestamp=now,
             )
             self._conn.commit()
+            token = create_session_token(
+                user_id=leader_mid,
+                group_id=gid,
+                role="leader",
+                display_name=leader_name,
+            )
             return GroupSchema(
                 id=gid,
                 name=payload.name,
                 primaryLanguage=payload.primaryLanguage,
                 fairnessWeights=weights,
                 createdAt=now,
+                leaderMemberId=leader_mid,
+                accessToken=token,
+            )
+
+    def register_group_and_leader(
+        self, payload: GroupRegisterInput
+    ) -> GroupRegisterResponse:
+        mobile_e164, _ = normalize_indian_mobile(payload.leaderMobile)
+        with self._lock:
+            existing = self._conn.execute(
+                """
+                SELECT id FROM members
+                WHERE mobile_e164 = ? AND COALESCE(is_active, 1) = 1
+                """,
+                (mobile_e164,),
+            ).fetchone()
+            if existing:
+                raise DomainValidationError(
+                    "This mobile number is already registered with an active SHG account. Sign in via SMS OTP instead."
+                )
+
+            gid = str(uuid.uuid4())
+            leader_mid = str(uuid.uuid4())
+            now = _utc_now()
+            weights = {
+                "skill_weight": 0.4,
+                "capacity_weight": 0.35,
+                "balance_weight": 0.25,
+            }
+            group_name = payload.groupName.strip()
+            leader_name = payload.leaderName.strip()
+
+            self._conn.execute(
+                """
+                INSERT INTO groups (id, name, primary_language, fairness_weights_json, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (gid, group_name, payload.primaryLanguage, json.dumps(weights), now),
+            )
+            self._conn.execute(
+                """
+                INSERT INTO members (
+                    id, group_id, name, role, mobile_e164, skills_json, available_capacity,
+                    current_assigned_load, is_available, is_active, language, consent_recorded,
+                    consent_recorded_at, created_at
+                ) VALUES (?, ?, ?, 'leader', ?, ?, 40, 0, 1, 1, ?, 1, ?, ?)
+                """,
+                (
+                    leader_mid,
+                    gid,
+                    leader_name,
+                    mobile_e164,
+                    json.dumps(["coordination", "costing"]),
+                    payload.primaryLanguage,
+                    now,
+                    now,
+                ),
+            )
+            self._write_audit_event(
+                group_id=gid,
+                entity_type="group",
+                entity_id=gid,
+                action="group_registered",
+                actor_id=leader_mid,
+                actor_role="leader",
+                details={"name": group_name, "leaderName": leader_name},
+                timestamp=now,
+            )
+            self._conn.commit()
+            leader_row = self._conn.execute(
+                "SELECT * FROM members WHERE id = ?", (leader_mid,)
+            ).fetchone()
+            leader_schema = self._row_to_member_schema(leader_row)
+            token = create_session_token(
+                user_id=leader_mid,
+                group_id=gid,
+                role="leader",
+                display_name=leader_name,
+            )
+            return GroupRegisterResponse(
+                group=GroupSchema(
+                    id=gid,
+                    name=group_name,
+                    primaryLanguage=payload.primaryLanguage,
+                    fairnessWeights=weights,
+                    createdAt=now,
+                    leaderMemberId=leader_mid,
+                    accessToken=token,
+                ),
+                leader=leader_schema,
+                session={
+                    "accessToken": token,
+                    "tokenType": "bearer",
+                    "expiresIn": 86400,
+                    "memberId": leader_mid,
+                    "groupId": gid,
+                    "role": "leader",
+                    "displayName": leader_name,
+                },
             )
 
     def _invite_suffix_for_group_locked(self, group_id: str, cur: sqlite3.Cursor) -> str:
@@ -5033,60 +5468,14 @@ class UnnatiDatabase:
     def list_member_schemas(self, *, group_id: str) -> list[MemberSchema]:
         with self._lock:
             rows = self._conn.execute(
-                "SELECT * FROM members WHERE group_id = ? ORDER BY created_at ASC, id ASC",
+                """
+                SELECT * FROM members
+                WHERE group_id = ? AND COALESCE(is_active, 1) = 1
+                ORDER BY created_at ASC, id ASC
+                """,
                 (group_id,),
             ).fetchall()
-        out: list[MemberSchema] = []
-        for r in rows:
-            cap = int(r["available_capacity"])
-            load = int(r["current_assigned_load"])
-            skills_list = json.loads(r["skills_json"] or "[]")
-            skill_profiles = self._parse_skill_profiles(
-                r["skills_profile_json"] if "skills_profile_json" in r.keys() else "[]",
-                skills_list,
-            )
-            avail_orders = (
-                bool(r["available_for_orders"])
-                if "available_for_orders" in r.keys()
-                else bool(r["is_available"])
-            )
-            is_avail = avail_orders and bool(r["is_available"])
-            out.append(
-                MemberSchema(
-                    id=r["id"],
-                    groupId=r["group_id"],
-                    name=r["name"],
-                    role=r["role"],
-                    skills=skills_list,
-                    skillProfiles=skill_profiles,
-                    availableCapacity=cap,
-                    currentAssignedLoad=load,
-                    remainingCapacity=max(0, cap - load) if is_avail else 0,
-                    dailyHours=float(r["daily_hours"]) if "daily_hours" in r.keys() else 4.5,
-                    isAvailable=is_avail,
-                    availableForOrders=avail_orders,
-                    doesProduction=(
-                        bool(r["does_production"])
-                        if "does_production" in r.keys()
-                        else (str(r["role"]) != "leader")
-                    ),
-                    profileCompleted=(
-                        bool(r["profile_completed"])
-                        if "profile_completed" in r.keys()
-                        else False
-                    ),
-                    upiId=r["upi_id"] if "upi_id" in r.keys() else None,
-                    inspectionSpecialties=(
-                        json.loads(r["inspection_specialties_json"] or "[]")
-                        if "inspection_specialties_json" in r.keys()
-                        else []
-                    ),
-                    language=r["language"],
-                    consentRecorded=bool(r["consent_recorded"]),
-                    createdAt=r["created_at"],
-                )
-            )
-        return out
+        return [self._row_to_member_schema(r) for r in rows]
 
     def is_member_profile_completed(self, *, member_id: str, group_id: str) -> bool:
         with self._lock:
@@ -5323,22 +5712,39 @@ class UnnatiDatabase:
     ) -> MemberSchema:
         if ctx.role != "leader":
             raise RolePermissionError("Only an SHG leader can onboard a member.")
+        mobile_e164: str | None = None
+        if payload.mobileNumber and payload.mobileNumber.strip():
+            mobile_e164, _ = normalize_indian_mobile(payload.mobileNumber)
+
         with self._lock:
+            if mobile_e164:
+                dup = self._conn.execute(
+                    """
+                    SELECT id FROM members
+                    WHERE mobile_e164 = ? AND COALESCE(is_active, 1) = 1
+                    """,
+                    (mobile_e164,),
+                ).fetchone()
+                if dup:
+                    raise DomainValidationError(
+                        "An active SHG member is already registered with this mobile number."
+                    )
             mid = str(uuid.uuid4())
             now = _utc_now()
             self._conn.execute(
                 """
                 INSERT INTO members (
-                    id, group_id, name, role, skills_json, available_capacity,
-                    current_assigned_load, is_available, language, consent_recorded,
+                    id, group_id, name, role, mobile_e164, skills_json, available_capacity,
+                    current_assigned_load, is_available, is_active, language, consent_recorded,
                     consent_recorded_at, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 1, ?, ?)
                 """,
                 (
                     mid,
                     ctx.group_id,
-                    payload.name,
+                    payload.name.strip(),
                     payload.role,
+                    mobile_e164,
                     json.dumps(list(payload.skills)),
                     payload.availableCapacity,
                     payload.currentAssignedLoad,
@@ -5355,28 +5761,153 @@ class UnnatiDatabase:
                 action="member_created",
                 actor_id=ctx.user_id,
                 actor_role=ctx.role,
-                details={"name": payload.name, "role": payload.role},
+                details={
+                    "name": payload.name.strip(),
+                    "role": payload.role,
+                    "hasMobile": bool(mobile_e164),
+                },
                 timestamp=now,
             )
             self._conn.commit()
-            return MemberSchema(
-                id=mid,
-                groupId=ctx.group_id,
-                name=payload.name,
-                role=payload.role,
-                skills=list(payload.skills),
-                availableCapacity=payload.availableCapacity,
-                currentAssignedLoad=payload.currentAssignedLoad,
-                remainingCapacity=(
-                    max(0, payload.availableCapacity - payload.currentAssignedLoad)
-                    if payload.isAvailable
-                    else 0
-                ),
-                isAvailable=payload.isAvailable,
-                language=payload.language,
-                consentRecorded=True,
-                createdAt=now,
+            row = self._conn.execute(
+                "SELECT * FROM members WHERE id = ?", (mid,)
+            ).fetchone()
+            return self._row_to_member_schema(row)
+
+    def update_member(
+        self,
+        member_id: str,
+        payload: UpdateMemberInput,
+        *,
+        ctx: RequestContext,
+    ) -> MemberSchema | None:
+        if ctx.role != "leader":
+            raise RolePermissionError("Only an SHG leader can update member profiles.")
+        mobile_e164: str | None = None
+        clear_mobile = False
+        if payload.mobileNumber is not None:
+            cleaned = payload.mobileNumber.strip()
+            if cleaned:
+                mobile_e164, _ = normalize_indian_mobile(cleaned)
+            else:
+                clear_mobile = True
+
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM members WHERE id = ?", (member_id,)
+            ).fetchone()
+            if not row:
+                return None
+            if row["group_id"] != ctx.group_id:
+                raise CrossGroupAccessError("Member belongs to another SHG group.")
+
+            if mobile_e164:
+                dup = self._conn.execute(
+                    """
+                    SELECT id FROM members
+                    WHERE mobile_e164 = ? AND id != ? AND COALESCE(is_active, 1) = 1
+                    """,
+                    (mobile_e164, member_id),
+                ).fetchone()
+                if dup:
+                    raise DomainValidationError(
+                        "Another active SHG member is already registered with this mobile number."
+                    )
+
+            next_name = (
+                payload.name.strip()
+                if payload.name is not None and payload.name.strip()
+                else str(row["name"])
             )
+            next_role = payload.role if payload.role is not None else str(row["role"])
+            next_skills = (
+                json.dumps(list(payload.skills))
+                if payload.skills is not None
+                else str(row["skills_json"])
+            )
+            next_cap = (
+                int(payload.availableCapacity)
+                if payload.availableCapacity is not None
+                else int(row["available_capacity"])
+            )
+            next_avail = (
+                1
+                if payload.isAvailable
+                else 0
+                if payload.isAvailable is not None
+                else int(row["is_available"])
+            )
+            next_active = (
+                1
+                if payload.isActive
+                else 0
+                if payload.isActive is not None
+                else (int(row["is_active"]) if "is_active" in row.keys() else 1)
+            )
+            if member_id == ctx.user_id and next_active == 0:
+                raise DomainValidationError(
+                    "You cannot deactivate your own active leader account."
+                )
+            next_lang = payload.language if payload.language is not None else str(row["language"])
+            next_mobile = (
+                None
+                if clear_mobile
+                else (
+                    mobile_e164
+                    if mobile_e164 is not None
+                    else (row["mobile_e164"] if "mobile_e164" in row.keys() else None)
+                )
+            )
+
+            self._conn.execute(
+                """
+                UPDATE members
+                SET name = ?, role = ?, mobile_e164 = ?, skills_json = ?,
+                    available_capacity = ?, is_available = ?, is_active = ?, language = ?
+                WHERE id = ? AND group_id = ?
+                """,
+                (
+                    next_name,
+                    next_role,
+                    next_mobile,
+                    next_skills,
+                    next_cap,
+                    next_avail,
+                    next_active,
+                    next_lang,
+                    member_id,
+                    ctx.group_id,
+                ),
+            )
+            self._write_audit_event(
+                group_id=ctx.group_id,
+                entity_type="member",
+                entity_id=member_id,
+                action="member_updated",
+                actor_id=ctx.user_id,
+                actor_role=ctx.role,
+                details={
+                    "name": next_name,
+                    "role": next_role,
+                    "isAvailable": bool(next_avail),
+                    "isActive": bool(next_active),
+                },
+                timestamp=_utc_now(),
+            )
+            self._conn.commit()
+            updated = self._conn.execute(
+                "SELECT * FROM members WHERE id = ?", (member_id,)
+            ).fetchone()
+            return self._row_to_member_schema(updated)
+
+    def deactivate_member(
+        self, member_id: str, *, ctx: RequestContext
+    ) -> MemberSchema | None:
+        return self.update_member(
+            member_id,
+            UpdateMemberInput(isAvailable=False, isActive=False),
+            ctx=ctx,
+        )
 
     def save_cost_estimate(
         self,
@@ -5499,18 +6030,25 @@ class UnnatiDatabase:
                 ),
             )
             qty_dec = Decimal(max(1, est.order_quantity))
-            persisted_piece_rate = format_inr(
-                round_money(Decimal(est.total_labour_cost) / qty_dec)
+            labor_rate_str = format_inr(
+                round_money(Decimal(est.total_labour_cost) / qty_dec),
+                field_name="laborRatePerUnit",
             )
+            persisted_piece_rate = labor_rate_str
             persisted_mat_unit = format_inr(
                 round_money(Decimal(est.total_material_cost) / qty_dec)
             )
             next_status = "costing" if order.status == "intake" else order.status
+            next_fair_wage_floor = (
+                est.cost_per_unit
+                if order.status in {"intake", "costing"}
+                else order.fairWageFloorPerUnit
+            )
             self._conn.execute(
                 """
                 UPDATE orders
                 SET status = ?, fair_wage_floor_per_unit = ?,
-                    estimated_margin_pct = ?, piece_rate = ?,
+                    labor_rate_per_unit = ?, estimated_margin_pct = ?, piece_rate = ?,
                     material_cost_per_unit = ?, total_cost = ?,
                     fair_quote = ?, projected_group_profit = ?,
                     updated_at = ?
@@ -5518,7 +6056,8 @@ class UnnatiDatabase:
                 """,
                 (
                     next_status,
-                    est.cost_per_unit,
+                    next_fair_wage_floor,
+                    labor_rate_str,
                     est.recommended_margin_pct,
                     persisted_piece_rate,
                     persisted_mat_unit,
@@ -5543,6 +6082,7 @@ class UnnatiDatabase:
                     "version": est.version,
                     "totalCost": est.total_cost,
                     "recommendedPrice": est.recommended_price,
+                    "laborRatePerUnit": labor_rate_str,
                     "snapshotHash": est.snapshot_hash,
                 },
                 timestamp=now,
@@ -5565,6 +6105,7 @@ class UnnatiDatabase:
                 wastageBufferCost=est.wastage_buffer_cost,
                 totalCost=est.total_cost,
                 costPerUnit=est.cost_per_unit,
+                laborRatePerUnit=labor_rate_str,
                 minimumViablePrice=est.minimum_viable_price,
                 recommendedPrice=est.recommended_price,
                 pricePerUnit=est.price_per_unit,
@@ -5809,6 +6350,15 @@ class UnnatiDatabase:
                         now,
                     ),
                 )
+                if a.assigned_quantity > 0:
+                    self._conn.execute(
+                        """
+                        UPDATE members
+                        SET current_assigned_load = current_assigned_load + ?
+                        WHERE id = ? AND group_id = ?
+                        """,
+                        (int(a.assigned_quantity), a.member_id, ctx.group_id),
+                    )
                 created_assignments.append(
                     AssignmentSchema(
                         id=aid,
@@ -5933,6 +6483,27 @@ class UnnatiDatabase:
                 """,
                 (new_qty, new_status, new_reason, now, assignment_id, ctx.group_id),
             )
+            if member_row:
+                old_qty = int(row["assigned_quantity"])
+                was_done = str(row["status"]) == "done"
+                now_done = str(new_status) == "done"
+                if not was_done and now_done:
+                    load_delta = -old_qty
+                elif was_done and not now_done:
+                    load_delta = new_qty
+                elif not now_done:
+                    load_delta = new_qty - old_qty
+                else:
+                    load_delta = 0
+                if load_delta != 0:
+                    self._conn.execute(
+                        """
+                        UPDATE members
+                        SET current_assigned_load = MAX(0, current_assigned_load + ?)
+                        WHERE id = ? AND group_id = ?
+                        """,
+                        (load_delta, row["member_id"], ctx.group_id),
+                    )
             self._write_audit_event(
                 group_id=ctx.group_id,
                 entity_type="assignment",
@@ -6000,6 +6571,22 @@ class UnnatiDatabase:
                 + payload.reworkQuantity
                 + payload.rejectedQuantity
             )
+            logged_row = self._conn.execute(
+                "SELECT COALESCE(SUM(units_completed), 0) AS total FROM work_logs WHERE order_id = ? AND group_id = ?",
+                (order_id, ctx.group_id),
+            ).fetchone()
+            logged_qty = int(logged_row["total"] or 0) if logged_row else 0
+            inspected_sum_row = self._conn.execute(
+                "SELECT COALESCE(SUM(inspected_quantity), 0) AS total FROM quality_checks WHERE order_id = ? AND group_id = ?",
+                (order_id, ctx.group_id),
+            ).fetchone()
+            already_inspected = (
+                int(inspected_sum_row["total"] or 0) if inspected_sum_row else 0
+            )
+            if already_inspected + inspected_qty > logged_qty:
+                raise DomainValidationError(
+                    f"Total inspected units ({already_inspected + inspected_qty}) cannot exceed logged production ({logged_qty})."
+                )
             passed = (
                 payload.reworkQuantity == 0
                 and payload.rejectedQuantity == 0
@@ -6225,6 +6812,16 @@ class UnnatiDatabase:
                     defectId=r["defect_id"],
                     assignedMemberId=r["assigned_member_id"],
                     reworkQuantity=int(r["rework_quantity"]),
+                    resolvedQuantity=(
+                        int(r["resolved_quantity"] or 0)
+                        if "resolved_quantity" in r.keys()
+                        else 0
+                    ),
+                    rejectedQuantity=(
+                        int(r["rejected_quantity"] or 0)
+                        if "rejected_quantity" in r.keys()
+                        else 0
+                    ),
                     followUpNotes=r["follow_up_notes"],
                     recheckPassed=bool(r["recheck_passed"]),
                     recheckBy=r["recheck_by"],
@@ -6236,6 +6833,116 @@ class UnnatiDatabase:
             readiness=readiness,
         )
 
+    def resolve_rework(
+        self,
+        order_id: str,
+        rework_id: str,
+        payload: ReworkResolveInput,
+        *,
+        ctx: RequestContext,
+    ) -> QualityChecksListResponse | None:
+        if ctx.role == "member":
+            raise RolePermissionError(
+                "Only a quality checker or SHG leader may resolve rework batches."
+            )
+        with self._lock:
+            order = self.get_order(order_id, group_id=ctx.group_id)
+            if not order:
+                return None
+            rw = self._conn.execute(
+                "SELECT * FROM rework_records WHERE id = ? AND order_id = ?",
+                (rework_id, order_id),
+            ).fetchone()
+            if not rw:
+                return None
+            if rw["group_id"] != ctx.group_id:
+                raise CrossGroupAccessError(
+                    "Rework record belongs to another SHG group."
+                )
+
+            rework_total = int(rw["rework_quantity"])
+            already_resolved = (
+                int(rw["resolved_quantity"] or 0)
+                if "resolved_quantity" in rw.keys()
+                else 0
+            )
+            already_rejected = (
+                int(rw["rejected_quantity"] or 0)
+                if "rejected_quantity" in rw.keys()
+                else 0
+            )
+            remaining = max(0, rework_total - already_resolved)
+            if bool(rw["recheck_passed"]) or remaining <= 0:
+                raise DomainValidationError(
+                    "This rework batch has already been resolved."
+                )
+
+            delta_total = payload.acceptedQuantity + payload.rejectedQuantity
+            if delta_total > remaining:
+                raise DomainValidationError(
+                    f"Resolved units ({delta_total}) exceed remaining rework ({remaining})."
+                )
+
+            new_resolved = already_resolved + delta_total
+            new_rejected = already_rejected + payload.rejectedQuantity
+            fully_cleared = new_resolved >= rework_total
+            now = _utc_now()
+            notes_val = (
+                payload.notes.strip()
+                if payload.notes and payload.notes.strip()
+                else rw["follow_up_notes"]
+            )
+            self._conn.execute(
+                """
+                UPDATE rework_records
+                SET resolved_quantity = ?,
+                    rejected_quantity = ?,
+                    follow_up_notes = ?,
+                    recheck_passed = ?,
+                    recheck_by = ?,
+                    resolved_at = ?
+                WHERE id = ? AND group_id = ?
+                """,
+                (
+                    new_resolved,
+                    new_rejected,
+                    notes_val,
+                    1 if fully_cleared else 0,
+                    ctx.user_id,
+                    now if fully_cleared else rw["resolved_at"],
+                    rework_id,
+                    ctx.group_id,
+                ),
+            )
+            readiness = self.get_order_readiness(order_id, group_id=ctx.group_id)
+            all_passed = bool(
+                readiness
+                and readiness.acceptedQuantity >= order.quantity
+                and readiness.reworkQuantity == 0
+            )
+            self._conn.execute(
+                "UPDATE orders SET quality_passed = ?, updated_at = ? WHERE id = ? AND group_id = ?",
+                (1 if all_passed else 0, now, order_id, ctx.group_id),
+            )
+            self._write_audit_event(
+                group_id=ctx.group_id,
+                entity_type="rework_record",
+                entity_id=rework_id,
+                action="rework_resolved",
+                actor_id=ctx.user_id,
+                actor_role=ctx.role,
+                details={
+                    "orderId": order_id,
+                    "acceptedQuantity": payload.acceptedQuantity,
+                    "rejectedQuantity": payload.rejectedQuantity,
+                    "recheckPassed": fully_cleared,
+                    "orderQualityPassed": all_passed,
+                },
+                timestamp=now,
+            )
+            self._conn.commit()
+        return self.list_quality_checks(order_id, group_id=ctx.group_id)
+
     def create_dispute(
         self,
         order_id: str,
@@ -6243,6 +6950,10 @@ class UnnatiDatabase:
         *,
         ctx: RequestContext,
     ) -> DisputeRecord | None:
+        if payload.memberId and payload.memberId != ctx.user_id and ctx.role != "leader":
+            raise RolePermissionError(
+                "Only an SHG group leader can file a dispute on behalf of another member."
+            )
         with self._lock:
             order = self.get_order(order_id, group_id=ctx.group_id)
             if not order:
@@ -6405,6 +7116,10 @@ class UnnatiDatabase:
     def record_sms_approval(
         self, payload: SmsApprovalRequest, *, ctx: RequestContext
     ) -> SmsApprovalResponse | None:
+        if payload.memberId and payload.memberId != ctx.user_id and ctx.role != "leader":
+            raise RolePermissionError(
+                "Only an SHG group leader can record SMS approvals on behalf of another member."
+            )
         parsed = parse_approval_reply(
             payload.smsText, expected_request_id=payload.approvalRequestId
         )
@@ -6412,7 +7127,6 @@ class UnnatiDatabase:
             raise DomainValidationError(
                 "Unrecognized SMS reply; silence or invalid text never counts as consent."
             )
-
         decision_str = (
             "approved" if parsed.decision is ApprovalDecision.APPROVED else "rejected"
         )
@@ -6557,6 +7271,7 @@ class UnnatiDatabase:
             payload.proposalId,
             ProposalDecisionInput(decision=decision_str, channel="sms"),  # type: ignore[arg-type]
             ctx=ctx,
+            voter_id=member_id,
         )
         if not updated:
             return None
@@ -6990,11 +7705,20 @@ class UnnatiDatabase:
                     now,
                 ),
             )
-            if resolved_order_id and isinstance(payload.breakdown, dict):
-                bd = payload.breakdown
-                qty_dec = Decimal(max(1, int(payload.orderQuantity)))
+            if resolved_order_id:
+                bd = payload.breakdown if isinstance(payload.breakdown, dict) else {}
+                qty_dec = Decimal(max(1, int(payload.orderQuantity or 0)))
                 labour_tot = bd.get("totalLabourCost", bd.get("total_labour_cost"))
                 mat_tot = bd.get("totalMaterialCost", bd.get("total_material_cost"))
+                labor_rate_val: str | None = None
+                if labour_tot is not None and int(payload.orderQuantity or 0) > 0:
+                    try:
+                        labor_rate_val = format_inr(
+                            round_money(Decimal(str(labour_tot)) / qty_dec),
+                            field_name="laborRatePerUnit",
+                        )
+                    except Exception:
+                        labor_rate_val = None
                 if labour_tot is not None or mat_tot is not None:
                     p_rate = format_inr(
                         round_money(Decimal(str(labour_tot or "0")) / qty_dec)
@@ -7010,12 +7734,15 @@ class UnnatiDatabase:
                     self._conn.execute(
                         """
                         UPDATE orders
-                        SET piece_rate = ?, material_cost_per_unit = ?,
+                        SET status = CASE WHEN status = 'intake' THEN 'costing' ELSE status END,
+                            labor_rate_per_unit = COALESCE(?, labor_rate_per_unit),
+                            piece_rate = ?, material_cost_per_unit = ?,
                             total_cost = ?, fair_quote = ?,
                             projected_group_profit = ?, updated_at = ?
                         WHERE id = ? AND group_id = ?
                         """,
                         (
+                            labor_rate_val,
                             p_rate,
                             m_unit,
                             total_cost_str,
@@ -7027,7 +7754,16 @@ class UnnatiDatabase:
                         ),
                     )
                     self._recompute_order_payouts_locked(resolved_order_id, ctx.group_id)
-
+                else:
+                    self._conn.execute(
+                        """
+                        UPDATE orders
+                        SET status = CASE WHEN status = 'intake' THEN 'costing' ELSE status END,
+                            updated_at = ?
+                        WHERE id = ? AND group_id = ?
+                        """,
+                        (now, resolved_order_id, ctx.group_id),
+                    )
             self._write_audit_event(
                 group_id=ctx.group_id,
                 entity_type="costing_snapshot",
@@ -7183,10 +7919,16 @@ class UnnatiDatabase:
             if payload.warnings and not payload.plainExplanation:
                 plain_explanation = f"{summary} Warnings: {' '.join(payload.warnings)}"
 
+            labor_rate_prop = (
+                str(payload.laborRatePerUnit)
+                if payload.laborRatePerUnit is not None
+                else order.laborRatePerUnit
+            )
             merged_payload = {
                 **dict(payload.payload or {}),
                 "orderName": display_order_name,
                 "orderQuantity": qty,
+                **({"laborRatePerUnit": labor_rate_prop} if labor_rate_prop else {}),
             }
             proposal = self.create_pending_proposal(
                 group_id=ctx.group_id,
@@ -7346,6 +8088,15 @@ class UnnatiDatabase:
                                 now,
                             ),
                         )
+                        if int(item.assignedQuantity) > 0:
+                            self._conn.execute(
+                                """
+                                UPDATE members
+                                SET current_assigned_load = current_assigned_load + ?
+                                WHERE id = ? AND group_id = ?
+                                """,
+                                (int(item.assignedQuantity), item.memberId, ctx.group_id),
+                            )
                 self._conn.execute(
                     """
                     UPDATE orders
@@ -7561,8 +8312,34 @@ class UnnatiDatabase:
         now_dt = datetime.now(timezone.utc)
         now_iso = now_dt.isoformat().replace("+00:00", "Z")
         cooldown_cutoff = (now_dt - timedelta(seconds=30)).isoformat().replace("+00:00", "Z")
+        burst_cutoff = (now_dt - timedelta(minutes=15)).isoformat().replace("+00:00", "Z")
+        settings = get_settings()
 
         with self._lock:
+            resolved_role = role
+            resolved_member_id = member_id
+            resolved_group_id: str | None = None
+            matched_member = self._conn.execute(
+                """
+                SELECT id, group_id, role FROM members
+                WHERE mobile_e164 = ? AND COALESCE(is_active, 1) = 1
+                ORDER BY created_at ASC LIMIT 1
+                """,
+                (mobile_e164,),
+            ).fetchone()
+            if not settings.mock_mode:
+                if not matched_member:
+                    raise RolePermissionError(
+                        "No active SHG member is registered with this mobile number. Ask your SHG leader to add your number or register a new group."
+                    )
+                resolved_role = str(matched_member["role"])
+                resolved_member_id = str(matched_member["id"])
+                resolved_group_id = str(matched_member["group_id"])
+            elif matched_member:
+                resolved_role = str(matched_member["role"])
+                resolved_member_id = str(matched_member["id"])
+                resolved_group_id = str(matched_member["group_id"])
+
             recent = self._conn.execute(
                 """
                 SELECT created_at FROM otp_challenges
@@ -7576,33 +8353,69 @@ class UnnatiDatabase:
                     "Please wait 30 seconds before requesting another OTP."
                 )
 
-            challenge_id = str(uuid.uuid4())
-            otp_code = f"{secrets.randbelow(900000) + 100000:06d}"
-            dispatch = send_otp_sms(
-                mobile_e164=mobile_e164,
-                mobile_10=mobile_10,
-                otp_code=otp_code,
-            )
-            otp_hash = (
-                "twilio_verify"
-                if dispatch.uses_provider_verify
-                else self._hash_otp(challenge_id, mobile_e164, otp_code)
-            )
-            expires_iso = (now_dt + timedelta(minutes=5)).isoformat().replace("+00:00", "Z")
+            burst_row = self._conn.execute(
+                """
+                SELECT COUNT(*) FROM otp_challenges
+                WHERE mobile_e164 = ? AND created_at > ?
+                """,
+                (mobile_e164, burst_cutoff),
+            ).fetchone()
+            if burst_row and int(burst_row[0]) >= 5:
+                raise DomainValidationError(
+                    "Too many OTP requests for this mobile number. Please wait 15 minutes and try again."
+                )
+
+        challenge_id = str(uuid.uuid4())
+        otp_code = f"{secrets.randbelow(900000) + 100000:06d}"
+        # Perform external SMS HTTP dispatch outside self._lock so DB reads/writes never block.
+        dispatch = send_otp_sms(
+            mobile_e164=mobile_e164,
+            mobile_10=mobile_10,
+            otp_code=otp_code,
+        )
+        otp_hash = (
+            "twilio_verify"
+            if dispatch.uses_provider_verify
+            else self._hash_otp(challenge_id, mobile_e164, otp_code)
+        )
+        expires_iso = (now_dt + timedelta(minutes=5)).isoformat().replace("+00:00", "Z")
+
+        with self._lock:
+            race_recent = self._conn.execute(
+                """
+                SELECT created_at FROM otp_challenges
+                WHERE mobile_e164 = ? AND consumed = 0 AND created_at > ?
+                ORDER BY created_at DESC LIMIT 1
+                """,
+                (mobile_e164, cooldown_cutoff),
+            ).fetchone()
+            if race_recent:
+                raise DomainValidationError(
+                    "Please wait 30 seconds before requesting another OTP."
+                )
 
             self._conn.execute(
                 """
+                UPDATE otp_challenges
+                SET consumed = 1
+                WHERE mobile_e164 = ? AND consumed = 0
+                """,
+                (mobile_e164,),
+            )
+            self._conn.execute(
+                """
                 INSERT INTO otp_challenges (
-                    id, mobile_e164, otp_hash, role, member_id,
+                    id, mobile_e164, otp_hash, role, member_id, group_id,
                     provider, external_sid, expires_at, attempts, consumed, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?)
                 """,
                 (
                     challenge_id,
                     mobile_e164,
                     otp_hash,
-                    role,
-                    member_id,
+                    resolved_role,
+                    resolved_member_id,
+                    resolved_group_id,
                     dispatch.provider,
                     dispatch.external_sid,
                     expires_iso,
@@ -7611,14 +8424,13 @@ class UnnatiDatabase:
             )
             self._conn.commit()
 
-        settings = get_settings()
         return {
             "challengeId": challenge_id,
             "maskedMobile": mask_mobile_number(mobile_e164),
             "provider": dispatch.provider,
             "expiresInSeconds": 300,
             "cooldownSeconds": 30,
-            "devOtp": otp_code if (settings.mock_mode or dispatch.provider == "mock") else None,
+            "devOtp": otp_code if settings.mock_mode else None,
         }
 
     def verify_otp_challenge(
@@ -7627,7 +8439,7 @@ class UnnatiDatabase:
         challenge_id: str,
         mobile_number: str,
         otp_code: str,
-    ) -> tuple[str, str | None]:
+    ) -> tuple[str, str | None, str | None]:
         mobile_e164, _ = normalize_indian_mobile(mobile_number)
         now_dt = datetime.now(timezone.utc)
 
@@ -7649,26 +8461,48 @@ class UnnatiDatabase:
             if now_dt >= expires_dt:
                 raise DomainValidationError("OTP has expired. Please request a new OTP.")
 
-            if str(row["otp_hash"]) == "twilio_verify":
-                ok = verify_twilio_service_otp(mobile_e164=mobile_e164, otp_code=otp_code)
-            else:
-                expected_hash = self._hash_otp(challenge_id, mobile_e164, otp_code)
-                ok = hmac.compare_digest(expected_hash, str(row["otp_hash"]))
+            stored_hash = str(row["otp_hash"])
+            role = str(row["role"])
+            member_id = str(row["member_id"]) if row["member_id"] else None
+            group_id = (
+                str(row["group_id"])
+                if ("group_id" in row.keys() and row["group_id"])
+                else None
+            )
+
+        # Verify outside self._lock so Twilio Verify network calls never stall SQLite writes.
+        if stored_hash == "twilio_verify":
+            ok = verify_twilio_service_otp(mobile_e164=mobile_e164, otp_code=otp_code)
+        else:
+            expected_hash = self._hash_otp(challenge_id, mobile_e164, otp_code)
+            ok = hmac.compare_digest(expected_hash, stored_hash)
+
+        with self._lock:
+            latest = self._conn.execute(
+                "SELECT consumed, attempts FROM otp_challenges WHERE id = ?",
+                (challenge_id,),
+            ).fetchone()
+            if not latest or int(latest["consumed"]) == 1:
+                raise DomainValidationError("This OTP has already been used. Please request a new one.")
+            if int(latest["attempts"]) >= 5:
+                raise DomainValidationError("Too many incorrect OTP attempts. Please request a new OTP.")
 
             if not ok:
                 self._conn.execute(
-                    "UPDATE otp_challenges SET attempts = attempts + 1 WHERE id = ?",
+                    "UPDATE otp_challenges SET attempts = attempts + 1 WHERE id = ? AND consumed = 0",
                     (challenge_id,),
                 )
                 self._conn.commit()
                 raise DomainValidationError("Invalid OTP code. Please check your SMS and try again.")
 
-            self._conn.execute(
-                "UPDATE otp_challenges SET consumed = 1 WHERE id = ?",
+            cur = self._conn.execute(
+                "UPDATE otp_challenges SET consumed = 1 WHERE id = ? AND consumed = 0",
                 (challenge_id,),
             )
             self._conn.commit()
-            return str(row["role"]), (str(row["member_id"]) if row["member_id"] else None)
+            if cur.rowcount != 1:
+                raise DomainValidationError("This OTP has already been used. Please request a new one.")
+            return role, member_id, group_id
 
     def save_simple_costing(
         self,

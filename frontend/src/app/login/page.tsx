@@ -20,7 +20,11 @@ import {
   Users,
 } from "lucide-react";
 import { cn } from "cn";
-import { apiClient, isValidOptionalIndianMobile } from "@/lib/api";
+import {
+  apiClient,
+  isMockModeEnabled,
+  isValidOptionalIndianMobile,
+} from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { usePageReadAloud } from "@/lib/read-aloud-context";
 import { buildLoginReadAloudSummary } from "@/lib/read-aloud-summaries";
@@ -35,6 +39,7 @@ import { useIsClientHydrated } from "@/lib/persisted-store";
 import {
   type CanonicalRole,
   getLoginPageCopy,
+  getRoleNavigation,
   normalizeRoleKey,
 } from "@/lib/role-access";
 import {
@@ -147,6 +152,10 @@ export default function DemoLoginPage() {
   const handleSelectRole = (nextRole: CanonicalRole) => {
     setPickedRole(nextRole);
     setSubMode((prev) => resolveSubModeForRoleSwitch(selectedRole, nextRole, prev));
+    setOtpChallengeId(null);
+    setOtpCode("");
+    setOtpDevHint(null);
+    setOtpCooldown(0);
     setLoginError(null);
     setInviteError(null);
     setCreateShgError(null);
@@ -161,6 +170,10 @@ export default function DemoLoginPage() {
   const [isSendingOtp, setIsSendingOtp] = useState(false);
   const [accounts, setAccounts] =
     useState<DemoAccountSummary[]>(FALLBACK_ACCOUNTS);
+  const [serverMockMode, setServerMockMode] = useState<boolean>(() =>
+    isMockModeEnabled()
+  );
+  const liveOtpRequired = !isMockModeEnabled() || !serverMockMode;
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [isResetting, setIsResetting] = useState(false);
@@ -169,13 +182,23 @@ export default function DemoLoginPage() {
     text: string;
   } | null>(null);
   const [showLeaderHelp, setShowLeaderHelp] = useState(false);
+  const [showRegisterGroup, setShowRegisterGroup] = useState(false);
+  const [regGroupName, setRegGroupName] = useState("");
+  const [regLeaderName, setRegLeaderName] = useState("");
+  const [regLeaderMobile, setRegLeaderMobile] = useState("");
+  const [regError, setRegError] = useState<string | null>(null);
+  const [isRegisteringGroup, setIsRegisteringGroup] = useState(false);
 
   useEffect(() => {
     let active = true;
     apiClient
       .getDemoAccounts()
       .then((res) => {
-        if (!active || !res?.accounts?.length) return;
+        if (!active || !res) return;
+        if (typeof res.mockMode === "boolean") {
+          setServerMockMode(res.mockMode);
+        }
+        if (!res.accounts?.length) return;
         const normalized: DemoAccountSummary[] = res.accounts.map((acc) => ({
           memberId: acc.memberId,
           groupId: acc.groupId,
@@ -259,6 +282,11 @@ export default function DemoLoginPage() {
     setLoginError(null);
 
     const trimmedMobile = mobileNumber.trim();
+    if (liveOtpRequired && !trimmedMobile) {
+      setLoginError(copy.mobileRequiredLiveError);
+      mobileInputRef.current?.focus();
+      return;
+    }
     if (trimmedMobile && !otpChallengeId) {
       await handleSendOtp();
       return;
@@ -268,7 +296,7 @@ export default function DemoLoginPage() {
     const matchedAccount = accountByRole.get(selectedRole);
     try {
       const session =
-        trimmedMobile && otpChallengeId
+        otpChallengeId
           ? await apiClient.verifyLoginOtp({
               challengeId: otpChallengeId,
               mobileNumber: trimmedMobile,
@@ -415,7 +443,7 @@ export default function DemoLoginPage() {
   };
 
   const handleResetDemo = async () => {
-    if (isResetting || isRedirecting) return;
+    if (liveOtpRequired || isResetting || isRedirecting) return;
     setIsResetting(true);
     setResetStatus(null);
     try {
@@ -442,6 +470,31 @@ export default function DemoLoginPage() {
       setResetStatus({ kind: "error", text: copy.resetDemoError });
     } finally {
       setIsResetting(false);
+    }
+  };
+
+  const handleRegisterGroup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isRegisteringGroup) return;
+    setRegError(null);
+    if (!regGroupName.trim() || !regLeaderName.trim()) {
+      setRegError(copy.mobileRequiredLiveError);
+      return;
+    }
+    setIsRegisteringGroup(true);
+    try {
+      const res = await apiClient.registerGroup({
+        groupName: regGroupName.trim(),
+        primaryLanguage: locale,
+        leaderName: regLeaderName.trim(),
+        leaderMobile: regLeaderMobile.trim(),
+      });
+      loginWithRole(res.session.role, res.session.displayName);
+      const targetHome = getRoleNavigation(normalizeRoleKey(res.session.role)).defaultHome;
+      router.push(targetHome);
+    } catch (err) {
+      setRegError(err instanceof Error ? err.message : copy.resetDemoError);
+      setIsRegisteringGroup(false);
     }
   };
 
@@ -1108,7 +1161,9 @@ export default function DemoLoginPage() {
                           {copy.mobileLabel}
                         </label>
                         <span className="text-[11px] font-medium text-muted-foreground">
-                          {copy.mobileOptionalHint}
+                          {liveOtpRequired
+                            ? copy.mobileRequiredHint
+                            : copy.mobileOptionalHint}
                         </span>
                       </div>
 
@@ -1254,7 +1309,7 @@ export default function DemoLoginPage() {
                           <span>
                             {otpChallengeId
                               ? copy.verifyOtpCta
-                              : mobileNumber.trim()
+                              : mobileNumber.trim() || liveOtpRequired
                               ? copy.sendOtpCta
                               : copy.roleCards[selectedRole].cta}
                           </span>
@@ -1280,30 +1335,34 @@ export default function DemoLoginPage() {
                       {copy.footerAction}
                     </button>
                   </p>
-                  <span
-                    className="hidden text-border-warm sm:inline"
-                    aria-hidden="true"
-                  >
-                    •
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void handleResetDemo()}
-                    disabled={isResetting || isRedirecting}
-                    data-testid="login-reset-demo-btn"
-                    className="inline-flex cursor-pointer items-center gap-1 font-medium text-ink-body underline decoration-border-warm underline-offset-4 transition-colors hover:text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum disabled:cursor-wait disabled:opacity-65"
-                  >
-                    <RotateCcw
-                      className={cn(
-                        "size-3",
-                        isResetting && "animate-spin motion-reduce:animate-none"
-                      )}
-                      aria-hidden="true"
-                    />
-                    <span>
-                      {isResetting ? copy.resettingDemoCta : copy.resetDemoCta}
-                    </span>
-                  </button>
+                  {!liveOtpRequired && (
+                    <>
+                      <span
+                        className="hidden text-border-warm sm:inline"
+                        aria-hidden="true"
+                      >
+                        •
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleResetDemo()}
+                        disabled={isResetting || isRedirecting}
+                        data-testid="login-reset-demo-btn"
+                        className="inline-flex cursor-pointer items-center gap-1 font-medium text-ink-body underline decoration-border-warm underline-offset-4 transition-colors hover:text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum disabled:cursor-wait disabled:opacity-65"
+                      >
+                        <RotateCcw
+                          className={cn(
+                            "size-3",
+                            isResetting && "animate-spin motion-reduce:animate-none"
+                          )}
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {isResetting ? copy.resettingDemoCta : copy.resetDemoCta}
+                        </span>
+                      </button>
+                    </>
+                  )}
                 </div>
 
                 {resetStatus && (
@@ -1331,6 +1390,73 @@ export default function DemoLoginPage() {
                   <p className="rounded-xl border border-border-warm/80 bg-canvas-peach/65 px-3 py-2 text-xs leading-relaxed text-ink-body">
                     {copy.footerHelpNote}
                   </p>
+                )}
+
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    data-testid="toggle-register-group-btn"
+                    onClick={() => setShowRegisterGroup((prev) => !prev)}
+                    aria-expanded={showRegisterGroup}
+                    className="cursor-pointer text-xs font-semibold text-accent-terracotta underline underline-offset-4 hover:text-ink-plum"
+                  >
+                    {copy.registerGroupToggle}
+                  </button>
+                </div>
+
+                {showRegisterGroup && (
+                  <form
+                    onSubmit={(e) => void handleRegisterGroup(e)}
+                    data-testid="register-group-form"
+                    className="mt-2 space-y-2.5 rounded-2xl border border-border-warm bg-canvas-peach/50 p-3.5 text-left"
+                  >
+                    <p className="text-xs font-bold text-ink-plum">
+                      {copy.registerGroupTitle}
+                    </p>
+                    <input
+                      type="text"
+                      required
+                      value={regGroupName}
+                      onChange={(e) => setRegGroupName(e.target.value)}
+                      placeholder={copy.registerGroupNameLabel}
+                      aria-label={copy.registerGroupNameLabel}
+                      className="h-9 w-full rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum"
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={regLeaderName}
+                      onChange={(e) => setRegLeaderName(e.target.value)}
+                      placeholder={copy.registerLeaderNameLabel}
+                      aria-label={copy.registerLeaderNameLabel}
+                      className="h-9 w-full rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum"
+                    />
+                    <input
+                      type="tel"
+                      inputMode="tel"
+                      required
+                      value={regLeaderMobile}
+                      onChange={(e) => setRegLeaderMobile(e.target.value)}
+                      placeholder={copy.registerLeaderMobileLabel}
+                      aria-label={copy.registerLeaderMobileLabel}
+                      className="h-9 w-full rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum"
+                    />
+                    {regError && (
+                      <p className="text-xs font-medium text-[#8E1E1B]">
+                        {regError}
+                      </p>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={isRegisteringGroup}
+                      data-testid="register-group-submit-btn"
+                      className="inline-flex h-9 w-full cursor-pointer items-center justify-center rounded-full bg-ink-plum px-4 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-70"
+                    >
+                      {isRegisteringGroup
+                        ? copy.registeringGroupCta
+                        : copy.registerGroupCta}
+                    </button>
+                  </form>
                 )}
               </div>
             </div>

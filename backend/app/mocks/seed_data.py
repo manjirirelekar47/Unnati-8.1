@@ -2,6 +2,16 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
+
+def _future_iso(days: int) -> str:
+    return (
+        (datetime.now(timezone.utc) + timedelta(days=days))
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
+
 from app.engines.cost_engine import (
     CostEstimateInput,
     MaterialLineItem,
@@ -130,6 +140,7 @@ SEED_MEMBERS: list[dict[str, object]] = [
         "group_id": GROUP_1_ID,
         "name": "Demo Leader (Group A)",
         "role": "leader",
+        "mobile_e164": "+919823000001",
         "skills": ["coordination", "costing", "packaging"],
         "skills_profile": [
             {"name": "packaging", "level": "experienced", "score": 85},
@@ -149,6 +160,8 @@ SEED_MEMBERS: list[dict[str, object]] = [
         "group_id": GROUP_1_ID,
         "name": "Member A (Demo)",
         "role": "member",
+        "role": "member",
+        "mobile_e164": "+919823000002",
         "skills": ["stitching", "pickling", "pottery_painting", "craft", "food_prep"],
         "skills_profile": [
             {"name": "stitching", "level": "experienced", "score": 85},
@@ -170,6 +183,7 @@ SEED_MEMBERS: list[dict[str, object]] = [
         "group_id": GROUP_1_ID,
         "name": "Quality Checker (Demo)",
         "role": "checker",
+        "mobile_e164": "+919823000003",
         "skills": ["quality_inspection", "packaging"],
         "skills_profile": [],
         "available_capacity": 45,
@@ -187,6 +201,8 @@ SEED_MEMBERS: list[dict[str, object]] = [
         "group_id": GROUP_1_ID,
         "name": "Member B (Demo)",
         "role": "member",
+        "role": "member",
+        "mobile_e164": "+919823000004",
         "skills": ["stitching", "spice_grinding", "cutting"],
         "skills_profile": [
             {"name": "stitching", "level": "expert", "score": 100},
@@ -207,6 +223,8 @@ SEED_MEMBERS: list[dict[str, object]] = [
         "group_id": GROUP_1_ID,
         "name": "Member C (Demo)",
         "role": "member",
+        "role": "member",
+        "mobile_e164": "+919823000005",
         "skills": ["packaging", "labeling", "basket_weaving", "ironing", "craft"],
         "skills_profile": [
             {"name": "packaging", "level": "experienced", "score": 85},
@@ -228,6 +246,8 @@ SEED_MEMBERS: list[dict[str, object]] = [
         "group_id": GROUP_1_ID,
         "name": "Member D (Demo)",
         "role": "member",
+        "role": "member",
+        "mobile_e164": "+919823000006",
         "skills": ["pickling", "jar_sealing", "food_prep", "packaging"],
         "skills_profile": [
             {"name": "food_prep", "level": "expert", "score": 100},
@@ -249,6 +269,7 @@ SEED_MEMBERS: list[dict[str, object]] = [
         "group_id": GROUP_2_ID,
         "name": "Demo Leader (Group B)",
         "role": "leader",
+        "mobile_e164": "+919823000007",
         "skills": ["coordination", "food_processing"],
         "skills_profile": [],
         "available_capacity": 40,
@@ -266,6 +287,8 @@ SEED_MEMBERS: list[dict[str, object]] = [
         "group_id": GROUP_2_ID,
         "name": "Member B1 (Demo)",
         "role": "member",
+        "role": "member",
+        "mobile_e164": "+919823000008",
         "skills": ["packaging", "roasting", "food_prep"],
         "skills_profile": [
             {"name": "packaging", "level": "experienced", "score": 85},
@@ -286,6 +309,7 @@ SEED_MEMBERS: list[dict[str, object]] = [
         "group_id": GROUP_2_ID,
         "name": "Quality Checker (Group B)",
         "role": "checker",
+        "mobile_e164": "+919823000009",
         "skills": ["quality_inspection"],
         "skills_profile": [],
         "available_capacity": 40,
@@ -312,13 +336,14 @@ SEED_ORDERS: list[Order] = [
         unit="sets",
         unitMeta=UnitOption(id="sets", label="sets", abbreviation="sets"),
         deadlineDays=14,
-        dueDate="2026-12-16T12:00:00Z",
+        dueDate=_future_iso(14),
         quotedRatePerUnit="204.00",
         totalAmount="20400.00",
         buyerName="District Craft Emporium",
         shgName="Demo Enterprise Collective A",
         status="quality_check",
         fairWageFloorPerUnit="170.00",
+        laborRatePerUnit="70.00",
         estimatedMarginPct="16.67",
         pieceRate="70.00",
         materialCostPerUnit="80.00",
@@ -380,13 +405,14 @@ SEED_ORDERS: list[Order] = [
         unit="jars",
         unitMeta=UnitOption(id="jars", label="jars", abbreviation="jars"),
         deadlineDays=10,
-        dueDate="2026-12-12T12:00:00Z",
+        dueDate=_future_iso(10),
         quotedRatePerUnit="220.00",
         totalAmount="26400.00",
         buyerName="Sahyadri Agro Co-op",
         shgName="Demo Enterprise Collective A",
         status="in_production",
         fairWageFloorPerUnit="180.00",
+        laborRatePerUnit="75.00",
         estimatedMarginPct="18.18",
         pieceRate="72.00",
         materialCostPerUnit="90.00",
@@ -448,13 +474,14 @@ SEED_ORDERS: list[Order] = [
         unit="pieces",
         unitMeta=UnitOption(id="pieces", label="pieces", abbreviation="pcs"),
         deadlineDays=15,
-        dueDate="2026-12-18T12:00:00Z",
+        dueDate=_future_iso(15),
         quotedRatePerUnit="175.00",
         totalAmount="15750.00",
         buyerName="Kala Gram Craft Collective",
         shgName="Demo Enterprise Collective A",
         status="awaiting_approval",
         fairWageFloorPerUnit="140.00",
+        laborRatePerUnit="80.00",
         estimatedMarginPct="20.00",
         pieceRate="65.00",
         materialCostPerUnit="60.00",
@@ -517,7 +544,7 @@ SEED_ORDERS: list[Order] = [
         unit="packs",
         unitMeta=UnitOption(id="packs", label="packs", abbreviation="packs"),
         deadlineDays=8,
-        dueDate="2026-12-11T12:00:00Z",
+        dueDate=_future_iso(8),
         quotedRatePerUnit="150.00",
         totalAmount="9000.00",
         buyerName="Regional Nutrition Program",
@@ -582,7 +609,11 @@ SEED_PROPOSALS: list[Proposal] = [
         status="pending",
         approvalsCount=2,
         requiredQuorum=3,
-        expiresAt="2026-12-08T18:00:00Z",
+        expiresAt=(
+            (datetime.now(timezone.utc) + timedelta(days=7))
+            .isoformat()
+            .replace("+00:00", "Z")
+        ),
         createdAt="2026-12-02T09:30:00Z",
         updatedAt="2026-12-02T09:30:00Z",
     ),
@@ -603,7 +634,11 @@ SEED_PROPOSALS: list[Proposal] = [
         status="pending",
         approvalsCount=1,
         requiredQuorum=3,
-        expiresAt="2026-12-10T18:00:00Z",
+        expiresAt=(
+            (datetime.now(timezone.utc) + timedelta(days=7))
+            .isoformat()
+            .replace("+00:00", "Z")
+        ),
         createdAt="2026-12-03T07:45:00Z",
         updatedAt="2026-12-03T07:45:00Z",
     ),
@@ -643,7 +678,11 @@ SEED_PROPOSALS: list[Proposal] = [
         status="pending",
         approvalsCount=1,
         requiredQuorum=2,
-        expiresAt="2026-12-09T18:00:00Z",
+        expiresAt=(
+            (datetime.now(timezone.utc) + timedelta(days=7))
+            .isoformat()
+            .replace("+00:00", "Z")
+        ),
         createdAt="2026-12-02T10:30:00Z",
         updatedAt="2026-12-02T10:30:00Z",
     ),

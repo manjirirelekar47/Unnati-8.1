@@ -94,6 +94,8 @@ from app.schemas.api import (
     EvidenceResponse,
     GroupCreateWithInvitesResponse,
     GroupInvitesResponse,
+    GroupRegisterInput,
+    GroupRegisterResponse,
     GroupSchema,
     HealthResponse,
     JoinInviteRequest,
@@ -129,6 +131,8 @@ from app.schemas.api import (
     RagIngestResponse,
     RagQueryRequest,
     RagQueryResponse,
+    ReworkRecord,
+    ReworkResolveInput,
     RolePayoutOverviewResponse,
     SimpleCostingRequest,
     SimpleCostingResponse,
@@ -138,6 +142,7 @@ from app.schemas.api import (
     TranslateResponse,
     TtsRequest,
     UnitOption,
+    UpdateMemberInput,
     VoiceIntakeRequest,
     VoiceIntakeResponse,
     WorkLogInput,
@@ -255,6 +260,17 @@ def demo_reset(
     ctx: RequestContext = Depends(get_request_context),
     db: UnnatiDatabase = Depends(get_db),
 ) -> DemoResetResponse:
+    settings = get_settings()
+    if not settings.mock_mode:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Demo reset is only allowed when MOCK_MODE=true.",
+        )
+    if ctx.role != "leader":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only an SHG group leader can reset demo data.",
+        )
     return db.reset_demo_data(group_id=ctx.group_id)
 
 
@@ -284,33 +300,50 @@ def _issue_auth_session(
     *,
     role: str,
     member_id_override: str | None,
+    group_id_override: str | None = None,
     db: UnnatiDatabase,
 ) -> AuthSessionResponse:
     role_norm = normalize_role(role)
+    resolved_group_id = (group_id_override or DEMO_GROUP_ID).strip() or DEMO_GROUP_ID
     member_id, display_name = DEMO_ACCOUNTS[role_norm]
 
     if member_id_override and member_id_override.strip():
         requested_id = member_id_override.strip()
-        demo_match = next(
-            ((mid, dname) for mid, dname in DEMO_ACCOUNTS.values() if mid == requested_id),
-            None,
-        )
-        if demo_match:
-            member_id, display_name = demo_match
+        members = db.list_member_schemas(group_id=resolved_group_id)
+        member_match = next((m for m in members if m.id == requested_id), None)
+        if member_match:
+            member_id = member_match.id
+            display_name = member_match.name
+            role_norm = normalize_role(member_match.role)
         else:
-            members = db.list_member_schemas(group_id=DEMO_GROUP_ID)
-            member_match = next((m for m in members if m.id == requested_id), None)
-            if not member_match:
+            demo_match = (
+                next(
+                    ((mid, dname) for mid, dname in DEMO_ACCOUNTS.values() if mid == requested_id),
+                    None,
+                )
+                if resolved_group_id == DEMO_GROUP_ID
+                else None
+            )
+            if not demo_match:
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail="Requested member account was not found in this SHG.",
                 )
-            member_id = member_match.id
-            display_name = member_match.name
+            member_id, display_name = demo_match
+    elif resolved_group_id != DEMO_GROUP_ID:
+        members = db.list_member_schemas(group_id=resolved_group_id)
+        role_match = next((m for m in members if normalize_role(m.role) == role_norm), None)
+        if not role_match:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No active member with that role exists in this SHG group.",
+            )
+        member_id = role_match.id
+        display_name = role_match.name
 
     token = create_session_token(
         user_id=member_id,
-        group_id=DEMO_GROUP_ID,
+        group_id=resolved_group_id,
         role=role_norm,
         display_name=display_name,
     )
@@ -319,7 +352,7 @@ def _issue_auth_session(
         tokenType="bearer",
         expiresIn=86400,
         memberId=member_id,
-        groupId=DEMO_GROUP_ID,
+        groupId=resolved_group_id,
         role=role_norm,
         displayName=display_name,
         profileCompleted=db.is_member_profile_completed(
@@ -333,6 +366,15 @@ def create_auth_session(
     payload: AuthSessionInput,
     db: UnnatiDatabase = Depends(get_db),
 ) -> AuthSessionResponse:
+    settings = get_settings()
+    if not settings.mock_mode:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "Passwordless demo session login is disabled when MOCK_MODE=false; "
+                "authenticate via SMS OTP instead."
+            ),
+        )
     return _issue_auth_session(
         role=payload.role,
         member_id_override=payload.memberId,
@@ -352,6 +394,11 @@ def send_login_otp(
             member_id=payload.memberId,
         )
         return OtpSendResponse(**res)
+    except RolePermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(exc),
+        ) from exc
     except (DomainValidationError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -370,7 +417,7 @@ def verify_login_otp(
     db: UnnatiDatabase = Depends(get_db),
 ) -> AuthSessionResponse:
     try:
-        role_val, member_id_val = db.verify_otp_challenge(
+        role_val, member_id_val, group_id_val = db.verify_otp_challenge(
             challenge_id=payload.challengeId,
             mobile_number=payload.mobileNumber,
             otp_code=payload.otp,
@@ -383,8 +430,28 @@ def verify_login_otp(
     return _issue_auth_session(
         role=role_val,
         member_id_override=member_id_val,
+        group_id_override=group_id_val,
         db=db,
     )
+
+
+@router.post(
+    "/auth/register-group",
+    response_model=GroupRegisterResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["auth"],
+)
+def register_group(
+    payload: GroupRegisterInput,
+    db: UnnatiDatabase = Depends(get_db),
+) -> GroupRegisterResponse:
+    try:
+        return db.register_group_and_leader(payload)
+    except (DomainValidationError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
 
 
 @router.post("/auth/join-invite", response_model=JoinInviteResponse, tags=["auth"])
@@ -417,7 +484,7 @@ def list_groups(
     ctx: RequestContext = Depends(get_request_context),
     db: UnnatiDatabase = Depends(get_db),
 ) -> list[GroupSchema]:
-    return db.list_groups(group_id=ctx.group_id)
+    return db.list_groups(group_id=ctx.group_id, user_id=ctx.user_id)
 
 
 @router.post(
@@ -557,8 +624,39 @@ def create_member(
 ) -> MemberSchema:
     try:
         return db.create_member(payload, ctx=ctx)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError, ValueError) as exc:
+        raise _handle_domain_error(exc) from exc
+
+
+@router.patch("/members/{member_id}", response_model=MemberSchema, tags=["setup"])
+def update_member(
+    member_id: str,
+    payload: UpdateMemberInput,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> MemberSchema:
+    try:
+        updated = db.update_member(member_id, payload, ctx=ctx)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError, ValueError) as exc:
+        raise _handle_domain_error(exc) from exc
+    if not updated:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
+    return updated
+
+
+@router.delete("/members/{member_id}", response_model=MemberSchema, tags=["setup"])
+def deactivate_member(
+    member_id: str,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> MemberSchema:
+    try:
+        deactivated = db.deactivate_member(member_id, ctx=ctx)
     except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
         raise _handle_domain_error(exc) from exc
+    if not deactivated:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
+    return deactivated
 
 
 # ---------------------------------------------------------------------------
@@ -834,6 +932,30 @@ def list_quality_checks(
     return records
 
 
+@router.post(
+    "/orders/{order_id}/rework/{rework_id}/resolve",
+    response_model=QualityChecksListResponse,
+    tags=["quality"],
+)
+def resolve_order_rework(
+    order_id: str,
+    rework_id: str,
+    payload: ReworkResolveInput,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> QualityChecksListResponse:
+    try:
+        resolved = db.resolve_rework(order_id, rework_id, payload, ctx=ctx)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError, ValueError) as exc:
+        raise _handle_domain_error(exc) from exc
+    if not resolved:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Order or rework record not found",
+        )
+    return resolved
+
+
 @router.get(
     "/quality/{order_id}",
     response_model=OrderMemberQualityResponse,
@@ -927,8 +1049,8 @@ def decide_proposal(
 ) -> Proposal:
     try:
         proposal = db.decide_proposal(proposal_id, payload, ctx=ctx)
-    except CrossGroupAccessError as exc:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
+        raise _handle_domain_error(exc) from exc
     if not proposal:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Proposal not found")
 
@@ -982,7 +1104,7 @@ def sms_approval(
 ) -> SmsApprovalResponse:
     try:
         res = db.record_sms_approval(payload, ctx=ctx)
-    except (CrossGroupAccessError, DomainValidationError, ValueError) as exc:
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError, ValueError) as exc:
         raise _handle_domain_error(exc) from exc
     if not res:
         raise HTTPException(
@@ -1024,8 +1146,8 @@ def create_work_log(
         recorded = db.record_work_log(
             payload, ctx=ctx, idempotency_key=idempotency_key
         )
-    except CrossGroupAccessError as exc:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
+        raise _handle_domain_error(exc) from exc
     if not recorded:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
     return recorded
@@ -1184,8 +1306,8 @@ def create_dispute(
 ) -> DisputeRecord:
     try:
         created = db.create_dispute(order_id, payload, ctx=ctx)
-    except CrossGroupAccessError as exc:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
+        raise _handle_domain_error(exc) from exc
     if not created:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
     return created

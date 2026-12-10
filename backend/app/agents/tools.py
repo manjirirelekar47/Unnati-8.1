@@ -358,7 +358,13 @@ def calculate_payout(
                     accepted_quantity=int(row.get("acceptedQuantity", 0)),
                     rework_quantity=int(row.get("reworkQuantity", 0)),
                     rejected_quantity=int(row.get("rejectedQuantity", 0)),
-                    piece_rate=str(row.get("pieceRate") or order_dict.get("fairWageFloorPerUnit") or order_dict.get("quotedRatePerUnit") or "0.00"),
+                    piece_rate=str(
+                        row.get("pieceRate")
+                        or order_dict.get("laborRatePerUnit")
+                        or order_dict.get("fairWageFloorPerUnit")
+                        or order_dict.get("quotedRatePerUnit")
+                        or "0.00"
+                    ),
                     bonus=str(row.get("bonus") or "0.00"),
                     deductions=str(row.get("deductions") or "0.00"),
                 )
@@ -366,7 +372,8 @@ def calculate_payout(
     else:
         # Synthesize entries strictly from recorded work logs & assignments when payout rows do not yet exist.
         piece_rate = str(
-            order_dict.get("fairWageFloorPerUnit")
+            order_dict.get("laborRatePerUnit")
+            or order_dict.get("fairWageFloorPerUnit")
             or order_dict.get("quotedRatePerUnit")
             or "0.00"
         )

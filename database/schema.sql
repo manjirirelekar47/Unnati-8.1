@@ -21,12 +21,14 @@ CREATE TABLE IF NOT EXISTS members (
     group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     role TEXT NOT NULL CHECK (role IN ('leader', 'member', 'checker')),
+    mobile_e164 TEXT,
     skills_json TEXT NOT NULL DEFAULT '[]',
     skills_profile_json TEXT NOT NULL DEFAULT '[]',
     available_capacity INTEGER NOT NULL DEFAULT 0,
     current_assigned_load INTEGER NOT NULL DEFAULT 0,
     daily_hours TEXT NOT NULL DEFAULT '4.5',
     is_available INTEGER NOT NULL DEFAULT 1,
+    is_active INTEGER NOT NULL DEFAULT 1,
     available_for_orders INTEGER NOT NULL DEFAULT 1,
     upi_id TEXT,
     does_production INTEGER NOT NULL DEFAULT 0,
@@ -57,6 +59,7 @@ CREATE TABLE IF NOT EXISTS orders (
     shg_name TEXT NOT NULL,
     status TEXT NOT NULL,
     fair_wage_floor_per_unit TEXT,
+    labor_rate_per_unit TEXT,
     estimated_margin_pct TEXT,
     piece_rate TEXT NOT NULL DEFAULT '0.00',
     material_cost_per_unit TEXT NOT NULL DEFAULT '0.00',
@@ -214,6 +217,8 @@ CREATE TABLE IF NOT EXISTS rework_records (
     defect_id TEXT REFERENCES defects (id) ON DELETE SET NULL,
     assigned_member_id TEXT,
     rework_quantity INTEGER NOT NULL,
+    resolved_quantity INTEGER NOT NULL DEFAULT 0,
+    rejected_quantity INTEGER NOT NULL DEFAULT 0,
     follow_up_notes TEXT,
     recheck_passed INTEGER NOT NULL DEFAULT 0,
     recheck_by TEXT,
@@ -457,6 +462,7 @@ CREATE TABLE IF NOT EXISTS otp_challenges (
     otp_hash TEXT NOT NULL,
     role TEXT NOT NULL,
     member_id TEXT,
+    group_id TEXT,
     provider TEXT NOT NULL DEFAULT 'mock',
     external_sid TEXT,
     expires_at TEXT NOT NULL,
@@ -464,6 +470,8 @@ CREATE TABLE IF NOT EXISTS otp_challenges (
     consumed INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS idx_members_mobile_e164 ON members (mobile_e164);
 
 CREATE TABLE IF NOT EXISTS group_invite_codes (
     code TEXT PRIMARY KEY,

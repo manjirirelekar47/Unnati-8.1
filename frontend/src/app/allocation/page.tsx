@@ -287,11 +287,17 @@ export default function AllocationPage() {
     }
   };
 
-  const toggleAvailability = (memberId: string) => {
+  const toggleAvailability = async (memberId: string) => {
+    const target = members.find((m) => m.memberId === memberId);
+    if (!target) return;
+    const nextAvail = !target.isAvailable;
     setMembers((prev) =>
-      prev.map((m) => (m.memberId === memberId ? { ...m, isAvailable: !m.isAvailable } : m))
+      prev.map((m) => (m.memberId === memberId ? { ...m, isAvailable: nextAvail } : m))
     );
     setManualOverrides({});
+    await apiClient
+      .updateMember(memberId, { isAvailable: nextAvail }, { role, locale })
+      .catch(() => null);
   };
 
   const handleApproveAllocation = async () => {
@@ -792,6 +798,43 @@ export default function AllocationPage() {
                   </div>
                 ))
               )}
+              <div className="mt-3 space-y-1.5 border-t border-border pt-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  {locale === "mr"
+                    ? "सदस्य उपलब्धता बदला"
+                    : locale === "hi"
+                    ? "सदस्य उपलब्धता बदलें"
+                    : "Quick Availability Toggle"}
+                </p>
+                {members.map((m) => (
+                  <div
+                    key={m.memberId}
+                    className="flex items-center justify-between gap-2 text-xs"
+                  >
+                    <span className="truncate font-medium text-foreground">
+                      {m.name} ({Math.max(0, m.availableCapacity - m.currentAssignedLoad)})
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={() => void toggleAvailability(m.memberId)}
+                    >
+                      {m.isAvailable
+                        ? locale === "mr"
+                          ? "रजा नोंदवा"
+                          : locale === "hi"
+                          ? "छुट्टी चिह्नित करें"
+                          : "Mark Leave"
+                        : locale === "mr"
+                        ? "उपलब्ध करा"
+                        : locale === "hi"
+                        ? "उपलब्ध करें"
+                        : "Mark Available"}
+                    </Button>
+                  </div>
+                ))}
+              </div>
             </CardContent>
           </Card>
 
