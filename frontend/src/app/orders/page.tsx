@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Share2,
   ShoppingBag,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import { ProgressMetric } from "@/components/design-system/ProgressMetric";
@@ -47,6 +48,12 @@ import {
   STANDARD_UNIT_OPTIONS,
 } from "@/lib/mock-data";
 import { useRole } from "@/lib/role-context";
+import { usePageReadAloud } from "@/lib/read-aloud-context";
+import { buildOrdersReadAloudSummary } from "@/lib/read-aloud-summaries";
+import {
+  doesOrderMatchMemberSkills,
+  getProfilePageCopy,
+} from "@/lib/profile-i18n";
 import {
   localizeBlockReason,
   localizeCategoryLabel,
@@ -68,9 +75,15 @@ import type {
 
 export default function OrdersPage() {
   const { locale } = useI18n();
-  const { role } = useRole();
+  const { role, userProfile, groupName } = useRole();
   const isChecker = role === "quality_checker";
+  const isMember = role === "member";
+  const canManageOrders = role === "leader";
   const copy = ORDERS_PAGE_COPY[locale];
+  const profileCopy = getProfilePageCopy(locale);
+  const [memberOrderFilter, setMemberOrderFilter] = useState<"matching" | "all">(
+    "matching"
+  );
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [readinessByOrder, setReadinessByOrder] = useState<
@@ -308,8 +321,29 @@ export default function OrdersPage() {
     }
   };
 
+  const memberSkills = useMemo(
+    () => userProfile?.skills ?? [],
+    [userProfile?.skills]
+  );
+  const hasMemberSkills = memberSkills.length > 0;
+  const matchingOrders = useMemo(
+    () =>
+      hasMemberSkills
+        ? orders.filter((order) => doesOrderMatchMemberSkills(order, memberSkills))
+        : [],
+    [hasMemberSkills, memberSkills, orders]
+  );
+  const displayedOrders = useMemo(() => {
+    if (!isMember || memberOrderFilter === "all" || !hasMemberSkills) {
+      return orders;
+    }
+    return matchingOrders;
+  }, [hasMemberSkills, isMember, matchingOrders, memberOrderFilter, orders]);
+
   const selectedOrder =
-    orders.find((o) => o.id === selectedOrderId) ?? orders[0] ?? null;
+    displayedOrders.find((o) => o.id === selectedOrderId) ??
+    displayedOrders[0] ??
+    null;
   const selectedReadiness = selectedOrder
     ? readinessByOrder[selectedOrder.id]
     : undefined;
@@ -341,6 +375,34 @@ export default function OrdersPage() {
   }, [checklist, orders, readinessByOrder]);
 
   const tx = useTranslatedTextLookup(dynamicOrderTexts, locale);
+
+  const ordersReadAloudText = useMemo(() => {
+    const checklistLabels = selectedOrder
+      ? selectedOrder.items.flatMap((it) =>
+          it.qualityChecklist.map((chk) => tx(chk.label))
+        )
+      : [];
+    return buildOrdersReadAloudSummary({
+      locale,
+      groupName: userProfile?.shg_name || groupName || "",
+      ordersCount: orders.length,
+      selectedOrder,
+      selectedOrderTitle: selectedOrder ? tx(selectedOrder.title) : "",
+      selectedBuyerName: selectedOrder ? tx(selectedOrder.buyerName) : "",
+      readiness: selectedReadiness,
+      checklistLabels,
+    });
+  }, [
+    groupName,
+    locale,
+    orders.length,
+    selectedOrder,
+    selectedReadiness,
+    tx,
+    userProfile?.shg_name,
+  ]);
+
+  usePageReadAloud(ordersReadAloudText);
 
   useEffect(() => {
     if (!selectedOrder || isMockModeEnabled() || buyerPortalPaths[selectedOrder.id]) {
@@ -385,7 +447,7 @@ export default function OrdersPage() {
             <RefreshCw className="size-4" />
             {copy.refresh}
           </Button>
-          {!isChecker && (
+          {canManageOrders && (
             <Button
               size="lg"
               data-testid="record-new-order-btn"
@@ -419,7 +481,57 @@ export default function OrdersPage() {
         </div>
       )}
 
-      {!isChecker && showForm && (
+      {isMember && !hasMemberSkills && (
+        <div
+          data-testid="member-no-skills-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2C98A] bg-[#FBF2DB]/80 px-4 py-3 text-sm text-[#7D510D]"
+        >
+          <div className="flex items-center gap-2">
+            <Sparkles className="size-4 shrink-0 text-[#9B5F0D]" />
+            <span>{profileCopy.ordersIntegration.noSkillsBanner}</span>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            nativeButton={false}
+            render={<Link href="/profile" />}
+            className="h-9 rounded-full border-[#D6B46A] bg-white px-4 text-xs font-semibold text-[#5C3A06] hover:bg-[#FAF6F1]"
+          >
+            {profileCopy.ordersIntegration.updateProfileCta}
+          </Button>
+        </div>
+      )}
+
+      {isMember && orders.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-testid="orders-tab-matching"
+            onClick={() => setMemberOrderFilter("matching")}
+            className={`h-10 rounded-full px-4 text-xs font-semibold transition-colors ${
+              memberOrderFilter === "matching"
+                ? "bg-accent-terracotta text-white"
+                : "border border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
+            }`}
+          >
+            {profileCopy.ordersIntegration.matchingTab} ({matchingOrders.length})
+          </button>
+          <button
+            type="button"
+            data-testid="orders-tab-all"
+            onClick={() => setMemberOrderFilter("all")}
+            className={`h-10 rounded-full px-4 text-xs font-semibold transition-colors ${
+              memberOrderFilter === "all"
+                ? "bg-accent-terracotta text-white"
+                : "border border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
+            }`}
+          >
+            {profileCopy.ordersIntegration.allOrdersTab} ({orders.length})
+          </button>
+        </div>
+      )}
+
+      {canManageOrders && showForm && (
         <Card className="border-border-warm bg-surface-ivory shadow-none">
           <CardHeader className="space-y-1">
             <CardTitle className="font-sans text-xl font-semibold text-ink-plum">
@@ -668,7 +780,7 @@ export default function OrdersPage() {
                 {copy.empty.description}
               </p>
             </div>
-            {!isChecker && (
+            {canManageOrders && (
               <Button
                 onClick={() => setShowForm(true)}
                 className="h-11 rounded-full bg-accent-terracotta px-6 text-white"
@@ -678,12 +790,48 @@ export default function OrdersPage() {
             )}
           </CardContent>
         </Card>
+      ) : displayedOrders.length === 0 ? (
+        <Card className="border-border-warm bg-surface-ivory text-center shadow-none">
+          <CardContent className="space-y-4 py-10">
+            <Sparkles className="mx-auto size-9 text-accent-terracotta" />
+            <div className="space-y-1">
+              <h2 className="font-sans text-lg font-semibold text-ink-plum">
+                {profileCopy.ordersIntegration.noMatchingTitle}
+              </h2>
+              <p className="text-sm text-ink-body">
+                {profileCopy.ordersIntegration.noMatchingDesc}
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setMemberOrderFilter("all")}
+                className="h-10 rounded-full border-border-warm px-5 text-ink-plum"
+              >
+                {profileCopy.ordersIntegration.allOrdersTab} ({orders.length})
+              </Button>
+              <Button
+                variant="outline"
+                nativeButton={false}
+                render={<Link href="/profile" />}
+                className="h-10 rounded-full border-border-warm px-5 text-ink-plum"
+              >
+                {profileCopy.ordersIntegration.updateProfileCta}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       ) : (
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Orders List */}
           <div className="space-y-4 lg:col-span-5">
-            {orders.map((order) => {
+            {displayedOrders.map((order) => {
               const active = selectedOrder?.id === order.id;
+              const matchesMemberSkill =
+                isMember &&
+                hasMemberSkills &&
+                doesOrderMatchMemberSkills(order, memberSkills);
               return (
                 <button
                   key={order.id}
@@ -704,6 +852,15 @@ export default function OrdersPage() {
                         {tx(order.title)}
                       </h2>
                       <p className="mt-1 text-xs text-ink-body">{tx(order.buyerName)}</p>
+                      {matchesMemberSkill && (
+                        <Badge
+                          variant="outline"
+                          className="mt-2 border-[#C2DEC8] bg-[#EEF6F0] text-[11px] font-semibold text-[#244D32]"
+                        >
+                          <Sparkles className="mr-1 size-3" />
+                          {profileCopy.ordersIntegration.matchesSkillBadge}
+                        </Badge>
+                      )}
                     </div>
                     <Badge
                       variant="outline"
@@ -744,6 +901,17 @@ export default function OrdersPage() {
                     <CardTitle className="font-sans text-xl font-bold text-ink-plum sm:text-2xl">
                       {tx(selectedOrder.title)}
                     </CardTitle>
+                    {isMember &&
+                      hasMemberSkills &&
+                      doesOrderMatchMemberSkills(selectedOrder, memberSkills) && (
+                        <Badge
+                          variant="outline"
+                          className="border-[#C2DEC8] bg-[#EEF6F0] text-xs font-semibold text-[#244D32]"
+                        >
+                          <Sparkles className="mr-1 size-3" />
+                          {profileCopy.ordersIntegration.matchesSkillBadge}
+                        </Badge>
+                      )}
                     <CardDescription className="text-ink-body">
                       {copy.details.buyerPrefix}: {tx(selectedOrder.buyerName)} ·{" "}
                       {localizeCategoryLabel(selectedOrder.categoryLabel, locale)}
@@ -866,14 +1034,30 @@ export default function OrdersPage() {
                     </Button>
                   ) : (
                     <>
-                      <Button
-                        variant="outline"
-                        className="h-11 w-full rounded-full border-border-warm px-5 text-ink-plum hover:bg-canvas-peach"
-                        nativeButton={false}
-                        render={<Link href="/costing" />}
-                      >
-                        {copy.details.openCostCalc}
-                      </Button>
+                      {canManageOrders && (
+                        <Button
+                          variant="outline"
+                          className="h-11 w-full rounded-full border-border-warm px-5 text-ink-plum hover:bg-canvas-peach"
+                          nativeButton={false}
+                          render={<Link href="/costing" />}
+                        >
+                          {copy.details.openCostCalc}
+                        </Button>
+                      )}
+                      {isMember && (
+                        <Button
+                          variant="outline"
+                          className="h-11 w-full rounded-full border-border-warm px-5 text-ink-plum hover:bg-canvas-peach"
+                          nativeButton={false}
+                          render={<Link href="/work-log" />}
+                        >
+                          {locale === "mr"
+                            ? "काम नोंदवा"
+                            : locale === "hi"
+                            ? "काम दर्ज करें"
+                            : "Log Completed Work"}
+                        </Button>
+                      )}
                       <Button
                         className="h-11 w-full rounded-full bg-accent-terracotta px-5 text-white hover:opacity-95"
                         nativeButton={false}
@@ -891,6 +1075,8 @@ export default function OrdersPage() {
                             orderCode: selectedOrder.code,
                             title: tx(selectedOrder.title),
                             buyerName: tx(selectedOrder.buyerName),
+                            shgName: userProfile?.shg_name || groupName || undefined,
+                            defaultUpiId: userProfile?.group_upi_id || undefined,
                             categoryLabel: localizeCategoryLabel(selectedOrder.categoryLabel, locale),
                             dueDate: formatShortDate(selectedOrder.dueDate, locale),
                             quantitySummary: selectedOrder.items

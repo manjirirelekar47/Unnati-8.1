@@ -4,12 +4,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link";
 import {
   AlertCircle,
+  ArrowRight,
   CheckCircle2,
   ExternalLink,
   Flag,
   Lock,
   RefreshCw,
   Share2,
+  ShieldCheck,
   Volume2,
   VolumeX,
   Wallet,
@@ -37,8 +39,12 @@ import { resolveActiveMemberIdentity } from "@/lib/approvals-quorum";
 import { useTranslatedTextLookup } from "@/lib/dynamic-translate";
 import { formatInrAmount, formatTimeAgoOrClock } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import {
+  usePageReadAloud,
+  useReadAloud,
+} from "@/lib/read-aloud-context";
+import { buildPayoutsReadAloudSummary } from "@/lib/read-aloud-summaries";
 import { useRole } from "@/lib/role-context";
-import { playTtsReadback, stopTtsPlayback } from "@/lib/tts";
 import {
   localizePayoutExplanation,
   localizeUnitLabel,
@@ -61,12 +67,13 @@ const STAGE_INDEX: Record<PayoutStage, number> = {
 
 export default function PayoutsPage() {
   const { locale } = useI18n();
-  const { role, demoAccountName, isHydrated } = useRole();
+  const { role, demoAccountName, isHydrated, userProfile } = useRole();
   const copy = PAYOUTS_PAGE_COPY[locale];
 
   const [demoAccounts, setDemoAccounts] = useState<
     Array<{ memberId: string; role: string; displayName: string }>
   >([]);
+  const [memberUpiById, setMemberUpiById] = useState<Record<string, string>>({});
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [selectedOrderId, setSelectedOrderId] = useState<string>("");
@@ -76,8 +83,19 @@ export default function PayoutsPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [approving, setApproving] = useState<boolean>(false);
-  const [speakingId, setSpeakingId] = useState<string | null>(null);
-  const [speechNote, setSpeechNote] = useState<string | null>(null);
+  const {
+    speak,
+    stop,
+    isSpeaking: globalIsSpeaking,
+    isLoading: globalIsLoading,
+    activeId: globalActiveId,
+  } = useReadAloud();
+  const [speechBanner, setSpeechBanner] = useState<string | null>(null);
+  const speakingId =
+    (globalIsSpeaking || globalIsLoading) && globalActiveId?.startsWith("payout-")
+      ? globalActiveId.slice("payout-".length)
+      : null;
+  const speechNote = speakingId ? speechBanner : null;
   const [activeSlip, setActiveSlip] = useState<PayoutSlipData | null>(null);
   const [buyerPortalPaths, setBuyerPortalPaths] = useState<Record<string, string>>({});
   const [disputes, setDisputes] = useState<DisputeRecord[]>([]);
@@ -100,16 +118,28 @@ export default function PayoutsPage() {
   }, []);
 
   const fetchPayoutBundle = useCallback(
-    async (targetOrderId?: string) => {
+    async (targetOrderId?: string, memberIdOverride?: string) => {
       const orderList = await apiClient.listOrders({ role, locale });
       const resolvedId =
         targetOrderId ||
         orderList.find((o) => o.buyerPaid)?.id ||
         orderList[0]?.id ||
         "";
+      const resolvedMemberId =
+        memberIdOverride ||
+        userProfile?.user_id ||
+        resolveActiveMemberIdentity({
+          role,
+          demoAccountName,
+          authToken: typeof window !== "undefined" ? getAuthToken() : null,
+        }).memberId;
       const [payoutData, disputeList] = resolvedId
         ? await Promise.all([
-            apiClient.getOrderPayouts(resolvedId, { role, locale }),
+            apiClient.getOrderPayouts(resolvedId, {
+              role,
+              locale,
+              memberId: resolvedMemberId,
+            }),
             apiClient
               .listOrderDisputes(resolvedId, { role, locale })
               .catch(() => [] as DisputeRecord[]),
@@ -117,8 +147,20 @@ export default function PayoutsPage() {
         : [null, [] as DisputeRecord[]];
       return { orderList, resolvedId, payoutData, disputeList };
     },
-    [locale, role]
+    [demoAccountName, locale, role, userProfile?.user_id]
   );
+
+  const activeMember = useMemo(
+    () =>
+      resolveActiveMemberIdentity({
+        role,
+        demoAccountName,
+        authToken: isHydrated ? getAuthToken() : null,
+        demoAccounts,
+      }),
+    [demoAccountName, demoAccounts, isHydrated, role]
+  );
+  const effectiveMemberId = userProfile?.user_id || activeMember.memberId;
 
   const loadData = useCallback(
     async (targetOrderId?: string) => {
@@ -126,7 +168,10 @@ export default function PayoutsPage() {
       setError(null);
       try {
         const { orderList, resolvedId, payoutData, disputeList } =
-          await fetchPayoutBundle(targetOrderId || selectedOrderId);
+          await fetchPayoutBundle(
+            targetOrderId || selectedOrderId,
+            effectiveMemberId
+          );
         setOrders(orderList);
         if (resolvedId) setSelectedOrderId(resolvedId);
         setSummary(payoutData);
@@ -139,17 +184,18 @@ export default function PayoutsPage() {
         setLoading(false);
       }
     },
-    [copy.loadError, fetchPayoutBundle, selectedOrderId]
+    [copy.loadError, effectiveMemberId, fetchPayoutBundle, selectedOrderId]
   );
 
   useEffect(() => {
     let active = true;
     const init = async () => {
       try {
-        const [{ orderList, resolvedId, payoutData, disputeList }, accountsRes] =
+        const [{ orderList, resolvedId, payoutData, disputeList }, accountsRes, membersRes] =
           await Promise.all([
             fetchPayoutBundle(),
             apiClient.getDemoAccounts().catch(() => null),
+            apiClient.listMembers({ role, locale }).catch(() => []),
           ]);
         if (!active) return;
         setError(null);
@@ -166,6 +212,15 @@ export default function PayoutsPage() {
             }))
           );
         }
+        if (membersRes.length > 0) {
+          const upiMap: Record<string, string> = {};
+          for (const m of membersRes) {
+            if (m.upiId?.trim()) {
+              upiMap[m.id] = m.upiId.trim();
+            }
+          }
+          setMemberUpiById(upiMap);
+        }
       } catch (err) {
         if (!active) return;
         setError(
@@ -179,20 +234,8 @@ export default function PayoutsPage() {
     return () => {
       active = false;
       clearSpeechTimer();
-      stopTtsPlayback();
     };
-  }, [clearSpeechTimer, copy.loadError, fetchPayoutBundle]);
-
-  const activeMember = useMemo(
-    () =>
-      resolveActiveMemberIdentity({
-        role,
-        demoAccountName,
-        authToken: isHydrated ? getAuthToken() : null,
-        demoAccounts,
-      }),
-    [demoAccountName, demoAccounts, isHydrated, role]
-  );
+  }, [clearSpeechTimer, copy.loadError, fetchPayoutBundle, locale, role]);
 
   const handleOrderSelect = async (orderId: string) => {
     setSelectedOrderId(orderId);
@@ -202,7 +245,11 @@ export default function PayoutsPage() {
     setDisputeMemberId("");
     try {
       const [payoutData, disputeList] = await Promise.all([
-        apiClient.getOrderPayouts(orderId, { role, locale }),
+        apiClient.getOrderPayouts(orderId, {
+          role,
+          locale,
+          memberId: effectiveMemberId,
+        }),
         apiClient
           .listOrderDisputes(orderId, { role, locale })
           .catch(() => [] as DisputeRecord[]),
@@ -274,57 +321,63 @@ export default function PayoutsPage() {
     }
   };
 
+  const payoutsPageSummary = useMemo(() => {
+    const selectedOrd = orders.find((o) => o.id === selectedOrderId);
+    const resolvedTitle = selectedOrd
+      ? tx(selectedOrd.title)
+      : summary?.order_title || "";
+    return buildPayoutsReadAloudSummary({
+      locale,
+      orderTitle: resolvedTitle,
+      summary,
+      isMemberRole: role === "member",
+      isCheckerRole: role === "quality_checker",
+      activeMemberId: effectiveMemberId,
+    });
+  }, [effectiveMemberId, locale, orders, role, selectedOrderId, summary, tx]);
+
+  const isLeader = role === "leader";
+  const isChecker = role === "quality_checker";
+  const isMember = role === "member";
+
+  const visiblePayoutItems = useMemo(() => {
+    if (!summary || isChecker) return [];
+    if (isMember) {
+      return summary.items.filter(
+        (item) =>
+          item.member_id === effectiveMemberId ||
+          item.member_name.trim().toLowerCase() ===
+            activeMember.displayName.trim().toLowerCase()
+      );
+    }
+    return summary.items;
+  }, [activeMember.displayName, effectiveMemberId, isChecker, isMember, summary]);
+
+  const visibleDisputes = useMemo(() => {
+    if (isChecker) return [];
+    if (isMember) {
+      return disputes.filter(
+        (d) => !d.memberId || d.memberId === effectiveMemberId
+      );
+    }
+    return disputes;
+  }, [disputes, effectiveMemberId, isChecker, isMember]);
+
+  usePageReadAloud(payoutsPageSummary);
+
   const handleReadAloud = (memberId: string, memberName: string, text: string) => {
     clearSpeechTimer();
     speechGenRef.current += 1;
-    const gen = speechGenRef.current;
+    const trackId = `payout-${memberId}`;
 
-    if (speakingId === memberId) {
-      stopTtsPlayback();
-      setSpeakingId(null);
-      setSpeechNote(null);
+    if ((globalIsSpeaking || globalIsLoading) && globalActiveId === trackId) {
+      stop();
+      setSpeechBanner(null);
       return;
     }
 
-    const startVisualReadAlong = (note: string) => {
-      setSpeakingId(memberId);
-      setSpeechNote(note);
-      clearSpeechTimer();
-      speechFallbackTimerRef.current = setTimeout(() => {
-        if (speechGenRef.current === gen) {
-          setSpeakingId(null);
-          setSpeechNote(null);
-        }
-      }, 6000);
-    };
-
-    const startedAt = Date.now();
-    setSpeakingId(memberId);
-    setSpeechNote(copy.speechReadingNow(memberName));
-
-    void playTtsReadback({
-      text,
-      locale,
-      onStart: () => {
-        if (speechGenRef.current !== gen) return;
-        setSpeakingId(memberId);
-        setSpeechNote(copy.speechReadingNow(memberName));
-      },
-      onEnd: () => {
-        if (speechGenRef.current !== gen) return;
-        if (Date.now() - startedAt < 350) {
-          startVisualReadAlong(copy.speechAudioFallback(memberName));
-          return;
-        }
-        clearSpeechTimer();
-        setSpeakingId(null);
-        setSpeechNote(null);
-      },
-      onUnsupported: () => {
-        if (speechGenRef.current !== gen) return;
-        startVisualReadAlong(copy.speechAudioFallback(memberName));
-      },
-    });
+    setSpeechBanner(copy.speechReadingNow(memberName));
+    void speak(text, trackId);
   };
 
   const currentStageIdx = summary ? STAGE_INDEX[summary.stage] : 0;
@@ -463,12 +516,20 @@ export default function PayoutsPage() {
                     {copy.stepperSubtitle}
                   </CardDescription>
                 </div>
-                <div className="rounded-2xl bg-[#F7EAE1]/60 px-5 py-3 text-right">
-                  <p className="text-xs text-muted-foreground">{copy.totalNetPayout}</p>
-                  <p className="mt-0.5 font-sans text-2xl font-bold text-ink-plum tabular-nums">
-                    {formatInrAmount(summary.total_net_payout)}
-                  </p>
-                </div>
+                {!isChecker && (
+                  <div className="rounded-2xl bg-[#F7EAE1]/60 px-5 py-3 text-right">
+                    <p className="text-xs text-muted-foreground">
+                      {isMember ? copy.yourPayoutBadge : copy.totalNetPayout}
+                    </p>
+                    <p className="mt-0.5 font-sans text-2xl font-bold text-ink-plum tabular-nums">
+                      {formatInrAmount(
+                        isMember
+                          ? visiblePayoutItems[0]?.net_payout ?? "0.00"
+                          : summary.total_net_payout
+                      )}
+                    </p>
+                  </div>
+                )}
               </div>
             </CardHeader>
             <CardContent className="space-y-6">
@@ -543,7 +604,7 @@ export default function PayoutsPage() {
                     </span>
                   )}
                 </div>
-                {!summary.quorum_approved && (
+                {isLeader && !summary.quorum_approved && (
                   <Button
                     size="lg"
                     disabled={
@@ -559,21 +620,215 @@ export default function PayoutsPage() {
             </CardContent>
           </Card>
 
-          {/* Member Earnings Breakdown + "Why you got this amount" + Read Aloud */}
-          <div className="space-y-4">
-            <h2 className="font-sans text-xl font-bold text-ink-plum sm:text-2xl">
-              {copy.breakdownTitle}
-            </h2>
+          {isChecker ? (
+            <Card
+              data-testid="qc-payout-restricted-card"
+              className="border-border-warm bg-surface-ivory shadow-none"
+            >
+              <CardContent className="flex flex-col items-start justify-between gap-4 py-8 sm:flex-row sm:items-center">
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2 text-ink-plum">
+                    <Lock className="size-4 text-accent-terracotta" />
+                    <h2 className="font-sans text-lg font-bold">
+                      {copy.payoutRollup.qcRestrictedTitle}
+                    </h2>
+                  </div>
+                  <p className="text-sm text-ink-body">
+                    {copy.payoutRollup.qcRestrictedDesc}
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  className="h-10 shrink-0 rounded-full border-border-warm bg-canvas-cream px-4 font-semibold text-ink-plum hover:bg-canvas-peach"
+                  nativeButton={false}
+                  render={<Link href="/quality" />}
+                >
+                  {copy.payoutRollup.openQualityLink}
+                </Button>
+              </CardContent>
+            </Card>
+          ) : (
+            <>
+              {/* Leader-only Group Profit Protection Strip & Member-Wise Payout Rollup */}
+              {isLeader && summary.profit_protection && (
+                <Card
+                  data-testid="profit-protection-strip"
+                  className="border-border-warm bg-surface-ivory shadow-none"
+                >
+                  <CardHeader className="pb-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <ShieldCheck className="size-4 text-accent-terracotta" />
+                        <CardTitle className="font-sans text-base font-bold text-ink-plum">
+                          {copy.profitProtection.title}
+                        </CardTitle>
+                      </div>
+                      <Badge
+                        variant="outline"
+                        data-testid="profit-rejection-rate-badge"
+                        className="border-border-warm bg-canvas-peach/70 px-3 py-0.5 text-xs font-semibold text-ink-plum tabular-nums"
+                      >
+                        {copy.profitProtection.rejectionRateLabel}:{" "}
+                        {summary.profit_protection.rejection_rate_percent ??
+                          summary.profit_protection.rejection_rate_pct ??
+                          "0.0"}
+                        %
+                      </Badge>
+                    </div>
+                    <CardDescription className="text-xs text-ink-body">
+                      {summary.profit_protection.total_rejected > 0
+                        ? copy.profitProtection.alertNote
+                        : copy.profitProtection.healthyNote}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      <div className="rounded-xl border border-border-warm/60 bg-canvas-cream/80 p-3">
+                        <p className="text-[11px] font-medium text-muted-foreground">
+                          {copy.profitProtection.projectedProfit}
+                        </p>
+                        <p className="mt-1 font-sans text-base font-bold text-ink-plum tabular-nums">
+                          {formatInrAmount(
+                            summary.profit_protection.projected_group_profit ?? "0.00"
+                          )}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-border-warm/60 bg-canvas-cream/80 p-3">
+                        <p className="text-[11px] font-medium text-muted-foreground">
+                          {copy.profitProtection.materialLoss}
+                        </p>
+                        <p className="mt-1 font-sans text-base font-bold text-[#8E1E1B] tabular-nums">
+                          {formatInrAmount(
+                            summary.profit_protection.total_rejected_material_loss ?? "0.00"
+                          )}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-border-warm/60 bg-canvas-cream/80 p-3">
+                        <p className="text-[11px] font-medium text-muted-foreground">
+                          {copy.profitProtection.effortStipend}
+                        </p>
+                        <p className="mt-1 font-sans text-base font-bold text-[#7D510D] tabular-nums">
+                          {formatInrAmount(
+                            summary.profit_protection.total_rejected_stipend ?? "0.00"
+                          )}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-accent-terracotta/30 bg-[#F7EAE1]/70 p-3">
+                        <p className="text-[11px] font-semibold text-ink-plum">
+                          {copy.profitProtection.revisedProfit}
+                        </p>
+                        <p
+                          data-testid="revised-group-profit-value"
+                          className="mt-1 font-sans text-base font-bold text-ink-plum tabular-nums"
+                        >
+                          {formatInrAmount(
+                            summary.profit_protection.revised_group_profit ??
+                              summary.profit_protection.adjusted_group_profit ??
+                              "0.00"
+                          )}
+                        </p>
+                      </div>
+                    </div>
 
-            {summary.items.length === 0 ? (
-              <Card className="border-border-warm bg-surface-ivory shadow-none">
-                <CardContent className="py-8 text-center text-sm text-ink-body">
-                  {copy.noVerifiedLogs}
-                </CardContent>
-              </Card>
-            ) : (
-              <div className="grid gap-6 md:grid-cols-2">
-                {summary.items.map((item) => {
+                    {summary.items.length > 0 && (
+                      <div
+                        data-testid="leader-payout-rollup-table"
+                        className="overflow-x-auto rounded-xl border border-border-warm/70"
+                      >
+                        <div className="border-b border-border-warm/60 bg-canvas-peach/45 px-4 py-2.5 text-xs font-bold tracking-wide text-ink-plum uppercase">
+                          {copy.payoutRollup.title}
+                        </div>
+                        <table className="w-full min-w-[560px] text-left text-xs">
+                          <thead className="border-b border-border-warm/60 bg-canvas-cream/60 text-[11px] font-semibold text-muted-foreground">
+                            <tr>
+                              <th className="px-4 py-2.5">{copy.payoutRollup.memberCol}</th>
+                              <th className="px-4 py-2.5">{copy.payoutRollup.taskCol}</th>
+                              <th className="px-4 py-2.5 text-right">{copy.payoutRollup.gradeACol}</th>
+                              <th className="px-4 py-2.5 text-right">{copy.payoutRollup.reworkHeldCol}</th>
+                              <th className="px-4 py-2.5 text-right">{copy.payoutRollup.rejectedCapCol}</th>
+                              <th className="px-4 py-2.5 text-right">{copy.payoutRollup.payableNowCol}</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border-warm/50 bg-surface-ivory">
+                            {summary.items.map((item) => (
+                              <tr key={item.member_id}>
+                                <td className="px-4 py-2.5 font-semibold text-ink-plum">
+                                  {item.member_name}
+                                </td>
+                                <td className="px-4 py-2.5 text-ink-body">
+                                  {item.task_name}
+                                </td>
+                                <td className="px-4 py-2.5 text-right font-mono text-[#244D32] tabular-nums">
+                                  {formatInrAmount(item.grade_a_pay ?? item.gross_piece_earnings)}
+                                </td>
+                                <td className="px-4 py-2.5 text-right font-mono text-[#7D510D] tabular-nums">
+                                  {formatInrAmount(item.rework_held_potential ?? "0.00")}
+                                </td>
+                                <td className="px-4 py-2.5 text-right font-mono text-[#8E1E1B] tabular-nums">
+                                  {formatInrAmount(item.rejected_stipend_pay ?? "0.00")}
+                                </td>
+                                <td className="px-4 py-2.5 text-right font-mono font-bold text-ink-plum tabular-nums">
+                                  {formatInrAmount(item.total_payable_now ?? item.net_payout)}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                          <tfoot className="border-t border-border-warm bg-[#F7EAE1]/55 font-semibold text-ink-plum">
+                            <tr>
+                              <td colSpan={5} className="px-4 py-2.5 text-right">
+                                {copy.payoutRollup.totalRow}
+                              </td>
+                              <td
+                                data-testid="rollup-order-total-value"
+                                className="px-4 py-2.5 text-right font-mono font-bold tabular-nums"
+                              >
+                                {formatInrAmount(summary.total_net_payout)}
+                              </td>
+                            </tr>
+                          </tfoot>
+                        </table>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
+
+              {/* Member Earnings Breakdown + "Why you got this amount" + Read Aloud */}
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-sans text-xl font-bold text-ink-plum sm:text-2xl">
+                      {isMember ? copy.yourPayoutBadge : copy.breakdownTitle}
+                    </h2>
+                    {isMember && (
+                      <p className="mt-0.5 text-xs text-ink-body sm:text-sm">
+                        {copy.payoutRollup.memberSelfSubtitle}
+                      </p>
+                    )}
+                  </div>
+                  {isLeader && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 rounded-full px-3 text-xs font-semibold text-accent-terracotta hover:bg-canvas-peach"
+                      nativeButton={false}
+                      render={<Link href="/quality" />}
+                    >
+                      <ArrowRight className="size-3.5" />
+                      {copy.payoutRollup.openQualityLink.replace(" →", "")}
+                    </Button>
+                  )}
+                </div>
+
+                {visiblePayoutItems.length === 0 ? (
+                  <Card className="border-border-warm bg-surface-ivory shadow-none">
+                    <CardContent className="py-8 text-center text-sm text-ink-body">
+                      {copy.noVerifiedLogs}
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <div className={isMember ? "grid gap-6 md:max-w-2xl" : "grid gap-6 md:grid-cols-2"}>
+                    {visiblePayoutItems.map((item) => {
                   const rawUnitLabel = item.unit_label || summary.unit_label || "units";
                   const unitLabel = localizeUnitLabel(rawUnitLabel, locale);
                   const explanation = localizePayoutExplanation(
@@ -699,6 +954,11 @@ export default function PayoutsPage() {
                                       qualityPassed: summary.quality_passed,
                                       buyerPaid: summary.buyer_paid,
                                       quorumApproved: summary.quorum_approved,
+                                      defaultUpiId:
+                                        memberUpiById[item.member_id] ||
+                                        (item.member_id === userProfile?.user_id
+                                          ? userProfile?.upi_id || undefined
+                                          : undefined),
                                     });
                                   }}
                                   className="h-9 rounded-full border-border-warm bg-surface-ivory px-3.5 text-ink-plum hover:bg-canvas-peach"
@@ -733,6 +993,61 @@ export default function PayoutsPage() {
                                   </>
                                 )}
                               </Button>
+                            </div>
+                          </div>
+                          <div className="space-y-1.5 rounded-xl border border-border-warm/60 bg-[#FAF6F1] p-3 text-xs">
+                            <div className="flex items-center justify-between gap-2 text-[#244D32]">
+                              <span>
+                                {copy.tierBreakdown.gradeALabel} ({item.accepted_quantity} ×{" "}
+                                {formatInrAmount(item.piece_rate)})
+                              </span>
+                              <span className="font-mono font-semibold tabular-nums">
+                                {formatInrAmount(item.grade_a_pay ?? item.gross_piece_earnings)}
+                              </span>
+                            </div>
+                            {item.rework_quantity > 0 && (
+                              <div className="flex items-center justify-between gap-2 text-[#7D510D]">
+                                <span>
+                                  {copy.tierBreakdown.reworkHeldLabel} ({item.rework_quantity}{" "}
+                                  {unitLabel})
+                                  {item.rework_held_potential
+                                    ? ` · ${copy.tierBreakdown.reworkHeldSuffix(
+                                        formatInrAmount(item.rework_held_potential)
+                                      )}`
+                                    : ""}
+                                </span>
+                                <span className="font-mono font-semibold tabular-nums">
+                                  {formatInrAmount(item.rework_payable_now ?? "0.00")}
+                                </span>
+                              </div>
+                            )}
+                            {item.rejected_quantity > 0 && (
+                              <div className="space-y-0.5 text-[#8E1E1B]">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span>
+                                    {copy.tierBreakdown.rejectedStipendLabel} (
+                                    {item.stipend_eligible_rejected ?? item.rejected_quantity}/
+                                    {item.rejected_quantity} ×{" "}
+                                    {formatInrAmount(item.stipend_rate_per_unit ?? "0.00")})
+                                  </span>
+                                  <span className="font-mono font-semibold tabular-nums">
+                                    {formatInrAmount(item.rejected_stipend_pay ?? "0.00")}
+                                  </span>
+                                </div>
+                                {(item.uncapped_excess_rejected ?? 0) > 0 && (
+                                  <p className="text-[11px] font-medium text-[#8E1E1B]/90">
+                                    {copy.tierBreakdown.excessRejectedNote(
+                                      item.uncapped_excess_rejected ?? 0
+                                    )}
+                                  </p>
+                                )}
+                              </div>
+                            )}
+                            <div className="flex items-center justify-between gap-2 border-t border-border-warm/60 pt-1.5 font-semibold text-ink-plum">
+                              <span>{copy.tierBreakdown.totalPayableNowLabel}</span>
+                              <span className="font-mono tabular-nums">
+                                {formatInrAmount(item.total_payable_now ?? item.net_payout)}
+                              </span>
                             </div>
                           </div>
                           <p className="text-sm leading-relaxed text-ink-body">
@@ -818,7 +1133,7 @@ export default function PayoutsPage() {
                       className="h-10 w-full rounded-xl border border-border-warm bg-surface-ivory px-3 text-sm text-ink-plum"
                     >
                       <option value="">{copy.disputes.generalOrderOption}</option>
-                      {summary.items.map((member) => (
+                      {visiblePayoutItems.map((member) => (
                         <option key={member.member_id} value={member.member_id}>
                           {member.member_name} — {member.task_name}
                         </option>
@@ -881,14 +1196,14 @@ export default function PayoutsPage() {
                 </form>
               )}
 
-              {disputes.length === 0 ? (
+              {visibleDisputes.length === 0 ? (
                 <p className="rounded-xl bg-canvas-peach/35 px-4 py-3 text-xs text-ink-body">
                   {copy.disputes.emptyList}
                 </p>
               ) : (
                 <div className="space-y-2.5" data-testid="disputes-list">
-                  {disputes.map((d) => {
-                    const matchedMember = summary.items.find(
+                  {visibleDisputes.map((d) => {
+                    const matchedMember = visiblePayoutItems.find(
                       (m) => m.member_id === d.memberId
                     );
                     return (
@@ -931,6 +1246,8 @@ export default function PayoutsPage() {
               )}
             </CardContent>
           </Card>
+            </>
+          )}
         </>
       )}
 

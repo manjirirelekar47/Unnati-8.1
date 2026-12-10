@@ -1,5 +1,10 @@
 import type { Locale } from "./i18n";
-import type { Order, QualityCheck } from "../types/api";
+import type {
+  MemberQualityInspectionItem,
+  Order,
+  OrderMemberQualityResponse,
+  QualityCheck,
+} from "../types/api";
 
 export type CheckpointStage =
   | "before_production"
@@ -653,4 +658,383 @@ export function getOrderDefectNotesPlaceholder(
   }
 
   return QUALITY_COPY[locale].notesPlaceholder;
+}
+
+export interface QualityMemberUiCopy {
+  overallSummaryTab: string;
+  emptyLinkedMembersTitle: string;
+  emptyLinkedMembersDesc: string;
+  goToAllocationBtn: string;
+  totalAssignedLabel: string;
+  gradeAAcceptedLabel: string;
+  reworkHeldLabel: string;
+  rejectedLabel: string;
+  batchQualityPassLabel: string;
+  memberPayoutDueLabel: string;
+  rollupTitle: string;
+  rollupSubtitle: string;
+  qcRollupSubtitle: string;
+  memberCol: string;
+  taskCol: string;
+  assignedCol: string;
+  gradeACol: string;
+  reworkCol: string;
+  rejectedCol: string;
+  statusCol: string;
+  statusPassed: string;
+  statusNeedsRework: string;
+  statusPending: string;
+  payableNowCol: string;
+  actionCol: string;
+  inspectBtn: string;
+  totalsRowLabel: string;
+  viewPayoutMarginLink: string;
+  qcPureHint: string;
+  qcGradeABadge: string;
+  qcGradeASub: string;
+  qcReworkBadge: string;
+  qcReworkSub: string;
+  qcRejectedBadge: (cap: number) => string;
+  qcRejectedSub: (cap: number) => string;
+  qcUnitsFormulaTitle: string;
+  qcUnitsFormulaLine: (inspected: number, assigned: number, uninspected: number, unit: string) => string;
+  profitProtectionTitle: string;
+  profitProtectionHealthy: string;
+  profitProtectionAlert: string;
+  projectedOrderProfit: string;
+  rejectedMaterialLoss: string;
+  rejectedEffortStipend: string;
+  revisedGroupProfit: string;
+  rejectionRateLabel: string;
+  taskLabel: string;
+  assignedQtyLabel: string;
+  pieceRateLabel: string;
+  rejectionCapBadge: (cap: number) => string;
+  gradeATitle: string;
+  gradeABadge: string;
+  gradeASub: string;
+  reworkTitle: string;
+  reworkBadge: string;
+  reworkSub: string;
+  rejectedTitle: string;
+  rejectedBadge: string;
+  rejectedSub: (cap: number, stipendRate: string) => string;
+  capOverflowWarning: (cap: number, excess: number) => string;
+  livePayoutFormulaTitle: string;
+  gradeACalcLabel: string;
+  reworkHeldCalcLabel: string;
+  rejectedStipendCalcLabel: string;
+  excessZeroNote: (excess: number) => string;
+  totalPayableNowLabel: string;
+  remainingUninspected: (remaining: number, unit: string) => string;
+  notesForMemberLabel: (memberName: string) => string;
+  notesForMemberPlaceholder: (memberName: string) => string;
+  saveForMemberBtn: (memberName: string) => string;
+  sendReworkSmsToMemberBtn: (memberName: string) => string;
+  memberSavedOnline: (memberName: string) => string;
+  noNotesProvided: string;
+}
+
+export const QUALITY_MEMBER_UI_COPY: Record<Locale, QualityMemberUiCopy> = {
+  en: {
+    overallSummaryTab: "Overall Summary",
+    emptyLinkedMembersTitle: "No Members Assigned to This Order Yet",
+    emptyLinkedMembersDesc:
+      "Allocate tasks in Work Allocation or wait for members to log work before grading individual batches.",
+    goToAllocationBtn: "Go to Work Allocation",
+    totalAssignedLabel: "Total Assigned",
+    gradeAAcceptedLabel: "Accepted (Grade A)",
+    reworkHeldLabel: "Rework (Grade B)",
+    rejectedLabel: "Rejected",
+    batchQualityPassLabel: "Batch Quality Pass %",
+    memberPayoutDueLabel: "Total Member Payout Due",
+    rollupTitle: "Member-Wise Inspection Rollup",
+    rollupSubtitle:
+      "Click Inspect on any member tab to enter Grade A, Rework, or Rejected counts.",
+    qcRollupSubtitle:
+      "Grade each member's batch accurately. Payouts and margins stay restricted to the Leader.",
+    memberCol: "Member",
+    taskCol: "Assigned Skill / Task",
+    assignedCol: "Assigned Qty",
+    gradeACol: "Grade A",
+    reworkCol: "Rework",
+    rejectedCol: "Rejected",
+    statusCol: "Status",
+    statusPassed: "Passed",
+    statusNeedsRework: "Needs Rework",
+    statusPending: "Pending",
+    payableNowCol: "Payable Now",
+    actionCol: "Inspect",
+    inspectBtn: "Inspect →",
+    totalsRowLabel: "Order Total",
+    viewPayoutMarginLink: "View Payout & Margin Impact →",
+    qcPureHint: "Unbiased inspection mode: focus strictly on units and quality checks.",
+    qcGradeABadge: "Grade A — Full Credit",
+    qcGradeASub: "Meets all order quality specifications.",
+    qcReworkBadge: "Rework — Fix & Recheck",
+    qcReworkSub: "Hold for repair and move to Grade A once fixed.",
+    qcRejectedBadge: (cap) => `Rejected — Allowance Cap: ${cap} pcs`,
+    qcRejectedSub: (cap) =>
+      `Damaged beyond repair; 5% wastage allowance cap is ${cap} pcs.`,
+    qcUnitsFormulaTitle: "Member Unit Inspection Reconciliation",
+    qcUnitsFormulaLine: (inspected, assigned, uninspected, unit) =>
+      `${inspected} of ${assigned} ${unit} inspected (${uninspected} remaining).`,
+    profitProtectionTitle: "Group Profit Protection Strip",
+    profitProtectionHealthy: "Material wastage is within safe limits.",
+    profitProtectionAlert: "Material & stipend deductions active on rejected units.",
+    projectedOrderProfit: "Projected Order Profit",
+    rejectedMaterialLoss: "Rejected Material Loss",
+    rejectedEffortStipend: "Rejected Effort Stipend",
+    revisedGroupProfit: "Revised Group Profit",
+    rejectionRateLabel: "Rejection Rate",
+    taskLabel: "Task",
+    assignedQtyLabel: "Assigned",
+    pieceRateLabel: "Piece Rate",
+    rejectionCapBadge: (cap) => `5% Stipend Cap: ${cap} units`,
+    gradeATitle: "Grade A — Accepted",
+    gradeABadge: "100% Pay",
+    gradeASub: "Earn full piece rate per accepted unit.",
+    reworkTitle: "Grade B — Rework",
+    reworkBadge: "₹0 Held · 100% Once Fixed",
+    reworkSub: "Held while repairing. Moves to 100% Grade A pay once fixed.",
+    rejectedTitle: "Rejected (Damaged)",
+    rejectedBadge: "10% Effort Stipend (Capped)",
+    rejectedSub: (cap, stipendRate) =>
+      `₹${stipendRate}/unit up to ${cap}-unit cap (prevents bulk wastage).`,
+    capOverflowWarning: (cap, excess) =>
+      `Cap reached (${cap} max) — excess ${excess} unit(s) earn ₹0.00 stipend.`,
+    livePayoutFormulaTitle: "Live Member Payout Calculation",
+    gradeACalcLabel: "Accepted (100% Pay)",
+    reworkHeldCalcLabel: "Rework Held (0% now)",
+    rejectedStipendCalcLabel: "Rejected 10% Effort Stipend",
+    excessZeroNote: (excess) => `Excess ${excess} over cap = ₹0.00`,
+    totalPayableNowLabel: "Total Payable Now",
+    remainingUninspected: (remaining, unit) =>
+      `${remaining} ${unit} still uninspected`,
+    notesForMemberLabel: (memberName) => `Inspection Note for ${memberName}`,
+    notesForMemberPlaceholder: (memberName) =>
+      `Note for ${memberName} (e.g., 3 units need handle reinforcement before dispatch)...`,
+    saveForMemberBtn: (memberName) => `Save Inspection for ${memberName}`,
+    sendReworkSmsToMemberBtn: (memberName) => `Send Rework SMS to ${memberName}`,
+    memberSavedOnline: (memberName) =>
+      `Saved inspection & synced payout for ${memberName}!`,
+    noNotesProvided: "Checklist passed cleanly with no defects recorded.",
+  },
+  mr: {
+    overallSummaryTab: "एकूण सारांश",
+    emptyLinkedMembersTitle: "या ऑर्डरसाठी अद्याप सदस्य नेमलेले नाहीत",
+    emptyLinkedMembersDesc:
+      "प्रत्येक सदस्याची तपासणी करण्यासाठी प्रथम काम वाटप (Work Allocation) मध्ये कामे नेमा किंवा कामाची नोंद करा.",
+    goToAllocationBtn: "काम वाटप उघडा",
+    totalAssignedLabel: "एकूण नेमलेले",
+    gradeAAcceptedLabel: "मंजूर (ग्रेड A)",
+    reworkHeldLabel: "दुरुस्ती (ग्रेड B)",
+    rejectedLabel: "नाकारलेले",
+    batchQualityPassLabel: "गुणवत्ता पास प्रमाण",
+    memberPayoutDueLabel: "एकूण देय मोबदला",
+    rollupTitle: "सदस्यनिहाय गुणवत्ता तपासणी तक्ता",
+    rollupSubtitle:
+      "प्रत्येक सदस्याचे ग्रेड A, दुरुस्ती व नाकारलेले नग भरण्यासाठी 'तपासा' वर क्लिक करा.",
+    qcRollupSubtitle:
+      "नग संख्या व गुणवत्ता अचूक तपासा. मोबदला व नफ्याची माहिती फक्त गट प्रमुखांसाठी मर्यादित आहे.",
+    memberCol: "सदस्य",
+    taskCol: "नेमलेले काम / कौशल्य",
+    assignedCol: "नेमलेले नग",
+    gradeACol: "ग्रेड A",
+    reworkCol: "दुरुस्ती",
+    rejectedCol: "नाकारलेले",
+    statusCol: "स्थिती",
+    statusPassed: "पास",
+    statusNeedsRework: "दुरुस्ती बाकी",
+    statusPending: "प्रलंबित",
+    payableNowCol: "आताचे देय",
+    actionCol: "तपासा",
+    inspectBtn: "तपासा →",
+    totalsRowLabel: "एकूण बेरीज",
+    viewPayoutMarginLink: "मोबदला व नफा परिणाम पहा →",
+    qcPureHint: "निःपक्षपाती तपासणी: फक्त नग संख्या आणि गुणवत्तेवर लक्ष केंद्रित करा.",
+    qcGradeABadge: "ग्रेड A — पूर्ण श्रेय",
+    qcGradeASub: "सर्व गुणवत्ता निकष पूर्ण झाले आहेत.",
+    qcReworkBadge: "दुरुस्ती — दुरुस्त करून पुन्हा तपासा",
+    qcReworkSub: "दुरुस्ती पूर्ण झाल्यावर ग्रेड A मध्ये घ्या.",
+    qcRejectedBadge: (cap) => `नाकारलेले — कमाल मर्यादा: ${cap} नग`,
+    qcRejectedSub: (cap) =>
+      `दुरुस्त न होणारे नग; ५% मर्यादा ${cap} नग आहे.`,
+    qcUnitsFormulaTitle: "सदस्य नग तपासणी मेळ",
+    qcUnitsFormulaLine: (inspected, assigned, uninspected, unit) =>
+      `${assigned} ${unit} पैकी ${inspected} तपासले (${uninspected} बाकी).`,
+    profitProtectionTitle: "गट नफा संरक्षण पट्टी",
+    profitProtectionHealthy: "साहित्याचे नुकसान मर्यादेत आहे.",
+    profitProtectionAlert: "नाकारलेल्या नगांमुळे साहित्य नुकसान आणि मानधन कपात लागू आहे.",
+    projectedOrderProfit: "अपेक्षित ऑर्डर नफा",
+    rejectedMaterialLoss: "नाकारलेले साहित्य नुकसान",
+    rejectedEffortStipend: "नाकारलेले कष्ट मानधन",
+    revisedGroupProfit: "सुधारित गट नफा",
+    rejectionRateLabel: "नाकारण्याचे प्रमाण",
+    taskLabel: "काम",
+    assignedQtyLabel: "नेमलेले",
+    pieceRateLabel: "प्रति नग दर",
+    rejectionCapBadge: (cap) => `५% मानधन मर्यादा: ${cap} नग`,
+    gradeATitle: "ग्रेड A — मंजूर",
+    gradeABadge: "१००% मोबदला",
+    gradeASub: "मंजूर प्रत्येक नगासाठी पूर्ण दर मिळतो.",
+    reworkTitle: "ग्रेड B — दुरुस्ती",
+    reworkBadge: "₹० रोखलेले · दुरुस्तीनंतर १००%",
+    reworkSub: "दुरुस्ती होईपर्यंत रक्कम थांबवली जाते; दुरुस्त झाल्यावर १००% मिळतात.",
+    rejectedTitle: "नाकारलेले (खराब)",
+    rejectedBadge: "१०% कष्ट मानधन (मर्यादित)",
+    rejectedSub: (cap, stipendRate) =>
+      `कमाल ${cap} नगांपर्यंत ₹${stipendRate}/नग मानधन (जास्त नुकसान टाळण्यासाठी).`,
+    capOverflowWarning: (cap, excess) =>
+      `मर्यादा पूर्ण (कमाल ${cap}) — अतिरिक्त ${excess} नगांना ₹०.०० मानधन मिळेल.`,
+    livePayoutFormulaTitle: "सदस्याचा थेट मोबदला हिशोब",
+    gradeACalcLabel: "मंजूर (१००% मोबदला)",
+    reworkHeldCalcLabel: "दुरुस्ती रोखलेले (सध्या ₹०)",
+    rejectedStipendCalcLabel: "नाकारलेले १०% कष्ट मानधन",
+    excessZeroNote: (excess) => `मर्यादेबाहेरील ${excess} नग = ₹०.००`,
+    totalPayableNowLabel: "आता एकूण देय रक्कम",
+    remainingUninspected: (remaining, unit) =>
+      `${remaining} ${unit} तपासणी बाकी आहे`,
+    notesForMemberLabel: (memberName) => `${memberName} साठी तपासणी नोंद`,
+    notesForMemberPlaceholder: (memberName) =>
+      `${memberName} साठी टीप लिहा (उदा. ३ नगांची शिलाई मजबूत करावी)...`,
+    saveForMemberBtn: (memberName) => `${memberName} ची तपासणी जतन करा`,
+    sendReworkSmsToMemberBtn: (memberName) => `${memberName} ला दुरुस्ती SMS पाठवा`,
+    memberSavedOnline: (memberName) =>
+      `${memberName} ची तपासणी जतन करून मोबदला अपडेट केला!`,
+    noNotesProvided: "सर्व आवश्यक तपासण्या कोणताही दोष न सापडता पूर्ण झाल्या.",
+  },
+  hi: {
+    overallSummaryTab: "कुल सारांश",
+    emptyLinkedMembersTitle: "इस ऑर्डर के लिए अभी सदस्य नहीं जोड़े गए हैं",
+    emptyLinkedMembersDesc:
+      "व्यक्तिगत गुणवत्ता जांच के लिए पहले कार्य विभाजन (Work Allocation) में काम बांटें या कार्य लॉग दर्ज करें।",
+    goToAllocationBtn: "कार्य विभाजन खोलें",
+    totalAssignedLabel: "कुल आवंटित",
+    gradeAAcceptedLabel: "स्वीकृत (ग्रेड A)",
+    reworkHeldLabel: "सुधार (ग्रेड B)",
+    rejectedLabel: "अस्वीकृत",
+    batchQualityPassLabel: "बैच गुणवत्ता पास %",
+    memberPayoutDueLabel: "कुल देय भुगतान",
+    rollupTitle: "सदस्य-वार गुणवत्ता जांच तालिका",
+    rollupSubtitle:
+      "ग्रेड A, सुधार और अस्वीकृत इकाइयां दर्ज करने के लिए किसी भी सदस्य के 'जांचें' पर क्लिक करें।",
+    qcRollupSubtitle:
+      "इकाइयों और गुणवत्ता की निष्पक्ष जांच करें। भुगतान और लाभ विवरण केवल प्रमुख के लिए सीमित हैं।",
+    memberCol: "सदस्य",
+    taskCol: "आवंटित कौशल / कार्य",
+    assignedCol: "आवंटित मात्रा",
+    gradeACol: "ग्रेड A",
+    reworkCol: "सुधार",
+    rejectedCol: "अस्वीकृत",
+    statusCol: "स्थिति",
+    statusPassed: "पास",
+    statusNeedsRework: "सुधार आवश्यक",
+    statusPending: "लंबित",
+    payableNowCol: "अभी देय",
+    actionCol: "जांच",
+    inspectBtn: "जांचें →",
+    totalsRowLabel: "कुल योग",
+    viewPayoutMarginLink: "भुगतान और लाभ प्रभाव देखें →",
+    qcPureHint: "निष्पक्ष जांच मोड: केवल इकाइयों और गुणवत्ता पर ध्यान दें।",
+    qcGradeABadge: "ग्रेड A — पूरा श्रेय",
+    qcGradeASub: "ऑर्डर के सभी गुणवत्ता मानकों पर खरा।",
+    qcReworkBadge: "सुधार — ठीक कर दोबारा जांचें",
+    qcReworkSub: "सुधार होने पर इसे ग्रेड A में शामिल करें।",
+    qcRejectedBadge: (cap) => `अस्वीकृत — भत्ता सीमा: ${cap} इकाइयां`,
+    qcRejectedSub: (cap) =>
+      `मरम्मत योग्य नहीं; 5% बर्बादी भत्ता सीमा ${cap} इकाइयां है।`,
+    qcUnitsFormulaTitle: "सदस्य इकाई जांच मिलान",
+    qcUnitsFormulaLine: (inspected, assigned, uninspected, unit) =>
+      `${assigned} ${unit} में से ${inspected} की जांच पूरी (${uninspected} बाकी)।`,
+    profitProtectionTitle: "समूह लाभ सुरक्षा पट्टी",
+    profitProtectionHealthy: "सामग्री नुकसान सुरक्षित सीमा के भीतर है।",
+    profitProtectionAlert: "अस्वीकृत इकाइयों पर सामग्री नुकसान और 10% भत्ता लागू है।",
+    projectedOrderProfit: "अनुमानित ऑर्डर लाभ",
+    rejectedMaterialLoss: "अस्वीकृत सामग्री नुकसान",
+    rejectedEffortStipend: "अस्वीकृत श्रम भत्ता",
+    revisedGroupProfit: "संशोधित समूह लाभ",
+    rejectionRateLabel: "अस्वीकृति दर",
+    taskLabel: "कार्य",
+    assignedQtyLabel: "आवंटित",
+    pieceRateLabel: "प्रति इकाई दर",
+    rejectionCapBadge: (cap) => `5% भत्ता सीमा: ${cap} इकाइयां`,
+    gradeATitle: "ग्रेड A — स्वीकृत",
+    gradeABadge: "100% भुगतान",
+    gradeASub: "हर स्वीकृत इकाई पर पूरा पीस-रेट मिलता है।",
+    reworkTitle: "ग्रेड B — सुधार (Rework)",
+    reworkBadge: "₹0 रोका गया · ठीक होने पर 100%",
+    reworkSub: "सुधार तक रोका गया; ठीक होते ही पूरा 100% ग्रेड A भुगतान मिलेगा।",
+    rejectedTitle: "अस्वीकृत (खराब)",
+    rejectedBadge: "10% श्रम भत्ता (सीमित)",
+    rejectedSub: (cap, stipendRate) =>
+      `अधिकतम ${cap} इकाइयों तक ₹${stipendRate}/इकाई भत्ता (अधिक बर्बादी रोकने के लिए)।`,
+    capOverflowWarning: (cap, excess) =>
+      `सीमा पूरी (अधिकतम ${cap}) — अतिरिक्त ${excess} इकाइयों पर ₹0.00 भत्ता मिलेगा।`,
+    livePayoutFormulaTitle: "सदस्य भुगतान की लाइव गणना",
+    gradeACalcLabel: "स्वीकृत (100% भुगतान)",
+    reworkHeldCalcLabel: "सुधार रोका गया (अभी ₹0)",
+    rejectedStipendCalcLabel: "अस्वीकृत 10% श्रम भत्ता",
+    excessZeroNote: (excess) => `सीमा से अधिक ${excess} इकाइयां = ₹0.00`,
+    totalPayableNowLabel: "अभी कुल देय राशि",
+    remainingUninspected: (remaining, unit) =>
+      `${remaining} ${unit} की जांच अभी बाकी है`,
+    notesForMemberLabel: (memberName) => `${memberName} के लिए जांच टिप्पणी`,
+    notesForMemberPlaceholder: (memberName) =>
+      `${memberName} के लिए नोट लिखें (जैसे 3 इकाइयों की सिलाई मजबूत करें)...`,
+    saveForMemberBtn: (memberName) => `${memberName} की जांच सहेजें`,
+    sendReworkSmsToMemberBtn: (memberName) => `${memberName} को सुधार SMS भेजें`,
+    memberSavedOnline: (memberName) =>
+      `${memberName} की जांच सहेजी गई और भुगतान अपडेट हो गया!`,
+    noNotesProvided: "सभी आवश्यक जांच बिना किसी दोष के पूरी हुईं।",
+  },
+};
+
+export function buildQualityOverallReadAloud(
+  data: OrderMemberQualityResponse,
+  locale: Locale
+): string {
+  const s = data.overall_summary;
+  const passPct = s.batch_quality_pass_pct ?? (s.total_assigned > 0 ? ((s.total_grade_a / s.total_assigned) * 100).toFixed(1) : "0.0");
+  const rejPct = s.rejection_rate_percent ?? s.rejection_rate_pct ?? "0.0";
+  const gateText = data.quality_passed
+    ? locale === "mr"
+      ? "गुणवत्ता तपासणी पूर्णपणे पास झाली आहे."
+      : locale === "hi"
+      ? "गुणवत्ता जांच पूरी तरह पास हो गई है।"
+      : "Batch quality inspection has passed."
+    : locale === "mr"
+    ? "तपासणी प्रलंबित किंवा दुरुस्ती आवश्यक आहे."
+    : locale === "hi"
+    ? "जांच लंबित है या सुधार आवश्यक है।"
+    : "Inspection is still pending or requires rework.";
+
+  if (locale === "mr") {
+    return `${data.order_title} साठी गुणवत्ता सारांश. एकूण नेमलेले ${s.total_assigned} ${data.unit} पैकी ${s.total_grade_a} ग्रेड A मंजूर, ${s.total_rework} दुरुस्तीसाठी आणि ${s.total_rejected} नाकारलेले आहेत. गुणवत्ता पास प्रमाण ${passPct} टक्के आणि नाकारण्याचे प्रमाण ${rejPct} टक्के आहे. ${gateText}`;
+  }
+  if (locale === "hi") {
+    return `${data.order_title} का गुणवत्ता सारांश। कुल आवंटित ${s.total_assigned} ${data.unit} में से ${s.total_grade_a} ग्रेड A स्वीकृत, ${s.total_rework} सुधार में और ${s.total_rejected} अस्वीकृत हैं। बैच पास दर ${passPct} प्रतिशत और अस्वीकृति दर ${rejPct} प्रतिशत है। ${gateText}`;
+  }
+  return `Quality summary for ${data.order_title}. Out of ${s.total_assigned} assigned ${data.unit}, ${s.total_grade_a} are Grade A accepted, ${s.total_rework} are marked for rework, and ${s.total_rejected} are rejected. Batch quality pass is ${passPct} percent and rejection rate is ${rejPct} percent. ${gateText}`;
+}
+
+export function buildQualityMemberReadAloud(
+  member: MemberQualityInspectionItem,
+  unit: string,
+  locale: Locale
+): string {
+  const p = member.payout;
+  if (locale === "mr") {
+    return `${member.member_name}, काम ${member.task_name}. नेमलेले ${p.assigned_qty} ${unit} पैकी ${p.grade_a_qty} ग्रेड A मंजूर, ${p.rework_qty} दुरुस्तीसाठी आणि ${p.rejected_qty} नाकारलेले आहेत (कमाल मर्यादा ${p.rejection_allowance_cap} नग).${
+      member.notes ? ` तपासणी टीप: ${member.notes}` : ""
+    }`;
+  }
+  if (locale === "hi") {
+    return `${member.member_name}, कार्य ${member.task_name}। आवंटित ${p.assigned_qty} ${unit} में से ${p.grade_a_qty} ग्रेड A स्वीकृत, ${p.rework_qty} सुधार के लिए और ${p.rejected_qty} अस्वीकृत हैं (भत्ता सीमा ${p.rejection_allowance_cap} इकाइयां)।${
+      member.notes ? ` जांच टिप्पणी: ${member.notes}` : ""
+    }`;
+  }
+  return `${member.member_name}, task ${member.task_name}. Out of ${p.assigned_qty} assigned ${unit}, ${p.grade_a_qty} are Grade A accepted, ${p.rework_qty} are marked for rework, and ${p.rejected_qty} are rejected, with allowance cap ${p.rejection_allowance_cap} units.${
+    member.notes ? ` Inspection note: ${member.notes}` : ""
+  }`;
 }

@@ -56,6 +56,7 @@ const dictionaries = {
       quality: "Quality",
       approvals: "Approvals",
       evidence: "Proofs",
+      profile: "Profile",
     },
     landing: {
       eyebrow: "Empowering Women’s Self-Help Groups",
@@ -196,6 +197,7 @@ const dictionaries = {
       quality: "गुणवत्ता",
       approvals: "मंजुरी",
       evidence: "पुरावे",
+      profile: "प्रोफाइल",
     },
     landing: {
       eyebrow: "महिला बचत गट सक्षमीकरण",
@@ -333,6 +335,7 @@ const dictionaries = {
       quality: "गुणवत्ता",
       approvals: "स्वीकृति",
       evidence: "प्रमाण",
+      profile: "प्रोफ़ाइल",
     },
     landing: {
       eyebrow: "महिला स्वयं सहायता समूह सशक्तिकरण",
