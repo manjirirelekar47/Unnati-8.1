@@ -319,6 +319,8 @@ export function doesOrderMatchQcSpecialties(
 }
 
 export interface ProfilePageCopy {
+  setupHeading: string;
+  setupSubheading: string;
   navLabel: string;
   readAloudLabel: string;
   stopSpeakingLabel: string;
@@ -414,6 +416,9 @@ export interface ProfilePageCopy {
 
 const PROFILE_COPY: Record<Locale, ProfilePageCopy> = {
   en: {
+    setupHeading: "Set Up Your Profile",
+    setupSubheading:
+      "Personalize your role details to unlock fair order matching & payouts.",
     navLabel: "Profile",
     readAloudLabel: "Read Aloud",
     stopSpeakingLabel: "Stop Reading",
@@ -574,6 +579,9 @@ const PROFILE_COPY: Record<Locale, ProfilePageCopy> = {
     },
   },
   mr: {
+    setupHeading: "तुमची प्रोफाइल पूर्ण करा",
+    setupSubheading:
+      "योग्य ऑर्डर जुळवणी आणि पारदर्शक पेमेंटसाठी तुमची माहिती अद्ययावत ठेवा.",
     navLabel: "प्रोफाइल",
     readAloudLabel: "मोठ्याने वाचा",
     stopSpeakingLabel: "वाचन थांबवा",
@@ -734,6 +742,9 @@ const PROFILE_COPY: Record<Locale, ProfilePageCopy> = {
     },
   },
   hi: {
+    setupHeading: "अपनी प्रोफ़ाइल सेट करें",
+    setupSubheading:
+      "सही ऑर्डर मिलान और पारदर्शी भुगतान के लिए अपनी जानकारी अपडेट रखें।",
     navLabel: "प्रोफ़ाइल",
     readAloudLabel: "ज़ोर से सुनें",
     stopSpeakingLabel: "पढ़ना बंद करें",

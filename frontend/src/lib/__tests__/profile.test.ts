@@ -34,6 +34,8 @@ describe("Role-Based Profiles & Allocation/Order Matching", () => {
     expect(QC_SPECIALTY_IDS).toHaveLength(8);
     for (const locale of ["en", "mr", "hi"] as const) {
       const copy = getProfilePageCopy(locale);
+      expect(copy.setupHeading.length).toBeGreaterThan(0);
+      expect(copy.setupSubheading.length).toBeGreaterThan(0);
       expect(copy.navLabel.length).toBeGreaterThan(0);
       expect(copy.readAloudLabel.length).toBeGreaterThan(0);
       expect(copy.member.title.length).toBeGreaterThan(0);
