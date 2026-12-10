@@ -15,6 +15,7 @@ import {
   setAuthToken,
 } from "./api";
 import { toDemoRole } from "./role-access";
+import type { ProfileMeResponse } from "../types/api";
 
 export type DemoRole = "leader" | "member" | "quality_checker";
 
@@ -31,6 +32,9 @@ interface RoleContextValue {
   groupId: string;
   groupName: string;
   joinedViaInvite: boolean;
+  userProfile: ProfileMeResponse | null;
+  setUserProfile: (next: ProfileMeResponse | null) => void;
+  refreshUserProfile: () => Promise<ProfileMeResponse | null>;
   loginWithRole: (nextRole: DemoRole | string, accountName?: string) => DemoRole;
   joinWithInviteSession: (session: {
     role: string;
@@ -126,6 +130,7 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
   const [groupId, setGroupId] = useState<string>(DEFAULT_GROUP_ID);
   const [groupName, setGroupName] = useState<string>("");
   const [joinedViaInvite, setJoinedViaInvite] = useState<boolean>(false);
+  const [userProfile, setUserProfileState] = useState<ProfileMeResponse | null>(null);
   const [hasAuthToken, setHasAuthToken] = useState<boolean>(false);
   const [isHydrated, setIsHydrated] = useState<boolean>(false);
 
@@ -197,16 +202,78 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
     };
   }, [isMockMode]);
 
-  const setRole = useCallback((next: DemoRole) => {
-    setRoleState(next);
-    if (typeof window !== "undefined") {
-      try {
-        window.localStorage.setItem(STORAGE_KEY, next);
-      } catch {
-        // Ignore storage access errors in restricted browsers
+  const applyProfileToContext = useCallback((profile: ProfileMeResponse | null) => {
+    setUserProfileState(profile);
+    if (profile?.shg_name) {
+      setGroupName(profile.shg_name);
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(GROUP_NAME_STORAGE_KEY, profile.shg_name);
+        } catch {
+          // Ignore storage errors
+        }
       }
     }
   }, []);
+
+  const refreshUserProfile = useCallback(async (): Promise<ProfileMeResponse | null> => {
+    try {
+      const profile = await apiClient.getMyProfile({ role });
+      applyProfileToContext(profile);
+      return profile;
+    } catch {
+      return null;
+    }
+  }, [applyProfileToContext, role]);
+
+  useEffect(() => {
+    if (!isHydrated || !isAuthenticated) {
+      return;
+    }
+    let active = true;
+    apiClient
+      .getMyProfile({ role })
+      .then((profile) => {
+        if (!active) return;
+        applyProfileToContext(profile);
+      })
+      .catch(() => {
+        // Ignore profile preload failures when offline without token
+      });
+    return () => {
+      active = false;
+    };
+  }, [applyProfileToContext, groupId, isAuthenticated, isHydrated, role]);
+
+  const setRole = useCallback(
+    (next: DemoRole) => {
+      setRoleState(next);
+      if (isMockModeEnabled()) {
+        const mockId =
+          next === "leader"
+            ? "22222222-2222-4222-8222-000000000001"
+            : next === "member"
+            ? "22222222-2222-4222-8222-000000000002"
+            : "22222222-2222-4222-8222-000000000003";
+        const canonical = next === "quality_checker" ? "checker" : next;
+        const tok = `demo.${btoa(
+          JSON.stringify({ sub: mockId, group_id: DEFAULT_GROUP_ID, role: canonical })
+        )}.demo`;
+        setAuthToken(tok);
+      } else if (!joinedViaInvite) {
+        setAuthToken(null);
+        setHasAuthToken(false);
+      }
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(STORAGE_KEY, next);
+        } catch {
+          // Ignore storage access errors in restricted browsers
+        }
+      }
+    },
+    [joinedViaInvite]
+  );
 
   const loginWithRole = useCallback(
     (nextRole: DemoRole | string, accountName?: string): DemoRole => {
@@ -338,6 +405,7 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
     setGroupId(DEFAULT_GROUP_ID);
     setGroupName("");
     setJoinedViaInvite(false);
+    setUserProfileState(null);
     setHasAuthToken(false);
     setAuthToken(null);
     if (typeof window !== "undefined") {
@@ -376,6 +444,9 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
       groupId,
       groupName,
       joinedViaInvite,
+      userProfile,
+      setUserProfile: applyProfileToContext,
+      refreshUserProfile,
       loginWithRole,
       joinWithInviteSession,
       startCreatedLeaderSession,
@@ -384,6 +455,7 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
       canSwitchRole,
     }),
     [
+      applyProfileToContext,
       canSwitchRole,
       demoAccountName,
       groupId,
@@ -395,9 +467,11 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
       joinedViaInvite,
       loginWithRole,
       logout,
+      refreshUserProfile,
       role,
       setRole,
       startCreatedLeaderSession,
+      userProfile,
     ]
   );
 

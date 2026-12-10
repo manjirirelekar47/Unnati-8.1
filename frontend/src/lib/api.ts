@@ -20,6 +20,7 @@ import {
   computeMockOrderReadiness,
   getAllMockOrdersHydrated,
   getAllMockProposals,
+  getMockOrderMemberQuality,
   readMockAgentEvents,
   readMockBuyerPayments,
   readMockCostingSnapshots,
@@ -28,7 +29,10 @@ import {
   readMockPayoutApprovals,
   saveMockAllocationPlan,
   saveMockCostingSnapshot,
+  saveMockMemberQualityInspection,
   saveMockQualityInspection,
+  saveMockSimpleCosting,
+  stripFinancialsForQualityRole,
   writeMockBuyerPayments,
   writeMockCreatedOrders,
   writeMockPayoutApprovals,
@@ -56,14 +60,22 @@ import type {
   KeypadMember,
   MaterialStockInput,
   MaterialStockItem,
+  MemberItem,
+  MemberQualityUpdateInput,
   MonitorRunResponse,
   Order,
+  OrderMemberQualityResponse,
   OrderPayoutSummary,
   OrderReadiness,
   OtpSendResponse,
+  ProfileMeResponse,
+  ProfileMeUpdateInput,
   Proposal,
   QualityCheck,
   RagQueryResponse,
+  SimpleCostingPayload,
+  SimpleCostingResult,
+  SkillProficiencyItem,
   WorkLogInput,
 } from "../types/api";
 
@@ -106,6 +118,7 @@ export function isValidOptionalIndianMobile(
 const MOCK_JOINED_MEMBERS_KEY = "unnati_mock_joined_members";
 const MOCK_KEYPAD_MEMBERS_KEY = "unnati_mock_keypad_members";
 const MOCK_GROUP_INVITES_MAP_KEY = "unnati_mock_group_invites_map";
+const MOCK_PROFILES_MAP_KEY = "unnati_mock_profiles_v1";
 
 interface MockGroupInviteState {
   groupId: string;
@@ -133,7 +146,153 @@ const DEFAULT_MOCK_GROUP_INVITES: Record<string, MockGroupInviteState> = {
 };
 
 let memoryMockGroupInvitesMap: Record<string, MockGroupInviteState> | null = null;
+let memoryMockProfilesMap: Record<string, ProfileMeResponse> | null = null;
 const memoryMockLists: Record<string, unknown[]> = {};
+
+function buildDefaultMockProfiles(): Record<string, ProfileMeResponse> {
+  return {
+    "22222222-2222-4222-8222-000000000001": {
+      user_id: "22222222-2222-4222-8222-000000000001",
+      group_id: "11111111-1111-4111-8111-000000000001",
+      role: "leader",
+      canonical_role: "leader",
+      display_name: "Demo Leader (Group A)",
+      phone: "9823011221",
+      profile_completed: true,
+      skills: [{ name: "packaging", level: "experienced", score: 85 }],
+      daily_hours: 4.5,
+      available_for_orders: true,
+      upi_id: "leader.shg@upi",
+      shg_name: "Demo Enterprise Collective A",
+      village_area: "Baramati, Pune",
+      group_upi_id: "unnati.shg@upi",
+      does_production: false,
+      inspection_specialties: [],
+      invite_codes: {
+        quality_checker: "UNNATI-QC-482",
+        member: "UNNATI-MEM-482",
+      },
+      updated_at: "2026-11-20T08:05:00Z",
+    },
+    "22222222-2222-4222-8222-000000000002": {
+      user_id: "22222222-2222-4222-8222-000000000002",
+      group_id: "11111111-1111-4111-8111-000000000001",
+      role: "member",
+      canonical_role: "member",
+      display_name: "Member A (Demo)",
+      phone: "9823011222",
+      profile_completed: true,
+      skills: [
+        { name: "stitching", level: "experienced", score: 85 },
+        { name: "craft", level: "experienced", score: 85 },
+        { name: "food_prep", level: "beginner", score: 60 },
+      ],
+      daily_hours: 7,
+      available_for_orders: true,
+      upi_id: "member.a@upi",
+      shg_name: "Demo Enterprise Collective A",
+      village_area: "Baramati, Pune",
+      group_upi_id: "unnati.shg@upi",
+      does_production: true,
+      inspection_specialties: [],
+      invite_codes: {},
+      updated_at: "2026-11-20T08:05:00Z",
+    },
+    "22222222-2222-4222-8222-000000000003": {
+      user_id: "22222222-2222-4222-8222-000000000003",
+      group_id: "11111111-1111-4111-8111-000000000001",
+      role: "quality_checker",
+      canonical_role: "checker",
+      display_name: "Quality Checker (Demo)",
+      phone: "9823011223",
+      profile_completed: true,
+      skills: [],
+      daily_hours: 4.5,
+      available_for_orders: true,
+      upi_id: "checker.demo@upi",
+      shg_name: "Demo Enterprise Collective A",
+      village_area: "Baramati, Pune",
+      group_upi_id: "unnati.shg@upi",
+      does_production: false,
+      inspection_specialties: ["garments", "crafts"],
+      invite_codes: {},
+      updated_at: "2026-11-20T08:05:00Z",
+    },
+  };
+}
+
+function readMockProfilesMap(): Record<string, ProfileMeResponse> {
+  const defaults = buildDefaultMockProfiles();
+  if (typeof window === "undefined") {
+    return memoryMockProfilesMap ?? defaults;
+  }
+  try {
+    const raw = window.localStorage.getItem(MOCK_PROFILES_MAP_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Record<string, ProfileMeResponse>;
+    return { ...defaults, ...parsed };
+  } catch {
+    return defaults;
+  }
+}
+
+function writeMockProfilesMap(map: Record<string, ProfileMeResponse>): void {
+  memoryMockProfilesMap = { ...map };
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(MOCK_PROFILES_MAP_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+function resolveMockSessionUser(roleHint?: string): {
+  userId: string;
+  groupId: string;
+  canonicalRole: "leader" | "member" | "checker";
+} {
+  const tok = getAuthToken();
+  if (tok) {
+    const parts = tok.split(".");
+    if (parts.length >= 2) {
+      try {
+        const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+        const claims = JSON.parse(atob(b64)) as Record<string, unknown>;
+        const sub = typeof claims.sub === "string" ? claims.sub : "";
+        const gid = typeof claims.group_id === "string" ? claims.group_id : "";
+        const rawRole = typeof claims.role === "string" ? claims.role : "";
+        const canonical =
+          rawRole === "leader"
+            ? "leader"
+            : rawRole === "checker" || rawRole === "quality_checker"
+            ? "checker"
+            : "member";
+        if (sub && gid) {
+          return { userId: sub, groupId: gid, canonicalRole: canonical };
+        }
+      } catch {
+        // Fallback to roleHint below
+      }
+    }
+  }
+  const canonical =
+    roleHint === "checker" || roleHint === "quality_checker"
+      ? "checker"
+      : roleHint === "member"
+      ? "member"
+      : "leader";
+  const userId =
+    canonical === "leader"
+      ? "22222222-2222-4222-8222-000000000001"
+      : canonical === "member"
+      ? "22222222-2222-4222-8222-000000000002"
+      : "22222222-2222-4222-8222-000000000003";
+  return {
+    userId,
+    groupId: "11111111-1111-4111-8111-000000000001",
+    canonicalRole: canonical,
+  };
+}
 
 function readMockGroupInvitesMap(): Record<string, MockGroupInviteState> {
   if (typeof window === "undefined") {
@@ -204,6 +363,7 @@ async function clearClientMockDemoState(): Promise<void> {
   clearAllMockStoreData();
   resetStoredMaterialStock();
   memoryMockGroupInvitesMap = null;
+  memoryMockProfilesMap = null;
   for (const key of Object.keys(memoryMockLists)) {
     delete memoryMockLists[key];
   }
@@ -213,6 +373,7 @@ async function clearClientMockDemoState(): Promise<void> {
       window.localStorage.removeItem(MOCK_JOINED_MEMBERS_KEY);
       window.localStorage.removeItem(MOCK_KEYPAD_MEMBERS_KEY);
       window.localStorage.removeItem(MOCK_GROUP_INVITES_MAP_KEY);
+      window.localStorage.removeItem(MOCK_PROFILES_MAP_KEY);
     } catch {
       // Ignore storage access errors
     }
@@ -834,6 +995,62 @@ export const apiClient = {
     );
   },
 
+  saveCosting: async (
+    payload: SimpleCostingPayload,
+    opts?: { role?: string; locale?: string }
+  ): Promise<SimpleCostingResult> => {
+    if (isMockModeEnabled()) {
+      return saveMockSimpleCosting(payload);
+    }
+    return apiRequest<SimpleCostingResult>("/api/costing", {
+      method: "POST",
+      body: payload,
+      ...opts,
+    });
+  },
+
+  getOrderMemberQuality: async (
+    orderId: string,
+    stage = "before_dispatch",
+    opts?: { role?: string; locale?: string }
+  ): Promise<OrderMemberQualityResponse> => {
+    if (isMockModeEnabled()) {
+      return stripFinancialsForQualityRole(
+        getMockOrderMemberQuality(orderId, stage),
+        opts?.role
+      );
+    }
+    return apiRequest<OrderMemberQualityResponse>(
+      `/api/quality/${encodeURIComponent(orderId)}?stage=${encodeURIComponent(stage)}`,
+      {
+        method: "GET",
+        ...opts,
+      }
+    );
+  },
+
+  updateMemberQuality: async (
+    orderId: string,
+    memberId: string,
+    payload: MemberQualityUpdateInput,
+    opts?: { role?: string; locale?: string }
+  ): Promise<OrderMemberQualityResponse> => {
+    if (isMockModeEnabled()) {
+      return stripFinancialsForQualityRole(
+        saveMockMemberQualityInspection(orderId, memberId, payload),
+        opts?.role
+      );
+    }
+    return apiRequest<OrderMemberQualityResponse>(
+      `/api/quality/${encodeURIComponent(orderId)}/member/${encodeURIComponent(memberId)}`,
+      {
+        method: "PUT",
+        body: payload,
+        ...opts,
+      }
+    );
+  },
+
   listEvidenceProofs: async (): Promise<StoredEvidenceProof[]> => {
     if (isMockModeEnabled()) {
       return readMockEvidenceProofs();
@@ -885,10 +1102,10 @@ export const apiClient = {
 
   getOrderPayouts: async (
     orderId: string,
-    opts?: { role?: string; locale?: string }
+    opts?: { role?: string; locale?: string; memberId?: string }
   ): Promise<OrderPayoutSummary> => {
     if (isMockModeEnabled()) {
-      return computeMockOrderPayouts(orderId);
+      return computeMockOrderPayouts(orderId, opts?.role, opts?.memberId);
     }
     return apiRequest<OrderPayoutSummary>(`/api/orders/${orderId}/payouts`, {
       method: "GET",
@@ -1288,6 +1505,7 @@ export const apiClient = {
             : roleKey === "member"
             ? "SHG Member (Demo)"
             : "Quality Checker (Demo)",
+        profileCompleted: true,
       };
     }
     const res = await apiRequest<AuthSessionResponse>("/api/auth/session", {
@@ -1741,6 +1959,29 @@ export const apiClient = {
         quality_checker: qcCode,
         member: memCode,
       };
+      const profilesMap = readMockProfilesMap();
+      profilesMap[leaderId] = {
+        user_id: leaderId,
+        group_id: groupId,
+        role: "leader",
+        canonical_role: "leader",
+        display_name: cleanLeader,
+        phone: tenDigit,
+        profile_completed: false,
+        skills: [],
+        daily_hours: 4.5,
+        available_for_orders: true,
+        upi_id: null,
+        shg_name: cleanGroup,
+        village_area: "",
+        group_upi_id: null,
+        does_production: false,
+        inspection_specialties: [],
+        invite_codes: invites,
+        updated_at: now,
+      };
+      writeMockProfilesMap(profilesMap);
+
       return {
         group_id: groupId,
         group_name: cleanGroup,
@@ -1749,6 +1990,7 @@ export const apiClient = {
         role: "leader",
         preferred_language: input.preferred_language,
         phone: tenDigit,
+        profile_completed: false,
         invites,
         inviteCodes: invites,
         codes: [
@@ -1905,6 +2147,29 @@ export const apiClient = {
       )}.demo`;
       setAuthToken(mockToken);
 
+      const profilesMap = readMockProfilesMap();
+      profilesMap[memberId] = {
+        user_id: memberId,
+        group_id: match.groupId,
+        role: match.role,
+        canonical_role: canonicalRole,
+        display_name: cleanName,
+        phone: tenDigit,
+        profile_completed: false,
+        skills: [],
+        daily_hours: 4.5,
+        available_for_orders: true,
+        upi_id: null,
+        shg_name: match.groupName,
+        village_area: "",
+        group_upi_id: null,
+        does_production: canonicalRole === "member",
+        inspection_specialties: [],
+        invite_codes: {},
+        updated_at: now,
+      };
+      writeMockProfilesMap(profilesMap);
+
       return {
         group_id: match.groupId,
         group_name: match.groupName,
@@ -1914,6 +2179,7 @@ export const apiClient = {
         canonical_role: canonicalRole,
         preferred_language: input.preferred_language,
         phone: tenDigit,
+        profile_completed: false,
         accessToken: mockToken,
         tokenType: "bearer",
         expiresIn: 86400,
@@ -1983,6 +2249,198 @@ export const apiClient = {
         phone: tenDigit,
         preferred_language: input.preferred_language,
       },
+      ...opts,
+    });
+  },
+
+  getMyProfile: async (opts?: {
+    role?: string;
+    locale?: string;
+  }): Promise<ProfileMeResponse> => {
+    if (isMockModeEnabled()) {
+      const { userId, groupId, canonicalRole } = resolveMockSessionUser(opts?.role);
+      const profilesMap = readMockProfilesMap();
+      const groupMap = readMockGroupInvitesMap();
+      const grpState = groupMap[groupId];
+      const existing = profilesMap[userId];
+      if (existing) {
+        return {
+          ...existing,
+          shg_name: grpState?.groupName ?? existing.shg_name,
+          invite_codes:
+            existing.canonical_role === "leader" && grpState
+              ? {
+                  quality_checker: grpState.qcCode,
+                  member: grpState.memCode,
+                }
+              : existing.invite_codes,
+        };
+      }
+      const fallbackRole =
+        canonicalRole === "checker"
+          ? "quality_checker"
+          : canonicalRole === "leader"
+          ? "leader"
+          : "member";
+      return {
+        user_id: userId,
+        group_id: groupId,
+        role: fallbackRole,
+        canonical_role: canonicalRole,
+        display_name:
+          canonicalRole === "leader"
+            ? "Group Coordinator (Demo)"
+            : canonicalRole === "checker"
+            ? "Quality Checker (Demo)"
+            : "SHG Member (Demo)",
+        phone: null,
+        profile_completed: true,
+        skills: [],
+        daily_hours: 4.5,
+        available_for_orders: true,
+        upi_id: null,
+        shg_name: grpState?.groupName ?? "Demo Enterprise Collective A",
+        village_area: "",
+        group_upi_id: "unnati.shg@upi",
+        does_production: canonicalRole === "member",
+        inspection_specialties: [],
+        invite_codes:
+          canonicalRole === "leader" && grpState
+            ? {
+                quality_checker: grpState.qcCode,
+                member: grpState.memCode,
+              }
+            : {},
+        updated_at: new Date().toISOString(),
+      };
+    }
+    return apiRequest<ProfileMeResponse>("/api/profile/me", {
+      method: "GET",
+      ...opts,
+    });
+  },
+
+  updateMyProfile: async (
+    input: ProfileMeUpdateInput,
+    opts?: { role?: string; locale?: string }
+  ): Promise<ProfileMeResponse> => {
+    if (isMockModeEnabled()) {
+      const current = await apiClient.getMyProfile(opts);
+      const profilesMap = readMockProfilesMap();
+      const levelScores: Record<string, 60 | 85 | 100> = {
+        beginner: 60,
+        experienced: 85,
+        expert: 100,
+      };
+      const normalizedSkills: SkillProficiencyItem[] = input.skills
+        ? input.skills.map((item) => ({
+            name: item.name.trim().toLowerCase(),
+            level: item.level,
+            score: levelScores[item.level] ?? 85,
+          }))
+        : current.skills;
+
+      const updated: ProfileMeResponse = {
+        ...current,
+        display_name: input.display_name?.trim() || current.display_name,
+        skills: normalizedSkills,
+        daily_hours:
+          input.daily_hours !== undefined ? input.daily_hours : current.daily_hours,
+        available_for_orders:
+          input.available_for_orders !== undefined
+            ? input.available_for_orders
+            : current.available_for_orders,
+        upi_id:
+          input.upi_id !== undefined
+            ? input.upi_id?.trim() || null
+            : current.upi_id,
+        shg_name:
+          current.canonical_role === "leader" && input.shg_name?.trim()
+            ? input.shg_name.trim()
+            : current.shg_name,
+        village_area:
+          current.canonical_role === "leader" && input.village_area !== undefined
+            ? input.village_area.trim()
+            : current.village_area,
+        group_upi_id:
+          current.canonical_role === "leader" && input.group_upi_id !== undefined
+            ? input.group_upi_id?.trim() || null
+            : current.group_upi_id,
+        does_production:
+          current.canonical_role === "leader" && input.does_production !== undefined
+            ? input.does_production
+            : current.does_production,
+        inspection_specialties:
+          current.canonical_role === "checker" && input.inspection_specialties
+            ? Array.from(
+                new Set(
+                  input.inspection_specialties.map((s) => s.trim().toLowerCase()).filter(Boolean)
+                )
+              )
+            : current.inspection_specialties,
+        profile_completed: true,
+        updated_at: new Date().toISOString(),
+      };
+      profilesMap[current.user_id] = updated;
+      writeMockProfilesMap(profilesMap);
+
+      if (current.canonical_role === "leader" && updated.shg_name) {
+        const gmap = readMockGroupInvitesMap();
+        if (gmap[current.group_id]) {
+          gmap[current.group_id] = {
+            ...gmap[current.group_id],
+            groupName: updated.shg_name,
+          };
+          writeMockGroupInvitesMap(gmap);
+        }
+      }
+      return updated;
+    }
+    return apiRequest<ProfileMeResponse>("/api/profile/me", {
+      method: "PUT",
+      body: input,
+      ...opts,
+    });
+  },
+
+  listMembers: async (opts?: {
+    role?: string;
+    locale?: string;
+  }): Promise<MemberItem[]> => {
+    if (isMockModeEnabled()) {
+      const profilesMap = readMockProfilesMap();
+      const baseIds = new Set(Object.keys(profilesMap));
+      const joined = readStoredMockList<GroupMemberSummary>(
+        MOCK_JOINED_MEMBERS_KEY
+      ).filter((m) => !baseIds.has(m.id));
+      const allFromProfiles: MemberItem[] = Object.values(profilesMap).map((p) => {
+        const cap = Math.max(10, Math.round((p.daily_hours || 4.5) * 10));
+        return {
+          id: p.user_id,
+          groupId: p.group_id,
+          name: p.display_name,
+          role: p.canonical_role,
+          skills: p.skills.map((s) => s.name),
+          skillProfiles: p.skills,
+          availableCapacity: cap,
+          currentAssignedLoad: p.user_id === "22222222-2222-4222-8222-000000000002" ? 15 : 0,
+          remainingCapacity: p.available_for_orders ? cap : 0,
+          dailyHours: p.daily_hours,
+          isAvailable: p.available_for_orders,
+          availableForOrders: p.available_for_orders,
+          doesProduction: p.does_production,
+          profileCompleted: p.profile_completed,
+          upiId: p.upi_id,
+          inspectionSpecialties: p.inspection_specialties,
+          language: "mr",
+          consentRecorded: true,
+          createdAt: p.updated_at,
+        };
+      });
+      return [...allFromProfiles, ...joined];
+    }
+    return apiRequest<MemberItem[]>("/api/members", {
+      method: "GET",
       ...opts,
     });
   },

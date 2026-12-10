@@ -100,7 +100,7 @@ export const ROLE_ACCESS_MAP: Record<CanonicalRole, RoleAccessDefinition> = {
     "member",
     "/work-log",
     ["/", "/work-log", "/payouts", "/approvals"],
-    ["/agents"]
+    ["/orders", "/agents"]
   ),
   checker: buildRoleDefinition(
     "checker",
@@ -124,6 +124,9 @@ export function canRoleAccessPath(
 ): boolean {
   const normalizedPath = normalizePathname(pathname);
   if (normalizedPath === "/buyer" || normalizedPath.startsWith("/buyer/")) {
+    return true;
+  }
+  if (normalizedPath === "/profile" || normalizedPath.startsWith("/profile/")) {
     return true;
   }
   const key = normalizeRoleKey(role);
