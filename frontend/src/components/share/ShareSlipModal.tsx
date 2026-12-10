@@ -8,6 +8,7 @@ import {
   Check,
   Copy,
   MessageCircle,
+  MessageSquare,
   Printer,
   QrCode,
   X,
@@ -23,6 +24,11 @@ import {
   getWhatsAppShareUrl,
   type ShareSlipData,
 } from "@/lib/share-slip";
+import {
+  buildSlipSmsText,
+  resolveMemberPhone,
+  triggerSmsShare,
+} from "@/lib/sms-share";
 import { SHARE_SLIP_MODAL_COPY } from "@/lib/workspace-pages-i18n";
 
 interface ShareSlipModalProps {
@@ -70,6 +76,7 @@ function ShareSlipDialogContent({
     null
   );
   const [copied, setCopied] = useState<boolean>(false);
+  const [smsCopied, setSmsCopied] = useState<boolean>(false);
 
   // Mark body while modal is open so @media print prints only the slip portal
   useEffect(() => {
@@ -142,12 +149,31 @@ function ShareSlipDialogContent({
     [whatsAppText]
   );
 
+  const smsBody = useMemo(
+    () => buildSlipSmsText(slip, { upiId, paymentRef, locale }),
+    [locale, paymentRef, slip, upiId]
+  );
+
+  const smsRecipientPhone = useMemo(() => {
+    if (slip.kind !== "payout") return "";
+    return resolveMemberPhone(slip.memberId, slip.memberName, slip.memberPhone);
+  }, [slip]);
+
   const handleCopy = async () => {
     const ok = await copyTextToClipboard(whatsAppText);
     if (ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     }
+  };
+
+  const handleSmsShare = async () => {
+    await triggerSmsShare({
+      body: smsBody,
+      phone: smsRecipientPhone || undefined,
+    });
+    setSmsCopied(true);
+    setTimeout(() => setSmsCopied(false), 3200);
   };
 
   const handlePrint = () => {
@@ -450,47 +476,72 @@ function ShareSlipDialogContent({
           )}
         </article>
 
-        {/* Action Buttons (hidden in PDF print) */}
-        <div className="mt-5 flex flex-wrap items-center justify-end gap-2.5 print:hidden">
-          <Button
+        {/* Utility row: Copy summary + SMS status */}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
+          <button
             type="button"
-            variant="outline"
             onClick={() => void handleCopy()}
             data-testid="copy-whatsapp-btn"
-            className="h-11 rounded-full border-border-warm px-4 text-ink-plum hover:bg-canvas-peach"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground underline-offset-4 hover:text-ink-plum hover:underline"
           >
             {copied ? (
               <>
-                <Check className="size-4 text-accent-terracotta" />
+                <Check className="size-3.5 text-accent-terracotta" />
                 {copy.copied}
               </>
             ) : (
               <>
-                <Copy className="size-4" />
+                <Copy className="size-3.5" />
                 {copy.copySummary}
               </>
             )}
-          </Button>
+          </button>
 
+          {smsCopied && (
+            <p
+              role="status"
+              data-testid="share-slip-sms-feedback"
+              className="text-xs font-medium text-[#244D32]"
+            >
+              {copy.smsCopiedNotice}
+            </p>
+          )}
+        </div>
+
+        {/* Clean 3-button primary action row (hidden in PDF print) */}
+        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3 print:hidden">
           <a
             href={whatsAppHref}
             target="_blank"
             rel="noopener noreferrer"
             data-testid="open-whatsapp-link"
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-border-warm bg-[#E6EFE4] px-5 text-sm font-semibold text-[#244D32] transition-opacity hover:opacity-90"
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-border-warm bg-[#E6EFE4] px-4 text-sm font-semibold text-[#244D32] transition-opacity hover:opacity-90"
           >
-            <MessageCircle className="size-4" />
-            {copy.whatsapp}
+            <MessageCircle className="size-4 shrink-0" />
+            <span className="truncate">{copy.whatsapp}</span>
           </a>
+
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void handleSmsShare()}
+            data-testid="share-slip-sms-btn"
+            className="h-11 w-full rounded-full border-border-warm bg-[#FBF2DB] px-4 text-sm font-semibold text-ink-plum hover:bg-[#F5E7C3]"
+          >
+            <MessageSquare className="size-4 shrink-0 text-accent-terracotta" />
+            <span className="truncate">
+              {smsCopied ? copy.smsCopiedNotice : copy.sms}
+            </span>
+          </Button>
 
           <Button
             type="button"
             onClick={handlePrint}
             data-testid="print-pdf-btn"
-            className="h-11 rounded-full bg-accent-terracotta px-5 text-sm font-semibold text-white hover:opacity-95"
+            className="h-11 w-full rounded-full bg-accent-terracotta px-4 text-sm font-semibold text-white hover:opacity-95"
           >
-            <Printer className="size-4" />
-            {copy.printPdf}
+            <Printer className="size-4 shrink-0" />
+            <span className="truncate">{copy.printPdf}</span>
           </Button>
         </div>
       </div>

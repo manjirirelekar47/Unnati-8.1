@@ -8,6 +8,7 @@ import {
   getRoleNavigation,
   getRolesForPath,
   getRouteGuardCopy,
+  getSwitchAccountCopy,
   normalizeRoleKey,
   toDemoRole,
 } from "../role-access";
@@ -36,6 +37,7 @@ describe("Role-Based Access & Navigation", () => {
       "/agents",
     ]);
     expect(leaderNav.moreNav.map((n) => n.href)).toEqual([
+      "/announcements",
       "/costing",
       "/allocation",
       "/approvals",
@@ -51,7 +53,12 @@ describe("Role-Based Access & Navigation", () => {
       "/payouts",
       "/approvals",
     ]);
-    expect(memberNav.moreNav.map((n) => n.href)).toEqual(["/agents"]);
+    expect(memberNav.moreNav.map((n) => n.href)).toEqual([
+      "/work-offers",
+      "/announcements",
+      "/orders",
+      "/agents",
+    ]);
 
     const checkerNav = getRoleNavigation("quality_checker");
     expect(checkerNav.postLoginHome).toBe("/");
@@ -60,9 +67,13 @@ describe("Role-Based Access & Navigation", () => {
       "/",
       "/quality",
       "/orders",
+      "/payouts",
       "/agents",
     ]);
-    expect(checkerNav.moreNav.map((n) => n.href)).toEqual(["/evidence"]);
+    expect(checkerNav.moreNav.map((n) => n.href)).toEqual([
+      "/announcements",
+      "/evidence",
+    ]);
   });
 
   it("enforces route guards cleanly across roles and subpaths", () => {
@@ -79,15 +90,32 @@ describe("Role-Based Access & Navigation", () => {
 
     expect(canRoleAccessPath("checker", "/quality")).toBe(true);
     expect(canRoleAccessPath("checker", "/orders/123")).toBe(true);
-    expect(canRoleAccessPath("checker", "/payouts")).toBe(false);
+    expect(canRoleAccessPath("checker", "/payouts")).toBe(true);
     expect(canRoleAccessPath("checker", "/costing")).toBe(false);
 
+    expect(canRoleAccessPath("member", "/work-offers")).toBe(true);
+    expect(canRoleAccessPath("leader", "/work-offers")).toBe(false);
+    expect(canRoleAccessPath("checker", "/work-offers")).toBe(false);
+    expect(getRolesForPath("/work-offers")).toEqual(["member"]);
+
+    expect(canRoleAccessPath("member", "/orders")).toBe(true);
+    expect(canRoleAccessPath("member", "/profile")).toBe(true);
+    expect(canRoleAccessPath("leader", "/profile")).toBe(true);
+    expect(canRoleAccessPath("checker", "/profile")).toBe(true);
     expect(canRoleAccessPath("member", "/")).toBe(true);
     expect(canRoleAccessPath("checker", "/login")).toBe(true);
+    expect(canRoleAccessPath("leader", "/announcements")).toBe(true);
+    expect(canRoleAccessPath("member", "/announcements")).toBe(true);
+    expect(canRoleAccessPath("checker", "/announcements")).toBe(true);
 
     expect(getRolesForPath("/costing")).toEqual(["leader"]);
-    expect(getRolesForPath("/payouts")).toEqual(["leader", "member"]);
+    expect(getRolesForPath("/payouts")).toEqual(["leader", "member", "checker"]);
     expect(getRolesForPath("/quality")).toEqual(["checker"]);
+    expect(getRolesForPath("/announcements")).toEqual([
+      "leader",
+      "member",
+      "checker",
+    ]);
   });
 
   it("provides full localized copy across EN, MR, and HI", () => {
@@ -111,6 +139,12 @@ describe("Role-Based Access & Navigation", () => {
       expect(loginCopy.roleCards.checker.cta.length).toBeGreaterThan(0);
       expect(guardCopy.workspaceCta.length).toBeGreaterThan(0);
       expect(guardCopy.switchRoleCta.length).toBeGreaterThan(0);
+
+      const signedOutCopy = getSwitchAccountCopy(locale, false);
+      const signedInCopy = getSwitchAccountCopy(locale, true);
+      expect(signedOutCopy.shortLabel).toBe(locale === "en" ? "Login" : "लॉगिन");
+      expect(signedInCopy.shortLabel).toBe(locale === "en" ? "Logout" : "लॉगआउट");
+      expect(signedInCopy.menuLabel.length).toBeGreaterThan(0);
     }
   });
 

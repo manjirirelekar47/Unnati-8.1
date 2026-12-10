@@ -1,12 +1,14 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
+  Briefcase,
   Calculator,
   Camera,
   CheckCircle2,
   ClipboardList,
   Inbox,
   LayoutGrid,
+  Megaphone,
   ShieldCheck,
   ShoppingBag,
   Users,
@@ -79,6 +81,14 @@ export const NAV_ROUTES: NavRouteItem[] = [
     summary: "Live activity timeline showing automated steps and human approvals",
   },
   {
+    href: "/announcements",
+    labelKey: "announcements",
+    group: "core",
+    owner: "Sharvari",
+    icon: Megaphone,
+    summary: "Shared SHG announcements for new orders, payments, billing, and meetings",
+  },
+  {
     href: "/costing",
     labelKey: "costing",
     group: "planning",
@@ -101,6 +111,14 @@ export const NAV_ROUTES: NavRouteItem[] = [
     owner: "Sharvari",
     icon: ClipboardList,
     summary: "Simple daily production check-ins in your product's own units",
+  },
+  {
+    href: "/work-offers",
+    labelKey: "workOffers",
+    group: "execution",
+    owner: "Sharvari",
+    icon: Briefcase,
+    summary: "View active group orders, accept work, and commit units before deadline",
   },
   {
     href: "/quality",

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  AlertCircle,
   AlertTriangle,
   Calculator,
   CheckCircle2,
@@ -45,6 +46,8 @@ import {
   type SkillLevel,
 } from "@/lib/engines";
 import { useI18n } from "@/lib/i18n";
+import { usePageReadAloud } from "@/lib/read-aloud-context";
+import { buildCostingReadAloudSummary } from "@/lib/read-aloud-summaries";
 import { enqueueOfflineItem } from "@/lib/offline-queue";
 import { useRole } from "@/lib/role-context";
 import type { Order } from "@/types/api";
@@ -75,6 +78,8 @@ const EMPTY_PRESET: CostCalculatorInput = {
   transportCost: 300,
   utilitiesCost: 0,
   sharedOverheadCost: 500,
+  leaderCoordinationFee: 300,
+  qcInspectionFee: 200,
   expectedWastagePct: 0,
   pricingMode: "markup",
   targetPct: 20,
@@ -83,9 +88,20 @@ const EMPTY_PRESET: CostCalculatorInput = {
   skillLevel: "semi_skilled",
 };
 
+function findPreferredGoldenOrderId(orderList: Order[]): string {
+  const preferred =
+    orderList.find(
+      (o) =>
+        o.code === "ORD-2026-101" ||
+        o.id === "10000000-0000-4000-8000-000000000101" ||
+        /cotton tote/i.test(o.title)
+    ) ?? orderList[0];
+  return preferred?.id ?? "";
+}
+
 export default function CostingPage() {
   const { locale } = useI18n();
-  const { role } = useRole();
+  const { role, userProfile, groupName } = useRole();
   const copy = COSTING_ALLOCATION_COPY[locale].costing;
   const extra = COSTING_EXTRA_COPY[locale];
 
@@ -96,7 +112,7 @@ export default function CostingPage() {
   const [snapshots, setSnapshots] = useState<SavedCostSnapshot[]>([
     {
       version: 1,
-      createdAt: "Seeded Golden Scenario",
+      createdAt: extra.goldenSeedTimestamp,
       orderName: GOLDEN_COST_PRESET.orderName,
       orderQuantity: 100,
       totalCost: 17000,
@@ -106,6 +122,11 @@ export default function CostingPage() {
     },
   ]);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState<number>(0);
+  const [savingSnapshot, setSavingSnapshot] = useState<boolean>(false);
+  const [creatingProposal, setCreatingProposal] = useState<boolean>(false);
   const [activeSlip, setActiveSlip] = useState<QuoteSlipData | null>(null);
 
   useEffect(() => {
@@ -113,19 +134,27 @@ export default function CostingPage() {
     apiClient
       .listOrders({ role, locale })
       .then((fetchedOrders) => {
-        if (!active || fetchedOrders.length === 0) return;
+        if (!active) return;
+        setLoadError(null);
         setOrders(fetchedOrders);
-        setSelectedOrderId((prev) =>
-          prev && fetchedOrders.some((o) => o.id === prev) ? prev : fetchedOrders[0].id
-        );
+        if (fetchedOrders.length > 0) {
+          setSelectedOrderId((prev) =>
+            prev && fetchedOrders.some((o) => o.id === prev)
+              ? prev
+              : findPreferredGoldenOrderId(fetchedOrders)
+          );
+        }
       })
-      .catch(() => {
-        // Keep seeded golden preset gracefully when backend is unreachable
+      .catch((err) => {
+        if (!active) return;
+        setLoadError(
+          err instanceof Error && err.message ? err.message : extra.costingLoadError
+        );
       });
     return () => {
       active = false;
     };
-  }, [locale, role]);
+  }, [extra.costingLoadError, locale, reloadNonce, role]);
 
   useEffect(() => {
     if (!selectedOrderId) return;
@@ -141,15 +170,33 @@ export default function CostingPage() {
         }));
         setSnapshots(hydrated);
       })
-      .catch(() => {
-        // Keep seeded/local snapshot history when backend is unreachable
+      .catch((err) => {
+        if (!active) return;
+        setLoadError((prev) =>
+          prev ??
+          (err instanceof Error && err.message ? err.message : extra.costingLoadError)
+        );
       });
     return () => {
       active = false;
     };
-  }, [form.orderName, locale, orders, role, selectedOrderId]);
+  }, [extra.costingLoadError, form.orderName, locale, orders, reloadNonce, role, selectedOrderId]);
 
   const result = useMemo(() => calculateCostEstimate(form), [form]);
+
+  const costingReadAloudText = useMemo(
+    () =>
+      buildCostingReadAloudSummary({
+        locale,
+        orderName: form.orderName,
+        quantity: form.orderQuantity,
+        result,
+        buyerOffer: form.buyerOffer,
+      }),
+    [form.buyerOffer, form.orderName, form.orderQuantity, locale, result]
+  );
+
+  usePageReadAloud(costingReadAloudText);
 
   const updateMaterial = (id: string, patch: Partial<MaterialItemInput>) => {
     setForm((prev) => ({
@@ -185,6 +232,10 @@ export default function CostingPage() {
   };
 
   const handleSaveSnapshot = async () => {
+    if (savingSnapshot) return;
+    setSavingSnapshot(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
     const nextVersion = snapshots.length + 1;
     const snapshot: SavedCostSnapshot = {
       version: nextVersion,
@@ -196,70 +247,119 @@ export default function CostingPage() {
       buyerOffer: form.buyerOffer,
       status: result.buyerOfferAnalysis?.status ?? "no_offer",
     };
-    setSnapshots((prev) => [snapshot, ...prev]);
 
-    const offline = simulatedOffline || (typeof navigator !== "undefined" && !navigator.onLine);
-    if (offline) {
-      await enqueueOfflineItem({
-        actionType: "cost_snapshot",
-        endpoint: "/api/costing/snapshots",
-        payload: {
+    try {
+      const offline = simulatedOffline || (typeof navigator !== "undefined" && !navigator.onLine);
+      if (offline) {
+        await enqueueOfflineItem({
+          actionType: "cost_snapshot",
+          endpoint: "/api/costing/snapshots",
+          payload: {
+            ...(selectedOrderId ? { orderId: selectedOrderId } : {}),
+            ...snapshot,
+            breakdown: result,
+          },
+        });
+        setSnapshots((prev) => [snapshot, ...prev]);
+        setStatusMessage(extra.costingSavedOfflineMsg(nextVersion));
+        return;
+      }
+
+      await apiClient.saveCostingSnapshot(
+        {
           ...(selectedOrderId ? { orderId: selectedOrderId } : {}),
           ...snapshot,
           breakdown: result,
         },
-      });
-      setStatusMessage(`Snapshot v${nextVersion} saved offline — queued for sync.`);
-      return;
-    }
-
-    if (!offline && selectedOrderId) {
-      await apiClient.saveOrderCostEstimate(
-        selectedOrderId,
-        {
-          orderQuantity: form.orderQuantity,
-          materials: form.materials.map((m) => ({
-            name: m.name,
-            quantity: m.quantity,
-            rate: m.rate,
-            unit: m.unit,
-          })),
-          ...(form.labourMode === "fixed"
-            ? { labourTotal: form.labourTotal }
-            : form.labourMode === "piece"
-            ? { pieceRate: form.pieceRate }
-            : { labourTotal: result.totalLabourCost }),
-          packagingCost: form.packagingCost,
-          transportCost: form.transportCost,
-          utilitiesCost: form.utilitiesCost,
-          sharedOverheadCost: form.sharedOverheadCost,
-          expectedWastagePct: form.expectedWastagePct,
-          pricingMode: form.pricingMode,
-          targetPct: form.targetPct,
-          buyerOffer: form.buyerOffer,
-          estimatedPersonDays: form.estimatedPersonDays,
-          skillLevel: form.skillLevel,
-        },
         { role, locale }
-      ).catch(() => null);
+      );
+      if (selectedOrderId) {
+        const effHours =
+          form.labourMode === "hourly"
+            ? Math.max(0.5, Number(form.labourHours) || 0)
+            : Math.max(0.25, Number(form.estimatedPersonDays) || 1) * 8;
+        const effHourlyRate =
+          form.labourMode === "hourly"
+            ? Math.max(0, Number(form.hourlyRate) || 0)
+            : Number((result.totalLabourCost / effHours).toFixed(2));
+        await apiClient.saveCosting(
+          {
+            order_id: selectedOrderId,
+            order_quantity: Math.max(1, Math.round(form.orderQuantity)),
+            material_cost: result.totalMaterialCost,
+            labour_hours: effHours,
+            hourly_rate: effHourlyRate,
+            overhead_cost: Number(
+              (
+                Math.max(
+                  0,
+                  result.otherOrderExpenses -
+                    result.leaderCoordinationFee -
+                    result.qcInspectionFee
+                ) + result.wastageBufferCost
+              ).toFixed(2)
+            ),
+            leader_coordination_fee: result.leaderCoordinationFee,
+            qc_inspection_fee: result.qcInspectionFee,
+            markup_percent: result.recommendedMarkupPct,
+            buyer_offer: form.buyerOffer,
+            labour_total_override: result.totalLabourCost,
+          },
+          { role, locale }
+        );
+        await apiClient
+          .saveOrderCostEstimate(
+            selectedOrderId,
+            {
+              orderQuantity: form.orderQuantity,
+              materials: form.materials.map((m) => ({
+                name: m.name,
+                quantity: m.quantity,
+                rate: m.rate,
+                unit: m.unit,
+              })),
+              ...(form.labourMode === "fixed"
+                ? { labourTotal: form.labourTotal }
+                : form.labourMode === "piece"
+                ? { pieceRate: form.pieceRate }
+                : { labourTotal: result.totalLabourCost }),
+              packagingCost: form.packagingCost,
+              transportCost: form.transportCost,
+              utilitiesCost: form.utilitiesCost,
+              sharedOverheadCost: form.sharedOverheadCost,
+              expectedWastagePct: form.expectedWastagePct,
+              pricingMode: form.pricingMode,
+              targetPct: form.targetPct,
+              buyerOffer: form.buyerOffer,
+              estimatedPersonDays: form.estimatedPersonDays,
+              skillLevel: form.skillLevel,
+            },
+            { role, locale }
+          )
+          .catch(() => null);
+        const refreshedOrders = await apiClient
+          .listOrders({ role, locale })
+          .catch(() => null);
+        if (refreshedOrders && refreshedOrders.length > 0) {
+          setOrders(refreshedOrders);
+        }
+      }
+      setSnapshots((prev) => [snapshot, ...prev]);
+      setStatusMessage(extra.costingSavedMsg(nextVersion, formatInr(result.totalCost)));
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error && err.message ? err.message : extra.costingSaveError
+      );
+    } finally {
+      setSavingSnapshot(false);
     }
-
-    await apiClient.saveCostingSnapshot(
-      {
-        ...(selectedOrderId ? { orderId: selectedOrderId } : {}),
-        ...snapshot,
-        breakdown: result,
-      },
-      { role, locale }
-    );
-    const refreshedOrders = await apiClient.listOrders({ role, locale }).catch(() => null);
-    if (refreshedOrders && refreshedOrders.length > 0) {
-      setOrders(refreshedOrders);
-    }
-    setStatusMessage(`Saved cost snapshot v${nextVersion} (₹${formatInr(result.totalCost)}).`);
   };
 
   const handleCreateProposal = async () => {
+    if (creatingProposal) return;
+    setCreatingProposal(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
     const matchedOrder = orders.find((o) => o.id === selectedOrderId);
     const warnings = [
       result.buyerOfferAnalysis?.status === "below_cost"
@@ -289,21 +389,29 @@ export default function CostingPage() {
       warnings,
     };
 
-    const offline = simulatedOffline || (typeof navigator !== "undefined" && !navigator.onLine);
-    if (offline) {
-      await enqueueOfflineItem({
-        actionType: "cost_snapshot",
-        endpoint: "/api/proposals",
-        payload,
-      });
-      setStatusMessage("Pricing proposal saved offline and will sync automatically.");
-      return;
-    }
+    try {
+      const offline = simulatedOffline || (typeof navigator !== "undefined" && !navigator.onLine);
+      if (offline) {
+        await enqueueOfflineItem({
+          actionType: "cost_snapshot",
+          endpoint: "/api/proposals",
+          payload,
+        });
+        setStatusMessage(extra.proposalSavedOfflineMsg);
+        return;
+      }
 
-    const created = await apiClient.createProposal(payload, { role, locale });
-    setStatusMessage(
-      `Pricing proposal created for ${created.orderName} (Quote ₹${formatInr(result.recommendedPrice)}) — added to Proposals & Approvals.`
-    );
+      const created = await apiClient.createProposal(payload, { role, locale });
+      setStatusMessage(
+        extra.proposalCreatedMsg(created.orderName, formatInr(result.recommendedPrice))
+      );
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error && err.message ? err.message : extra.costingProposalError
+      );
+    } finally {
+      setCreatingProposal(false);
+    }
   };
 
   return (
@@ -328,7 +436,11 @@ export default function CostingPage() {
             variant="outline"
             size="lg"
             className="h-11 rounded-xl"
-            onClick={() => setForm(GOLDEN_COST_PRESET)}
+            onClick={() => {
+              setForm(GOLDEN_COST_PRESET);
+              const preferredId = findPreferredGoldenOrderId(orders);
+              if (preferredId) setSelectedOrderId(preferredId);
+            }}
             data-testid="load-golden-preset-btn"
           >
             {copy.loadGolden}
@@ -338,7 +450,11 @@ export default function CostingPage() {
             variant="ghost"
             size="lg"
             className="h-11 rounded-xl"
-            onClick={() => setForm(EMPTY_PRESET)}
+            onClick={() => {
+              setForm(EMPTY_PRESET);
+              const preferredId = findPreferredGoldenOrderId(orders);
+              if (preferredId) setSelectedOrderId(preferredId);
+            }}
           >
             <RotateCcw className="size-4" />
             {copy.resetBlank}
@@ -350,6 +466,33 @@ export default function CostingPage() {
         simulatedOffline={simulatedOffline}
         onToggleSimulatedOffline={setSimulatedOffline}
       />
+
+      {(loadError || errorMessage) && (
+        <div
+          role="alert"
+          data-testid="costing-error-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/40 bg-surface-ivory p-4 text-sm text-destructive"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="size-4 shrink-0" />
+            <span>{errorMessage ?? loadError}</span>
+          </div>
+          {loadError && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setLoadError(null);
+                setReloadNonce((n) => n + 1);
+              }}
+              className="rounded-full"
+            >
+              {extra.retryLabel}
+            </Button>
+          )}
+        </div>
+      )}
 
       {statusMessage && (
         <div
@@ -373,7 +516,7 @@ export default function CostingPage() {
               {orders.length > 0 && (
                 <div className="sm:col-span-3">
                   <label className="text-xs font-semibold text-muted-foreground" htmlFor="costing-order-select">
-                    Linked Order
+                    {extra.linkedOrderLabel}
                   </label>
                   <select
                     id="costing-order-select"
@@ -433,7 +576,7 @@ export default function CostingPage() {
 
           {/* Raw Materials */}
           <Card className="border-border bg-card shadow-xs">
-            <CardHeader className="flex flex-row items-center justify-between">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
               <div>
                 <CardTitle>{copy.materialsTitle}</CardTitle>
                 <CardDescription>
@@ -746,6 +889,47 @@ export default function CostingPage() {
                   className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
                 />
               </div>
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground" htmlFor="leader-coord-fee">
+                  {extra.leaderFeeLabel}
+                </label>
+                <input
+                  id="leader-coord-fee"
+                  data-testid="leader-coordination-fee-input"
+                  type="number"
+                  min={0}
+                  value={form.leaderCoordinationFee ?? 0}
+                  onChange={(e) =>
+                    setForm((p) => ({
+                      ...p,
+                      leaderCoordinationFee: Math.max(0, Number(e.target.value) || 0),
+                    }))
+                  }
+                  className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground" htmlFor="qc-inspection-fee">
+                  {extra.qcFeeLabel}
+                </label>
+                <input
+                  id="qc-inspection-fee"
+                  data-testid="qc-inspection-fee-input"
+                  type="number"
+                  min={0}
+                  value={form.qcInspectionFee ?? 0}
+                  onChange={(e) =>
+                    setForm((p) => ({
+                      ...p,
+                      qcInspectionFee: Math.max(0, Number(e.target.value) || 0),
+                    }))
+                  }
+                  className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
+                />
+              </div>
+              <p className="sm:col-span-3 text-[11px] text-muted-foreground">
+                {extra.operationalFeesHint}
+              </p>
             </CardContent>
           </Card>
 
@@ -855,9 +1039,43 @@ export default function CostingPage() {
                   <span className="text-muted-foreground">{extra.labourRow}</span>
                   <span className="font-mono font-medium">₹{formatInr(result.totalLabourCost)}</span>
                 </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-muted-foreground">{extra.pieceRateRow}</span>
+                  <span data-testid="derived-piece-rate-value" className="font-mono font-semibold text-primary">
+                    ₹{formatInr(result.pieceRate)} {extra.perUnitSuffix}
+                  </span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-muted-foreground">{extra.materialPerUnitRow}</span>
+                  <span data-testid="derived-material-per-unit-value" className="font-mono font-medium">
+                    ₹{formatInr(result.materialCostPerUnit)} {extra.perUnitSuffix}
+                  </span>
+                </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">{extra.expensesRow}</span>
-                  <span className="font-mono font-medium">₹{formatInr(result.otherOrderExpenses)}</span>
+                  <span className="font-mono font-medium">
+                    ₹
+                    {formatInr(
+                      Math.max(
+                        0,
+                        result.otherOrderExpenses -
+                          result.leaderCoordinationFee -
+                          result.qcInspectionFee
+                      )
+                    )}
+                  </span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-muted-foreground">{extra.leaderFeeLabel}</span>
+                  <span data-testid="leader-fee-summary-value" className="font-mono font-medium">
+                    ₹{formatInr(result.leaderCoordinationFee)}
+                  </span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-muted-foreground">{extra.qcFeeLabel}</span>
+                  <span data-testid="qc-fee-summary-value" className="font-mono font-medium">
+                    ₹{formatInr(result.qcInspectionFee)}
+                  </span>
                 </div>
                 {result.wastageBufferCost > 0 && (
                   <div className="flex justify-between">
@@ -966,22 +1184,24 @@ export default function CostingPage() {
                   type="button"
                   variant="outline"
                   size="lg"
+                  disabled={savingSnapshot || creatingProposal}
                   className="h-11 rounded-xl"
                   onClick={() => void handleSaveSnapshot()}
                   data-testid="save-snapshot-btn"
                 >
                   <Save className="size-4" />
-                  {copy.saveSnapshot}
+                  {savingSnapshot ? extra.savingLabel : copy.saveSnapshot}
                 </Button>
                 <Button
                   type="button"
                   size="lg"
+                  disabled={savingSnapshot || creatingProposal}
                   className="h-11 rounded-xl"
                   onClick={() => void handleCreateProposal()}
                   data-testid="send-pricing-proposal-btn"
                 >
                   <Send className="size-4" />
-                  {copy.sendProposal}
+                  {creatingProposal ? extra.sendingLabel : copy.sendProposal}
                 </Button>
               </div>
 
@@ -995,6 +1215,8 @@ export default function CostingPage() {
                   setActiveSlip({
                     kind: "quote",
                     title: form.orderName,
+                    shgName: userProfile?.shg_name || groupName || undefined,
+                    defaultUpiId: userProfile?.group_upi_id || undefined,
                     quantitySummary: `${form.orderQuantity} ${extra.slipUnitsSuffix}`,
                     totalAmountInr: `₹${formatInr(result.recommendedPrice)}`,
                     perUnitInr: `₹${formatInr(result.pricePerUnit)}`,
@@ -1009,8 +1231,31 @@ export default function CostingPage() {
                       },
                       {
                         label: extra.slipLineExpenses,
-                        value: `₹${formatInr(result.otherOrderExpenses)}`,
+                        value: `₹${formatInr(
+                          Math.max(
+                            0,
+                            result.otherOrderExpenses -
+                              result.leaderCoordinationFee -
+                              result.qcInspectionFee
+                          )
+                        )}`,
                       },
+                      ...(result.leaderCoordinationFee > 0
+                        ? [
+                            {
+                              label: extra.leaderFeeLabel,
+                              value: `₹${formatInr(result.leaderCoordinationFee)}`,
+                            },
+                          ]
+                        : []),
+                      ...(result.qcInspectionFee > 0
+                        ? [
+                            {
+                              label: extra.qcFeeLabel,
+                              value: `₹${formatInr(result.qcInspectionFee)}`,
+                            },
+                          ]
+                        : []),
                       ...(result.wastageBufferCost > 0
                         ? [
                             {

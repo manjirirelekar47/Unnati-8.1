@@ -1,9 +1,16 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function signInAsLeader(page: Page) {
+  await page.goto("/login");
+  await page.locator('button[type="submit"]').click();
+  await page.waitForURL((url) => url.pathname === "/");
+}
 
 test.describe("UNNATI Golden Path — Costing, Allocation & Offline Queue", () => {
   test("computes golden costing numbers, flags low-margin buyer offer, and saves snapshot", async ({
     page,
   }) => {
+    await signInAsLeader(page);
     await page.goto("/costing");
 
     await expect(page.getByTestId("total-cost-value")).toContainText("17,000.00");
@@ -30,6 +37,7 @@ test.describe("UNNATI Golden Path — Costing, Allocation & Offline Queue", () =
   test("reviews fair work allocation, edits quantity with audit log, and publishes cards", async ({
     page,
   }) => {
+    await signInAsLeader(page);
     await page.goto("/allocation");
 
     await expect(page.getByTestId("allocated-total-badge")).toContainText("100 / 100 units");

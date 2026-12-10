@@ -22,7 +22,7 @@ from app.approvals import (
 )
 
 
-@pytest.mark.parametrize("raw", ["YES 1", "  yes   1  ", "Yes", "yes", "1", "  1  "])
+@pytest.mark.parametrize("raw", ["YES", "  yes  ", "Yes", "yes", "1", "  1  "])
 def test_parse_valid_yes_replies(raw: str) -> None:
     parsed = parse_approval_reply(raw)
     assert parsed.decision is ApprovalDecision.APPROVED
@@ -31,7 +31,7 @@ def test_parse_valid_yes_replies(raw: str) -> None:
     assert parsed.is_valid is True
 
 
-@pytest.mark.parametrize("raw", ["NO 2", "  no   2  ", "No", "no", "2", "  2  "])
+@pytest.mark.parametrize("raw", ["NO", "  no  ", "No", "no", "2", "  2  "])
 def test_parse_valid_no_replies(raw: str) -> None:
     parsed = parse_approval_reply(raw)
     assert parsed.decision is ApprovalDecision.REJECTED
@@ -42,7 +42,7 @@ def test_parse_valid_no_replies(raw: str) -> None:
 
 @pytest.mark.parametrize(
     "raw",
-    ["", "   \t\n ", None, "maybe", "ok", "3", "YES 2", "NO 1", "yes?", "yes no", "yes please"],
+    ["", "   \t\n ", None, "maybe", "ok", "3", "YES 1", "NO 2", "YES 2", "NO 1", "yes?", "yes no", "yes please"],
 )
 def test_parse_invalid_and_empty_replies_never_approve(raw: str | None) -> None:
     parsed = parse_approval_reply(raw)
@@ -73,7 +73,7 @@ def test_quorum_reached_strict_majority_and_configurable_threshold() -> None:
         expires_at=expires_at,
         now=now,
         replies={
-            "m1": "YES 1",
+            "m1": "YES",
             "m2": "yes",
             "m3": "1",
         },
@@ -90,7 +90,7 @@ def test_quorum_reached_strict_majority_and_configurable_threshold() -> None:
         quorum_percentage=60.0,
         expires_at=expires_at,
         now=now,
-        replies={"m1": "1", "m2": "yes", "m3": "YES 1"},
+        replies={"m1": "1", "m2": "yes", "m3": "YES"},
     )
     assert custom_result.status is QuorumStatus.APPROVED
     assert custom_result.required_approvals == 3
@@ -106,7 +106,7 @@ def test_quorum_not_reached_and_silence_is_never_consent() -> None:
         expires_at=expires_at,
         now=now,
         replies={
-            "m1": "YES 1",
+            "m1": "YES",
             "m2": "1",
             "m3": "maybe",
         },
@@ -129,8 +129,8 @@ def test_quorum_rejected_when_no_replies_make_threshold_unreachable() -> None:
         expires_at=expires_at,
         now=now,
         replies={
-            "m1": "YES 1",
-            "m2": "NO 2",
+            "m1": "YES",
+            "m2": "NO",
             "m3": "2",
         },
     )
@@ -149,7 +149,7 @@ def test_expired_window_never_auto_approves() -> None:
         total_eligible_members=3,
         expires_at=expired_at,
         now=now,
-        replies={"m1": "YES 1"},
+        replies={"m1": "YES"},
     )
     assert silent_expired.status is QuorumStatus.EXPIRED
     assert silent_expired.is_approved is False
@@ -160,7 +160,7 @@ def test_expired_window_never_auto_approves() -> None:
         total_eligible_members=3,
         expires_at=expired_at,
         now=now,
-        replies={"m1": "YES 1", "m2": "yes", "m3": "1"},
+        replies={"m1": "YES", "m2": "yes", "m3": "1"},
     )
     assert majority_expired.status is QuorumStatus.EXPIRED
     assert majority_expired.is_approved is False
@@ -172,10 +172,10 @@ def test_late_reply_and_member_deduplication() -> None:
     expires_at = now + timedelta(hours=1)
 
     replies = [
-        MemberReply(member_id="m1", reply_text="NO 2", replied_at=now - timedelta(minutes=10)),
-        MemberReply(member_id="m1", reply_text="YES 1", replied_at=now - timedelta(minutes=5)),
+        MemberReply(member_id="m1", reply_text="NO", replied_at=now - timedelta(minutes=10)),
+        MemberReply(member_id="m1", reply_text="YES", replied_at=now - timedelta(minutes=5)),
         MemberReply(member_id="m2", reply_text="1", replied_at=now - timedelta(minutes=2)),
-        MemberReply(member_id="m3", reply_text="YES 1", replied_at=expires_at + timedelta(seconds=1)),
+        MemberReply(member_id="m3", reply_text="YES", replied_at=expires_at + timedelta(seconds=1)),
     ]
     result = evaluate_quorum(
         total_eligible_members=4,

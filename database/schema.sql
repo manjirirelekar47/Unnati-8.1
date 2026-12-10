@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS groups (
     name TEXT NOT NULL,
     primary_language TEXT NOT NULL DEFAULT 'en',
     fairness_weights_json TEXT NOT NULL DEFAULT '{"skill_weight": 0.4, "capacity_weight": 0.35, "balance_weight": 0.25}',
+    village_area TEXT NOT NULL DEFAULT '',
+    group_upi_id TEXT,
     created_at TEXT NOT NULL
 );
 
@@ -21,11 +23,19 @@ CREATE TABLE IF NOT EXISTS members (
     role TEXT NOT NULL CHECK (role IN ('leader', 'member', 'checker')),
     mobile_e164 TEXT,
     skills_json TEXT NOT NULL DEFAULT '[]',
+    skills_profile_json TEXT NOT NULL DEFAULT '[]',
     available_capacity INTEGER NOT NULL DEFAULT 0,
     current_assigned_load INTEGER NOT NULL DEFAULT 0,
+    daily_hours TEXT NOT NULL DEFAULT '4.5',
     is_available INTEGER NOT NULL DEFAULT 1,
     is_active INTEGER NOT NULL DEFAULT 1,
+    available_for_orders INTEGER NOT NULL DEFAULT 1,
+    upi_id TEXT,
+    does_production INTEGER NOT NULL DEFAULT 0,
+    inspection_specialties_json TEXT NOT NULL DEFAULT '[]',
+    profile_completed INTEGER NOT NULL DEFAULT 0,
     language TEXT NOT NULL DEFAULT 'mr',
+    phone TEXT,
     consent_recorded INTEGER NOT NULL DEFAULT 1,
     consent_recorded_at TEXT,
     created_at TEXT NOT NULL
@@ -51,6 +61,11 @@ CREATE TABLE IF NOT EXISTS orders (
     fair_wage_floor_per_unit TEXT,
     labor_rate_per_unit TEXT,
     estimated_margin_pct TEXT,
+    piece_rate TEXT NOT NULL DEFAULT '0.00',
+    material_cost_per_unit TEXT NOT NULL DEFAULT '0.00',
+    total_cost TEXT NOT NULL DEFAULT '0.00',
+    fair_quote TEXT NOT NULL DEFAULT '0.00',
+    projected_group_profit TEXT NOT NULL DEFAULT '0.00',
     quality_checklist_json TEXT NOT NULL DEFAULT '[]',
     items_json TEXT NOT NULL DEFAULT '[]',
     buyer_paid INTEGER NOT NULL DEFAULT 0,
@@ -159,6 +174,26 @@ CREATE TABLE IF NOT EXISTS quality_checks (
     checked_by TEXT,
     notes TEXT,
     created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS member_quality_inspections (
+    id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+    order_id TEXT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+    member_id TEXT NOT NULL REFERENCES members (id) ON DELETE CASCADE,
+    stage TEXT NOT NULL DEFAULT 'before_dispatch',
+    assigned_qty INTEGER NOT NULL DEFAULT 0,
+    grade_a_qty INTEGER NOT NULL DEFAULT 0,
+    rework_qty INTEGER NOT NULL DEFAULT 0,
+    rejected_qty INTEGER NOT NULL DEFAULT 0,
+    checklist_results_json TEXT NOT NULL DEFAULT '[]',
+    defect_tags_json TEXT NOT NULL DEFAULT '[]',
+    severity TEXT NOT NULL DEFAULT 'minor',
+    notes TEXT,
+    inspector_name TEXT,
+    updated_by TEXT,
+    updated_at TEXT NOT NULL,
+    UNIQUE (group_id, order_id, member_id, stage)
 );
 
 CREATE TABLE IF NOT EXISTS defects (
@@ -438,7 +473,43 @@ CREATE TABLE IF NOT EXISTS otp_challenges (
 
 CREATE INDEX IF NOT EXISTS idx_members_mobile_e164 ON members (mobile_e164);
 
+CREATE TABLE IF NOT EXISTS group_invite_codes (
+    code TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN ('quality_checker', 'member')),
+    created_at TEXT NOT NULL,
+    UNIQUE (group_id, role)
+);
+
+CREATE TABLE IF NOT EXISTS keypad_members (
+    id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+    member_name TEXT NOT NULL,
+    phone_e164 TEXT NOT NULL,
+    phone_10 TEXT NOT NULL,
+    preferred_language TEXT NOT NULL DEFAULT 'mr' CHECK (preferred_language IN ('en', 'mr', 'hi')),
+    created_by TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE (group_id, phone_e164)
+);
+
+CREATE TABLE IF NOT EXISTS announcements (
+    id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+    category TEXT NOT NULL CHECK (category IN ('new_order', 'billing_status', 'payment_received', 'meeting_details', 'general')),
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    order_id TEXT REFERENCES orders (id) ON DELETE SET NULL,
+    order_code TEXT,
+    created_by TEXT NOT NULL,
+    created_by_role TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_orders_group_id ON orders (group_id);
+CREATE INDEX IF NOT EXISTS idx_group_invite_codes_group_id ON group_invite_codes (group_id);
+CREATE INDEX IF NOT EXISTS idx_keypad_members_group_id ON keypad_members (group_id);
+CREATE INDEX IF NOT EXISTS idx_announcements_group_id ON announcements (group_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_proposals_group_id ON proposals (group_id);
 CREATE INDEX IF NOT EXISTS idx_work_logs_group_order ON work_logs (group_id, order_id);
 CREATE INDEX IF NOT EXISTS idx_payout_items_group_order ON payout_items (group_id, order_id);

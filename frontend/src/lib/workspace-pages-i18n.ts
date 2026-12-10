@@ -1,4 +1,4 @@
-import { formatInrAmount } from "./format";
+import { formatInrAmount, formatInrAmountsInText } from "./format";
 import type { Locale } from "./i18n";
 import type {
   MemberPayoutItem,
@@ -38,6 +38,118 @@ const UNIT_TRANSLATIONS: Record<string, Record<Locale, string>> = {
   "jars & kg": { en: "jars & kg", mr: "बरण्या व किलो", hi: "जार और किलो" },
 };
 
+const ORDER_TITLE_TRANSLATIONS: Record<string, Record<Exclude<Locale, "en">, string>> = {
+  "handloom cotton tote sets": {
+    mr: "हातमाग कॉटन टोट बॅग सेट्स",
+    hi: "हैंडलूम कॉटन टोट बैग सेट",
+  },
+  "hand-printed cotton tote sets": {
+    mr: "हाताने छपाई केलेले कॉटन टोट सेट्स",
+    hi: "हाथ से छपे कॉटन टोट सेट",
+  },
+  "cotton tote sets": {
+    mr: "कॉटन टोट बॅग सेट्स",
+    hi: "कॉटन टोट बैग सेट",
+  },
+  "cotton tote bags": {
+    mr: "कॉटन टोट बॅग्स",
+    hi: "कॉटन टोट बैग्स",
+  },
+  "mango pickle jars & spice blends": {
+    mr: "आंबा लोणचे बरण्या व मसाले",
+    hi: "आम अचार जार और मसाले",
+  },
+  "mango pickle & roasted masala jars": {
+    mr: "आंबा लोणचे व भाजलेला मसाला बरण्या",
+    hi: "आम अचार और भुना मसाला जार",
+  },
+  "500g mango pickle glass jars": {
+    mr: "५०० ग्रॅम आंबा लोणचे काचेच्या बरण्या",
+    hi: "500 ग्राम आम अचार कांच के जार",
+  },
+  "hand-painted terracotta planters": {
+    mr: "हाताने रंगवलेल्या टेराकोटा कुंड्या",
+    hi: "हाथ से रंगे टेराकोटा गमले",
+  },
+  "hand-painted terracotta festival planters": {
+    mr: "हाताने रंगवलेल्या सणासुदीच्या टेराकोटा कुंड्या",
+    hi: "हाथ से रंगे उत्सव टेराकोटा गमले",
+  },
+  "roasted millet snack packs": {
+    mr: "भाजलेली बाजरी स्नॅक पॅकेट्स",
+    hi: "भुने बाजरा स्नैक पैक",
+  },
+  "millet snack packs": {
+    mr: "बाजरी स्नॅक पॅकेट्स",
+    hi: "बाजरा स्नैक पैक",
+  },
+  "new shg bulk order": {
+    mr: "नवीन बचत गट मोठी ऑर्डर",
+    hi: "नया समूह थोक ऑर्डर",
+  },
+  "shg order": {
+    mr: "बचत गट ऑर्डर",
+    hi: "समूह ऑर्डर",
+  },
+};
+
+const BUYER_NAME_TRANSLATIONS: Record<string, Record<Exclude<Locale, "en">, string>> = {
+  "district craft emporium": {
+    mr: "जिल्हा हस्तकला एम्पोरियम",
+    hi: "जिला हस्तशिल्प एम्पोरियम",
+  },
+  "sahyadri agro co-op": {
+    mr: "सह्याद्री ॲग्रो को-ऑप",
+    hi: "सह्याद्री एग्रो को-ऑप",
+  },
+  "kala gram craft collective": {
+    mr: "कला ग्राम हस्तकला समूह",
+    hi: "कला ग्राम शिल्प समूह",
+  },
+  "regional nutrition program": {
+    mr: "प्रादेशिक पोषण प्रकल्प",
+    hi: "क्षेत्रीय पोषण कार्यक्रम",
+  },
+  "sahyadri eco retail": {
+    mr: "सह्याद्री इको रिटेल",
+    hi: "सह्याद्री इको रिटेल",
+  },
+  "sahyadri retail": {
+    mr: "सह्याद्री रिटेल",
+    hi: "सह्याद्री रिटेल",
+  },
+  "janseva co-op store": {
+    mr: "जनसेवा सहकारी भांडार",
+    hi: "जनसेवा सहकारी भंडार",
+  },
+};
+
+export function findStaticOrderTitleTranslation(
+  raw: string,
+  locale: Locale
+): string | null {
+  if (locale === "en") return raw;
+  const key = raw.trim().toLowerCase();
+  return ORDER_TITLE_TRANSLATIONS[key]?.[locale] ?? null;
+}
+
+export function localizeOrderTitle(raw: string, locale: Locale): string {
+  return findStaticOrderTitleTranslation(raw, locale) ?? raw;
+}
+
+export function findStaticBuyerNameTranslation(
+  raw: string,
+  locale: Locale
+): string | null {
+  if (locale === "en") return raw;
+  const key = raw.trim().toLowerCase();
+  return BUYER_NAME_TRANSLATIONS[key]?.[locale] ?? null;
+}
+
+export function localizeBuyerName(raw: string, locale: Locale): string {
+  return findStaticBuyerNameTranslation(raw, locale) ?? raw;
+}
+
 export function localizeCategoryLabel(raw: string, locale: Locale): string {
   const key = raw.trim().toLowerCase();
   return CATEGORY_TRANSLATIONS[key]?.[locale] ?? raw;
@@ -48,9 +160,35 @@ export function localizeUnitLabel(raw: string, locale: Locale): string {
   return UNIT_TRANSLATIONS[key]?.[locale] ?? raw;
 }
 
-export function localizeBlockReason(reason: string, locale: Locale): string {
+export function findStaticBlockReasonTranslation(
+  reason: string,
+  locale: Locale
+): string | null {
   if (locale === "en") return reason;
   const trimmed = reason.trim();
+  if (/^awaiting shg member quorum approval\.?$/i.test(trimmed)) {
+    return locale === "mr"
+      ? "बचत गट सदस्यांच्या बहुमत मंजुरीची प्रतीक्षा आहे."
+      : "स्वयं सहायता समूह सदस्यों की बहुमत मंजूरी की प्रतीक्षा है।";
+  }
+  const shortMatch = trimmed.match(
+    /^accepted quantity\s*\((\d+)\s*\/\s*(\d+)\)\s*is short of target\.?$/i
+  );
+  if (shortMatch) {
+    const [, done, total] = shortMatch;
+    return locale === "mr"
+      ? `मंजूर नग (${done}/${total}) उद्दिष्टापेक्षा कमी आहेत.`
+      : `स्वीकृत मात्रा (${done}/${total}) लक्ष्य से कम है।`;
+  }
+  const reworkInspectMatch = trimmed.match(
+    /^(\d+)\s+units awaiting rework re-inspection\.?$/i
+  );
+  if (reworkInspectMatch) {
+    const count = reworkInspectMatch[1];
+    return locale === "mr"
+      ? `${count} नग दुरुस्तीनंतर पुन्हा तपासणीसाठी प्रतीक्षेत आहेत.`
+      : `${count} इकाइयां सुधार के बाद पुनः जांच की प्रतीक्षा में हैं।`;
+  }
   const packMatch = trimmed.match(/^(\d+)\s+units still to be packed and logged\.?$/i);
   if (packMatch) {
     const count = packMatch[1];
@@ -70,7 +208,11 @@ export function localizeBlockReason(reason: string, locale: Locale): string {
       ? "काम सुरू करण्यासाठी गटाच्या मंजुरीची प्रतीक्षा आहे."
       : "काम शुरू करने के लिए समूह की मंजूरी की प्रतीक्षा है।";
   }
-  return reason;
+  return null;
+}
+
+export function localizeBlockReason(reason: string, locale: Locale): string {
+  return findStaticBlockReasonTranslation(reason, locale) ?? reason;
 }
 
 export function localizePayoutExplanation(
@@ -79,11 +221,11 @@ export function localizePayoutExplanation(
   locale: Locale
 ): string {
   if (locale === "en") {
-    return (
+    return formatInrAmountsInText(
       item.plain_explanation ||
-      `You completed ${item.accepted_quantity} accepted ${unitLabel} at ${formatInrAmount(
-        item.piece_rate
-      )} each, for a net payout of ${formatInrAmount(item.net_payout)}.`
+        `You completed ${item.accepted_quantity} accepted ${unitLabel} at ${formatInrAmount(
+          item.piece_rate
+        )} each, for a net payout of ${formatInrAmount(item.net_payout)}.`
     );
   }
 
@@ -93,94 +235,153 @@ export function localizePayoutExplanation(
   const hasDeductions = Number.isFinite(deductionsNum) && deductionsNum > 0;
 
   if (locale === "mr") {
-    const base = `तुम्ही तपासणीत मंजूर झालेले ${item.accepted_quantity} ${unitLabel} प्रत्येकी ${formatInrAmount(
-      item.piece_rate
-    )} दराने पूर्ण केले (${formatInrAmount(item.gross_piece_earnings)}).`;
-    const bonusPart = hasBonus
-      ? ` यामध्ये वेळेवर काम पूर्ण केल्याबद्दल ${formatInrAmount(item.bonus)} बोनस समाविष्ट आहे.`
-      : "";
-    const deductionPart = hasDeductions
-      ? ` कपात: ${formatInrAmount(item.deductions)}.`
-      : " शून्य कपात.";
-    const reworkPart =
-      item.rework_quantity > 0
-        ? ` ${item.rework_quantity} ${unitLabel} दुरुस्तीसाठी बाकी आहेत.`
+    const parts: string[] = [
+      `तुम्ही तपासणीत मंजूर झालेले ${item.accepted_quantity} ${unitLabel} प्रत्येकी ${formatInrAmount(
+        item.piece_rate
+      )} दराने पूर्ण केले (${formatInrAmount(
+        item.grade_a_pay ?? item.gross_piece_earnings
+      )}).`,
+    ];
+    if (item.rework_quantity > 0) {
+      const heldPart = item.rework_held_potential
+        ? ` (सध्या ₹०.०० रोखलेले; दुरुस्तीनंतर ${formatInrAmount(item.rework_held_potential)} मिळतील)`
         : "";
-    return `${base}${bonusPart}${deductionPart}${reworkPart} एकूण निव्वळ मोबदला: ${formatInrAmount(
-      item.net_payout
-    )}.`;
+      parts.push(`${item.rework_quantity} ${unitLabel} दुरुस्तीसाठी बाकी आहेत${heldPart}.`);
+    }
+    if (item.rejected_quantity > 0) {
+      const eligible = item.stipend_eligible_rejected ?? item.rejected_quantity;
+      const stipendAmt = item.rejected_stipend_pay ?? "0.00";
+      parts.push(
+        `${eligible}/${item.rejected_quantity} नाकारलेल्या नगांवर १०% कष्ट मानधन = ${formatInrAmount(
+          stipendAmt
+        )}.`
+      );
+      if ((item.uncapped_excess_rejected ?? 0) > 0) {
+        parts.push(`मर्यादेबाहेरील ${item.uncapped_excess_rejected} नग = ₹०.००.`);
+      }
+    }
+    if (hasBonus) {
+      parts.push(`बोनस: ${formatInrAmount(item.bonus)}.`);
+    }
+    parts.push(
+      hasDeductions ? `कपात: ${formatInrAmount(item.deductions)}.` : "शून्य कपात."
+    );
+    parts.push(`आता एकूण देय मोबदला: ${formatInrAmount(item.net_payout)}.`);
+    return parts.join(" ");
   }
 
-  const base = `आपने जांच में स्वीकृत ${item.accepted_quantity} ${unitLabel} प्रति इकाई ${formatInrAmount(
-    item.piece_rate
-  )} की दर से पूरे किए (${formatInrAmount(item.gross_piece_earnings)})।`;
-  const bonusPart = hasBonus
-    ? ` इसमें समय पर काम पूरा करने का ${formatInrAmount(item.bonus)} बोनस शामिल है।`
-    : "";
-  const deductionPart = hasDeductions
-    ? ` कटौती: ${formatInrAmount(item.deductions)}।`
-    : " कोई कटौती नहीं।";
-  const reworkPart =
-    item.rework_quantity > 0
-      ? ` ${item.rework_quantity} ${unitLabel} सुधार के लिए बाकी हैं।`
+  const parts: string[] = [
+    `आपने जांच में स्वीकृत ${item.accepted_quantity} ${unitLabel} प्रति इकाई ${formatInrAmount(
+      item.piece_rate
+    )} की दर से पूरे किए (${formatInrAmount(
+      item.grade_a_pay ?? item.gross_piece_earnings
+    )})।`,
+  ];
+  if (item.rework_quantity > 0) {
+    const heldPart = item.rework_held_potential
+      ? ` (अभी ₹0.00 रोके गए; ठीक होने पर ${formatInrAmount(item.rework_held_potential)} मिलेंगे)`
       : "";
-  return `${base}${bonusPart}${deductionPart}${reworkPart} कुल शुद्ध भुगतान: ${formatInrAmount(
-    item.net_payout
-  )}।`;
+    parts.push(`${item.rework_quantity} ${unitLabel} सुधार के लिए बाकी हैं${heldPart}।`);
+  }
+  if (item.rejected_quantity > 0) {
+    const eligible = item.stipend_eligible_rejected ?? item.rejected_quantity;
+    const stipendAmt = item.rejected_stipend_pay ?? "0.00";
+    parts.push(
+      `${eligible}/${item.rejected_quantity} अस्वीकृत इकाइयों पर 10% श्रम भत्ता = ${formatInrAmount(
+        stipendAmt
+      )}।`
+    );
+    if ((item.uncapped_excess_rejected ?? 0) > 0) {
+      parts.push(`सीमा से अधिक ${item.uncapped_excess_rejected} इकाइयां = ₹0.00।`);
+    }
+  }
+  if (hasBonus) {
+    parts.push(`बोनस: ${formatInrAmount(item.bonus)}।`);
+  }
+  parts.push(
+    hasDeductions ? `कटौती: ${formatInrAmount(item.deductions)}।` : "कोई कटौती नहीं।"
+  );
+  parts.push(`अभी कुल शुद्ध भुगतान: ${formatInrAmount(item.net_payout)}।`);
+  return parts.join(" ");
 }
 
 const MOCK_PROPOSAL_TRANSLATIONS: Record<
   string,
   Record<
-    Exclude<Locale, "en">,
+    Locale,
     Pick<Proposal, "title" | "summary" | "plainExplanation" | "warnings">
   >
 > = {
   "30000000-0000-4000-8000-000000000301": {
-    mr: {
-      title: "कॉटन टोट सेट्ससाठी रास्त दर प्रस्ताव (१०० सेट्स)",
+    en: {
+      title: "Suggested Quote for 100 Cotton Tote Sets",
       summary:
-        "१०० सेट्स: कापड ₹८०.००/नग, मजुरी ₹७,०००.००, पॅकिंग ₹५००.००, वाहतूक ₹५००.०० आणि इतर खर्च ₹१,०००.००.",
+        "100 sets: Fabric ₹80.00/unit, Labour ₹7,000.00, Packaging ₹500.00, Transport ₹500.00, Overhead ₹1,000.00.",
       plainExplanation:
-        "एकूण खर्च ₹१७,०००.०० आहे. २०% नफ्यासह सुचवलेली किंमत ₹२०,४००.०० (₹२०४.००/सेट) असून गटाचा नफा ₹३,४००.०० आहे.",
+        "Group profit: ₹3,400.00 after fair wages & costs (₹204.00/set at 20% markup).",
       warnings: [
-        "खरेदीदाराची ऑफर (₹१९,०००.००) सुचवलेल्या किमतीपेक्षा (₹२०,४००.००) कमी आहे.",
+        "Buyer offer is ₹1,400.00 below target — still covers cost, but lowers group profit.",
+      ],
+    },
+    mr: {
+      title: "१०० कॉटन टोट सेट्ससाठी सुचवलेला दर",
+      summary:
+        "१०० सेट्स: कापड ₹80.00/नग, मजुरी ₹7,000.00, पॅकिंग ₹500.00, वाहतूक ₹500.00, इतर खर्च ₹1,000.00.",
+      plainExplanation:
+        "रास्त मजुरी व खर्चानंतर गटाचा नफा: ₹3,400.00 (₹204.00/सेट).",
+      warnings: [
+        "खरेदीदाराची ऑफर लक्ष्य दरापेक्षा ₹1,400.00 कमी आहे — खर्च भागतो, पण गटाचा नफा कमी होतो.",
       ],
     },
     hi: {
-      title: "कॉटन टोट सेट्स के लिए उचित मूल्य प्रस्ताव (100 सेट)",
+      title: "100 कॉटन टोट सेट्स के लिए सुझाई गई कीमत",
       summary:
-        "100 सेट: कपड़ा ₹80.00/इकाई, मजदूरी ₹7,000.00, पैकिंग ₹500.00, परिवहन ₹500.00 और ऊपरी खर्च ₹1,000.00।",
+        "100 सेट: कपड़ा ₹80.00/इकाई, मजदूरी ₹7,000.00, पैकिंग ₹500.00, परिवहन ₹500.00, ऊपरी खर्च ₹1,000.00।",
       plainExplanation:
-        "कुल लागत ₹17,000.00 है। 20% मार्कअप पर सुझाई गई कीमत ₹20,400.00 (₹204.00/सेट) और समूह लाभ ₹3,400.00 है।",
+        "उचित मजदूरी और लागत के बाद समूह लाभ: ₹3,400.00 (₹204.00/सेट)।",
       warnings: [
-        "खरीदार का प्रस्ताव (₹19,000.00) सुझाई गई कीमत (₹20,400.00) से कम है।",
+        "खरीदार का ऑफर लक्ष्य कीमत से ₹1,400.00 कम है — लागत निकल आती है, पर समूह लाभ घटता है।",
       ],
     },
   },
   "30000000-0000-4000-8000-000000000302": {
+    en: {
+      title: "Suggested Quote for 90 Terracotta Planters",
+      summary:
+        "90 pieces: Clay & natural pigments, Kiln fuel, Packaging, Fair wages (6 members).",
+      plainExplanation: "Group profit: ₹3,150.00 after fair wages & costs",
+      warnings: [
+        "Buyer offer is ₹1,250.00 below target — still covers cost, but lowers group profit.",
+      ],
+    },
     mr: {
       title: "९० टेराकोटा कुंड्यांसाठी सुचवलेला दर",
       summary:
-        "माती, नैसर्गिक रंग, भट्टीचे इंधन आणि सर्व ६ गट सदस्यांची रास्त मजुरी यांचा समावेश आहे.",
-      plainExplanation:
-        "सुचवलेली किंमत ₹१५,७५०.०० रास्त मजुरीनंतर गटासाठी ₹३,१५०.०० शिल्लक ठेवते.",
+        "९० नग: माती व नैसर्गिक रंग, भट्टीचे इंधन, पॅकिंग, रास्त मजुरी (६ सदस्य).",
+      plainExplanation: "रास्त मजुरी व खर्चानंतर गटाचा नफा: ₹3,150.00",
       warnings: [
-        "खरेदीदाराची ऑफर सुचवलेल्या दरापेक्षा ₹१,२५०.०० ने कमी आहे, तरीही खर्च भागतो.",
+        "खरेदीदाराची ऑफर लक्ष्य दरापेक्षा ₹1,250.00 कमी आहे — खर्च भागतो, पण गटाचा नफा कमी होतो.",
       ],
     },
     hi: {
       title: "90 टेराकोटा गमलों के लिए सुझाई गई कीमत",
       summary:
-        "इसमें मिट्टी, प्राकृतिक रंग, भट्ठी ईंधन और सभी 6 समूह सदस्यों की उचित मजदूरी शामिल है।",
-      plainExplanation:
-        "सुझाई गई कीमत ₹15,750.00 उचित मजदूरी के बाद ₹3,150.00 समूह बचत रखती है।",
+        "90 पीस: मिट्टी व प्राकृतिक रंग, भट्ठी ईंधन, पैकिंग, उचित मजदूरी (6 सदस्य)।",
+      plainExplanation: "उचित मजदूरी और लागत के बाद समूह लाभ: ₹3,150.00",
       warnings: [
-        "खरीदार का प्रस्ताव सुझाई गई कीमत से ₹1,250.00 कम है, फिर भी लागत से ऊपर है।",
+        "खरीदार का ऑफर लक्ष्य कीमत से ₹1,250.00 कम है — लागत निकल आती है, पर समूह लाभ घटता है।",
       ],
     },
   },
   "30000000-0000-4000-8000-000000000303": {
+    en: {
+      title: "Work Split for Mango Pickle & Spice Jars",
+      summary:
+        "Balanced jar filling, sealing, and weighing across 4 available members.",
+      plainExplanation:
+        "Leaves 20% capacity buffer per member before the 12 Dec deadline.",
+      warnings: [],
+    },
     mr: {
       title: "आंबा लोणचे व मसाला बरण्यांसाठी काम वाटप",
       summary:
@@ -198,35 +399,76 @@ const MOCK_PROPOSAL_TRANSLATIONS: Record<
       warnings: [],
     },
   },
+  "30000000-0000-4000-8000-000000000401": {
+    en: {
+      title: "Suggested Quote for 60 Millet Snack Packs",
+      summary:
+        "60 packs: Grains & spices, Roasting, Packaging, Fair member wages.",
+      plainExplanation:
+        "Group profit: ₹1,800.00 after fair wages & costs (₹150.00/pack).",
+      warnings: [],
+    },
+    mr: {
+      title: "६० बाजरी स्नॅक पॅकेट्ससाठी सुचवलेला दर",
+      summary:
+        "६० पॅकेट्स: धान्य व मसाले, भाजणी, पॅकिंग, रास्त मजुरी.",
+      plainExplanation:
+        "रास्त मजुरी व खर्चानंतर गटाचा नफा: ₹1,800.00 (₹150.00/पॅकेट).",
+      warnings: [],
+    },
+    hi: {
+      title: "60 बाजरा स्नैक पैक के लिए सुझाई गई कीमत",
+      summary:
+        "60 पैक: अनाज व मसाले, भुनाई, पैकिंग, उचित सदस्य मजदूरी।",
+      plainExplanation:
+        "उचित मजदूरी और लागत के बाद समूह लाभ: ₹1,800.00 (₹150.00/पैक)।",
+      warnings: [],
+    },
+  },
   "33333333-3333-4333-8333-333333333301": {
+    en: {
+      title: "Suggested Quote for 90 Terracotta Planters",
+      summary:
+        "90 pieces: Clay & natural pigments, Kiln fuel, Safe packaging, Fair wages (6 members).",
+      plainExplanation: "Group profit: ₹3,150.00 after fair wages & costs",
+      warnings: [
+        "Buyer offer is ₹1,250.00 below target — still covers cost, but lowers group profit.",
+      ],
+    },
     mr: {
       title: "९० टेराकोटा कुंड्यांसाठी सुचवलेला दर",
       summary:
-        "माती, नैसर्गिक रंग, भट्टीचे इंधन, सुरक्षित पॅकिंग आणि ६ कारागिरांची रास्त दैनिक मजुरी यांचा समावेश आहे.",
-      plainExplanation:
-        "सुचवलेली किंमत: ₹१५,७५०.०० (₹१७५.०० प्रति नग). कच्चा माल आणि रास्त मजुरी देऊन गटासाठी ₹३,१५०.०० शिल्लक राहतात.",
+        "९० नग: माती व नैसर्गिक रंग, भट्टीचे इंधन, सुरक्षित पॅकिंग, रास्त मजुरी (६ सदस्य).",
+      plainExplanation: "रास्त मजुरी व खर्चानंतर गटाचा नफा: ₹3,150.00",
       warnings: [
-        "खरेदीदाराची पहिली ऑफर सुचवलेल्या योग्य दरापेक्षा ₹१,२५०.०० ने कमी आहे, पण सर्व खर्च भागतो.",
+        "खरेदीदाराची ऑफर लक्ष्य दरापेक्षा ₹1,250.00 कमी आहे — खर्च भागतो, पण गटाचा नफा कमी होतो.",
       ],
     },
     hi: {
       title: "90 टेराकोटा गमलों के लिए सुझाई गई कीमत",
       summary:
-        "इसमें मिट्टी, प्राकृतिक रंग, भट्ठी ईंधन, सुरक्षित पैकिंग और सभी 6 कारीगरों की उचित दैनिक मजदूरी शामिल है।",
-      plainExplanation:
-        "सुझाई गई कीमत: ₹15,750.00 (₹175.00 प्रति पीस)। सामग्री और उचित मजदूरी चुकाने के बाद समूह के लिए ₹3,150.00 की बचत रहती है।",
+        "90 पीस: मिट्टी व प्राकृतिक रंग, भट्ठी ईंधन, सुरक्षित पैकिंग, उचित मजदूरी (6 सदस्य)।",
+      plainExplanation: "उचित मजदूरी और लागत के बाद समूह लाभ: ₹3,150.00",
       warnings: [
-        "खरीदार का शुरुआती प्रस्ताव सुझाई गई उचित कीमत से ₹1,250.00 कम है, लेकिन सभी लागत पूरी होती हैं।",
+        "खरीदार का ऑफर लक्ष्य कीमत से ₹1,250.00 कम है — लागत निकल आती है, पर समूह लाभ घटता है।",
       ],
     },
   },
   "33333333-3333-4333-8333-333333333302": {
+    en: {
+      title: "Release Payout for Cotton Tote Sets",
+      summary:
+        "All 100 sets passed quality check and buyer payment is received. Ready for group approval.",
+      plainExplanation:
+        "Total net payout across 3 members: ₹14,200.00 (accepted units only).",
+      warnings: [],
+    },
     mr: {
       title: "कॉटन टोट बॅग सेट्सचे पेमेंट मोकळे करा",
       summary:
         "सर्व १०० सेट्स गुणवत्ता तपासणीत पास झाले आहेत आणि खरेदीदाराचे पेमेंट आले आहे. मोबदला देण्यासाठी गटाच्या अंतिम मंजुरीची प्रतीक्षा आहे.",
       plainExplanation:
-        "फक्त मंजूर सेट्सनुसार ३ सदस्यांचा एकूण निव्वळ मोबदला ₹१४,२००.०० आहे.",
+        "फक्त मंजूर सेट्सनुसार ३ सदस्यांचा एकूण निव्वळ मोबदला ₹14,200.00 आहे.",
       warnings: [],
     },
     hi: {
@@ -239,6 +481,14 @@ const MOCK_PROPOSAL_TRANSLATIONS: Record<
     },
   },
   "33333333-3333-4333-8333-333333333303": {
+    en: {
+      title: "Balanced Work Split for Pickle & Spice Order",
+      summary:
+        "Preparation, jar sanitizing, and spice packing split across 5 members based on available hours.",
+      plainExplanation:
+        "Leaves at least 20% time buffer per member before the delivery date.",
+      warnings: [],
+    },
     mr: {
       title: "लोणचे व मसाला ऑर्डरसाठी संतुलित काम वाटप",
       summary:
@@ -258,16 +508,116 @@ const MOCK_PROPOSAL_TRANSLATIONS: Record<
   },
 };
 
+function cleanProposalTitle(title: string): string {
+  const cleaned = title
+    .replace(/^Golden\s+Fair-Price\s+Quote\s+for\s+/i, "Suggested Quote for ")
+    .replace(/^Golden\s+/i, "");
+  return formatInrAmountsInText(cleaned);
+}
+
+function cleanProposalWarning(
+  warning: string,
+  proposal: Proposal,
+  locale: Locale
+): string {
+  const rec = Number(proposal.recommendedPrice);
+  const cost = Number(proposal.totalCost);
+  const offer = Number(proposal.buyerOffer);
+  const isLowOffer =
+    /below target|below recommended|below suggested/i.test(warning) &&
+    Number.isFinite(rec) &&
+    Number.isFinite(offer) &&
+    offer < rec;
+
+  if (isLowOffer && Number.isFinite(cost) && offer >= cost) {
+    const gap = formatInrAmount(rec - offer);
+    if (locale === "mr") {
+      return `खरेदीदाराची ऑफर लक्ष्य दरापेक्षा ${gap} कमी आहे — खर्च भागतो, पण गटाचा नफा कमी होतो.`;
+    }
+    if (locale === "hi") {
+      return `खरीदार का ऑफर लक्ष्य कीमत से ${gap} कम है — लागत निकल आती है, पर समूह लाभ घटता है।`;
+    }
+    return `Buyer offer is ${gap} below target — still covers cost, but lowers group profit.`;
+  }
+
+  return formatInrAmountsInText(warning);
+}
+
+export function extractCostBreakdownPills(summary: string): string[] | null {
+  if (!summary) return null;
+  const colonMatch = summary.match(/^[^:]{2,45}:\s*(.+?)[.।]?$/);
+  const body = colonMatch ? colonMatch[1] : summary;
+  if (!colonMatch && !/₹/.test(body)) {
+    return null;
+  }
+  const parts = body
+    .split(/,\s+(?![0-9])/)
+    .map((part) => formatInrAmountsInText(part.trim().replace(/[.।]+$/, "")))
+    .map((part) => part.replace(/^[a-z]/, (c) => c.toUpperCase()))
+    .filter(Boolean);
+  return parts.length >= 2 ? parts : null;
+}
+
 export function localizeProposalContent(proposal: Proposal, locale: Locale): Proposal {
-  if (locale === "en") return proposal;
   const match = MOCK_PROPOSAL_TRANSLATIONS[proposal.id]?.[locale];
-  if (!match) return proposal;
+  if (match) {
+    return {
+      ...proposal,
+      orderName: localizeOrderTitle(proposal.orderName, locale),
+      title: match.title,
+      summary: formatInrAmountsInText(match.summary),
+      plainExplanation: formatInrAmountsInText(match.plainExplanation),
+      warnings: match.warnings.map((w) => formatInrAmountsInText(w)),
+    };
+  }
+
+  let plainExplanation = formatInrAmountsInText(
+    proposal.plainExplanation.replace(
+      /as collective surplus after fair labour/gi,
+      "after fair wages & costs"
+    )
+  );
+  const cost = Number(proposal.totalCost);
+  const rec = Number(proposal.recommendedPrice);
+  if (
+    (proposal.type === "pricing_quote" || proposal.type === "buyer_counter") &&
+    Number.isFinite(cost) &&
+    Number.isFinite(rec) &&
+    cost > 0 &&
+    rec > 0 &&
+    (/collective surplus|total cost is|suggested price|buyer offered|cost per unit is/i.test(
+      proposal.plainExplanation
+    ) ||
+      !proposal.plainExplanation.trim())
+  ) {
+    const profit = rec - cost;
+    if (profit >= 0) {
+      plainExplanation =
+        locale === "mr"
+          ? `रास्त मजुरी व खर्चानंतर गटाचा नफा: ${formatInrAmount(profit)}`
+          : locale === "hi"
+          ? `उचित मजदूरी और लागत के बाद समूह लाभ: ${formatInrAmount(profit)}`
+          : `Group profit: ${formatInrAmount(profit)} after fair wages & costs`;
+    } else {
+      const loss = formatInrAmount(Math.abs(profit));
+      plainExplanation =
+        locale === "mr"
+          ? `खर्चापेक्षा ${loss} तूट`
+          : locale === "hi"
+          ? `लागत से ${loss} कम`
+          : `Below cost by ${loss}`;
+    }
+  }
+
   return {
     ...proposal,
-    title: match.title,
-    summary: match.summary,
-    plainExplanation: match.plainExplanation,
-    warnings: match.warnings,
+    orderName: localizeOrderTitle(proposal.orderName, locale),
+    title: cleanProposalTitle(proposal.title),
+    summary: formatInrAmountsInText(proposal.summary),
+    plainExplanation,
+    warnings: proposal.warnings.map((w) =>
+      cleanProposalWarning(w, proposal, locale)
+    ),
   };
 }
 
@@ -326,8 +676,13 @@ export interface OrdersPageCopy {
     itemsTitle: string;
     requiredTag: string;
     openCostCalc: string;
+    openQualityInspection: string;
     shareQuote: string;
     buyerMilestoneLink: string;
+    openBuyerPortal: string;
+    sendLinkViaSms: string;
+    copyBuyerLink: string;
+    linkCopiedToast: string;
     viewPayoutStatus: string;
     statusPrefix: string;
   };
@@ -337,7 +692,7 @@ export const ORDERS_PAGE_COPY: Record<Locale, OrdersPageCopy> = {
   en: {
     pageTitle: "Orders",
     pageSubtitle:
-      "Record bulk orders in any product unit with custom quality checklists.",
+      "Leader sets fair price & assigns work → tasks appear for each Member.",
     refresh: "Refresh",
     closeForm: "Close Form",
     recordNewOrder: "Record New Order",
@@ -399,8 +754,13 @@ export const ORDERS_PAGE_COPY: Record<Locale, OrdersPageCopy> = {
       itemsTitle: "Items & Supplied Quality Checks",
       requiredTag: "(Required)",
       openCostCalc: "Open Cost Calculator",
-      shareQuote: "Share Quote (WhatsApp / PDF)",
+      openQualityInspection: "Open Quality Inspection",
+      shareQuote: "Share Quote",
       buyerMilestoneLink: "Buyer Milestone Link",
+      openBuyerPortal: "Open Buyer Portal",
+      sendLinkViaSms: "Send Link via SMS",
+      copyBuyerLink: "Copy Link",
+      linkCopiedToast: "Buyer tracking link copied",
       viewPayoutStatus: "View Payout Status",
       statusPrefix: "Status",
     },
@@ -408,7 +768,7 @@ export const ORDERS_PAGE_COPY: Record<Locale, OrdersPageCopy> = {
   mr: {
     pageTitle: "ऑर्डर्स",
     pageSubtitle:
-      "कोणत्याही उत्पादनाच्या मोजमापात व स्वतःच्या गुणवत्ता तपासणी यादीसह मोठ्या ऑर्डर्स नोंदवा.",
+      "प्रमुख रास्त दर ठरवतात आणि काम वाटतात → प्रत्येक सदस्याकडे स्वतःची कामे दिसतात.",
     refresh: "रिफ्रेश",
     closeForm: "फॉर्म बंद करा",
     recordNewOrder: "नवीन ऑर्डर नोंदवा",
@@ -470,8 +830,13 @@ export const ORDERS_PAGE_COPY: Record<Locale, OrdersPageCopy> = {
       itemsTitle: "वस्तू आणि गुणवत्ता तपासणी मुद्दे",
       requiredTag: "(आवश्यक)",
       openCostCalc: "खर्च हिशोब उघडा",
-      shareQuote: "दरपत्रक पाठवा (WhatsApp / PDF)",
+      openQualityInspection: "गुणवत्ता तपासणी उघडा",
+      shareQuote: "दरपत्रक पाठवा",
       buyerMilestoneLink: "खरेदीदार प्रगती लिंक",
+      openBuyerPortal: "खरेदीदार पोर्टल उघडा",
+      sendLinkViaSms: "लिंक SMS ने पाठवा",
+      copyBuyerLink: "लिंक कॉपी करा",
+      linkCopiedToast: "खरेदीदार लिंक कॉपी केली",
       viewPayoutStatus: "पेमेंट स्थिती पहा",
       statusPrefix: "स्थिती",
     },
@@ -479,7 +844,7 @@ export const ORDERS_PAGE_COPY: Record<Locale, OrdersPageCopy> = {
   hi: {
     pageTitle: "ऑर्डर",
     pageSubtitle:
-      "किसी भी उत्पाद की इकाई और अपनी गुणवत्ता जांच सूची के साथ थोक ऑर्डर दर्ज करें।",
+      "लीडर उचित कीमत तय करते हैं और काम बांटते हैं → हर सदस्य को अपने कार्य दिखते हैं।",
     refresh: "रीफ्रेश",
     closeForm: "फ़ॉर्म बंद करें",
     recordNewOrder: "नया ऑर्डर दर्ज करें",
@@ -541,8 +906,13 @@ export const ORDERS_PAGE_COPY: Record<Locale, OrdersPageCopy> = {
       itemsTitle: "आइटम और गुणवत्ता जांच बिंदु",
       requiredTag: "(आवश्यक)",
       openCostCalc: "लागत कैलकुलेटर खोलें",
-      shareQuote: "कोटेशन साझा करें (WhatsApp / PDF)",
+      openQualityInspection: "गुणवत्ता जांच खोलें",
+      shareQuote: "कोटेशन साझा करें",
       buyerMilestoneLink: "खरीदार प्रगति लिंक",
+      openBuyerPortal: "खरीदार पोर्टल खोलें",
+      sendLinkViaSms: "लिंक SMS से भेजें",
+      copyBuyerLink: "लिंक कॉपी करें",
+      linkCopiedToast: "खरीदार लिंक कॉपी हो गई",
       viewPayoutStatus: "भुगतान स्थिति देखें",
       statusPrefix: "स्थिति",
     },
@@ -721,16 +1091,121 @@ export interface PayoutsPageCopy {
   ratePerUnitLabel: string;
   reworkLabel: string;
   whyHeading: string;
+  yourPayoutBadge: string;
   shareSlipBtn: string;
   stopSpeechBtn: string;
   readAloudBtn: string;
+  tierBreakdown: {
+    gradeALabel: string;
+    reworkHeldLabel: string;
+    reworkHeldSuffix: (heldAmt: string) => string;
+    rejectedStipendLabel: string;
+    excessRejectedNote: (excess: number) => string;
+    totalPayableNowLabel: string;
+  };
+  profitProtection: {
+    title: string;
+    healthyNote: string;
+    alertNote: string;
+    projectedProfit: string;
+    materialLoss: string;
+    effortStipend: string;
+    revisedProfit: string;
+    rejectionRateLabel: string;
+  };
+  payoutRollup: {
+    title: string;
+    memberCol: string;
+    taskCol: string;
+    gradeACol: string;
+    reworkHeldCol: string;
+    rejectedCapCol: string;
+    payableNowCol: string;
+    totalRow: string;
+    qcRestrictedTitle: string;
+    qcRestrictedDesc: string;
+    openQualityLink: string;
+    memberSelfSubtitle: string;
+  };
+  disputes: {
+    title: string;
+    subtitle: string;
+    raiseBtn: string;
+    cancelBtn: string;
+    memberLabel: string;
+    generalOrderOption: string;
+    reasonLabel: string;
+    reasonPlaceholder: string;
+    quickReasons: string[];
+    submitBtn: string;
+    submittingBtn: string;
+    emptyList: string;
+    statusOpen: string;
+    statusResolved: string;
+    minReasonError: string;
+    submitSuccess: string;
+    submitError: string;
+  };
+  tracker: {
+    leaderSubtitle: string;
+    memberSubtitle: string;
+    checkerSubtitle: string;
+    kpiPaidOut: string;
+    kpiPendingRelease: string;
+    kpiUpiCashSplit: string;
+    kpiOrdersAssigned: string;
+    kpiQcPaid: string;
+    kpiQcPending: string;
+    totalOrderPayoutLabel: string;
+    membersQcLeaderHint: string;
+    viewDetails: string;
+    hideDetails: string;
+    groupMembers: string;
+    groupQc: string;
+    groupLeader: string;
+    coordPlusProd: (coord: string, prod: string) => string;
+    coordOnlyLabel: string;
+    inspectedUnitsPill: (count: number, unit: string) => string;
+    modeUpi: string;
+    modeCash: string;
+    statusPending: string;
+    statusAwaitingCash: string;
+    statusVerifiedPaid: string;
+    utrTag: (utr: string) => string;
+    payUpiBtn: string;
+    markCashBtn: string;
+    detailsToggle: string;
+    confirmCashBtn: (amountInr: string) => string;
+    confirmingCash: string;
+    upiModalTitle: string;
+    upiModalRecipient: string;
+    upiModalAmount: string;
+    upiIdLabel: string;
+    upiIdPlaceholder: string;
+    copyUpiBtn: string;
+    copiedUpi: string;
+    openUpiAppBtn: string;
+    upiQrScanHint: string;
+    upiInvalidHint: string;
+    utrInputLabel: string;
+    utrInputPlaceholder: string;
+    utrMinError: string;
+    confirmUpiPaidBtn: string;
+    settlingBtn: string;
+    settlementSuccess: string;
+    settlementError: string;
+    qcOrdersHeading: string;
+    qcEmptyTitle: string;
+    qcEmptyDesc: string;
+    memberEmptyDesc: string;
+  };
 }
 
 export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
   en: {
     pageTitle: "Payout Ledger & Stepper",
     pageSubtitle:
-      "Transparent member-level calculations with plain-language explanations and group approval.",
+      "Group approves via YES / NO quorum → every member sees 'Why I got this'.",
     selectOrderLabel: "Select order",
     chooseOrderPlaceholder: "Choose an order",
     refresh: "Refresh",
@@ -784,14 +1259,127 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
     ratePerUnitLabel: "Rate / unit",
     reworkLabel: "Rework",
     whyHeading: "Why you got this amount",
-    shareSlipBtn: "Share Slip / PDF",
+    yourPayoutBadge: "Your Payout",
+    shareSlipBtn: "Share Slip",
     stopSpeechBtn: "Stop",
     readAloudBtn: "Read Aloud",
+    tierBreakdown: {
+      gradeALabel: "Accepted Grade A (100%)",
+      reworkHeldLabel: "Rework held (0% now)",
+      reworkHeldSuffix: (heldAmt) => `${heldAmt} once fixed`,
+      rejectedStipendLabel: "Rejected 10% effort stipend",
+      excessRejectedNote: (excess) => `Excess ${excess} over 5% cap = ₹0.00`,
+      totalPayableNowLabel: "Total Payable Now",
+    },
+    profitProtection: {
+      title: "Group Profit Protection Strip",
+      healthyNote: "Material wastage is within safe limits.",
+      alertNote: "Material & stipend deductions active on rejected units.",
+      projectedProfit: "Projected Order Profit",
+      materialLoss: "Rejected Material Loss",
+      effortStipend: "Rejected Effort Stipend",
+      revisedProfit: "Revised Group Profit",
+      rejectionRateLabel: "Rejection Rate",
+    },
+    payoutRollup: {
+      title: "Member-Wise Payout Rollup",
+      memberCol: "Member",
+      taskCol: "Task",
+      gradeACol: "Grade A (100%)",
+      reworkHeldCol: "Rework (Held)",
+      rejectedCapCol: "Rejected (10% Cap)",
+      payableNowCol: "Payable Now",
+      totalRow: "Order Total",
+      qcRestrictedTitle: "Inspection Mode — Payout Ledger Restricted",
+      qcRestrictedDesc:
+        "Member earnings and group profit margins are visible only to the Group Leader and individual members.",
+      openQualityLink: "Return to Quality Inspection →",
+      memberSelfSubtitle: "Your personal earnings & transparency breakdown for this order.",
+    },
+    disputes: {
+      title: "Payout Questions & Disputes",
+      subtitle: "Flag any piece-count, rate, or deduction question for transparent group review.",
+      raiseBtn: "Raise Dispute",
+      cancelBtn: "Cancel",
+      memberLabel: "Member",
+      generalOrderOption: "Whole Order / Group Question",
+      reasonLabel: "Reason / Question",
+      reasonPlaceholder: "Describe the piece-count, rate, or deduction concern…",
+      quickReasons: [
+        "Accepted piece count mismatch",
+        "Piece rate needs clarification",
+        "Rework or deduction review",
+      ],
+      submitBtn: "Submit Dispute",
+      submittingBtn: "Submitting…",
+      emptyList: "No disputes raised for this order.",
+      statusOpen: "Open",
+      statusResolved: "Resolved",
+      minReasonError: "Please enter at least 3 characters describing the concern.",
+      submitSuccess: "Dispute recorded for transparent group review.",
+      submitError: "Could not record dispute right now.",
+    },
+    tracker: {
+      leaderSubtitle:
+        "Order-wise payouts across Members, Quality Checker & Leader — settle by UPI or Cash.",
+      memberSubtitle:
+        "Your personal piece-rate earnings, why each rupee is paid, and cash receipt confirmations.",
+      checkerSubtitle:
+        "Your inspection fees across inspected orders. Member wages remain private.",
+      kpiPaidOut: "Total Paid Out",
+      kpiPendingRelease: "Pending Release",
+      kpiUpiCashSplit: "UPI vs Cash Paid",
+      kpiOrdersAssigned: "Orders Assigned",
+      kpiQcPaid: "Inspection Fees Paid",
+      kpiQcPending: "Pending Inspection Fees",
+      totalOrderPayoutLabel: "Total Payout",
+      membersQcLeaderHint: "Members + Q.C. + Leader",
+      viewDetails: "Manage & Pay",
+      hideDetails: "Collapse",
+      groupMembers: "Production Members",
+      groupQc: "Quality Checker",
+      groupLeader: "SHG Leader",
+      coordPlusProd: (coord, prod) => `Coordination ${coord} + Production ${prod}`,
+      coordOnlyLabel: "Coordination Fee",
+      inspectedUnitsPill: (count, unit) => `${count} ${unit} inspected`,
+      modeUpi: "UPI",
+      modeCash: "Cash",
+      statusPending: "Pending",
+      statusAwaitingCash: "Awaiting Cash Confirm",
+      statusVerifiedPaid: "Verified Paid",
+      utrTag: (utr) => `UTR: ${utr}`,
+      payUpiBtn: "Pay via UPI",
+      markCashBtn: "Mark Cash Paid",
+      detailsToggle: "Details",
+      confirmCashBtn: (amountInr) => `✓ Yes, I received ${amountInr} in Cash`,
+      confirmingCash: "Confirming…",
+      upiModalTitle: "Record UPI Payout & UTR",
+      upiModalRecipient: "Recipient",
+      upiModalAmount: "Payable Amount",
+      upiIdLabel: "Recipient UPI ID",
+      upiIdPlaceholder: "e.g. member@upi",
+      copyUpiBtn: "Copy UPI ID",
+      copiedUpi: "Copied!",
+      openUpiAppBtn: "Open in UPI App",
+      upiQrScanHint: "Scan with GPay, PhonePe, Paytm or BHIM",
+      upiInvalidHint: "Enter a valid UPI ID (with @) to generate a scannable QR code.",
+      utrInputLabel: "12-Digit UTR / Transaction Reference",
+      utrInputPlaceholder: "Enter UTR number after paying in UPI app",
+      utrMinError: "Enter a valid UTR reference (at least 6 characters).",
+      confirmUpiPaidBtn: "Confirm UPI Paid",
+      settlingBtn: "Saving…",
+      settlementSuccess: "Payment status updated cleanly.",
+      settlementError: "Could not record payment right now.",
+      qcOrdersHeading: "My Inspected Orders & Fees",
+      qcEmptyTitle: "No inspected orders yet",
+      qcEmptyDesc: "Once you inspect units on an order in Quality Check, your inspection fee appears here.",
+      memberEmptyDesc: "Once you log work or get assigned an order, your personal payout appears here.",
+    },
   },
   mr: {
     pageTitle: "मोबदला नोंदवही व टप्पे",
     pageSubtitle:
-      "प्रत्येक सदस्याचा पारदर्शक हिशोब, सोप्या भाषेत स्पष्टीकरण आणि गट मंजुरी.",
+      "गट YES / NO बहुमताने मंजुरी देतो → प्रत्येक सदस्याला 'हा मोबदला का मिळाला' दिसते.",
     selectOrderLabel: "ऑर्डर निवडा",
     chooseOrderPlaceholder: "ऑर्डर निवडा",
     refresh: "रिफ्रेश",
@@ -845,14 +1433,127 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
     ratePerUnitLabel: "दर / नग",
     reworkLabel: "दुरुस्ती",
     whyHeading: "हा मोबदला का मिळाला",
-    shareSlipBtn: "पावती / PDF पाठवा",
+    yourPayoutBadge: "तुमचा मोबदला",
+    shareSlipBtn: "पावती पाठवा",
     stopSpeechBtn: "थांबवा",
     readAloudBtn: "ऐका",
+    tierBreakdown: {
+      gradeALabel: "मंजूर ग्रेड A (१००%)",
+      reworkHeldLabel: "दुरुस्ती रोखलेले (सध्या ₹०)",
+      reworkHeldSuffix: (heldAmt) => `दुरुस्तीनंतर ${heldAmt}`,
+      rejectedStipendLabel: "नाकारलेले १०% कष्ट मानधन",
+      excessRejectedNote: (excess) => `मर्यादेबाहेरील ${excess} नग = ₹०.००`,
+      totalPayableNowLabel: "आता एकूण देय रक्कम",
+    },
+    profitProtection: {
+      title: "गट नफा संरक्षण पट्टी",
+      healthyNote: "साहित्याचे नुकसान मर्यादेत आहे.",
+      alertNote: "नाकारलेल्या नगांमुळे साहित्य नुकसान व मानधन कपात लागू आहे.",
+      projectedProfit: "अपेक्षित ऑर्डर नफा",
+      materialLoss: "नाकारलेले साहित्य नुकसान",
+      effortStipend: "नाकारलेले कष्ट मानधन",
+      revisedProfit: "सुधारित गट नफा",
+      rejectionRateLabel: "नाकारण्याचे प्रमाण",
+    },
+    payoutRollup: {
+      title: "सदस्यनिहाय मोबदला तक्ता",
+      memberCol: "सदस्य",
+      taskCol: "काम",
+      gradeACol: "ग्रेड A (१००%)",
+      reworkHeldCol: "दुरुस्ती (रोखलेले)",
+      rejectedCapCol: "नाकारलेले (१०% मर्यादा)",
+      payableNowCol: "आताचे देय",
+      totalRow: "एकूण बेरीज",
+      qcRestrictedTitle: "गुणवत्ता तपासणी कक्ष — मोबदला नोंदी मर्यादित",
+      qcRestrictedDesc:
+        "सदस्यांचा मोबदला आणि गटाचा नफा फक्त गट प्रमुख आणि संबंधित सदस्यालाच दिसतो.",
+      openQualityLink: "गुणवत्ता तपासणीकडे परत जा →",
+      memberSelfSubtitle: "या ऑर्डरसाठी तुमचा स्वतःचा मोबदला व पारदर्शक हिशोब.",
+    },
+    disputes: {
+      title: "मोबदला शंका व तक्रारी",
+      subtitle: "कामाचे नग, दर किंवा वजावटीबाबत कोणतीही शंका गट तपासणीसाठी नोंदवा.",
+      raiseBtn: "तक्रार नोंदवा",
+      cancelBtn: "रद्द करा",
+      memberLabel: "सदस्य",
+      generalOrderOption: "संपूर्ण ऑर्डर / गट शंका",
+      reasonLabel: "तक्रारीचे कारण",
+      reasonPlaceholder: "नग संख्या, दर किंवा वजावटीतील तफावत स्पष्ट करा…",
+      quickReasons: [
+        "मंजूर नगांच्या संख्येत तफावत",
+        "प्रति नग दराबाबत स्पष्टीकरण हवे",
+        "दुरुस्ती / वजावट तपासणी",
+      ],
+      submitBtn: "तक्रार पाठवा",
+      submittingBtn: "नोंदवत आहे…",
+      emptyList: "या ऑर्डरसाठी अद्याप कोणतीही तक्रार नोंदवलेली नाही.",
+      statusOpen: "सुरू आहे",
+      statusResolved: "निकाली निघाले",
+      minReasonError: "कृपया तक्रारीचे वर्णन किमान ३ अक्षरांत लिहा.",
+      submitSuccess: "तक्रार गट तपासणीसाठी यशस्वीरित्या नोंदवली आहे.",
+      submitError: "सध्या तक्रार नोंदवता आली नाही.",
+    },
+    tracker: {
+      leaderSubtitle:
+        "ऑर्डरनिहाय सदस्य, गुणवत्ता तपासणीस व प्रमुख मानधन — UPI किंवा रोख स्वरूपात नोंदवा.",
+      memberSubtitle:
+        "तुमची स्वतःची मजुरी, स्पष्ट हिशोब आणि रोख पावतीची पुष्टी येथे पहा.",
+      checkerSubtitle:
+        "तपासलेल्या ऑर्डर्ससाठी तुमचे तपासणी शुल्क. सदस्यांचा मोबदला गोपनीय राहतो.",
+      kpiPaidOut: "एकूण अदा केलेली रक्कम",
+      kpiPendingRelease: "देणे बाकी रक्कम",
+      kpiUpiCashSplit: "UPI विरुद्ध रोख भरणा",
+      kpiOrdersAssigned: "नेमलेल्या ऑर्डर्स",
+      kpiQcPaid: "मिळालेले तपासणी शुल्क",
+      kpiQcPending: "येणे बाकी तपासणी शुल्क",
+      totalOrderPayoutLabel: "एकूण वितरण",
+      membersQcLeaderHint: "सदस्य + गुणवत्ता तपासणीस + प्रमुख",
+      viewDetails: "पहा व अदा करा",
+      hideDetails: "लपवा",
+      groupMembers: "उत्पादन सदस्य",
+      groupQc: "गुणवत्ता तपासणीस",
+      groupLeader: "गट प्रमुख",
+      coordPlusProd: (coord, prod) => `समन्वय ${coord} + उत्पादन ${prod}`,
+      coordOnlyLabel: "समन्वय शुल्क",
+      inspectedUnitsPill: (count, unit) => `${count} ${unit} तपासले`,
+      modeUpi: "UPI",
+      modeCash: "रोख",
+      statusPending: "प्रलंबित",
+      statusAwaitingCash: "रोख पुष्टी प्रतीक्षेत",
+      statusVerifiedPaid: "प्रमाणित अदा",
+      utrTag: (utr) => `UTR: ${utr}`,
+      payUpiBtn: "UPI ने अदा करा",
+      markCashBtn: "रोख दिले नोंदवा",
+      detailsToggle: "तपशील",
+      confirmCashBtn: (amountInr) => `✓ होय, मला ${amountInr} रोख मिळाले`,
+      confirmingCash: "पुष्टी होत आहे…",
+      upiModalTitle: "UPI पेमेंट आणि UTR नोंदवा",
+      upiModalRecipient: "प्राप्तकर्ता",
+      upiModalAmount: "देय रक्कम",
+      upiIdLabel: "प्राप्तकर्त्याचा UPI ID",
+      upiIdPlaceholder: "उदा. member@upi",
+      copyUpiBtn: "UPI ID कॉपी करा",
+      copiedUpi: "कॉपी झाले!",
+      openUpiAppBtn: "UPI अ‍ॅपमध्ये उघडा",
+      upiQrScanHint: "GPay, PhonePe, Paytm किंवा BHIM ने स्कॅन करा",
+      upiInvalidHint: "स्कॅन करण्यायोग्य QR कोडसाठी वैध UPI ID (@ सह) प्रविष्ट करा.",
+      utrInputLabel: "१२-अंकी UTR / व्यवहार क्रमांक",
+      utrInputPlaceholder: "UPI अ‍ॅपमधून पेमेंट झाल्यावर UTR क्रमांक टाका",
+      utrMinError: "कृपया किमान ६ अक्षरांचा वैध UTR क्रमांक टाका.",
+      confirmUpiPaidBtn: "UPI पेमेंट पूर्ण नोंदवा",
+      settlingBtn: "जतन होत आहे…",
+      settlementSuccess: "पेमेंट स्थिती अद्ययावत झाली आहे.",
+      settlementError: "सध्या पेमेंट नोंदवता आले नाही.",
+      qcOrdersHeading: "माझ्या तपासलेल्या ऑर्डर्स व शुल्क",
+      qcEmptyTitle: "अद्याप तपासलेली ऑर्डर नाही",
+      qcEmptyDesc: "गुणवत्ता तपासणीत नगांची नोंद केल्यावर तुमचे तपासणी शुल्क येथे दिसेल.",
+      memberEmptyDesc: "कामाची नोंद किंवा ऑर्डर वाटप झाल्यावर तुमचा मोबदला येथे दिसेल.",
+    },
   },
   hi: {
     pageTitle: "भुगतान बही और चरण",
     pageSubtitle:
-      "सरल भाषा में स्पष्टीकरण और समूह मंजूरी के साथ हर सदस्य की पारदर्शी गणना।",
+      "समूह YES / NO बहुमत से मंजूरी देता है → हर सदस्य को 'यह राशि क्यों मिली' दिखता है।",
     selectOrderLabel: "ऑर्डर चुनें",
     chooseOrderPlaceholder: "ऑर्डर चुनें",
     refresh: "रीफ्रेश",
@@ -906,9 +1607,122 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
     ratePerUnitLabel: "दर / इकाई",
     reworkLabel: "सुधार",
     whyHeading: "आपको यह राशि क्यों मिली",
-    shareSlipBtn: "स्लिप / PDF साझा करें",
+    yourPayoutBadge: "आपका भुगतान",
+    shareSlipBtn: "स्लिप साझा करें",
     stopSpeechBtn: "रोकें",
     readAloudBtn: "सुनें",
+    tierBreakdown: {
+      gradeALabel: "स्वीकृत ग्रेड A (100%)",
+      reworkHeldLabel: "सुधार रोका गया (अभी ₹0)",
+      reworkHeldSuffix: (heldAmt) => `ठीक होने पर ${heldAmt}`,
+      rejectedStipendLabel: "अस्वीकृत 10% श्रम भत्ता",
+      excessRejectedNote: (excess) => `सीमा से अधिक ${excess} इकाइयां = ₹0.00`,
+      totalPayableNowLabel: "अभी कुल देय राशि",
+    },
+    profitProtection: {
+      title: "समूह लाभ सुरक्षा पट्टी",
+      healthyNote: "सामग्री नुकसान सुरक्षित सीमा के भीतर है।",
+      alertNote: "अस्वीकृत इकाइयों पर सामग्री नुकसान और 10% भत्ता लागू है।",
+      projectedProfit: "अनुमानित ऑर्डर लाभ",
+      materialLoss: "अस्वीकृत सामग्री नुकसान",
+      effortStipend: "अस्वीकृत श्रम भत्ता",
+      revisedProfit: "संशोधित समूह लाभ",
+      rejectionRateLabel: "अस्वीकृति दर",
+    },
+    payoutRollup: {
+      title: "सदस्य-वार भुगतान तालिका",
+      memberCol: "सदस्य",
+      taskCol: "कार्य",
+      gradeACol: "ग्रेड A (100%)",
+      reworkHeldCol: "सुधार (रोका गया)",
+      rejectedCapCol: "अस्वीकृत (10% सीमा)",
+      payableNowCol: "अभी देय",
+      totalRow: "कुल योग",
+      qcRestrictedTitle: "निरीक्षण मोड — भुगतान विवरण सीमित",
+      qcRestrictedDesc:
+        "सदस्यों की कमाई और समूह लाभ केवल समूह प्रमुख और संबंधित सदस्य के लिए ही दृश्यमान हैं।",
+      openQualityLink: "गुणवत्ता जांच पर लौटें →",
+      memberSelfSubtitle: "इस ऑर्डर के लिए आपकी व्यक्तिगत कमाई और पारदर्शी विवरण।",
+    },
+    disputes: {
+      title: "भुगतान प्रश्न और विवाद",
+      subtitle: "इकाई गिनती, दर या कटौती से जुड़ा कोई भी प्रश्न समूह समीक्षा के लिए दर्ज करें।",
+      raiseBtn: "विवाद दर्ज करें",
+      cancelBtn: "रद्द करें",
+      memberLabel: "सदस्य",
+      generalOrderOption: "पूरा ऑर्डर / समूह प्रश्न",
+      reasonLabel: "कारण / विवरण",
+      reasonPlaceholder: "स्वीकृत इकाइयों, दर या कटौती के अंतर का विवरण लिखें…",
+      quickReasons: [
+        "स्वीकृत इकाइयों की संख्या में अंतर",
+        "प्रति इकाई दर पर स्पष्टीकरण चाहिए",
+        "रीवर्क / कटौती की समीक्षा",
+      ],
+      submitBtn: "विवाद सबमिट करें",
+      submittingBtn: "सबमिट हो रहा है…",
+      emptyList: "इस ऑर्डर के लिए अभी कोई विवाद दर्ज नहीं है।",
+      statusOpen: "खुला है",
+      statusResolved: "सुलझाया गया",
+      minReasonError: "कृपया समस्या बताने के लिए कम से कम 3 अक्षर लिखें।",
+      submitSuccess: "पारदर्शी समूह समीक्षा के लिए विवाद दर्ज कर लिया गया है।",
+      submitError: "अभी विवाद दर्ज नहीं किया जा सका।",
+    },
+    tracker: {
+      leaderSubtitle:
+        "ऑर्डर-वार सदस्य, गुणवत्ता जांचकर्ता और प्रमुख भुगतान — UPI या नकद से निपटाएं।",
+      memberSubtitle:
+        "आपकी व्यक्तिगत कमाई, पूरा हिसाब और नकद प्राप्ति की पुष्टि यहां देखें।",
+      checkerSubtitle:
+        "आपकी जांची गई ऑर्डर्स का निरीक्षण शुल्क। सदस्यों की मजदूरी निजी रहती है।",
+      kpiPaidOut: "कुल भुगतान किया गया",
+      kpiPendingRelease: "बाकी भुगतान",
+      kpiUpiCashSplit: "UPI बनाम नकद भुगतान",
+      kpiOrdersAssigned: "सौंपे गए ऑर्डर",
+      kpiQcPaid: "मिला निरीक्षण शुल्क",
+      kpiQcPending: "बकाया निरीक्षण शुल्क",
+      totalOrderPayoutLabel: "कुल ऑर्डर भुगतान",
+      membersQcLeaderHint: "सदस्य + गुणवत्ता जांचकर्ता + प्रमुख",
+      viewDetails: "देखें व भुगतान करें",
+      hideDetails: "छुपाएं",
+      groupMembers: "उत्पादन सदस्य",
+      groupQc: "गुणवत्ता जांचकर्ता",
+      groupLeader: "समूह प्रमुख",
+      coordPlusProd: (coord, prod) => `समन्वय ${coord} + उत्पादन ${prod}`,
+      coordOnlyLabel: "समन्वय शुल्क",
+      inspectedUnitsPill: (count, unit) => `${count} ${unit} जांचे गए`,
+      modeUpi: "UPI",
+      modeCash: "नकद",
+      statusPending: "लंबित",
+      statusAwaitingCash: "नकद पुष्टि बाकी",
+      statusVerifiedPaid: "सत्यापित भुगतान",
+      utrTag: (utr) => `UTR: ${utr}`,
+      payUpiBtn: "UPI से भुगतान करें",
+      markCashBtn: "नकद भुगतान दर्ज करें",
+      detailsToggle: "विवरण",
+      confirmCashBtn: (amountInr) => `✓ हां, मुझे ${amountInr} नकद मिले`,
+      confirmingCash: "पुष्टि हो रही है…",
+      upiModalTitle: "UPI भुगतान और UTR दर्ज करें",
+      upiModalRecipient: "प्राप्तकर्ता",
+      upiModalAmount: "देय राशि",
+      upiIdLabel: "प्राप्तकर्ता UPI ID",
+      upiIdPlaceholder: "उदा. member@upi",
+      copyUpiBtn: "UPI ID कॉपी करें",
+      copiedUpi: "कॉपी हो गया!",
+      openUpiAppBtn: "UPI ऐप में खोलें",
+      upiQrScanHint: "GPay, PhonePe, Paytm या BHIM से स्कैन करें",
+      upiInvalidHint: "स्कैन करने योग्य QR कोड के लिए वैध UPI ID (@ सहित) दर्ज करें।",
+      utrInputLabel: "12-अंकीय UTR / लेनदेन संदर्भ",
+      utrInputPlaceholder: "UPI ऐप में भुगतान के बाद UTR नंबर दर्ज करें",
+      utrMinError: "कम से कम 6 अक्षरों का वैध UTR संदर्भ दर्ज करें।",
+      confirmUpiPaidBtn: "UPI भुगतान पक्का करें",
+      settlingBtn: "सहेजा जा रहा है…",
+      settlementSuccess: "भुगतान स्थिति सफलतापूर्वक अपडेट हुई।",
+      settlementError: "अभी भुगतान दर्ज नहीं किया जा सका।",
+      qcOrdersHeading: "मेरे जांचे गए ऑर्डर और शुल्क",
+      qcEmptyTitle: "अभी कोई जांचा गया ऑर्डर नहीं",
+      qcEmptyDesc: "जब आप गुणवत्ता जांच में इकाइयाँ जांचेंगी, आपका निरीक्षण शुल्क यहां दिखेगा।",
+      memberEmptyDesc: "कार्य दर्ज होने या ऑर्डर मिलने के बाद आपका भुगतान यहां दिखाई देगा।",
+    },
   },
 };
 
@@ -953,15 +1767,78 @@ export interface ShareSlipModalCopy {
   copied: string;
   copySummary: string;
   whatsapp: string;
+  sms: string;
+  smsCopiedNotice: string;
   printPdf: string;
 }
 
+export interface SmsShareCopy {
+  shareViaSms: string;
+  shareQuoteSms: string;
+  shareLinkSms: string;
+  sendTaskSms: string;
+  sendQuorumSms: string;
+  sendPaySms: string;
+  sendReworkSms: string;
+  reworkMemberLabel: string;
+  smsReadyToast: string;
+  smsReadyForRecipientToast: (recipient: string, phone?: string) => string;
+}
+
+export const SMS_SHARE_COPY: Record<Locale, SmsShareCopy> = {
+  en: {
+    shareViaSms: "Share via SMS",
+    shareQuoteSms: "Share Quote via SMS",
+    shareLinkSms: "Share Link via SMS",
+    sendTaskSms: "Send Task via SMS",
+    sendQuorumSms: "Send Quorum Reminder via SMS",
+    sendPaySms: "Send Pay via SMS",
+    sendReworkSms: "Send Rework SMS",
+    reworkMemberLabel: "Notify Member via SMS",
+    smsReadyToast: "SMS ready & copied",
+    smsReadyForRecipientToast: (recipient, phone) =>
+      phone
+        ? `SMS ready & copied for ${recipient} (${phone})`
+        : `SMS ready & copied for ${recipient}`,
+  },
+  mr: {
+    shareViaSms: "SMS द्वारे पाठवा",
+    shareQuoteSms: "दरपत्रक SMS ने पाठवा",
+    shareLinkSms: "लिंक SMS ने पाठवा",
+    sendTaskSms: "काम SMS ने पाठवा",
+    sendQuorumSms: "बहुमत आठवण SMS ने पाठवा",
+    sendPaySms: "मोबदला SMS ने पाठवा",
+    sendReworkSms: "दुरुस्ती SMS पाठवा",
+    reworkMemberLabel: "सदस्याला SMS ने कळवा",
+    smsReadyToast: "SMS तयार आणि कॉपी केला",
+    smsReadyForRecipientToast: (recipient, phone) =>
+      phone
+        ? `${recipient} (${phone}) साठी SMS तयार आणि कॉपी केला`
+        : `${recipient} साठी SMS तयार आणि कॉपी केला`,
+  },
+  hi: {
+    shareViaSms: "SMS से भेजें",
+    shareQuoteSms: "कोटेशन SMS से भेजें",
+    shareLinkSms: "लिंक SMS से भेजें",
+    sendTaskSms: "कार्य SMS से भेजें",
+    sendQuorumSms: "बहुमत अनुस्मारक SMS से भेजें",
+    sendPaySms: "भुगतान SMS से भेजें",
+    sendReworkSms: "सुधार SMS भेजें",
+    reworkMemberLabel: "सदस्य को SMS से सूचित करें",
+    smsReadyToast: "SMS तैयार और कॉपी किया गया",
+    smsReadyForRecipientToast: (recipient, phone) =>
+      phone
+        ? `${recipient} (${phone}) के लिए SMS तैयार और कॉपी किया गया`
+        : `${recipient} के लिए SMS तैयार और कॉपी किया गया`,
+  },
+};
+
 export const SHARE_SLIP_MODAL_COPY: Record<Locale, ShareSlipModalCopy> = {
   en: {
-    quoteHeading: "Share Buyer Quote (WhatsApp / PDF)",
-    payoutHeading: "Share Member Payout Slip (WhatsApp / PDF)",
+    quoteHeading: "Share Buyer Quote",
+    payoutHeading: "Share Member Payout Slip",
     subtitle:
-      "Add an optional UPI ID or payment reference, then share on WhatsApp or save as PDF.",
+      "Add an optional UPI ID or payment reference, then share or save below.",
     closeAria: "Close slip preview",
     upiLabel: "UPI ID for QR (optional)",
     upiPlaceholder: "e.g. unnati.shg@upi",
@@ -999,13 +1876,15 @@ export const SHARE_SLIP_MODAL_COPY: Record<Locale, ShareSlipModalCopy> = {
     copied: "Copied!",
     copySummary: "Copy Summary",
     whatsapp: "WhatsApp",
-    printPdf: "Print / Save PDF",
+    sms: "SMS",
+    smsCopiedNotice: "SMS ready & copied",
+    printPdf: "Save PDF",
   },
   mr: {
-    quoteHeading: "दरपत्रक पाठवा (WhatsApp / PDF)",
-    payoutHeading: "सदस्य मोबदला पावती पाठवा (WhatsApp / PDF)",
+    quoteHeading: "दरपत्रक पाठवा",
+    payoutHeading: "सदस्य मोबदला पावती पाठवा",
     subtitle:
-      "ऐच्छिक UPI आयडी किंवा पेमेंट संदर्भ जोडा, नंतर WhatsApp वर पाठवा किंवा PDF जतन करा.",
+      "ऐच्छिक UPI आयडी किंवा पेमेंट संदर्भ जोडा, नंतर खालील पर्यायातून पाठवा किंवा जतन करा.",
     closeAria: "पावती बंद करा",
     upiLabel: "QR साठी UPI आयडी (ऐच्छिक)",
     upiPlaceholder: "उदा. unnati.shg@upi",
@@ -1043,13 +1922,15 @@ export const SHARE_SLIP_MODAL_COPY: Record<Locale, ShareSlipModalCopy> = {
     copied: "कॉपी केले!",
     copySummary: "सारांश कॉपी करा",
     whatsapp: "WhatsApp",
-    printPdf: "प्रिंट / PDF जतन करा",
+    sms: "SMS",
+    smsCopiedNotice: "SMS तयार आणि कॉपी केला",
+    printPdf: "PDF जतन करा",
   },
   hi: {
-    quoteHeading: "खरीदार कोटेशन साझा करें (WhatsApp / PDF)",
-    payoutHeading: "सदस्य भुगतान स्लिप साझा करें (WhatsApp / PDF)",
+    quoteHeading: "खरीदार कोटेशन साझा करें",
+    payoutHeading: "सदस्य भुगतान स्लिप साझा करें",
     subtitle:
-      "वैकल्पिक UPI आईडी या भुगतान संदर्भ जोड़ें, फिर WhatsApp पर भेजें या PDF सहेजें।",
+      "वैकल्पिक UPI आईडी या भुगतान संदर्भ जोड़ें, फिर नीचे से साझा करें या सहेजें।",
     closeAria: "स्लिप पूर्वावलोकन बंद करें",
     upiLabel: "QR के लिए UPI आईडी (वैकल्पिक)",
     upiPlaceholder: "उदा. unnati.shg@upi",
@@ -1087,6 +1968,8 @@ export const SHARE_SLIP_MODAL_COPY: Record<Locale, ShareSlipModalCopy> = {
     copied: "कॉपी हो गया!",
     copySummary: "सारांश कॉपी करें",
     whatsapp: "WhatsApp",
-    printPdf: "प्रिंट / PDF सहेजें",
+    sms: "SMS",
+    smsCopiedNotice: "SMS तैयार और कॉपी किया गया",
+    printPdf: "PDF सहेजें",
   },
 };

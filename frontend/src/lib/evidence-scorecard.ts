@@ -5,34 +5,8 @@ export type EvidenceProofCategory =
   | "packaging"
   | "dispatch_receipt";
 
-export interface EvalMetricsSummary {
-  total: number;
-  task_correct: number;
-  quantity_correct: number;
-  exact_matches: number;
-  task_accuracy: number;
-  quantity_accuracy: number;
-  exact_match_accuracy: number;
-}
-
-export interface EvalSampleRow {
-  id: string;
-  language: Locale;
-  transcript: string;
-  predicted_task: string;
-  predicted_quantity: number;
-  predicted_unit: string;
-  exact_match: boolean;
-}
-
-export interface VoiceEvalReportSnapshot {
-  timestamp_utc: string;
-  mock_mode: boolean;
-  backend_unit_tests_passed: number;
-  summary: EvalMetricsSummary;
-  by_language: Record<Locale, EvalMetricsSummary>;
-  featured_samples: EvalSampleRow[];
-}
+export const IMAGE_COMPRESSION_THRESHOLD_BYTES = 100 * 1024;
+export const DEFAULT_MAX_IMAGE_DIMENSION = 1280;
 
 export interface CompressedPhotoResult {
   fileName: string;
@@ -45,107 +19,9 @@ export interface CompressedPhotoResult {
   width: number;
   height: number;
   dataUrl: string;
+  keptOriginal?: boolean;
+  keptOriginalReason?: "below_threshold" | "no_reduction";
 }
-
-export const VOICE_EVAL_REPORT_SNAPSHOT: VoiceEvalReportSnapshot = {
-  timestamp_utc: "2026-12-02T04:38:26.696834+00:00",
-  mock_mode: true,
-  backend_unit_tests_passed: 47,
-  summary: {
-    total: 30,
-    task_correct: 30,
-    quantity_correct: 30,
-    exact_matches: 30,
-    task_accuracy: 1.0,
-    quantity_accuracy: 1.0,
-    exact_match_accuracy: 1.0,
-  },
-  by_language: {
-    mr: {
-      total: 10,
-      task_correct: 10,
-      quantity_correct: 10,
-      exact_matches: 10,
-      task_accuracy: 1.0,
-      quantity_accuracy: 1.0,
-      exact_match_accuracy: 1.0,
-    },
-    hi: {
-      total: 10,
-      task_correct: 10,
-      quantity_correct: 10,
-      exact_matches: 10,
-      task_accuracy: 1.0,
-      quantity_accuracy: 1.0,
-      exact_match_accuracy: 1.0,
-    },
-    en: {
-      total: 10,
-      task_correct: 10,
-      quantity_correct: 10,
-      exact_matches: 10,
-      task_accuracy: 1.0,
-      quantity_accuracy: 1.0,
-      exact_match_accuracy: 1.0,
-    },
-  },
-  featured_samples: [
-    {
-      id: "mr-01",
-      language: "mr",
-      transcript: "आज मी २५ कापडी पिशव्या शिवल्या",
-      predicted_task: "cotton_bag_stitching",
-      predicted_quantity: 25,
-      predicted_unit: "bags",
-      exact_match: true,
-    },
-    {
-      id: "mr-03",
-      language: "mr",
-      transcript: "सकाळी १२ लोणच्याच्या बरण्या भरल्या",
-      predicted_task: "pickle_packaging",
-      predicted_quantity: 12,
-      predicted_unit: "jars",
-      exact_match: true,
-    },
-    {
-      id: "hi-03",
-      language: "hi",
-      transcript: "आज 15 अचार के जार पैक किए",
-      predicted_task: "pickle_packaging",
-      predicted_quantity: 15,
-      predicted_unit: "jars",
-      exact_match: true,
-    },
-    {
-      id: "hi-05",
-      language: "hi",
-      transcript: "मैंने 45 दीये रंगे हैं",
-      predicted_task: "diya_painting",
-      predicted_quantity: 45,
-      predicted_unit: "pieces",
-      exact_match: true,
-    },
-    {
-      id: "en-01",
-      language: "en",
-      transcript: "Stitched 18 cotton bags today",
-      predicted_task: "cotton_bag_stitching",
-      predicted_quantity: 18,
-      predicted_unit: "bags",
-      exact_match: true,
-    },
-    {
-      id: "en-02",
-      language: "en",
-      transcript: "Rolled 75 papads in the morning shift",
-      predicted_task: "papad_rolling",
-      predicted_quantity: 75,
-      predicted_unit: "pieces",
-      exact_match: true,
-    },
-  ],
-};
 
 export function computeCompressionStats(
   originalBytes: number,
@@ -159,11 +35,40 @@ export function computeCompressionStats(
   const safeComp = Math.max(1, Math.round(compressedBytes));
   const originalKb = Math.max(1, Math.round(safeOrig / 1024));
   const compressedKb = Math.max(1, Math.round(safeComp / 1024));
-  const savingsPercent = Math.max(
-    0,
-    Math.min(99, Math.round(((safeOrig - safeComp) / safeOrig) * 100))
-  );
+  const rawSavings = Math.round(((safeOrig - safeComp) / safeOrig) * 100);
+  const savingsPercent = Math.max(0, Math.min(99, rawSavings)) || 0;
   return { originalKb, compressedKb, savingsPercent };
+}
+
+export function formatBandwidthSaved(savingsPercent: number): string {
+  const clamped = Math.max(0, Math.min(99, Math.round(savingsPercent || 0))) || 0;
+  return clamped === 0 ? "0%" : `-${clamped}%`;
+}
+
+export function readFileAsDataUrl(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (typeof FileReader !== "undefined") {
+      const reader = new FileReader();
+      reader.onload = () =>
+        resolve(typeof reader.result === "string" ? reader.result : "");
+      reader.onerror = () =>
+        reject(new Error("Could not read selected image file."));
+      reader.readAsDataURL(file);
+      return;
+    }
+    file
+      .arrayBuffer()
+      .then((buf) => {
+        const bytes = new Uint8Array(buf);
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += 1) {
+          binary += String.fromCharCode(bytes[i]);
+        }
+        const mime = file.type || "image/jpeg";
+        resolve(`data:${mime};base64,${btoa(binary)}`);
+      })
+      .catch(reject);
+  });
 }
 
 export function estimateDataUrlBytes(dataUrl: string): number {
@@ -175,7 +80,7 @@ export function estimateDataUrlBytes(dataUrl: string): number {
 export function scaleDimensions(
   width: number,
   height: number,
-  maxDimension = 1024
+  maxDimension = DEFAULT_MAX_IMAGE_DIMENSION
 ): { width: number; height: number } {
   if (width <= 0 || height <= 0) {
     return { width: maxDimension, height: Math.round(maxDimension * 0.75) };
@@ -195,7 +100,24 @@ export async function compressImageOnCanvas(
   file: File,
   options?: { maxDimension?: number; quality?: number }
 ): Promise<CompressedPhotoResult> {
-  const maxDimension = options?.maxDimension ?? 1024;
+  if (file.size <= IMAGE_COMPRESSION_THRESHOLD_BYTES) {
+    const originalDataUrl = await readFileAsDataUrl(file);
+    const stats = computeCompressionStats(file.size, file.size);
+    return {
+      fileName: file.name,
+      mimeType: file.type || "image/jpeg",
+      originalBytes: file.size,
+      compressedBytes: file.size,
+      ...stats,
+      width: 0,
+      height: 0,
+      dataUrl: originalDataUrl,
+      keptOriginal: true,
+      keptOriginalReason: "below_threshold",
+    };
+  }
+
+  const maxDimension = options?.maxDimension ?? DEFAULT_MAX_IMAGE_DIMENSION;
   const quality = options?.quality ?? 0.72;
 
   const objectUrl = URL.createObjectURL(file);
@@ -222,8 +144,40 @@ export async function compressImageOnCanvas(
     }
     ctx.drawImage(img, 0, 0, target.width, target.height);
 
-    const dataUrl = canvas.toDataURL("image/jpeg", quality);
-    const compressedBytes = estimateDataUrlBytes(dataUrl);
+    const blob =
+      typeof canvas.toBlob === "function"
+        ? await new Promise<Blob | null>((resolve) =>
+            canvas.toBlob((result) => resolve(result), "image/jpeg", quality)
+          )
+        : null;
+
+    let dataUrl: string;
+    let compressedBytes: number;
+    if (blob) {
+      compressedBytes = blob.size;
+      dataUrl = await readFileAsDataUrl(blob);
+    } else {
+      dataUrl = canvas.toDataURL("image/jpeg", quality);
+      compressedBytes = estimateDataUrlBytes(dataUrl);
+    }
+
+    if (compressedBytes >= file.size) {
+      const originalDataUrl = await readFileAsDataUrl(file);
+      const stats = computeCompressionStats(file.size, file.size);
+      return {
+        fileName: file.name,
+        mimeType: file.type || "image/jpeg",
+        originalBytes: file.size,
+        compressedBytes: file.size,
+        ...stats,
+        width: target.width,
+        height: target.height,
+        dataUrl: originalDataUrl,
+        keptOriginal: true,
+        keptOriginalReason: "no_reduction",
+      };
+    }
+
     const stats = computeCompressionStats(file.size, compressedBytes);
 
     return {
@@ -235,6 +189,7 @@ export async function compressImageOnCanvas(
       width: target.width,
       height: target.height,
       dataUrl,
+      keptOriginal: false,
     };
   } finally {
     URL.revokeObjectURL(objectUrl);
@@ -306,19 +261,30 @@ export function buildEvidenceReadbackSentence(params: {
   acceptedQty: number;
   orderedQty: number;
   proofCount: number;
-  report: VoiceEvalReportSnapshot;
   locale: Locale;
 }): string {
-  const { orderTitle, acceptedQty, orderedQty, proofCount, report, locale } = params;
-  const exactPct = Math.round(report.summary.exact_match_accuracy * 100);
+  const { orderTitle, acceptedQty, orderedQty, proofCount, locale } = params;
 
   if (locale === "mr") {
-    return `ऑर्डर ${orderTitle}: ${orderedQty} पैकी ${acceptedQty} नग गुणवत्ता पास झाले आहेत आणि ${proofCount} फोटो पुरावे जोडले आहेत. तसेच मराठी, हिंदी आणि इंग्रजीतील ३० वाक्यांच्या चाचणीत अचूकता ${exactPct}% आहे आणि ${report.backend_unit_tests_passed} बॅकएंड युनिट चाचण्या पास झाल्या आहेत.`;
+    return `ऑर्डर ${orderTitle}: ${orderedQty} पैकी ${acceptedQty} नग गुणवत्ता पास झाले आहेत आणि ${proofCount} फोटो पुरावे जोडले आहेत.`;
   }
   if (locale === "hi") {
-    return `ऑर्डर ${orderTitle}: ${orderedQty} में से ${acceptedQty} इकाइयां गुणवत्ता पास हैं और ${proofCount} फोटो प्रमाण सहेजे गए हैं। मराठी, हिंदी और अंग्रेज़ी के 30 वाक्यों के मूल्यांकन में सटीकता ${exactPct}% रही और ${report.backend_unit_tests_passed} बैकएंड यूनिट टेस्ट पास हुए हैं।`;
+    return `ऑर्डर ${orderTitle}: ${orderedQty} में से ${acceptedQty} इकाइयां गुणवत्ता पास हैं और ${proofCount} फोटो प्रमाण सहेजे गए हैं।`;
   }
-  return `Order ${orderTitle}: ${acceptedQty} of ${orderedQty} units passed quality checks with ${proofCount} photo proof records saved. On our 30-phrase Marathi, Hindi, and English voice benchmark, exact-match accuracy is ${exactPct}% alongside ${report.backend_unit_tests_passed} passing backend unit tests.`;
+  return `Order ${orderTitle}: ${acceptedQty} of ${orderedQty} units passed quality checks with ${proofCount} photo proof records saved.`;
+}
+
+export function resolveProofUploaderRole(
+  proofType: EvidenceProofCategory,
+  uploadedBy?: string | null
+): "leader" | "quality_checker" | "member" {
+  const raw = (uploadedBy || "").trim().toLowerCase();
+  if (raw === "leader" || raw.includes("leader")) return "leader";
+  if (raw === "quality_checker" || raw === "checker" || raw.includes("checker")) {
+    return "quality_checker";
+  }
+  if (raw === "member" || raw.includes("member")) return "member";
+  return proofType === "dispatch_receipt" ? "leader" : "quality_checker";
 }
 
 export interface EvidencePageCopy {
@@ -333,24 +299,24 @@ export interface EvidencePageCopy {
   orderLabel: string;
   proofTypeLabel: string;
   proofTypes: Record<EvidenceProofCategory, string>;
+  uploaderRoles: Record<"leader" | "quality_checker" | "member", string>;
+  uploadedByPrefix: string;
+  sharedVisibilityLabel: string;
+  savedBadgeLabel: string;
+  queuedOfflineBadgeLabel: string;
   pickPhotoBtn: string;
   demoSampleBtn: string;
   originalSizeLabel: string;
   compressedSizeLabel: string;
+  keptOriginalSizeLabel: string;
+  keptOriginalThresholdNote: string;
+  keptOriginalNoReductionNote: string;
   savingsLabel: string;
   captionLabel: string;
   captionPlaceholder: string;
   saveProofOnline: string;
   saveProofOffline: string;
   savedProofsTitle: string;
-  scorecardTitle: string;
-  scorecardSubtitle: string;
-  taskAccuracyLabel: string;
-  quantityAccuracyLabel: string;
-  exactMatchLabel: string;
-  backendTestsLabel: string;
-  byLanguageTitle: string;
-  samplesTitle: string;
   readbackTitle: string;
   listenButton: string;
   stopListeningButton: string;
@@ -362,10 +328,10 @@ export interface EvidencePageCopy {
 
 export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
   en: {
-    eyebrow: "Operational Proof & Quality Readiness",
-    title: "Evidence & Evals Scorecard",
+    eyebrow: "Product Quality Proof & Order Readiness",
+    title: "Product Quality Proofs",
     subtitle:
-      "Compress batch & dispatch photos right in the browser for rural connectivity, and verify transparent AI evaluation accuracy.",
+      "Compress batch, packaging, and dispatch photos right in the browser for rural connectivity and order readiness.",
     rules: [
       {
         title: "Client-Side Canvas Compression",
@@ -376,14 +342,15 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
         subtitle: "Saves batch & dispatch receipts offline and syncs once connected.",
       },
       {
-        title: "Measured Multilingual Evals",
-        subtitle: "30-phrase Marathi, Hindi & English scorecard + 47 passing backend unit tests.",
+        title: "Order Readiness Audit Trail",
+        subtitle: "Links batch completion, packaging, and dispatch proofs directly to inspected orders.",
       },
     ],
     showcaseTitle: "SHG Production & Proof Gallery",
     showcaseSubtitle: "Real enterprise batch standards across garments, food products, and crafts",
-    uploaderTitle: "Client-Compressed Photo Evidence Uploader",
-    uploaderSubtitle: "Attach Batch Completion, Packaging, or Dispatch Receipt photos",
+    uploaderTitle: "Upload Batch or Dispatch Photo",
+    uploaderSubtitle:
+      "Uploaded by Quality Checker or Leader · Visible to your group & linked buyer · Auto-compressed for slow networks.",
     orderLabel: "Linked Order",
     proofTypeLabel: "Evidence Type",
     proofTypes: {
@@ -391,26 +358,30 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
       packaging: "Packaging",
       dispatch_receipt: "Dispatch Receipt",
     },
+    uploaderRoles: {
+      leader: "Leader",
+      quality_checker: "Checker",
+      member: "Member",
+    },
+    uploadedByPrefix: "Uploaded by",
+    sharedVisibilityLabel: "Shared with Group & Buyer",
+    savedBadgeLabel: "Saved",
+    queuedOfflineBadgeLabel: "Queued Offline",
     pickPhotoBtn: "Capture / Upload Photo",
     demoSampleBtn: "Generate Sample Compressed Photo",
     originalSizeLabel: "Original Size",
     compressedSizeLabel: "Compressed (<canvas>)",
+    keptOriginalSizeLabel: "Kept Original",
+    keptOriginalThresholdNote: "Kept original (already < 100 KB)",
+    keptOriginalNoReductionNote: "Kept original (already optimal)",
     savingsLabel: "Bandwidth Saved",
     captionLabel: "Photo Note / Receipt Reference",
     captionPlaceholder: "e.g. 100 tote sets sealed in 4 waterproof cartons, LR #4021",
     saveProofOnline: "Save Photo Proof",
     saveProofOffline: "Queue Photo Proof Offline",
     savedProofsTitle: "Saved Batch & Dispatch Proofs",
-    scorecardTitle: "Voice & Extraction Evaluation Scorecard",
-    scorecardSubtitle: "Measured accuracy across 30 SHG phrases in Marathi, Hindi & English",
-    taskAccuracyLabel: "Task Extraction Accuracy",
-    quantityAccuracyLabel: "Quantity Extraction Accuracy",
-    exactMatchLabel: "Exact Match Accuracy",
-    backendTestsLabel: "Backend Unit Tests Passed",
-    byLanguageTitle: "Per-Language Accuracy Breakdown",
-    samplesTitle: "Evaluated Sample Phrases (mr / hi / en)",
     readbackTitle: "Summary Read-Back (Text-to-Speech)",
-    listenButton: "Listen (Read Readiness & Evals)",
+    listenButton: "Listen (Read Quality Proof Summary)",
     stopListeningButton: "Stop Reading",
     ttsUnavailable: "Browser speech synthesis is unavailable here — read the summary above.",
     savedOnlineMsg: "Compressed photo proof saved for order audit trail!",
@@ -418,10 +389,10 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
     needPhotoWarning: "Please upload a photo or generate a sample photo before saving.",
   },
   mr: {
-    eyebrow: "उत्पादन पुरावे आणि गुणवत्ता मूल्यांकन",
-    title: "पुरावे आणि मूल्यांकन स्कोअरकार्ड",
+    eyebrow: "उत्पादन गुणवत्ता पुरावे आणि तयारी",
+    title: "उत्पादन गुणवत्ता पुरावे",
     subtitle:
-      "मोबाईल डेटा वाचवण्यासाठी फोटो ब्राउझरमध्येच लहान करा आणि मराठी, हिंदी व इंग्रजी AI अचूकतेची खात्री पहा.",
+      "मोबाईल डेटा वाचवण्यासाठी बॅच, पॅकिंग आणि पाठवल्याच्या पावतीचे फोटो ब्राउझरमध्येच लहान करा आणि ऑर्डर तयारीशी जोडा.",
     rules: [
       {
         title: "डिव्हाइसवर फोटो कॉम्प्रेशन",
@@ -432,14 +403,15 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
         subtitle: "इंटरनेट नसतानाही पॅकिंग व पावतीचे फोटो जतन होतात.",
       },
       {
-        title: "मोजलेली बहुभाषिक अचूकता",
-        subtitle: "३० मराठी, हिंदी व इंग्रजी वाक्यांचा स्कोअरकार्ड आणि ४७ युनिट चाचण्या पास.",
+        title: "ऑर्डर तयारी पुरावा नोंद",
+        subtitle: "बॅच पूर्णता, पॅकिंग आणि पाठवल्याचे फोटो थेट तपासलेल्या ऑर्डर्सशी जोडले जातात.",
       },
     ],
     showcaseTitle: "बचत गट काम आणि पुरावा दालन",
     showcaseSubtitle: "कपडे, खाद्यपदार्थ आणि हस्तकला बॅचेसचे नमुना पुरावे",
-    uploaderTitle: "क्लायंट-कॉम्प्रेस्ड फोटो पुरावा अपलोडर",
-    uploaderSubtitle: "पूर्ण बॅच, पॅकिंग किंवा पाठवल्याची पावती जोडा",
+    uploaderTitle: "बॅच किंवा पावतीचा फोटो अपलोड करा",
+    uploaderSubtitle:
+      "गुणवत्ता तपासनीस किंवा प्रमुख अपलोड करतात · गट आणि खरेदीदाराला दिसते · कमी नेटवर्कसाठी आपोआप लहान होते.",
     orderLabel: "संबंधित ऑर्डर",
     proofTypeLabel: "पुराव्याचा प्रकार",
     proofTypes: {
@@ -447,26 +419,30 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
       packaging: "पॅकिंग",
       dispatch_receipt: "पाठवल्याची पावती",
     },
+    uploaderRoles: {
+      leader: "प्रमुख",
+      quality_checker: "तपासनीस",
+      member: "सदस्य",
+    },
+    uploadedByPrefix: "अपलोड:",
+    sharedVisibilityLabel: "गट आणि खरेदीदारासोबत शेअर केले",
+    savedBadgeLabel: "जतन झाले",
+    queuedOfflineBadgeLabel: "ऑफलाइन रांगेत",
     pickPhotoBtn: "फोटो काढा / निवडा",
     demoSampleBtn: "नमुना कॉम्प्रेस्ड फोटो तयार करा",
     originalSizeLabel: "मूळ आकार",
     compressedSizeLabel: "कॉम्प्रेस्ड (<canvas>)",
+    keptOriginalSizeLabel: "मूळ फोटो कायम",
+    keptOriginalThresholdNote: "मूळ फोटो कायम (आधीच < 100 KB)",
+    keptOriginalNoReductionNote: "मूळ फोटो कायम (आधीच अनुकूल आकार)",
     savingsLabel: "डेटा बचत",
     captionLabel: "फोटो टीप / पावती क्रमांक",
     captionPlaceholder: "उदा. १०० बॅग सेट ४ बॉक्समध्ये पॅक केले, पावती #4021",
     saveProofOnline: "फोटो पुरावा जतन करा",
     saveProofOffline: "ऑफलाइन रांगेत जतन करा",
     savedProofsTitle: "जतन केलेले बॅच आणि पावती पुरावे",
-    scorecardTitle: "आवाज व डेटा काढणी मूल्यांकन स्कोअरकार्ड",
-    scorecardSubtitle: "मराठी, हिंदी व इंग्रजीतील ३० बचत गट वाक्यांवर मोजलेली अचूकता",
-    taskAccuracyLabel: "काम ओळख अचूकता",
-    quantityAccuracyLabel: "संख्या ओळख अचूकता",
-    exactMatchLabel: "अचूक जुळणी",
-    backendTestsLabel: "बॅकएंड युनिट चाचण्या पास",
-    byLanguageTitle: "भाषेनुसार अचूकता",
-    samplesTitle: "तपासलेली नमुना वाक्ये (mr / hi / en)",
     readbackTitle: "सारांश ऐका (Text-to-Speech)",
-    listenButton: "ऐका (तयारी आणि स्कोअरकार्ड वाचा)",
+    listenButton: "ऐका (गुणवत्ता पुरावा सारांश)",
     stopListeningButton: "वाचणे थांबवा",
     ttsUnavailable: "या ब्राउझरमध्ये आवाज वाचन उपलब्ध नाही — वरील सारांश वाचा.",
     savedOnlineMsg: "कॉम्प्रेस्ड फोटो पुरावा ऑर्डर रेकॉर्डमध्ये जतन झाला!",
@@ -474,10 +450,10 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
     needPhotoWarning: "जतन करण्यापूर्वी कृपया फोटो निवडा किंवा नमुना फोटो तयार करा.",
   },
   hi: {
-    eyebrow: "उत्पादन प्रमाण और गुणवत्ता मूल्यांकन",
-    title: "प्रमाण और मूल्यांकन स्कोरकार्ड",
+    eyebrow: "उत्पाद गुणवत्ता प्रमाण और ऑर्डर तैयारी",
+    title: "उत्पाद गुणवत्ता प्रमाण",
     subtitle:
-      "मोबाइल डेटा बचाने के लिए ब्राउज़र में ही फोटो कंप्रेस करें और मराठी, हिंदी व अंग्रेज़ी AI सटीकता देखें।",
+      "मोबाइल डेटा बचाने के लिए बैच, पैकिंग और डिस्पैच के फोटो ब्राउज़र में ही कंप्रेस करें और ऑर्डर तैयारी से जोड़ें।",
     rules: [
       {
         title: "ऑन-डिवाइस फोटो कंप्रेशन",
@@ -488,14 +464,15 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
         subtitle: "नेटवर्क न होने पर भी पैकिंग व डिस्पैच रसीदें सुरक्षित रहती हैं।",
       },
       {
-        title: "प्रमाणित बहुभाषी सटीकता",
-        subtitle: "30 वाक्यों का स्कोरकार्ड और 47 पास बैकएंड यूनिट टेस्ट।",
+        title: "ऑर्डर तैयारी प्रमाण रिकॉर्ड",
+        subtitle: "बैच पूर्णता, पैकिंग और डिस्पैच के फोटो सीधे जांचे गए ऑर्डर से जुड़ते हैं।",
       },
     ],
     showcaseTitle: "समूह उत्पादन और प्रमाण गैलरी",
     showcaseSubtitle: "कपड़े, खाद्य उत्पाद और हस्तशिल्प बैच के उदाहरण",
-    uploaderTitle: "क्लाइंट-कंप्रेस्ड फोटो प्रमाण अपलोडर",
-    uploaderSubtitle: "बैच पूर्णता, पैकिंग या डिस्पैच रसीद का फोटो जोड़ें",
+    uploaderTitle: "बैच या डिस्पैच का फोटो अपलोड करें",
+    uploaderSubtitle:
+      "गुणवत्ता जांचकर्ता या लीडर अपलोड करते हैं · समूह और खरीदार को दिखता है · धीमे नेटवर्क के लिए स्वतः छोटा होता है।",
     orderLabel: "संबद्ध ऑर्डर",
     proofTypeLabel: "प्रमाण प्रकार",
     proofTypes: {
@@ -503,26 +480,30 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
       packaging: "पैकिंग",
       dispatch_receipt: "डिस्पैच रसीद",
     },
+    uploaderRoles: {
+      leader: "लीडर",
+      quality_checker: "जांचकर्ता",
+      member: "सदस्य",
+    },
+    uploadedByPrefix: "अपलोडकर्ता:",
+    sharedVisibilityLabel: "समूह और खरीदार के साथ साझा",
+    savedBadgeLabel: "सहेजा गया",
+    queuedOfflineBadgeLabel: "ऑफ़लाइन कतार में",
     pickPhotoBtn: "फोटो लें / अपलोड करें",
     demoSampleBtn: "नमूना कंप्रेस्ड फोटो बनाएं",
     originalSizeLabel: "मूल आकार",
     compressedSizeLabel: "कंप्रेस्ड (<canvas>)",
+    keptOriginalSizeLabel: "मूल फ़ोटो रखा गया",
+    keptOriginalThresholdNote: "मूल फ़ोटो रखा गया (पहले से < 100 KB)",
+    keptOriginalNoReductionNote: "मूल फ़ोटो रखा गया (पहले से उपयुक्त आकार)",
     savingsLabel: "डेटा बचत",
     captionLabel: "फोटो टिप्पणी / रसीद नंबर",
     captionPlaceholder: "जैसे 100 टोट सेट 4 कार्टन में पैक, रसीद #4021",
     saveProofOnline: "फोटो प्रमाण सहेजें",
     saveProofOffline: "ऑफ़लाइन कतार में सहेजें",
     savedProofsTitle: "सहेजे गए बैच और डिस्पैच प्रमाण",
-    scorecardTitle: "वॉइस और एक्सट्रैक्शन मूल्यांकन स्कोरकार्ड",
-    scorecardSubtitle: "मराठी, हिंदी और अंग्रेज़ी के 30 समूह वाक्यों पर मापी गई सटीकता",
-    taskAccuracyLabel: "कार्य पहचान सटीकता",
-    quantityAccuracyLabel: "मात्रा पहचान सटीकता",
-    exactMatchLabel: "सटीक मिलान",
-    backendTestsLabel: "बैकएंड यूनिट टेस्ट पास",
-    byLanguageTitle: "भाषा के अनुसार सटीकता",
-    samplesTitle: "मूल्यांकित नमूना वाक्य (mr / hi / en)",
     readbackTitle: "सारांश सुनें (Text-to-Speech)",
-    listenButton: "सुनें (तैयारी और स्कोरकार्ड पढ़ें)",
+    listenButton: "सुनें (गुणवत्ता प्रमाण सारांश)",
     stopListeningButton: "पढ़ना रोकें",
     ttsUnavailable: "इस ब्राउज़र में स्पीच सिंथेसिस उपलब्ध नहीं है — ऊपर लिखा सारांश पढ़ें।",
     savedOnlineMsg: "कंप्रेस्ड फोटो प्रमाण ऑर्डर रिकॉर्ड में सहेजा गया!",

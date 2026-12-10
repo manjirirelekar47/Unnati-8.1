@@ -99,7 +99,7 @@ class InMemoryVectorStore:
         for chunk in chunks:
             embed_input = f"{chunk.title}\n{chunk.section}\n{chunk.text}"
             vector = embed_text(embed_input, dim=self.dim, mock_mode=self.mock_mode)
-            tokens = tokenize_for_search(embed_input)
+            tokens = tokenize_for_search(embed_input, include_synonyms=False)
             self._chunks[chunk.chunk_id] = StoredChunk(
                 chunk=chunk,
                 embedding=tuple(vector),
@@ -147,8 +147,12 @@ class InMemoryVectorStore:
             return []
 
         query_vec = embed_text(query, dim=self.dim, mock_mode=self.mock_mode)
-        query_tokens = tokenize_for_search(query)
-        query_token_set = set(query_tokens)
+        core_query_tokens = tokenize_for_search(query, include_synonyms=False)
+        expanded_query_tokens = tokenize_for_search(query, include_synonyms=True)
+        core_set = set(core_query_tokens)
+        expanded_set = set(expanded_query_tokens)
+        if not core_set:
+            return []
 
         # Compute IDF across active chunks to keep lexical overlap accurate on domain terms.
         total_docs = len(candidates)
@@ -157,9 +161,9 @@ class InMemoryVectorStore:
             for tok in set(sc.tokens):
                 df_counts[tok] += 1
 
-        max_idf_sum = sum(
+        max_core_idf = sum(
             math.log((total_docs + 1.0) / (df_counts.get(tok, 0) + 1.0)) + 1.0
-            for tok in query_token_set
+            for tok in core_set
         ) or 1.0
 
         scored: list[ScoredChunk] = []
@@ -167,15 +171,41 @@ class InMemoryVectorStore:
             vec_sim = max(0.0, cosine_similarity(query_vec, sc.embedding))
 
             chunk_token_set = set(sc.tokens)
-            matched_tokens = query_token_set & chunk_token_set
-            matched_idf = sum(
-                math.log((total_docs + 1.0) / (df_counts.get(tok, 0) + 1.0)) + 1.0
-                for tok in matched_tokens
-            )
-            lex_sim = min(1.0, matched_idf / max_idf_sum)
+            core_matches = core_set & chunk_token_set
+            synonym_matches = (expanded_set - core_set) & chunk_token_set
 
-            # Combined similarity score (weighted towards semantic + exact domain terms).
-            combined = round(0.45 * vec_sim + 0.55 * lex_sim, 4)
+            # Require direct or synonym lexical grounding for short/natural queries unless
+            # dense vector similarity is independently strong.
+            if not core_matches and not synonym_matches and vec_sim < 0.45:
+                continue
+
+            core_idf = sum(
+                math.log((total_docs + 1.0) / (df_counts.get(tok, 0) + 1.0)) + 1.0
+                for tok in core_matches
+            )
+            syn_idf = sum(
+                (math.log((total_docs + 1.0) / (df_counts.get(tok, 0) + 1.0)) + 1.0) * 0.45
+                for tok in synonym_matches
+            )
+            lex_sim = min(1.0, (core_idf + syn_idf) / max_core_idf)
+            # Guard against 3+ word off-topic queries triggering on a single accidental homonym
+            # (e.g., "cricket match" hitting "skill match", or "launchpad schedule" hitting "wage schedule").
+            if len(core_set) >= 3 and len(core_matches) <= 1 and not synonym_matches:
+                lex_sim *= 0.6
+
+            heading_tokens = set(
+                tokenize_for_search(f"{sc.chunk.title} {sc.chunk.section}", include_synonyms=False)
+            )
+            heading_matches = core_set & heading_tokens
+            coverage = (len(core_matches) + 0.5 * len(synonym_matches)) / len(core_set)
+            heading_bonus = (
+                0.08 * min(1.0, len(heading_matches) / max(1, len(core_set) * 0.5))
+                if heading_matches and (len(core_matches) >= 2 or coverage >= 0.5)
+                else 0.0
+            )
+
+            # Combined similarity score (weighted towards domain/synonym precision + dense features).
+            combined = round(min(1.0, 0.35 * vec_sim + 0.65 * lex_sim + heading_bonus), 4)
             if combined >= min_score:
                 scored.append(
                     ScoredChunk(

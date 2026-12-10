@@ -1,20 +1,24 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
   CheckSquare,
+  ChevronDown,
+  Copy,
   ExternalLink,
+  MessageSquare,
   Plus,
   RefreshCw,
   Share2,
   ShoppingBag,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import { ProgressMetric } from "@/components/design-system/ProgressMetric";
 import { ShareSlipModal } from "@/components/share/ShareSlipModal";
-import type { QuoteSlipData } from "@/lib/share-slip";
+import { copyTextToClipboard, type QuoteSlipData } from "@/lib/share-slip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,6 +40,7 @@ import {
   createIdempotencyKey,
   isMockModeEnabled,
 } from "@/lib/api";
+import { useTranslatedTextLookup } from "@/lib/dynamic-translate";
 import { formatInrAmount, formatShortDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import {
@@ -43,12 +48,23 @@ import {
   STANDARD_UNIT_OPTIONS,
 } from "@/lib/mock-data";
 import { useRole } from "@/lib/role-context";
+import { usePageReadAloud } from "@/lib/read-aloud-context";
+import { buildOrdersReadAloudSummary } from "@/lib/read-aloud-summaries";
+import {
+  doesOrderMatchMemberSkills,
+  getProfilePageCopy,
+} from "@/lib/profile-i18n";
 import {
   localizeBlockReason,
   localizeCategoryLabel,
   localizeUnitLabel,
   ORDERS_PAGE_COPY,
+  SMS_SHARE_COPY,
 } from "@/lib/workspace-pages-i18n";
+import {
+  buildBuyerLinkSmsText,
+  triggerSmsShare,
+} from "@/lib/sms-share";
 import type {
   EnterpriseCategoryConfig,
   MemberRecord,
@@ -60,8 +76,15 @@ import type {
 
 export default function OrdersPage() {
   const { locale } = useI18n();
-  const { role } = useRole();
+  const { role, userProfile, groupName } = useRole();
+  const isChecker = role === "quality_checker";
+  const isMember = role === "member";
+  const canManageOrders = role === "leader";
   const copy = ORDERS_PAGE_COPY[locale];
+  const profileCopy = getProfilePageCopy(locale);
+  const [memberOrderFilter, setMemberOrderFilter] = useState<"matching" | "all">(
+    "matching"
+  );
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [readinessByOrder, setReadinessByOrder] = useState<
@@ -84,6 +107,39 @@ export default function OrdersPage() {
   const [newMemberCapacity, setNewMemberCapacity] = useState("35");
   const [memberSaving, setMemberSaving] = useState(false);
   const [memberFeedback, setMemberFeedback] = useState<string | null>(null);
+  const [buyerMenuOpen, setBuyerMenuOpen] = useState<boolean>(false);
+  const [smsNotice, setSmsNotice] = useState<string | null>(null);
+  const buyerMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const smsCopy = SMS_SHARE_COPY[locale];
+
+  const showActionFeedback = useCallback((message: string) => {
+    setSmsNotice(message);
+    setTimeout(() => setSmsNotice(null), 3200);
+  }, []);
+
+  useEffect(() => {
+    if (!buyerMenuOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (
+        buyerMenuRef.current &&
+        !buyerMenuRef.current.contains(event.target as Node)
+      ) {
+        setBuyerMenuOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setBuyerMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [buyerMenuOpen]);
 
   // Create order form state
   const [showForm, setShowForm] = useState<boolean>(false);
@@ -277,14 +333,88 @@ export default function OrdersPage() {
     }
   };
 
+  const memberSkills = useMemo(
+    () => userProfile?.skills ?? [],
+    [userProfile?.skills]
+  );
+  const hasMemberSkills = memberSkills.length > 0;
+  const matchingOrders = useMemo(
+    () =>
+      hasMemberSkills
+        ? orders.filter((order) => doesOrderMatchMemberSkills(order, memberSkills))
+        : [],
+    [hasMemberSkills, memberSkills, orders]
+  );
+  const displayedOrders = useMemo(() => {
+    if (!isMember || memberOrderFilter === "all" || !hasMemberSkills) {
+      return orders;
+    }
+    return matchingOrders;
+  }, [hasMemberSkills, isMember, matchingOrders, memberOrderFilter, orders]);
+
   const selectedOrder =
-    orders.find((o) => o.id === selectedOrderId) ?? orders[0] ?? null;
+    displayedOrders.find((o) => o.id === selectedOrderId) ??
+    displayedOrders[0] ??
+    null;
   const selectedReadiness = selectedOrder
     ? readinessByOrder[selectedOrder.id]
     : undefined;
   const selectedOrderBuyerPath = selectedOrder
     ? buyerPortalPaths[selectedOrder.id] ?? `/buyer/${selectedOrder.id}`
     : "/buyer";
+
+  const dynamicOrderTexts = useMemo(() => {
+    const texts: string[] = [];
+    for (const ord of orders) {
+      texts.push(ord.title, ord.buyerName);
+      for (const item of ord.items) {
+        texts.push(item.productName);
+        for (const chk of item.qualityChecklist) {
+          texts.push(chk.label);
+        }
+      }
+      const ready = readinessByOrder[ord.id];
+      if (ready) {
+        for (const reason of ready.block_reasons) {
+          texts.push(reason);
+        }
+      }
+    }
+    for (const chk of checklist) {
+      texts.push(chk.label);
+    }
+    return texts;
+  }, [checklist, orders, readinessByOrder]);
+
+  const tx = useTranslatedTextLookup(dynamicOrderTexts, locale);
+
+  const ordersReadAloudText = useMemo(() => {
+    const checklistLabels = selectedOrder
+      ? selectedOrder.items.flatMap((it) =>
+          it.qualityChecklist.map((chk) => tx(chk.label))
+        )
+      : [];
+    return buildOrdersReadAloudSummary({
+      locale,
+      groupName: userProfile?.shg_name || groupName || "",
+      ordersCount: orders.length,
+      selectedOrder,
+      selectedOrderTitle: selectedOrder ? tx(selectedOrder.title) : "",
+      selectedBuyerName: selectedOrder ? tx(selectedOrder.buyerName) : "",
+      readiness: selectedReadiness,
+      checklistLabels,
+    });
+  }, [
+    groupName,
+    locale,
+    orders.length,
+    selectedOrder,
+    selectedReadiness,
+    tx,
+    userProfile?.shg_name,
+  ]);
+
+  usePageReadAloud(ordersReadAloudText);
 
   useEffect(() => {
     if (!selectedOrder || isMockModeEnabled() || buyerPortalPaths[selectedOrder.id]) {
@@ -329,14 +459,17 @@ export default function OrdersPage() {
             <RefreshCw className="size-4" />
             {copy.refresh}
           </Button>
-          <Button
-            size="lg"
-            onClick={() => setShowForm((v) => !v)}
-            className="h-11 rounded-full bg-accent-terracotta px-5 text-white hover:opacity-95"
-          >
-            <Plus className="size-4" />
-            {showForm ? copy.closeForm : copy.recordNewOrder}
-          </Button>
+          {canManageOrders && (
+            <Button
+              size="lg"
+              data-testid="record-new-order-btn"
+              onClick={() => setShowForm((v) => !v)}
+              className="h-11 rounded-full bg-accent-terracotta px-5 text-white hover:opacity-95"
+            >
+              <Plus className="size-4" />
+              {showForm ? copy.closeForm : copy.recordNewOrder}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -360,7 +493,57 @@ export default function OrdersPage() {
         </div>
       )}
 
-      {showForm && (
+      {isMember && !hasMemberSkills && (
+        <div
+          data-testid="member-no-skills-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2C98A] bg-[#FBF2DB]/80 px-4 py-3 text-sm text-[#7D510D]"
+        >
+          <div className="flex items-center gap-2">
+            <Sparkles className="size-4 shrink-0 text-[#9B5F0D]" />
+            <span>{profileCopy.ordersIntegration.noSkillsBanner}</span>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            nativeButton={false}
+            render={<Link href="/profile" />}
+            className="h-9 rounded-full border-[#D6B46A] bg-white px-4 text-xs font-semibold text-[#5C3A06] hover:bg-[#FAF6F1]"
+          >
+            {profileCopy.ordersIntegration.updateProfileCta}
+          </Button>
+        </div>
+      )}
+
+      {isMember && orders.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-testid="orders-tab-matching"
+            onClick={() => setMemberOrderFilter("matching")}
+            className={`h-10 rounded-full px-4 text-xs font-semibold transition-colors ${
+              memberOrderFilter === "matching"
+                ? "bg-accent-terracotta text-white"
+                : "border border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
+            }`}
+          >
+            {profileCopy.ordersIntegration.matchingTab} ({matchingOrders.length})
+          </button>
+          <button
+            type="button"
+            data-testid="orders-tab-all"
+            onClick={() => setMemberOrderFilter("all")}
+            className={`h-10 rounded-full px-4 text-xs font-semibold transition-colors ${
+              memberOrderFilter === "all"
+                ? "bg-accent-terracotta text-white"
+                : "border border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
+            }`}
+          >
+            {profileCopy.ordersIntegration.allOrdersTab} ({orders.length})
+          </button>
+        </div>
+      )}
+
+      {canManageOrders && showForm && (
         <Card className="border-border-warm bg-surface-ivory shadow-none">
           <CardHeader className="space-y-1">
             <CardTitle className="font-sans text-xl font-semibold text-ink-plum">
@@ -538,7 +721,7 @@ export default function OrdersPage() {
                       key={chk.id}
                       className="flex items-center justify-between gap-2 rounded-xl bg-surface-ivory px-3 py-2 text-sm"
                     >
-                      <span className="text-ink-body">{chk.label}</span>
+                      <span className="text-ink-body">{tx(chk.label)}</span>
                       <button
                         type="button"
                         aria-label={`${copy.form.removeCheckPrefix} ${chk.label}`}
@@ -609,20 +792,58 @@ export default function OrdersPage() {
                 {copy.empty.description}
               </p>
             </div>
-            <Button
-              onClick={() => setShowForm(true)}
-              className="h-11 rounded-full bg-accent-terracotta px-6 text-white"
-            >
-              {copy.empty.cta}
-            </Button>
+            {canManageOrders && (
+              <Button
+                onClick={() => setShowForm(true)}
+                className="h-11 rounded-full bg-accent-terracotta px-6 text-white"
+              >
+                {copy.empty.cta}
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      ) : displayedOrders.length === 0 ? (
+        <Card className="border-border-warm bg-surface-ivory text-center shadow-none">
+          <CardContent className="space-y-4 py-10">
+            <Sparkles className="mx-auto size-9 text-accent-terracotta" />
+            <div className="space-y-1">
+              <h2 className="font-sans text-lg font-semibold text-ink-plum">
+                {profileCopy.ordersIntegration.noMatchingTitle}
+              </h2>
+              <p className="text-sm text-ink-body">
+                {profileCopy.ordersIntegration.noMatchingDesc}
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setMemberOrderFilter("all")}
+                className="h-10 rounded-full border-border-warm px-5 text-ink-plum"
+              >
+                {profileCopy.ordersIntegration.allOrdersTab} ({orders.length})
+              </Button>
+              <Button
+                variant="outline"
+                nativeButton={false}
+                render={<Link href="/profile" />}
+                className="h-10 rounded-full border-border-warm px-5 text-ink-plum"
+              >
+                {profileCopy.ordersIntegration.updateProfileCta}
+              </Button>
+            </div>
           </CardContent>
         </Card>
       ) : (
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Orders List */}
           <div className="space-y-4 lg:col-span-5">
-            {orders.map((order) => {
+            {displayedOrders.map((order) => {
               const active = selectedOrder?.id === order.id;
+              const matchesMemberSkill =
+                isMember &&
+                hasMemberSkills &&
+                doesOrderMatchMemberSkills(order, memberSkills);
               return (
                 <button
                   key={order.id}
@@ -640,9 +861,18 @@ export default function OrdersPage() {
                         {order.code} · {localizeCategoryLabel(order.categoryLabel, locale)}
                       </p>
                       <h2 className="mt-1.5 font-sans text-base font-semibold text-ink-plum">
-                        {order.title}
+                        {tx(order.title)}
                       </h2>
-                      <p className="mt-1 text-xs text-ink-body">{order.buyerName}</p>
+                      <p className="mt-1 text-xs text-ink-body">{tx(order.buyerName)}</p>
+                      {matchesMemberSkill && (
+                        <Badge
+                          variant="outline"
+                          className="mt-2 border-[#C2DEC8] bg-[#EEF6F0] text-[11px] font-semibold text-[#244D32]"
+                        >
+                          <Sparkles className="mr-1 size-3" />
+                          {profileCopy.ordersIntegration.matchesSkillBadge}
+                        </Badge>
+                      )}
                     </div>
                     <Badge
                       variant="outline"
@@ -681,10 +911,21 @@ export default function OrdersPage() {
                       {formatShortDate(selectedOrder.dueDate, locale)}
                     </p>
                     <CardTitle className="font-sans text-xl font-bold text-ink-plum sm:text-2xl">
-                      {selectedOrder.title}
+                      {tx(selectedOrder.title)}
                     </CardTitle>
+                    {isMember &&
+                      hasMemberSkills &&
+                      doesOrderMatchMemberSkills(selectedOrder, memberSkills) && (
+                        <Badge
+                          variant="outline"
+                          className="border-[#C2DEC8] bg-[#EEF6F0] text-xs font-semibold text-[#244D32]"
+                        >
+                          <Sparkles className="mr-1 size-3" />
+                          {profileCopy.ordersIntegration.matchesSkillBadge}
+                        </Badge>
+                      )}
                     <CardDescription className="text-ink-body">
-                      {copy.details.buyerPrefix}: {selectedOrder.buyerName} ·{" "}
+                      {copy.details.buyerPrefix}: {tx(selectedOrder.buyerName)} ·{" "}
                       {localizeCategoryLabel(selectedOrder.categoryLabel, locale)}
                     </CardDescription>
                   </div>
@@ -725,7 +966,12 @@ export default function OrdersPage() {
                     {selectedReadiness.block_reasons.length > 0 && (
                       <ul className="space-y-1 text-xs text-ink-body">
                         {selectedReadiness.block_reasons.map((reason) => (
-                          <li key={reason}>• {localizeBlockReason(reason, locale)}</li>
+                          <li key={reason}>
+                            • {(() => {
+                              const staticTranslated = localizeBlockReason(reason, locale);
+                              return staticTranslated !== reason ? staticTranslated : tx(reason);
+                            })()}
+                          </li>
                         ))}
                       </ul>
                     )}
@@ -746,7 +992,7 @@ export default function OrdersPage() {
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
                             <h4 className="font-sans font-semibold text-ink-plum">
-                              {item.productName}
+                              {tx(item.productName)}
                             </h4>
                             <p className="text-xs text-muted-foreground">
                               {localizeCategoryLabel(item.categoryLabel, locale)}
@@ -773,7 +1019,7 @@ export default function OrdersPage() {
                                     : "text-muted-foreground"
                                 }`}
                               />
-                              <span>{check.label}</span>
+                              <span>{tx(check.label)}</span>
                               {check.required && (
                                 <span className="text-[11px] font-medium text-muted-foreground">
                                   {copy.details.requiredTag}
@@ -787,61 +1033,176 @@ export default function OrdersPage() {
                   })}
                 </div>
 
-                <div className="flex flex-wrap gap-3 pt-1">
-                  <Button
-                    variant="outline"
-                    className="h-11 rounded-full border-border-warm px-5 text-ink-plum"
-                    nativeButton={false}
-                    render={<Link href="/costing" />}
-                  >
-                    {copy.details.openCostCalc}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    data-testid="share-order-quote-btn"
-                    onClick={() =>
-                      setActiveSlip({
-                        kind: "quote",
-                        orderCode: selectedOrder.code,
-                        title: selectedOrder.title,
-                        buyerName: selectedOrder.buyerName,
-                        categoryLabel: localizeCategoryLabel(selectedOrder.categoryLabel, locale),
-                        dueDate: formatShortDate(selectedOrder.dueDate, locale),
-                        quantitySummary: selectedOrder.items
-                          .map((it) => `${it.quantity} ${localizeUnitLabel(it.unit.label, locale)}`)
-                          .join(" + "),
-                        totalAmountInr: formatInrAmount(selectedOrder.totalAmount),
-                        lines: selectedOrder.items.map((it) => ({
-                          label: it.productName,
-                          value: `${it.quantity} ${localizeUnitLabel(it.unit.label, locale)}`,
-                        })),
-                        footerNote: `${copy.details.statusPrefix}: ${copy.statusLabels[selectedOrder.status]}.`,
-                      })
-                    }
-                    className="h-11 rounded-full border-border-warm px-5 text-ink-plum hover:bg-canvas-peach"
-                  >
-                    <Share2 className="size-4" />
-                    {copy.details.shareQuote}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    data-testid="open-buyer-milestone-btn"
-                    className="h-11 rounded-full border-border-warm px-5 text-ink-plum"
-                    nativeButton={false}
-                    render={<Link href={selectedOrderBuyerPath} />}
-                  >
-                    <ExternalLink className="size-4" />
-                    {copy.details.buyerMilestoneLink}
-                  </Button>
-                  <Button
-                    className="h-11 rounded-full bg-accent-terracotta px-5 text-white"
-                    nativeButton={false}
-                    render={<Link href="/payouts" />}
-                  >
-                    {copy.details.viewPayoutStatus}
-                  </Button>
+                <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2">
+                  {isChecker ? (
+                    <Button
+                      data-testid="open-quality-inspection-btn"
+                      className="h-11 w-full rounded-full bg-accent-terracotta px-5 text-white hover:opacity-95"
+                      nativeButton={false}
+                      render={<Link href="/quality" />}
+                    >
+                      <CheckSquare className="size-4 shrink-0" />
+                      {copy.details.openQualityInspection}
+                    </Button>
+                  ) : (
+                    <>
+                      {canManageOrders && (
+                        <Button
+                          variant="outline"
+                          className="h-11 w-full rounded-full border-border-warm px-5 text-ink-plum hover:bg-canvas-peach"
+                          nativeButton={false}
+                          render={<Link href="/costing" />}
+                        >
+                          {copy.details.openCostCalc}
+                        </Button>
+                      )}
+                      {isMember && (
+                        <Button
+                          variant="outline"
+                          className="h-11 w-full rounded-full border-border-warm px-5 text-ink-plum hover:bg-canvas-peach"
+                          nativeButton={false}
+                          render={<Link href="/work-log" />}
+                        >
+                          {locale === "mr"
+                            ? "काम नोंदवा"
+                            : locale === "hi"
+                            ? "काम दर्ज करें"
+                            : "Log Completed Work"}
+                        </Button>
+                      )}
+                      <Button
+                        className="h-11 w-full rounded-full bg-accent-terracotta px-5 text-white hover:opacity-95"
+                        nativeButton={false}
+                        render={<Link href="/payouts" />}
+                      >
+                        {copy.details.viewPayoutStatus}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        data-testid="share-order-quote-btn"
+                        onClick={() =>
+                          setActiveSlip({
+                            kind: "quote",
+                            orderCode: selectedOrder.code,
+                            title: tx(selectedOrder.title),
+                            buyerName: tx(selectedOrder.buyerName),
+                            shgName: userProfile?.shg_name || groupName || undefined,
+                            defaultUpiId: userProfile?.group_upi_id || undefined,
+                            categoryLabel: localizeCategoryLabel(selectedOrder.categoryLabel, locale),
+                            dueDate: formatShortDate(selectedOrder.dueDate, locale),
+                            quantitySummary: selectedOrder.items
+                              .map((it) => `${it.quantity} ${localizeUnitLabel(it.unit.label, locale)}`)
+                              .join(" + "),
+                            totalAmountInr: formatInrAmount(selectedOrder.totalAmount),
+                            lines: selectedOrder.items.map((it) => ({
+                              label: tx(it.productName),
+                              value: `${it.quantity} ${localizeUnitLabel(it.unit.label, locale)}`,
+                            })),
+                            footerNote: `${copy.details.statusPrefix}: ${copy.statusLabels[selectedOrder.status]}.`,
+                          })
+                        }
+                        className="h-11 w-full rounded-full border-border-warm px-5 text-ink-plum hover:bg-canvas-peach"
+                      >
+                        <Share2 className="size-4 shrink-0" />
+                        {copy.details.shareQuote}
+                      </Button>
+                    </>
+                  )}
+                  <div ref={buyerMenuRef} className="relative">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      data-testid="open-buyer-milestone-btn"
+                      aria-expanded={buyerMenuOpen}
+                      aria-haspopup="menu"
+                      onClick={() => setBuyerMenuOpen((prev) => !prev)}
+                      className="h-11 w-full justify-between rounded-full border-border-warm px-5 text-ink-plum hover:bg-canvas-peach"
+                    >
+                      <span className="inline-flex items-center gap-2 truncate">
+                        <ExternalLink className="size-4 shrink-0" />
+                        <span className="truncate">{copy.details.buyerMilestoneLink}</span>
+                      </span>
+                      <ChevronDown
+                        className={`size-4 shrink-0 transition-transform ${
+                          buyerMenuOpen ? "rotate-180" : ""
+                        }`}
+                      />
+                    </Button>
+                    {buyerMenuOpen && (
+                      <div
+                        role="menu"
+                        data-testid="buyer-milestone-popover"
+                        className="absolute right-0 bottom-full z-20 mb-2 w-full min-w-[230px] space-y-1 rounded-2xl border border-border-warm bg-surface-ivory p-1.5 shadow-lg sm:w-auto"
+                      >
+                        <Link
+                          href={selectedOrderBuyerPath}
+                          role="menuitem"
+                          data-testid="buyer-menu-open-portal"
+                          onClick={() => setBuyerMenuOpen(false)}
+                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach"
+                        >
+                          <ExternalLink className="size-4 shrink-0 text-accent-terracotta" />
+                          <span>{copy.details.openBuyerPortal}</span>
+                        </Link>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          data-testid="share-buyer-link-sms-btn"
+                          onClick={async () => {
+                            const fullUrl =
+                              typeof window !== "undefined"
+                                ? `${window.location.origin}${selectedOrderBuyerPath}`
+                                : selectedOrderBuyerPath;
+                            const smsBody = buildBuyerLinkSmsText(
+                              {
+                                orderCode: selectedOrder.code,
+                                title: tx(selectedOrder.title),
+                                buyerName: tx(selectedOrder.buyerName),
+                                url: fullUrl,
+                              },
+                              locale
+                            );
+                            setBuyerMenuOpen(false);
+                            await triggerSmsShare({ body: smsBody });
+                            showActionFeedback(smsCopy.smsReadyToast);
+                          }}
+                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-ink-plum transition-colors hover:bg-[#FBF2DB]"
+                        >
+                          <MessageSquare className="size-4 shrink-0 text-accent-terracotta" />
+                          <span>{copy.details.sendLinkViaSms}</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          data-testid="buyer-menu-copy-link"
+                          onClick={async () => {
+                            const fullUrl =
+                              typeof window !== "undefined"
+                                ? `${window.location.origin}${selectedOrderBuyerPath}`
+                                : selectedOrderBuyerPath;
+                            setBuyerMenuOpen(false);
+                            await copyTextToClipboard(fullUrl);
+                            showActionFeedback(copy.details.linkCopiedToast);
+                          }}
+                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach"
+                        >
+                          <Copy className="size-4 shrink-0 text-muted-foreground" />
+                          <span>{copy.details.copyBuyerLink}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
+                {smsNotice && (
+                  <p
+                    role="status"
+                    data-testid="orders-sms-feedback"
+                    className="text-xs font-medium text-[#244D32]"
+                  >
+                    {smsNotice}
+                  </p>
+                )}
               </CardContent>
             </Card>
           )}

@@ -34,7 +34,7 @@ describe("Section 4 UX, jargon removal & remaining i18n fixes", () => {
 
       const evidence = EVIDENCE_COPY[locale];
       expect(evidence.eyebrow).not.toMatch(/Screen \d|स्क्रीन/i);
-      expect(evidence.scorecardSubtitle).not.toContain("backend/evals/report.json");
+      expect(evidence.subtitle).not.toContain("backend/evals/report.json");
 
       const costing = COSTING_ALLOCATION_COPY[locale];
       expect(costing.costing.wageFloorTitle).not.toContain("(N7)");

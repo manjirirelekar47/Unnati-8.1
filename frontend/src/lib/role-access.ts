@@ -93,21 +93,21 @@ export const ROLE_ACCESS_MAP: Record<CanonicalRole, RoleAccessDefinition> = {
     "leader",
     "/orders",
     ["/", "/orders", "/proposals", "/payouts", "/agents"],
-    ["/costing", "/allocation", "/approvals", "/evidence"]
+    ["/announcements", "/costing", "/allocation", "/approvals", "/evidence"]
   ),
   member: buildRoleDefinition(
     "member",
     "member",
     "/work-log",
     ["/", "/work-log", "/payouts", "/approvals"],
-    ["/agents"]
+    ["/work-offers", "/announcements", "/orders", "/agents"]
   ),
   checker: buildRoleDefinition(
     "checker",
     "quality_checker",
     "/quality",
-    ["/", "/quality", "/orders", "/agents"],
-    ["/evidence"]
+    ["/", "/quality", "/orders", "/payouts", "/agents"],
+    ["/announcements", "/evidence"]
   ),
 };
 
@@ -124,6 +124,9 @@ export function canRoleAccessPath(
 ): boolean {
   const normalizedPath = normalizePathname(pathname);
   if (normalizedPath === "/buyer" || normalizedPath.startsWith("/buyer/")) {
+    return true;
+  }
+  if (normalizedPath === "/profile" || normalizedPath.startsWith("/profile/")) {
     return true;
   }
   const key = normalizeRoleKey(role);
@@ -163,7 +166,28 @@ export function getRolesForPath(pathname: string): CanonicalRole[] {
   return roles.filter((candidate) => canRoleAccessPath(candidate, pathname));
 }
 
-export function getSwitchAccountCopy(locale: Locale) {
+export function getSwitchAccountCopy(
+  locale: Locale,
+  isAuthenticated: boolean = false
+) {
+  if (isAuthenticated) {
+    if (locale === "mr") {
+      return {
+        menuLabel: "लॉगआउट / भूमिका बदला",
+        shortLabel: "लॉगआउट",
+      };
+    }
+    if (locale === "hi") {
+      return {
+        menuLabel: "लॉगआउट / भूमिका बदलें",
+        shortLabel: "लॉगआउट",
+      };
+    }
+    return {
+      menuLabel: "Logout / Switch Role",
+      shortLabel: "Logout",
+    };
+  }
   if (locale === "mr") {
     return {
       menuLabel: "खाते बदला / लॉगिन",
@@ -267,6 +291,8 @@ export function getLoginPageCopy(locale: Locale) {
       mobileLabel: "मोबाईल नंबर",
       mobileOptionalHint: "डेमोसाठी ऐच्छिक",
       mobileRequiredHint: "SMS OTP साठी आवश्यक",
+      mobileOtpHelper:
+        "१-क्लिक डेमो प्रवेशासाठी रिकामा ठेवा, किंवा SMS OTP तपासणीसाठी १०-अंकी नंबर टाका.",
       invalidMobileError:
         "कृपया वैध १०-अंकी मोबाईल नंबर टाका (किंवा रिकामा ठेवा).",
       mobileRequiredLiveError:
@@ -364,6 +390,8 @@ export function getLoginPageCopy(locale: Locale) {
       mobileLabel: "मोबाइल नंबर",
       mobileOptionalHint: "डेमो में वैकल्पिक",
       mobileRequiredHint: "SMS OTP के लिए आवश्यक",
+      mobileOtpHelper:
+        "1-क्लिक डेमो प्रवेश के लिए खाली छोड़ें, या SMS OTP जांच के लिए 10-अंकों का नंबर दर्ज करें।",
       mobilePlaceholder: "जैसे 9823011223 या +91 9823011223",
       invalidMobileError:
         "कृपया सही 10-अंकों का मोबाइल नंबर दर्ज करें (या खाली छोड़ दें)।",
@@ -460,6 +488,8 @@ export function getLoginPageCopy(locale: Locale) {
     mobileLabel: "Mobile Number",
     mobileOptionalHint: "Optional in demo",
     mobileRequiredHint: "Required for SMS OTP",
+    mobileOtpHelper:
+      "Leave blank for instant 1-click demo access, or enter a 10-digit mobile number to test SMS OTP verification.",
     mobilePlaceholder: "e.g. 9823011223 or +91 9823011223",
     invalidMobileError:
       "Please enter a valid 10-digit Indian mobile number (or leave it blank).",

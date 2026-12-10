@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
@@ -9,13 +9,18 @@ import {
   ChevronDown,
   LockKeyhole,
   LogIn,
+  LogOut,
+  Megaphone,
   Menu,
   UserCheck,
+  UserRound,
+  X,
 } from "lucide-react";
 import { cn } from "cn";
 import { UnnatiLogo } from "@/components/brand/UnnatiLogo";
 import { UnnatiMark } from "@/components/brand/UnnatiMark";
 import { PolicyAssistantDrawer } from "@/components/assistant/PolicyAssistantDrawer";
+import { HeaderReadAloudButton } from "@/components/layout/HeaderReadAloudButton";
 import { Footer } from "@/components/layout/Footer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,9 +47,20 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import {
+  ANNOUNCEMENTS_CHANGED_EVENT,
+  ANNOUNCEMENTS_COPY,
+  DISMISSED_ANNOUNCEMENTS_STORAGE_KEY,
+  dismissAnnouncementsForUser,
+  getUnseenAnnouncements,
+  readDismissedAnnouncementIds,
+} from "@/lib/announcements";
+import { apiClient, isMockModeEnabled } from "@/lib/api";
 import { LOCALE_OPTIONS, type Locale, useI18n } from "@/lib/i18n";
+import { ANNOUNCEMENTS_STORAGE_KEY, readMockAnnouncements } from "@/lib/mock-store";
 import { NAV_GROUP_ORDER } from "@/lib/navigation";
 import { useIsClientHydrated } from "@/lib/persisted-store";
+import { getInviteOnboardingCopy } from "@/lib/invite-onboarding-i18n";
 import {
   canRoleAccessPath,
   getLoginHeaderTagline,
@@ -55,6 +71,7 @@ import {
   toDemoRole,
 } from "@/lib/role-access";
 import { DEMO_ROLES, type DemoRole, useRole } from "@/lib/role-context";
+import type { Announcement } from "@/types/api";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -65,12 +82,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setRole,
     isAuthenticated,
     isHydrated,
+    demoAccountName,
+    groupName,
+    joinedViaInvite,
     logout,
     canSwitchRole,
   } = useRole();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [announcementSyncNonce, setAnnouncementSyncNonce] = useState(0);
 
   const componentHydrated = useIsClientHydrated();
   const readyForClientRole = isHydrated && componentHydrated;
@@ -97,8 +119,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, [isAuthenticated, readyForClientRole, requiresAuth, router]);
 
-  const switchCopy = getSwitchAccountCopy(locale);
+  const isSignedInSession = readyForClientRole && isAuthenticated;
+  const switchCopy = getSwitchAccountCopy(locale, isSignedInSession);
   const guardCopy = getRouteGuardCopy(locale);
+  const inviteCopy = getInviteOnboardingCopy(locale);
+  const annCopy = ANNOUNCEMENTS_COPY[locale];
   const loginHeaderTagline = getLoginHeaderTagline(locale);
   const allowedRoleLabels = getRolesForPath(pathname)
     .map((candidate) => t.roles[toDemoRole(candidate)])
@@ -107,6 +132,77 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isPartnerRouteActive = partnerRoutes.some(
     (item) => pathname === item.href || pathname.startsWith(`${item.href}/`)
   );
+  const hasAnnouncementsInMore = partnerRoutes.some(
+    (item) => item.href === "/announcements"
+  );
+
+  useEffect(() => {
+    if (hideWorkspaceChrome || !isSignedInSession) return;
+    let active = true;
+    const loader = isMockModeEnabled()
+      ? Promise.resolve(readMockAnnouncements())
+      : apiClient
+          .listAnnouncements({ role: effectiveRole, locale })
+          .catch(() => readMockAnnouncements());
+    void loader.then((items) => {
+      if (active) {
+        setAnnouncements(items);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [announcementSyncNonce, effectiveRole, hideWorkspaceChrome, isSignedInSession, locale]);
+
+  useEffect(() => {
+    if (hideWorkspaceChrome || !isSignedInSession) return;
+    const handleCustomChange = () => {
+      setAnnouncementSyncNonce((n) => n + 1);
+    };
+    const handleStorage = (event: StorageEvent) => {
+      if (
+        !event.key ||
+        event.key === ANNOUNCEMENTS_STORAGE_KEY ||
+        event.key === DISMISSED_ANNOUNCEMENTS_STORAGE_KEY
+      ) {
+        handleCustomChange();
+      }
+    };
+    window.addEventListener(ANNOUNCEMENTS_CHANGED_EVENT, handleCustomChange);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      window.removeEventListener(ANNOUNCEMENTS_CHANGED_EVENT, handleCustomChange);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, [hideWorkspaceChrome, isSignedInSession]);
+
+  const dismissedAnnouncementIds = useMemo(() => {
+    void announcementSyncNonce;
+    if (hideWorkspaceChrome || !isSignedInSession) return [];
+    return readDismissedAnnouncementIds(effectiveRole, demoAccountName);
+  }, [
+    announcementSyncNonce,
+    demoAccountName,
+    effectiveRole,
+    hideWorkspaceChrome,
+    isSignedInSession,
+  ]);
+
+  const unseenAnnouncements = isSignedInSession
+    ? getUnseenAnnouncements(announcements, dismissedAnnouncementIds)
+    : [];
+  const unreadAnnouncementCount = unseenAnnouncements.length;
+  const latestUnseenAnnouncement = unseenAnnouncements[0] ?? null;
+
+  const handleDismissAnnouncementBanner = () => {
+    if (unseenAnnouncements.length === 0) return;
+    dismissAnnouncementsForUser(
+      unseenAnnouncements.map((item) => item.id),
+      effectiveRole,
+      demoAccountName
+    );
+    setAnnouncementSyncNonce((n) => n + 1);
+  };
 
   useEffect(() => {
     if (!moreOpen) return;
@@ -163,6 +259,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   >
                     <Icon className="size-4 shrink-0" />
                     <span>{t.nav[item.labelKey]}</span>
+                    {item.href === "/announcements" && unreadAnnouncementCount > 0 && (
+                      <span
+                        aria-label={`${unreadAnnouncementCount} unread`}
+                        className={cn(
+                          "ml-auto inline-block size-2 shrink-0 rounded-full",
+                          isActive ? "bg-surface-ivory" : "bg-accent-terracotta"
+                        )}
+                      />
+                    )}
                   </Link>
                 );
               })}
@@ -175,7 +280,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col overflow-x-hidden bg-canvas-peach text-ink-body">
-      {/* Single Sticky Top Header */}
+      {/* Clean 2-Row Workspace Header (1 slim compact row on /login & /buyer/*) */}
       <header
         className={cn(
           "sticky top-0 z-40 transition-colors print:hidden",
@@ -184,9 +289,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             : "border-b border-border-warm bg-surface-ivory"
         )}
       >
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+        {/* Row 1: Brand Lockup + Primary Navigation + User/Role Session & Logout */}
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6 lg:flex-nowrap lg:px-8">
           {/* Left: Clean Brand Lockup */}
-          <div className="flex items-center gap-3.5">
+          <div className="flex min-w-0 shrink-0 items-center gap-3.5">
             <UnnatiLogo />
             {isLoginPage && (
               <span className="hidden border-l border-border-warm/90 pl-3.5 text-xs leading-snug font-medium text-ink-body sm:inline-block sm:max-w-[185px]">
@@ -199,7 +305,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {!hideWorkspaceChrome && (
             <nav
               aria-label="Primary navigation"
-              className="hidden items-center gap-1 lg:flex"
+              className="hidden min-w-0 items-center justify-center gap-1 lg:flex"
             >
               {primaryDesktopNav.map((item) => {
                 const isActive =
@@ -211,7 +317,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     key={item.href}
                     href={item.href}
                     className={cn(
-                      "relative inline-flex min-h-10 items-center rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
+                      "relative inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum xl:px-4",
                       isActive
                         ? "text-white"
                         : "text-ink-plum hover:bg-canvas-peach/70"
@@ -230,14 +336,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 );
               })}
 
-              <div className="relative" ref={moreMenuRef}>
+              <div className="relative shrink-0" ref={moreMenuRef}>
                 <button
                   type="button"
                   aria-expanded={moreOpen}
                   aria-haspopup="menu"
                   onClick={() => setMoreOpen((prev) => !prev)}
                   className={cn(
-                    "relative inline-flex min-h-10 items-center gap-1 rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
+                    "relative inline-flex min-h-10 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum xl:px-4",
                     isPartnerRouteActive
                       ? "text-white"
                       : "text-ink-plum hover:bg-canvas-peach/70"
@@ -252,6 +358,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     />
                   )}
                   <span className="relative z-10">{t.moreLabel}</span>
+                  {hasAnnouncementsInMore && unreadAnnouncementCount > 0 && (
+                    <span
+                      data-testid="more-announcements-unread-badge"
+                      aria-label={`${unreadAnnouncementCount} unread`}
+                      className={cn(
+                        "relative z-10 inline-block size-2 shrink-0 rounded-full",
+                        isPartnerRouteActive ? "bg-surface-ivory" : "bg-accent-terracotta"
+                      )}
+                    />
+                  )}
                   <ChevronDown
                     className={cn(
                       "relative z-10 size-4 transition-transform duration-150",
@@ -287,6 +403,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         >
                           <Icon className="size-4 shrink-0 text-accent-terracotta" />
                           <span>{t.nav[item.labelKey]}</span>
+                          {item.href === "/announcements" && unreadAnnouncementCount > 0 && (
+                            <span
+                              data-testid="menu-announcements-unread-badge"
+                              aria-label={`${unreadAnnouncementCount} unread`}
+                              className="ml-auto inline-block size-2 shrink-0 rounded-full bg-accent-terracotta"
+                            />
+                          )}
                         </Link>
                       );
                     })}
@@ -302,7 +425,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       }}
                       className="flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-ink-plum transition-colors hover:bg-canvas-peach/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
                     >
-                      <LogIn className="size-4 shrink-0 text-accent-terracotta" />
+                      {isSignedInSession ? (
+                        <LogOut className="size-4 shrink-0 text-accent-terracotta" />
+                      ) : (
+                        <LogIn className="size-4 shrink-0 text-accent-terracotta" />
+                      )}
                       <span>{switchCopy.menuLabel}</span>
                     </Link>
                   </div>
@@ -311,149 +438,324 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </nav>
           )}
 
-          {/* Right: Compact Language Switcher, Policy Help, Demo Role Switcher, Login Link & Tablet Drawer */}
-          <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-1.5 sm:w-auto sm:gap-2">
-            <div
-              className="inline-flex shrink-0 items-center rounded-full border border-border-warm bg-surface-ivory p-0.5"
-              role="group"
-              aria-label={t.languageLabel}
-            >
-              {LOCALE_OPTIONS.map((option) => {
-                const active = locale === option.code;
-                return (
-                  <button
-                    key={option.code}
-                    type="button"
-                    onClick={() => setLocale(option.code as Locale)}
-                    aria-pressed={active}
-                    className={cn(
-                      "min-h-9 rounded-full px-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:px-3",
-                      active
-                        ? isLoginPage
-                          ? "bg-accent-terracotta text-white"
-                          : "bg-ink-plum text-surface-ivory"
-                        : "text-ink-plum hover:bg-canvas-peach/70"
-                    )}
-                  >
-                    {option.shortLabel === "EN" ? "EN" : option.nativeLabel}
-                  </button>
-                );
-              })}
-            </div>
-
-            {isBuyerPage && (
-              <span className="inline-flex h-9 items-center rounded-full border border-border-warm bg-canvas-peach/65 px-3 text-xs font-semibold text-ink-plum">
-                {t.buyerViewBadge}
-              </span>
-            )}
-
-            {!hideWorkspaceChrome && <PolicyAssistantDrawer />}
-
-            {!hideWorkspaceChrome && readyForClientRole && canSwitchRole && (
-              <Select
-                value={effectiveRole}
-                onValueChange={(value) => {
-                  if (value) setRole(value as DemoRole);
-                }}
-              >
-                <SelectTrigger
-                  aria-label={t.roleLabel}
-                  className="h-10 min-w-0 max-w-[148px] rounded-full border-border-warm bg-canvas-peach/70 px-2.5 text-xs font-semibold text-ink-plum focus-visible:ring-2 focus-visible:ring-ink-plum sm:max-w-[210px] sm:px-3 sm:text-sm"
+          {/* Row 1 Right: Minimal Controls (/login & /buyer show Locale + Read Aloud; Workspace shows Role/User Pill + Logout + Tablet Menu) */}
+          <div className="flex min-w-0 shrink-0 items-center justify-end gap-1.5 sm:gap-2">
+            {hideWorkspaceChrome ? (
+              <>
+                <div
+                  className="inline-flex shrink-0 items-center rounded-full border border-border-warm bg-surface-ivory p-0.5"
+                  role="group"
+                  aria-label={t.languageLabel}
                 >
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <UserCheck className="size-3.5 shrink-0 text-accent-terracotta" />
-                    <span className="truncate">
-                      <SelectValue>{t.roles[effectiveRole]}</SelectValue>
-                    </span>
+                  {LOCALE_OPTIONS.map((option) => {
+                    const active = locale === option.code;
+                    return (
+                      <button
+                        key={option.code}
+                        type="button"
+                        onClick={() => setLocale(option.code as Locale)}
+                        aria-pressed={active}
+                        className={cn(
+                          "min-h-8 rounded-full px-2 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:min-h-9 sm:px-3 sm:text-xs",
+                          active
+                            ? isLoginPage
+                              ? "bg-accent-terracotta text-white"
+                              : "bg-ink-plum text-surface-ivory"
+                            : "text-ink-plum hover:bg-canvas-peach/70"
+                        )}
+                      >
+                        {option.shortLabel === "EN" ? "EN" : option.nativeLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <HeaderReadAloudButton />
+
+                {isBuyerPage && (
+                  <span className="inline-flex h-9 items-center rounded-full border border-border-warm bg-canvas-peach/65 px-3 text-xs font-semibold text-ink-plum">
+                    {t.buyerViewBadge}
                   </span>
-                </SelectTrigger>
-                <SelectContent
-                  align="end"
-                  className="min-w-[190px] border-border-warm bg-surface-ivory"
-                >
-                  {DEMO_ROLES.map((roleKey) => (
-                    <SelectItem key={roleKey} value={roleKey} className="min-h-10">
-                      {t.roles[roleKey]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-
-            {!hideWorkspaceChrome && (
-              <Link
-                href="/login"
-                onClick={() => logout()}
-                title={switchCopy.menuLabel}
-                aria-label={switchCopy.menuLabel}
-                className="hidden h-10 items-center gap-1.5 rounded-full border border-border-warm bg-surface-ivory px-3 text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum xl:inline-flex"
-              >
-                <LogIn className="size-3.5 text-accent-terracotta" />
-                <span>{switchCopy.shortLabel}</span>
-              </Link>
-            )}
-
-            {/* Tablet Drawer Trigger (mobile <md uses bottom nav Menu button to avoid duplicates) */}
-            {!hideWorkspaceChrome && (
-              <div className="hidden md:block lg:hidden">
-                <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-                  <SheetTrigger
-                    render={
-                      <Button
-                        variant="outline"
-                        size="icon-lg"
-                        className="size-10 rounded-full border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
-                        aria-label={t.menuButtonLabel}
+                )}
+              </>
+            ) : (
+              <>
+                {readyForClientRole &&
+                  (joinedViaInvite || Boolean(groupName)) &&
+                  demoAccountName && (
+                    <div
+                      data-testid="header-invite-badge"
+                      className="hidden h-9 max-w-[170px] items-center gap-1.5 rounded-full border border-border-warm bg-canvas-peach/75 px-2.5 text-xs font-semibold text-ink-plum sm:inline-flex xl:max-w-[220px] xl:px-3"
+                    >
+                      <UserCheck
+                        className="size-3.5 shrink-0 text-accent-terracotta"
+                        aria-hidden="true"
                       />
-                    }
-                  >
-                    <Menu className="size-4" />
-                  </SheetTrigger>
-                  <SheetContent
-                    side="left"
-                    className="w-[86vw] max-w-xs border-border-warm bg-surface-ivory p-0"
-                  >
-                    <SheetHeader className="border-b border-border-warm px-4 py-4">
-                      <SheetTitle className="flex items-center gap-2.5 font-serif text-xl font-semibold text-ink-plum">
-                        <UnnatiMark size={28} />
-                        <span>{t.brandName}</span>
-                      </SheetTitle>
-                      <SheetDescription className="text-xs text-ink-body">
-                        {t.brandTagline}
-                      </SheetDescription>
-                    </SheetHeader>
-                    <div className="flex-1 overflow-y-auto px-3 py-4">
-                      {renderDrawerNavigation()}
-                      <Separator className="my-5 bg-border-warm" />
-                      <div className="space-y-3 rounded-xl bg-canvas-peach/65 p-3.5 text-xs">
-                        <div>
-                          <p className="font-semibold text-ink-plum">
-                            {t.roleLabel}: {t.roles[effectiveRole]}
-                          </p>
-                          <p className="mt-1 leading-relaxed text-ink-body">
-                            {t.roleDescriptions[effectiveRole]}
-                          </p>
-                        </div>
-                        <Link
-                          href="/login"
-                          onClick={() => {
-                            setDrawerOpen(false);
-                            logout();
-                          }}
-                          className="inline-flex min-h-9 w-full items-center justify-center gap-2 rounded-full border border-border-warm bg-surface-ivory px-3 py-1.5 text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
-                        >
-                          <LogIn className="size-3.5 text-accent-terracotta" />
-                          <span>{switchCopy.menuLabel}</span>
-                        </Link>
-                      </div>
+                      <span className="truncate">
+                        {demoAccountName}
+                        {` · ${groupName || inviteCopy.header.inviteGroupFallback}`}
+                      </span>
                     </div>
-                  </SheetContent>
-                </Sheet>
-              </div>
+                  )}
+
+                {readyForClientRole && canSwitchRole ? (
+                  <Select
+                    value={effectiveRole}
+                    onValueChange={(value) => {
+                      if (value) setRole(value as DemoRole);
+                    }}
+                  >
+                    <SelectTrigger
+                      aria-label={t.roleLabel}
+                      className="h-9 min-w-0 max-w-[128px] rounded-full border-border-warm bg-canvas-peach/70 px-2.5 text-xs font-semibold text-ink-plum focus-visible:ring-2 focus-visible:ring-ink-plum sm:max-w-[185px] sm:px-3"
+                    >
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <UserCheck className="size-3.5 shrink-0 text-accent-terracotta" />
+                        <span className="truncate">
+                          <SelectValue>{t.roles[effectiveRole]}</SelectValue>
+                        </span>
+                      </span>
+                    </SelectTrigger>
+                    <SelectContent
+                      align="end"
+                      className="min-w-[190px] border-border-warm bg-surface-ivory"
+                    >
+                      {DEMO_ROLES.map((roleKey) => (
+                        <SelectItem key={roleKey} value={roleKey} className="min-h-10">
+                          {t.roles[roleKey]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : readyForClientRole && !(joinedViaInvite || Boolean(groupName)) ? (
+                  <span className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border-warm bg-canvas-peach/70 px-2.5 text-xs font-semibold text-ink-plum sm:px-3">
+                    <UserCheck className="size-3.5 shrink-0 text-accent-terracotta" />
+                    <span className="truncate">{t.roles[effectiveRole]}</span>
+                  </span>
+                ) : null}
+
+                {isSignedInSession ? (
+                  <button
+                    type="button"
+                    data-testid="header-auth-btn"
+                    onClick={() => {
+                      logout();
+                      router.push("/login");
+                    }}
+                    title={switchCopy.menuLabel}
+                    aria-label={switchCopy.menuLabel}
+                    className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border-warm bg-surface-ivory px-2.5 text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:px-3"
+                  >
+                    <LogOut className="size-3.5 text-accent-terracotta" />
+                    <span className="hidden sm:inline">{switchCopy.shortLabel}</span>
+                  </button>
+                ) : (
+                  <Link
+                    href="/login"
+                    data-testid="header-auth-btn"
+                    title={switchCopy.menuLabel}
+                    aria-label={switchCopy.menuLabel}
+                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-border-warm bg-surface-ivory px-2.5 text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:px-3"
+                  >
+                    <LogIn className="size-3.5 text-accent-terracotta" />
+                    <span className="hidden sm:inline">{switchCopy.shortLabel}</span>
+                  </Link>
+                )}
+
+                {/* Tablet Drawer Trigger (mobile <md uses bottom nav Menu button to avoid duplicates) */}
+                <div className="hidden md:block lg:hidden">
+                  <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
+                    <SheetTrigger
+                      render={
+                        <Button
+                          variant="outline"
+                          size="icon-lg"
+                          className="size-9 rounded-full border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
+                          aria-label={t.menuButtonLabel}
+                        />
+                      }
+                    >
+                      <Menu className="size-4" />
+                    </SheetTrigger>
+                    <SheetContent
+                      side="left"
+                      className="w-[86vw] max-w-xs border-border-warm bg-surface-ivory p-0"
+                    >
+                      <SheetHeader className="border-b border-border-warm px-4 py-4">
+                        <SheetTitle className="flex items-center gap-2.5 font-serif text-xl font-semibold text-ink-plum">
+                          <UnnatiMark size={28} />
+                          <span>{t.brandName}</span>
+                        </SheetTitle>
+                        <SheetDescription className="text-xs text-ink-body">
+                          {t.brandTagline}
+                        </SheetDescription>
+                      </SheetHeader>
+                      <div className="flex-1 overflow-y-auto px-3 py-4">
+                        {renderDrawerNavigation()}
+                        <div className="mt-2 px-1">
+                          <Link
+                            href="/profile"
+                            onClick={() => setDrawerOpen(false)}
+                            className={cn(
+                              "flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors",
+                              pathname === "/profile"
+                                ? "bg-accent-terracotta text-white font-semibold"
+                                : "text-ink-plum hover:bg-canvas-peach"
+                            )}
+                          >
+                            <UserRound className="size-4 shrink-0" />
+                            <span>{t.nav.profile}</span>
+                          </Link>
+                        </div>
+                        <Separator className="my-5 bg-border-warm" />
+                        <div className="space-y-3 rounded-xl bg-canvas-peach/65 p-3.5 text-xs">
+                          <div>
+                            <p className="font-semibold text-ink-plum">
+                              {t.roleLabel}: {t.roles[effectiveRole]}
+                            </p>
+                            <p className="mt-1 leading-relaxed text-ink-body">
+                              {t.roleDescriptions[effectiveRole]}
+                            </p>
+                          </div>
+                          <Link
+                            href="/login"
+                            onClick={() => {
+                              setDrawerOpen(false);
+                              logout();
+                            }}
+                            className="inline-flex min-h-9 w-full items-center justify-center gap-2 rounded-full border border-border-warm bg-surface-ivory px-3 py-1.5 text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
+                          >
+                            {isSignedInSession ? (
+                              <LogOut className="size-3.5 text-accent-terracotta" />
+                            ) : (
+                              <LogIn className="size-3.5 text-accent-terracotta" />
+                            )}
+                            <span>{switchCopy.menuLabel}</span>
+                          </Link>
+                        </div>
+                      </div>
+                    </SheetContent>
+                  </Sheet>
+                </div>
+              </>
             )}
           </div>
         </div>
+
+        {/* Row 2: Slim Warm-Tinted Utility Strip (EN/MR/HI + Read Aloud on left; Policy Help + Profile on right) */}
+        {!hideWorkspaceChrome && (
+          <div className="border-t border-border-warm/60 bg-canvas-peach/35">
+            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-1.5 sm:px-6 lg:px-8">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
+                <div
+                  className="inline-flex shrink-0 items-center rounded-full border border-border-warm bg-surface-ivory p-0.5"
+                  role="group"
+                  aria-label={t.languageLabel}
+                >
+                  {LOCALE_OPTIONS.map((option) => {
+                    const active = locale === option.code;
+                    return (
+                      <button
+                        key={option.code}
+                        type="button"
+                        onClick={() => setLocale(option.code as Locale)}
+                        aria-pressed={active}
+                        className={cn(
+                          "min-h-8 rounded-full px-2 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:px-3 sm:text-xs",
+                          active
+                            ? "bg-ink-plum text-surface-ivory"
+                            : "text-ink-plum hover:bg-canvas-peach/70"
+                        )}
+                      >
+                        {option.shortLabel === "EN" ? "EN" : option.nativeLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <HeaderReadAloudButton />
+              </div>
+
+              <div className="flex min-w-0 shrink-0 items-center justify-end gap-1.5 sm:gap-2">
+                <PolicyAssistantDrawer />
+
+                {readyForClientRole && isSignedInSession && (
+                  <Link
+                    href="/profile"
+                    data-testid="header-profile-link"
+                    aria-label={t.nav.profile}
+                    className={cn(
+                      "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:px-3",
+                      pathname === "/profile"
+                        ? "border-accent-terracotta bg-accent-terracotta text-white"
+                        : "border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
+                    )}
+                  >
+                    <UserRound className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span className="hidden sm:inline">{t.nav.profile}</span>
+                  </Link>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </header>
+
+      {/* Top Pop-Up Announcement Banner (hidden on /login, /buyer/*, or once dismissed) */}
+      {!hideWorkspaceChrome && isSignedInSession && latestUnseenAnnouncement && (
+        <div
+          role="region"
+          aria-label={annCopy.bannerBadge}
+          data-testid="announcement-popup-banner"
+          className="border-b border-accent-terracotta/40 bg-ink-plum text-white shadow-sm print:hidden"
+        >
+          <div className="mx-auto flex max-w-7xl flex-col gap-2.5 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+            <div className="flex min-w-0 items-start gap-2.5 sm:items-center">
+              <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-accent-terracotta text-white sm:mt-0">
+                <Megaphone className="size-3.5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center rounded-full bg-accent-terracotta px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-white">
+                    {annCopy.categories[latestUnseenAnnouncement.category]}
+                  </span>
+                  {latestUnseenAnnouncement.orderCode && (
+                    <span className="rounded-full border border-white/25 bg-white/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
+                      {latestUnseenAnnouncement.orderCode}
+                    </span>
+                  )}
+                  <p className="text-sm font-bold text-white">
+                    {latestUnseenAnnouncement.title}
+                  </p>
+                </div>
+                <p className="line-clamp-2 text-xs text-white/90 sm:line-clamp-1">
+                  {latestUnseenAnnouncement.message}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center justify-end gap-2">
+              <Link
+                href="/announcements"
+                data-testid="announcement-banner-view-all"
+                className="inline-flex min-h-8 items-center gap-1 rounded-full bg-surface-ivory px-3.5 py-1 text-xs font-bold text-ink-plum transition-colors hover:bg-canvas-peach focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                <span>{annCopy.bannerViewAll}</span>
+                <ArrowRight className="size-3.5 text-accent-terracotta" />
+              </Link>
+              <button
+                type="button"
+                onClick={handleDismissAnnouncementBanner}
+                aria-label={annCopy.bannerDismissAria}
+                data-testid="dismiss-announcement-banner-btn"
+                className="inline-flex size-8 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Main Content (with login-first redirect & clean Role-Based Route Guard) */}
       <main
@@ -558,7 +860,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           aria-label="Primary mobile navigation"
           className="fixed inset-x-0 bottom-0 z-40 border-t border-border-warm bg-surface-ivory md:hidden print:hidden"
         >
-          <div className="grid grid-cols-5 gap-1 px-1.5 py-1.5">
+          <div className="grid grid-cols-5 gap-0.5 px-1 py-1.5">
             {mobilePrimaryNav.map((item) => {
               const Icon = item.icon;
               const isActive =
@@ -570,14 +872,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    "flex min-h-13 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
+                    "flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-center text-[10px] leading-tight font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
                     isActive
                       ? "bg-accent-terracotta text-white"
                       : "text-ink-body hover:bg-canvas-peach hover:text-ink-plum"
                   )}
                 >
                   <Icon className="size-4 shrink-0" />
-                  <span className="max-w-full truncate">{t.nav[item.labelKey]}</span>
+                  <span className="line-clamp-2 max-w-full break-words">
+                    {t.nav[item.labelKey]}
+                  </span>
                 </Link>
               );
             })}
@@ -585,10 +889,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="flex min-h-13 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[11px] font-semibold text-ink-body transition-colors hover:bg-canvas-peach hover:text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
+              className="relative flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-center text-[10px] leading-tight font-semibold text-ink-body transition-colors hover:bg-canvas-peach hover:text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
             >
               <Menu className="size-4 shrink-0" />
-              <span>{t.menuButtonLabel}</span>
+              {unreadAnnouncementCount > 0 && (
+                <span
+                  aria-label={`${unreadAnnouncementCount} unread`}
+                  className="absolute top-1.5 right-3 inline-block size-2 rounded-full bg-accent-terracotta"
+                />
+              )}
+              <span className="line-clamp-2 max-w-full break-words">
+                {t.menuButtonLabel}
+              </span>
             </button>
           </div>
         </nav>

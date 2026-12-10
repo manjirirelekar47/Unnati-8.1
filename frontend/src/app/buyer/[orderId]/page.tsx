@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -23,9 +23,11 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { apiClient } from "@/lib/api";
+import { useTranslatedTextLookup } from "@/lib/dynamic-translate";
 import { formatInrAmount, formatShortDate, formatTimeAgoOrClock } from "@/lib/format";
 import { type Locale, useI18n } from "@/lib/i18n";
-import { localizeChecklistItemLabel } from "@/lib/quality-inspection";
+import { useRole } from "@/lib/role-context";
+import { localizeCategoryLabel } from "@/lib/workspace-pages-i18n";
 import type { BuyerMilestoneResponse } from "@/types/api";
 
 const BUYER_COPY: Record<
@@ -58,6 +60,10 @@ const BUYER_COPY: Record<
     confirmedBody: string;
     refPrefix: string;
     payerPrefix: string;
+    confirmedAtPrefix: string;
+    viewPayoutStepper: string;
+    invalidAmountError: string;
+    confirmError: string;
     backHome: string;
   }
 > = {
@@ -92,6 +98,10 @@ const BUYER_COPY: Record<
       "Thank you! The 'Buyer Paid' gate is now verified for this order.",
     refPrefix: "Payment Ref",
     payerPrefix: "Paid By",
+    confirmedAtPrefix: "Confirmed",
+    viewPayoutStepper: "View SHG Payout Stepper",
+    invalidAmountError: "Please enter a valid positive INR payment amount.",
+    confirmError: "Could not confirm payment.",
     backHome: "Visit UNNATI Overview",
   },
   mr: {
@@ -124,6 +134,10 @@ const BUYER_COPY: Record<
     confirmedBody: "धन्यवाद! या ऑर्डरसाठी खरेदीदार पेमेंट टप्पा पूर्ण झाला आहे.",
     refPrefix: "संदर्भ क्रमांक",
     payerPrefix: "पेमेंट करणारे",
+    confirmedAtPrefix: "पुष्टी वेळ",
+    viewPayoutStepper: "बचत गट मोबदला प्रगती पहा",
+    invalidAmountError: "कृपया शून्यापेक्षा जास्त वैध INR रक्कम टाका.",
+    confirmError: "पेमेंट पुष्टी नोंदवता आली नाही.",
     backHome: "उन्नती मुख्यपृष्ठ पहा",
   },
   hi: {
@@ -156,6 +170,10 @@ const BUYER_COPY: Record<
     confirmedBody: "धन्यवाद! इस ऑर्डर के लिए खरीदार भुगतान चरण सत्यापित हो गया है।",
     refPrefix: "भुगतान संदर्भ",
     payerPrefix: "भुगतानकर्ता",
+    confirmedAtPrefix: "पुष्टि समय",
+    viewPayoutStepper: "समूह भुगतान प्रगति देखें",
+    invalidAmountError: "कृपया 0 से अधिक सही INR भुगतान राशि दर्ज करें।",
+    confirmError: "भुगतान की पुष्टि नहीं हो सकी।",
     backHome: "उन्नति होमपेज देखें",
   },
 };
@@ -179,7 +197,10 @@ function BuyerOrderMilestoneContent() {
   const params = useParams<{ orderId: string }>();
   const orderId = params?.orderId ?? "";
   const { locale } = useI18n();
+  const { isAuthenticated, isHydrated, role } = useRole();
   const copy = BUYER_COPY[locale];
+  const canViewPayoutStepper =
+    isHydrated && isAuthenticated && (role === "leader" || role === "member");
 
   const [data, setData] = useState<BuyerMilestoneResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -192,6 +213,15 @@ function BuyerOrderMilestoneContent() {
   const [notes, setNotes] = useState<string>("");
   const [buyerToken, setBuyerToken] = useState<string | undefined>(undefined);
   const [formError, setFormError] = useState<string | null>(null);
+  const dynamicBuyerTexts = useMemo(() => {
+    if (!data?.order) return [];
+    return [
+      data.order.title,
+      data.order.buyerName,
+      ...data.order.items.flatMap((it) => it.qualityChecklist.map((c) => c.label)),
+    ];
+  }, [data]);
+  const tx = useTranslatedTextLookup(dynamicBuyerTexts, locale);
 
   useEffect(() => {
     let active = true;
@@ -236,7 +266,7 @@ function BuyerOrderMilestoneContent() {
     const trimmedAmt = paidAmount.trim() || data.order.totalAmount;
     const parsedAmt = Number(trimmedAmt);
     if (!Number.isFinite(parsedAmt) || parsedAmt <= 0) {
-      setFormError("Please enter a valid positive INR payment amount.");
+      setFormError(copy.invalidAmountError);
       return;
     }
 
@@ -256,7 +286,7 @@ function BuyerOrderMilestoneContent() {
       setData(updated);
     } catch (err) {
       setFormError(
-        err instanceof Error ? err.message : "Could not confirm payment."
+        err instanceof Error ? err.message : copy.confirmError
       );
     } finally {
       setSubmitting(false);
@@ -329,10 +359,10 @@ function BuyerOrderMilestoneContent() {
                 {copy.portalTitle}
               </p>
               <CardTitle className="font-sans text-2xl font-bold text-ink-plum">
-                {order.code} — {order.title}
+                {order.code} — {tx(order.title)}
               </CardTitle>
               <CardDescription className="text-sm text-ink-body">
-                {order.buyerName} · {order.categoryLabel} ·{" "}
+                {tx(order.buyerName)} · {localizeCategoryLabel(order.categoryLabel, locale)} ·{" "}
                 {locale === "mr"
                   ? `अंतिम तारीख ${formatShortDate(order.dueDate, locale)}`
                   : locale === "hi"
@@ -434,7 +464,7 @@ function BuyerOrderMilestoneContent() {
                             : "text-muted-foreground"
                         }`}
                       />
-                      <span>{localizeChecklistItemLabel(chk.label, locale)}</span>
+                      <span>{tx(chk.label)}</span>
                     </div>
                   ))}
                 </div>
@@ -487,22 +517,24 @@ function BuyerOrderMilestoneContent() {
                   )}
                   {data.paymentConfirmedAt && (
                     <p className="text-[11px] opacity-85">
-                      Confirmed {formatTimeAgoOrClock(data.paymentConfirmedAt)}
+                      {copy.confirmedAtPrefix} {formatTimeAgoOrClock(data.paymentConfirmedAt)}
                     </p>
                   )}
                 </div>
-                <div className="pt-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="rounded-full border-[#244D32]/30 bg-white text-[#244D32]"
-                    nativeButton={false}
-                    render={<Link href="/payouts" />}
-                  >
-                    <ExternalLink className="size-3.5" />
-                    View SHG Payout Stepper
-                  </Button>
-                </div>
+                {canViewPayoutStepper && (
+                  <div className="pt-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="rounded-full border-[#244D32]/30 bg-white text-[#244D32]"
+                      nativeButton={false}
+                      render={<Link href="/payouts" />}
+                    >
+                      <ExternalLink className="size-3.5" />
+                      {copy.viewPayoutStepper}
+                    </Button>
+                  </div>
+                )}
               </div>
             ) : (
               <form onSubmit={handleConfirmPayment} className="space-y-4">

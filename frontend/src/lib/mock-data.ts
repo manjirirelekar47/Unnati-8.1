@@ -215,20 +215,20 @@ export const MOCK_PROPOSALS: Proposal[] = [
     id: "30000000-0000-4000-8000-000000000301",
     orderId: "10000000-0000-4000-8000-000000000101",
     type: "pricing_quote",
-    title: "Golden Fair-Price Quote for Cotton Tote Sets (100 sets)",
+    title: "Suggested Quote for 100 Cotton Tote Sets",
     orderName: "Handloom Cotton Tote Sets",
     categoryLabel: "Garments",
     summary:
-      "100 sets: fabric ₹80.00/unit, labour ₹7,000.00, packaging ₹500.00, transport ₹500.00, overhead ₹1,000.00.",
+      "100 sets: Fabric ₹80.00/unit, Labour ₹7,000.00, Packaging ₹500.00, Transport ₹500.00, Overhead ₹1,000.00.",
     plainExplanation:
-      "Total cost is ₹17,000.00. Suggested price at 20% markup is ₹20,400.00 (₹204.00/set) for ₹3,400.00 group profit. Buyer offered ₹19,000.00 (below target).",
+      "Group profit: ₹3,400.00 after fair wages & costs (₹204.00/set at 20% markup).",
     totalCost: "17000.00",
     recommendedPrice: "20400.00",
     buyerOffer: "19000.00",
     quantity: 100,
     unitLabel: "sets",
     warnings: [
-      "Buyer offer (₹19000.00) is below recommended price (₹20400.00); margin would drop to 10.53%.",
+      "Buyer offer is ₹1,400.00 below target — still covers cost, but lowers group profit.",
     ],
     status: "pending",
     approvalsReceived: 2,
@@ -244,16 +244,15 @@ export const MOCK_PROPOSALS: Proposal[] = [
     orderName: "Hand-Painted Terracotta Planters",
     categoryLabel: "Handmade crafts",
     summary:
-      "90 pieces at ₹175.00/piece covering clay, natural pigments, kiln fuel, and fair wages across all 6 group members.",
-    plainExplanation:
-      "Suggested price ₹15,750.00 keeps ₹3,150.00 as collective surplus after fair labour.",
+      "90 pieces: Clay & natural pigments, Kiln fuel, Packaging, Fair wages (6 members).",
+    plainExplanation: "Group profit: ₹3,150.00 after fair wages & costs",
     totalCost: "12600.00",
     recommendedPrice: "15750.00",
     buyerOffer: "14500.00",
     quantity: 90,
     unitLabel: "pieces",
     warnings: [
-      "Buyer's offer is ₹1,250.00 below the suggested quote, though still above cost.",
+      "Buyer offer is ₹1,250.00 below target — still covers cost, but lowers group profit.",
     ],
     status: "pending",
     approvalsReceived: 1,
@@ -320,7 +319,7 @@ export const MOCK_PAYOUTS: Record<string, OrderPayoutSummary> = {
         stage: "buyer_paid",
         explanation_facts: { accepted_quantity: 35, piece_rate: "70.00", net_payout: "2450.00" },
         plain_explanation:
-          "Completed 35 accepted sets at ₹70.00 per set for ₹2450.00.",
+          "Completed 35 accepted sets at ₹70.00 per set for ₹2,450.00.",
       },
       {
         member_id: "22222222-2222-4222-8222-000000000004",
@@ -339,7 +338,7 @@ export const MOCK_PAYOUTS: Record<string, OrderPayoutSummary> = {
         stage: "buyer_paid",
         explanation_facts: { accepted_quantity: 35, piece_rate: "70.00", net_payout: "2450.00" },
         plain_explanation:
-          "Completed 35 accepted sets at ₹70.00 per set for ₹2450.00.",
+          "Completed 35 accepted sets at ₹70.00 per set for ₹2,450.00.",
       },
       {
         member_id: "22222222-2222-4222-8222-000000000005",
@@ -358,7 +357,7 @@ export const MOCK_PAYOUTS: Record<string, OrderPayoutSummary> = {
         stage: "buyer_paid",
         explanation_facts: { accepted_quantity: 30, piece_rate: "70.00", net_payout: "2100.00" },
         plain_explanation:
-          "Completed 30 accepted sets at ₹70.00 per set for ₹2100.00.",
+          "Completed 30 accepted sets at ₹70.00 per set for ₹2,100.00.",
       },
     ],
   },
@@ -411,7 +410,7 @@ export const MOCK_AGENT_EVENTS: AgentEvent[] = [
     eventType: "costing_completed",
     stepTitle: "Calculated fair cost & suggested price",
     plainExplanation:
-      "Golden cost estimate computed: total cost ₹17000.00, suggested price ₹20400.00.",
+      "Total cost ₹17,000.00, suggested price ₹20,400.00.",
     status: "completed",
     timestamp: "2026-12-01T09:05:00Z",
     metadata: {

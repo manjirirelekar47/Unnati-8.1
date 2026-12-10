@@ -5,8 +5,15 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from app.llm import LLMGateway, ModelTier, get_llm_gateway
+from app.llm import (
+    LLMConfigurationError,
+    LLMGateway,
+    LLMGatewayError,
+    ModelTier,
+    get_llm_gateway,
+)
 
+from .embeddings import tokenize_for_search
 from .seed_docs import build_seeded_rag_store
 from .store import InMemoryVectorStore, ScoredChunk
 
@@ -150,13 +157,14 @@ def retrieve_documents(
     )
 
 
-def _stem_word(word: str) -> str:
-    return word[:5] if word.isascii() and len(word) >= 6 else word
-
-
-def _extract_best_sentences(query: str, matches: tuple[ScoredChunk, ...], max_sentences: int = 3) -> str:
-    """Pick the most relevant sentences from top chunks for deterministic grounded answers."""
-    q_words = {_stem_word(w) for w in re.findall(r"[\w\u0900-\u097F]+", query.lower()) if len(w) > 2}
+def _extract_best_sentences(
+    query: str,
+    matches: tuple[ScoredChunk, ...],
+    max_sentences: int = 3,
+) -> str:
+    """Synthesize a clean, grounded multi-sentence answer from top retrieved chunks."""
+    q_tokens = set(tokenize_for_search(query, include_synonyms=True))
+    core_tokens = set(tokenize_for_search(query, include_synonyms=False))
     candidates: list[tuple[float, str, ScoredChunk]] = []
 
     for rank, scored in enumerate(matches):
@@ -165,10 +173,25 @@ def _extract_best_sentences(query: str, matches: tuple[ScoredChunk, ...], max_se
             for ln in re.split(r"(?<=[.!?।])\s+|\n+", scored.chunk.text)
             if ln.strip() and not ln.strip().startswith("#")
         ]
-        for line in lines:
-            words = {_stem_word(w) for w in re.findall(r"[\w\u0900-\u097F]+", line.lower()) if len(w) > 2}
-            overlap = len(q_words & words)
-            score = overlap + scored.score - (rank * 0.05)
+        section_tokens = set(
+            tokenize_for_search(
+                f"{scored.chunk.title} {scored.chunk.section}",
+                include_synonyms=False,
+            )
+        )
+        section_overlap = len(core_tokens & section_tokens)
+        for line_idx, line in enumerate(lines):
+            line_tokens = set(tokenize_for_search(line, include_synonyms=False))
+            core_overlap = len(core_tokens & line_tokens)
+            syn_overlap = len((q_tokens - core_tokens) & line_tokens)
+            score = (
+                core_overlap * 2.0
+                + syn_overlap * 0.9
+                + section_overlap * 0.4
+                + scored.score
+                - (rank * 0.08)
+                - (line_idx * 0.02)
+            )
             candidates.append((score, line, scored))
 
     candidates.sort(key=lambda row: -row[0])
@@ -183,6 +206,23 @@ def _extract_best_sentences(query: str, matches: tuple[ScoredChunk, ...], max_se
             break
 
     return " ".join(chosen)
+
+
+def _synthesize_grounded_mock_answer(
+    query: str,
+    retrieval: RetrievalResponse,
+) -> RetrievalResponse:
+    grounded_answer = _extract_best_sentences(query, retrieval.chunks)
+    if not grounded_answer:
+        top_chunk = retrieval.chunks[0].chunk
+        grounded_answer = f"{top_chunk.text} [{top_chunk.doc_id} · {top_chunk.section}]"
+    return RetrievalResponse(
+        query=query,
+        found=True,
+        answer=grounded_answer,
+        citations=retrieval.citations,
+        chunks=retrieval.chunks,
+    )
 
 
 def answer_question_with_rag(
@@ -208,18 +248,8 @@ def answer_question_with_rag(
         return retrieval
 
     active_gateway = gateway or get_llm_gateway()
-    if active_gateway.config.mock_mode:
-        grounded_answer = _extract_best_sentences(query, retrieval.chunks)
-        if not grounded_answer:
-            top_chunk = retrieval.chunks[0].chunk
-            grounded_answer = f"{top_chunk.text} [{top_chunk.doc_id} · {top_chunk.section}]"
-        return RetrievalResponse(
-            query=query,
-            found=True,
-            answer=grounded_answer,
-            citations=retrieval.citations,
-            chunks=retrieval.chunks,
-        )
+    if active_gateway.config.mock_mode or not active_gateway.config.google_api_key:
+        return _synthesize_grounded_mock_answer(query, retrieval)
 
     context_blocks = "\n\n".join(
         f"[{m.chunk.doc_id} | {m.chunk.section}]\n{m.chunk.text}"
@@ -231,11 +261,15 @@ def answer_question_with_rag(
         f"If the context does not answer the question, respond exactly with: {NOT_FOUND_MESSAGES['en']}"
     )
     user_prompt = f"Language: {language}\nQuestion: {query}\n\n<documents>\n{context_blocks}\n</documents>"
-    response = active_gateway.generate_text(
-        user_prompt,
-        system_prompt=system_prompt,
-        model=ModelTier.FAST,
-    )
+    try:
+        response = active_gateway.generate_text(
+            user_prompt,
+            system_prompt=system_prompt,
+            model=ModelTier.FAST,
+        )
+    except (LLMConfigurationError, LLMGatewayError):
+        return _synthesize_grounded_mock_answer(query, retrieval)
+
     return RetrievalResponse(
         query=query,
         found=True,

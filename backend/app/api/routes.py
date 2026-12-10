@@ -38,6 +38,7 @@ from app.core.auth import (
 )
 from app.core.config import get_settings
 from app.core.sms import SmsDeliveryError
+from app.llm.translate import translate_texts
 from app.db.database import (
     CrossGroupAccessError,
     DomainValidationError,
@@ -60,6 +61,8 @@ from app.schemas.api import (
     AllocationApproveResponse,
     AllocationRequestInput,
     AllocationResponse,
+    AnnouncementCreateInput,
+    AnnouncementSchema,
     ApprovalRequestCreateInput,
     ApprovalRequestRecord,
     AssignmentPatchInput,
@@ -75,9 +78,11 @@ from app.schemas.api import (
     CostingSnapshotCreateInput,
     CostingSnapshotResponse,
     CreateGroupInput,
+    CreateKeypadMemberInput,
     CreateMemberInput,
     CreateOrderInput,
     CreateProposalInput,
+    CreateShgGroupRequest,
     DemoAccountItem,
     DemoAccountsResponse,
     DemoResetResponse,
@@ -87,23 +92,35 @@ from app.schemas.api import (
     EvidenceCreateInput,
     EvidenceProofRecord,
     EvidenceResponse,
+    GroupCreateWithInvitesResponse,
+    GroupInvitesResponse,
     GroupRegisterInput,
     GroupRegisterResponse,
     GroupSchema,
     HealthResponse,
+    JoinInviteRequest,
+    JoinInviteResponse,
+    KeypadMemberSchema,
     MaterialStockItemSchema,
     MaterialStockPatchInput,
     MaterialStockUpsertInput,
+    MemberQualityUpdateInput,
     MemberSchema,
     MonitorRunRequest,
     MonitorRunResponse,
     Order,
+    OrderMemberQualityResponse,
     OrderPayoutSummary,
     OrderReadiness,
     OrderRiskResponse,
     OtpSendRequest,
     OtpSendResponse,
     OtpVerifyRequest,
+    PayoutConfirmCashInput,
+    PayoutSettleInput,
+    PayoutSettlementActionResponse,
+    ProfileMeResponse,
+    ProfileMeUpdateInput,
     Proposal,
     ProposalDecisionInput,
     QualityCheckCreateInput,
@@ -116,8 +133,13 @@ from app.schemas.api import (
     RagQueryResponse,
     ReworkRecord,
     ReworkResolveInput,
+    RolePayoutOverviewResponse,
+    SimpleCostingRequest,
+    SimpleCostingResponse,
     SmsApprovalRequest,
     SmsApprovalResponse,
+    TranslateRequest,
+    TranslateResponse,
     TtsRequest,
     UnitOption,
     UpdateMemberInput,
@@ -131,6 +153,7 @@ from app.voice import (
     normalize_language,
     process_voice_intake,
     sanitize_transcript_data,
+    synthesize_tts_audio,
 )
 
 router = APIRouter()
@@ -332,6 +355,9 @@ def _issue_auth_session(
         groupId=resolved_group_id,
         role=role_norm,
         displayName=display_name,
+        profileCompleted=db.is_member_profile_completed(
+            member_id=member_id, group_id=DEMO_GROUP_ID
+        ),
     )
 
 
@@ -428,6 +454,26 @@ def register_group(
         ) from exc
 
 
+@router.post("/auth/join-invite", response_model=JoinInviteResponse, tags=["auth"])
+def join_group_by_invite(
+    payload: JoinInviteRequest,
+    db: UnnatiDatabase = Depends(get_db),
+) -> JoinInviteResponse:
+    try:
+        return db.join_by_invite(
+            invite_code=payload.invite_code,
+            member_name=payload.member_name,
+            phone=payload.phone,
+            preferred_language=payload.preferred_language,
+            expected_role=payload.expected_role,
+        )
+    except (DomainValidationError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+
 @router.get("/categories", response_model=list[EnterpriseCategoryConfig], tags=["setup"])
 def list_categories() -> list[EnterpriseCategoryConfig]:
     return _DEFAULT_CATEGORIES
@@ -454,6 +500,105 @@ def create_group(
 ) -> GroupSchema:
     try:
         return db.create_group(payload, ctx=ctx)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
+        raise _handle_domain_error(exc) from exc
+
+
+@router.post(
+    "/groups/create",
+    response_model=GroupCreateWithInvitesResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["setup"],
+)
+def create_group_with_invites(
+    payload: CreateShgGroupRequest,
+    db: UnnatiDatabase = Depends(get_db),
+) -> GroupCreateWithInvitesResponse:
+    try:
+        return db.create_group_with_invites(payload)
+    except (DomainValidationError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+
+@router.get("/groups/{group_id}/invites", response_model=GroupInvitesResponse, tags=["setup"])
+def get_group_invites(
+    group_id: str,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> GroupInvitesResponse:
+    try:
+        return db.get_group_invites(group_id=group_id, ctx=ctx)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
+        raise _handle_domain_error(exc) from exc
+
+
+@router.post(
+    "/groups/{group_id}/invites/rotate",
+    response_model=GroupInvitesResponse,
+    tags=["setup"],
+)
+def rotate_group_invites(
+    group_id: str,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> GroupInvitesResponse:
+    try:
+        return db.rotate_group_invites(group_id=group_id, ctx=ctx)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
+        raise _handle_domain_error(exc) from exc
+
+
+@router.post(
+    "/groups/{group_id}/keypad-members",
+    response_model=KeypadMemberSchema,
+    status_code=status.HTTP_201_CREATED,
+    tags=["setup"],
+)
+def add_keypad_member(
+    group_id: str,
+    payload: CreateKeypadMemberInput,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> KeypadMemberSchema:
+    try:
+        return db.add_keypad_member(
+            group_id=group_id,
+            member_name=payload.member_name,
+            phone=payload.phone,
+            preferred_language=payload.preferred_language,
+            ctx=ctx,
+        )
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
+        raise _handle_domain_error(exc) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+
+@router.get("/profile/me", response_model=ProfileMeResponse, tags=["profile"])
+def get_my_profile(
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> ProfileMeResponse:
+    try:
+        return db.get_my_profile(ctx=ctx)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
+        raise _handle_domain_error(exc) from exc
+
+
+@router.put("/profile/me", response_model=ProfileMeResponse, tags=["profile"])
+def update_my_profile(
+    payload: ProfileMeUpdateInput,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> ProfileMeResponse:
+    try:
+        return db.update_my_profile(payload, ctx=ctx)
     except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
         raise _handle_domain_error(exc) from exc
 
@@ -629,6 +774,22 @@ def create_costing_snapshot(
     return snapshot
 
 
+@router.post(
+    "/costing",
+    response_model=SimpleCostingResponse,
+    tags=["costing"],
+)
+def compute_and_save_costing(
+    payload: SimpleCostingRequest,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> SimpleCostingResponse:
+    try:
+        return db.save_simple_costing(payload, ctx=ctx)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError, ValueError) as exc:
+        raise _handle_domain_error(exc) from exc
+
+
 # ---------------------------------------------------------------------------
 # Allocation & Assignment Overrides
 # ---------------------------------------------------------------------------
@@ -795,6 +956,57 @@ def resolve_order_rework(
     return resolved
 
 
+@router.get(
+    "/quality/{order_id}",
+    response_model=OrderMemberQualityResponse,
+    response_model_exclude_none=True,
+    tags=["quality"],
+)
+def get_member_wise_quality(
+    order_id: str,
+    stage: str | None = Query(default=None),
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> OrderMemberQualityResponse:
+    try:
+        result = db.get_order_member_quality(
+            order_id,
+            group_id=ctx.group_id,
+            stage=stage or "before_dispatch",
+            exact_stage=stage is not None,
+            caller_role=ctx.role,
+        )
+    except CrossGroupAccessError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    if not result:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return result
+
+
+@router.put(
+    "/quality/{order_id}/member/{member_id}",
+    response_model=OrderMemberQualityResponse,
+    response_model_exclude_none=True,
+    tags=["quality"],
+)
+def update_member_wise_quality(
+    order_id: str,
+    member_id: str,
+    payload: MemberQualityUpdateInput,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> OrderMemberQualityResponse:
+    try:
+        updated = db.upsert_member_quality_inspection(
+            order_id, member_id, payload, ctx=ctx
+        )
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError, ValueError) as exc:
+        raise _handle_domain_error(exc) from exc
+    if not updated:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return updated
+
+
 # ---------------------------------------------------------------------------
 # Proposals, Decisions, Approvals (SMS Quorum) & Work Logs
 # ---------------------------------------------------------------------------
@@ -946,7 +1158,98 @@ def create_work_log(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/orders/{order_id}/payouts", response_model=OrderPayoutSummary, tags=["payouts"])
+@router.get(
+    "/payouts",
+    response_model=RolePayoutOverviewResponse,
+    response_model_exclude_none=True,
+    tags=["payouts"],
+)
+def list_role_payouts(
+    lang: str | None = Query(default=None),
+    accept_language: str | None = Header(default=None, alias="Accept-Language"),
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> RolePayoutOverviewResponse:
+    resolved_lang = _resolve_language(accept_language, lang)
+    try:
+        return db.list_role_payout_summaries(ctx=ctx, language=resolved_lang)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
+        raise _handle_domain_error(exc) from exc
+
+
+@router.post(
+    "/payouts/{order_id}/settle",
+    response_model=PayoutSettlementActionResponse,
+    response_model_exclude_none=True,
+    tags=["payouts"],
+)
+def settle_order_payout(
+    order_id: str,
+    payload: PayoutSettleInput,
+    lang: str | None = Query(default=None),
+    accept_language: str | None = Header(default=None, alias="Accept-Language"),
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> PayoutSettlementActionResponse:
+    resolved_lang = _resolve_language(accept_language, lang)
+    try:
+        res = db.settle_payout_recipient(
+            order_id, payload, ctx=ctx, language=resolved_lang
+        )
+    except (
+        CrossGroupAccessError,
+        RolePermissionError,
+        DomainValidationError,
+        ValueError,
+    ) as exc:
+        raise _handle_domain_error(exc) from exc
+    if not res:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Order not found"
+        )
+    return res
+
+
+@router.post(
+    "/payouts/{order_id}/confirm-cash",
+    response_model=PayoutSettlementActionResponse,
+    response_model_exclude_none=True,
+    tags=["payouts"],
+)
+def confirm_order_cash_receipt(
+    order_id: str,
+    payload: PayoutConfirmCashInput | None = None,
+    lang: str | None = Query(default=None),
+    accept_language: str | None = Header(default=None, alias="Accept-Language"),
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> PayoutSettlementActionResponse:
+    resolved_lang = _resolve_language(accept_language, lang)
+    req = payload or PayoutConfirmCashInput()
+    try:
+        res = db.confirm_cash_receipt(
+            order_id, req, ctx=ctx, language=resolved_lang
+        )
+    except (
+        CrossGroupAccessError,
+        RolePermissionError,
+        DomainValidationError,
+        ValueError,
+    ) as exc:
+        raise _handle_domain_error(exc) from exc
+    if not res:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Order not found"
+        )
+    return res
+
+
+@router.get(
+    "/orders/{order_id}/payouts",
+    response_model=OrderPayoutSummary,
+    response_model_exclude_none=True,
+    tags=["payouts"],
+)
 def get_order_payouts(
     order_id: str,
     lang: str | None = Query(default=None),
@@ -957,7 +1260,11 @@ def get_order_payouts(
     resolved_lang = _resolve_language(accept_language, lang)
     try:
         summary = db.get_payout_summary(
-            order_id, group_id=ctx.group_id, language=resolved_lang
+            order_id,
+            group_id=ctx.group_id,
+            language=resolved_lang,
+            caller_role=ctx.role,
+            caller_user_id=ctx.user_id,
         )
     except CrossGroupAccessError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
@@ -1267,75 +1574,35 @@ def voice_intake(
     )
 
 
-_DEVANAGARI_DIGITS_MAP = str.maketrans("0123456789", "०१२३४५६७८९")
-_ORDER_CODE_RE = re.compile(r"\bORD-(?:\d{4}-)?(\d+)\b", re.IGNORECASE)
-
-
-def _resolve_tts_voice(lang: str) -> str:
-    cleaned = lang.strip().lower()
-    if cleaned.startswith("mr"):
-        return "mr-IN-AarohiNeural"
-    if cleaned.startswith("hi"):
-        return "hi-IN-SwaraNeural"
-    return "en-IN-NeerjaNeural"
-
-
-def _sanitize_tts_text(text: str, lang: str) -> str:
-    cleaned = re.sub(r"\s+", " ", text).strip()
-    if not lang.strip().lower().startswith("mr"):
-        return cleaned
-
-    def _replace_order_code(match: re.Match[str]) -> str:
-        short_num = str(int(match.group(1)))
-        return f"ऑर्डर {short_num.translate(_DEVANAGARI_DIGITS_MAP)}"
-
-    cleaned = _ORDER_CODE_RE.sub(_replace_order_code, cleaned)
-    cleaned = cleaned.replace("•", ",").replace("·", ",")
-    return re.sub(r"\s+", " ", cleaned).strip()
-
-
 @router.post("/tts", tags=["voice"])
 async def synthesize_tts(payload: TtsRequest) -> Response:
-    """Synthesize natural neural TTS audio (MP3) using edge-tts."""
-    voice = _resolve_tts_voice(payload.lang)
-    spoken_text = _sanitize_tts_text(payload.text, payload.lang)
-    if not spoken_text:
+    """Synthesize natural neural TTS audio via Gemini TTS (v1beta Kore) with edge-tts & cache fallback."""
+    target_lang = payload.language or payload.lang
+    try:
+        result = await synthesize_tts_audio(payload.text, target_lang)
+    except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Text for TTS synthesis cannot be empty.",
-        )
-
-    try:
-        import edge_tts
+            detail=str(exc),
+        ) from exc
     except ImportError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="edge-tts package is not installed.",
         ) from exc
-
-    try:
-        communicate = edge_tts.Communicate(spoken_text, voice)
-        audio_chunks: list[bytes] = []
-        async for chunk in communicate.stream():
-            if chunk.get("type") == "audio" and chunk.get("data"):
-                audio_chunks.append(chunk["data"])
-        audio_bytes = b"".join(audio_chunks)
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Neural TTS synthesis failed: {exc}",
         ) from exc
 
-    if not audio_bytes:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Neural TTS returned empty audio.",
-        )
-
     return Response(
-        content=audio_bytes,
-        media_type="audio/mpeg",
-        headers={"Cache-Control": "no-store"},
+        content=result.audio_bytes,
+        media_type=result.media_type,
+        headers={
+            "Cache-Control": "no-store",
+            "X-TTS-Provider": result.provider,
+        },
     )
 
 
@@ -1372,6 +1639,16 @@ def rag_query(
         citations=citations,
         matches=matches,
     )
+
+
+@router.post("/translate", response_model=TranslateResponse, tags=["knowledge"])
+def translate_ui_texts(payload: TranslateRequest) -> TranslateResponse:
+    """Translate user-entered order/buyer/checklist strings with cache and safe fallback."""
+    translated = translate_texts(
+        payload.texts,
+        target_locale=payload.target_locale,
+    )
+    return TranslateResponse(translations=translated)
 
 
 @router.post(
@@ -1447,7 +1724,7 @@ def get_evidence(
         recentAgentRuns=recent_runs,
         testSuites=[
             {"name": "backend/tests/test_engines.py", "scope": "Deterministic money, costing, wage floor, allocation, payout, readiness"},
-            {"name": "backend/tests/test_approvals.py", "scope": "SMS YES 1 / NO 2 parser, majority quorum, silence is never consent"},
+            {"name": "backend/tests/test_approvals.py", "scope": "SMS YES / NO / 1 / 2 parser, majority quorum, silence is never consent"},
             {"name": "backend/tests/test_negative_paths.py", "scope": "Cross-group isolation, capacity limits, rework exclusion, payout gates"},
             {"name": "backend/tests/test_rag.py", "scope": "Hybrid vector+lexical retrieval, 15-pair evaluation & checklist grounding"},
             {"name": "backend/tests/test_voice_and_evals.py", "scope": "Multilingual mr/hi/en voice intake & prompt-injection defense"},
@@ -1660,3 +1937,32 @@ def update_order_material(
     if not item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Material lot not found")
     return item
+
+
+@router.get(
+    "/announcements",
+    response_model=list[AnnouncementSchema],
+    tags=["announcements"],
+)
+def list_announcements(
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> list[AnnouncementSchema]:
+    return db.list_announcements(group_id=ctx.group_id)
+
+
+@router.post(
+    "/announcements",
+    response_model=AnnouncementSchema,
+    status_code=status.HTTP_201_CREATED,
+    tags=["announcements"],
+)
+def create_announcement(
+    payload: AnnouncementCreateInput,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> AnnouncementSchema:
+    try:
+        return db.create_announcement(payload, ctx=ctx)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
+        raise _handle_domain_error(exc) from exc

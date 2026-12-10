@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -22,10 +22,14 @@ import {
 } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { apiClient } from "@/lib/api";
+import { useTranslatedTextLookup } from "@/lib/dynamic-translate";
 import { formatInrAmount, formatShortDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { usePageReadAloud } from "@/lib/read-aloud-context";
+import { buildProposalsReadAloudSummary } from "@/lib/read-aloud-summaries";
 import { useRole } from "@/lib/role-context";
 import {
+  extractCostBreakdownPills,
   localizeCategoryLabel,
   localizeProposalContent,
   localizeUnitLabel,
@@ -50,6 +54,11 @@ export default function ProposalsPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const proposalOrderTexts = useMemo(
+    () => proposals.map((p) => p.orderName),
+    [proposals]
+  );
+  const tx = useTranslatedTextLookup(proposalOrderTexts, locale);
 
   const loadProposals = useCallback(async () => {
     setLoading(true);
@@ -118,6 +127,19 @@ export default function ProposalsPage() {
     filter === "all"
       ? proposals
       : proposals.filter((p) => p.status === filter);
+
+  const proposalsReadAloudText = useMemo(() => {
+    const localized = proposals.map((p) => ({
+      ...p,
+      ...localizeProposalContent(p, locale),
+    }));
+    return buildProposalsReadAloudSummary({
+      locale,
+      proposals: localized,
+    });
+  }, [locale, proposals]);
+
+  usePageReadAloud(proposalsReadAloudText);
 
   return (
     <div className="space-y-8">
@@ -214,6 +236,7 @@ export default function ProposalsPage() {
         <div className="space-y-6">
           {visibleProposals.map((rawProposal) => {
             const proposal = localizeProposalContent(rawProposal, locale);
+            const breakdownPills = extractCostBreakdownPills(proposal.summary);
             const quorumPct =
               proposal.approvalsRequired > 0
                 ? Math.min(
@@ -231,11 +254,11 @@ export default function ProposalsPage() {
               >
                 <CardHeader className="pb-1">
                   <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="space-y-1.5">
+                    <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                         <span>{localizeCategoryLabel(proposal.categoryLabel, locale)}</span>
                         <span>·</span>
-                        <span>{proposal.orderName}</span>
+                        <span>{tx(proposal.orderName)}</span>
                         {proposal.quantity && proposal.unitLabel && (
                           <>
                             <span>·</span>
@@ -248,9 +271,25 @@ export default function ProposalsPage() {
                       <CardTitle className="font-sans text-lg font-bold text-ink-plum sm:text-xl">
                         {proposal.title}
                       </CardTitle>
-                      <CardDescription className="text-sm leading-relaxed text-ink-body">
-                        {proposal.summary}
-                      </CardDescription>
+                      {breakdownPills ? (
+                        <div
+                          className="flex flex-wrap gap-1.5 pt-1"
+                          data-testid="cost-breakdown-pills"
+                        >
+                          {breakdownPills.map((pill) => (
+                            <span
+                              key={pill}
+                              className="inline-flex items-center rounded-full border border-border-warm/80 bg-[#F7EAE1]/70 px-2.5 py-1 text-xs font-medium text-ink-plum tabular-nums"
+                            >
+                              {pill}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <CardDescription className="text-sm leading-relaxed text-ink-body">
+                          {proposal.summary}
+                        </CardDescription>
+                      )}
                     </div>
                     <Badge
                       variant="outline"
@@ -262,7 +301,7 @@ export default function ProposalsPage() {
                 </CardHeader>
 
                 <CardContent className="space-y-5">
-                  <div className="rounded-2xl bg-[#F7EAE1]/55 p-5 text-sm leading-relaxed text-ink-body">
+                  <div className="rounded-2xl bg-[#F7EAE1]/55 px-4 py-3.5 text-sm font-medium leading-relaxed text-ink-plum">
                     {proposal.plainExplanation}
                   </div>
 

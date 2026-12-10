@@ -6,8 +6,10 @@ import {
   DEFAULT_ELIGIBLE_MEMBERS,
   evaluateQuorumLocally,
   parseApprovalSmsLocally,
+  pickDefaultOpenProposalId,
   resolveActiveMemberIdentity,
 } from "../approvals-quorum";
+import { MOCK_PROPOSALS } from "../mock-data";
 import type { Proposal } from "../../types/api";
 
 describe("Approvals Quorum & Single-Member Voting Helpers", () => {
@@ -28,17 +30,21 @@ describe("Approvals Quorum & Single-Member Voting Helpers", () => {
     expect(leaderFallback.canonicalRole).toBe("leader");
   });
 
-  it("parses valid YES/NO replies and rejects empty or ambiguous text", () => {
-    expect(parseApprovalSmsLocally("YES 1").decision).toBe("approved");
+  it("parses valid YES/NO replies and rejects empty, combined, or ambiguous text", () => {
+    expect(parseApprovalSmsLocally("YES").decision).toBe("approved");
     expect(parseApprovalSmsLocally("  yes ").decision).toBe("approved");
     expect(parseApprovalSmsLocally("1").decision).toBe("approved");
+    expect(parseApprovalSmsLocally("  1 ").decision).toBe("approved");
 
-    expect(parseApprovalSmsLocally("NO 2").decision).toBe("rejected");
+    expect(parseApprovalSmsLocally("NO").decision).toBe("rejected");
     expect(parseApprovalSmsLocally(" no ").decision).toBe("rejected");
     expect(parseApprovalSmsLocally("2").decision).toBe("rejected");
+    expect(parseApprovalSmsLocally("  2 ").decision).toBe("rejected");
 
     expect(parseApprovalSmsLocally("").decision).toBe("invalid");
     expect(parseApprovalSmsLocally("maybe").decision).toBe("invalid");
+    expect(parseApprovalSmsLocally("YES 1").decision).toBe("invalid");
+    expect(parseApprovalSmsLocally("NO 2").decision).toBe("invalid");
     expect(parseApprovalSmsLocally("YES 2").decision).toBe("invalid");
   });
 
@@ -103,15 +109,37 @@ describe("Approvals Quorum & Single-Member Voting Helpers", () => {
     for (const locale of ["en", "mr", "hi"] as const) {
       const sentence = buildApprovalListenSentence(sampleProposal, quorum, locale);
       expect(sentence.length).toBeGreaterThan(20);
+      expect(sentence).not.toContain("YES 1");
+      expect(sentence).not.toContain("NO 2");
+      expect(sentence).not.toContain("Hand-Printed Cotton Tote Sets");
+      expect(APPROVALS_COPY[locale].votingClosedExpiredNotice.length).toBeGreaterThan(5);
+      expect(APPROVALS_COPY[locale].votingClosedApprovedNotice.length).toBeGreaterThan(5);
       expect(APPROVALS_COPY[locale].votingAsLabel.length).toBeGreaterThan(0);
       expect(APPROVALS_COPY[locale].approveButton).not.toContain("YES 1");
       expect(APPROVALS_COPY[locale].rejectButton).not.toContain("NO 2");
+      expect(APPROVALS_COPY[locale].smsHelperHint).not.toContain("YES 1");
+      expect(APPROVALS_COPY[locale].smsHelperHint).not.toContain("NO 2");
+      expect(APPROVALS_COPY[locale].smsInputPlaceholder).not.toContain("YES 1");
+      expect(APPROVALS_COPY[locale].smsInputPlaceholder).not.toContain("NO 2");
+      expect(APPROVALS_COPY[locale].yesVotesLabel).not.toContain("YES 1");
+      expect(APPROVALS_COPY[locale].noVotesLabel).not.toContain("NO 2");
     }
+    expect(APPROVALS_COPY.en.smsHelperHint).toBe(
+      "Members on basic phones can reply YES or 1 to approve, or NO or 2 to reject."
+    );
     expect(APPROVALS_COPY.en.approveButton).toBe("Approve");
     expect(APPROVALS_COPY.en.rejectButton).toBe("Reject");
     expect(APPROVALS_COPY.mr.approveButton).toBe("मंजूर करा");
     expect(APPROVALS_COPY.mr.rejectButton).toBe("नकार द्या");
     expect(APPROVALS_COPY.hi.approveButton).toBe("मंजूर करें");
     expect(APPROVALS_COPY.hi.rejectButton).toBe("अस्वीकार करें");
+  });
+
+  it("defaults to an open pending-quorum proposal instead of an expired or approved one", () => {
+    const picked = pickDefaultOpenProposalId(
+      MOCK_PROPOSALS,
+      new Date("2026-12-09T12:00:00Z")
+    );
+    expect(picked).toBe("30000000-0000-4000-8000-000000000302");
   });
 });

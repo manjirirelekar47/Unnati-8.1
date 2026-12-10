@@ -121,6 +121,15 @@ class Order(BaseModel):
     fairWageFloorPerUnit: str | None = None
     laborRatePerUnit: str | None = None
     estimatedMarginPct: str | None = None
+    pieceRate: str = "0.00"
+    materialCostPerUnit: str = "0.00"
+    totalCost: str = "0.00"
+    fairQuote: str = "0.00"
+    projectedGroupProfit: str = "0.00"
+    leaderCoordinationFee: str = "300.00"
+    qcInspectionFee: str = "200.00"
+    leader_coordination_fee: str | None = None
+    qc_inspection_fee: str | None = None
     qualityChecklist: list[QualityCheckItem] = Field(default_factory=list)
     items: list[OrderItemSchema] = Field(default_factory=list)
     buyerPaid: bool = False
@@ -375,6 +384,30 @@ class PayoutMemberItem(BaseModel):
     status: Literal["pending", "approved", "paid"] = "pending"
     explanationText: str = ""
     explanationFacts: dict[str, Any] = Field(default_factory=dict)
+    # 3-Tier Quality Payout breakdown
+    assignedQuantity: int = 0
+    gradeAPay: str = "0.00"
+    reworkPayableNow: str = "0.00"
+    reworkHeldPotential: str = "0.00"
+    rejectionAllowanceCap: int = 0
+    stipendEligibleRejected: int = 0
+    uncappedExcessRejected: int = 0
+    stipendRatePerUnit: str = "0.00"
+    rejectedStipendPay: str = "0.00"
+    totalPayableNow: str = "0.00"
+    rejectedMaterialLoss: str = "0.00"
+    recipientRole: Literal["member", "quality_checker", "leader"] = "member"
+    paymentMode: Literal["upi", "cash"] = "cash"
+    upiId: str | None = None
+    utrReference: str | None = None
+    settlementStatus: Literal[
+        "pending", "awaiting_cash_confirm", "verified_paid"
+    ] = "pending"
+    paidAt: str | None = None
+    confirmedAt: str | None = None
+    coordinationFee: str = "0.00"
+    productionPay: str = "0.00"
+    inspectedUnits: int = 0
     # Mirrored snake_case fields matching frontend/src/types/api.ts MemberPayoutItem
     member_id: str | None = None
     member_name: str | None = None
@@ -387,6 +420,28 @@ class PayoutMemberItem(BaseModel):
     piece_rate: str | None = None
     gross_piece_earnings: str | None = None
     net_payout: str | None = None
+    grade_a_pay: str | None = None
+    rework_payable_now: str | None = None
+    rework_held_potential: str | None = None
+    rejection_allowance_cap: int | None = None
+    stipend_eligible_rejected: int | None = None
+    uncapped_excess_rejected: int | None = None
+    stipend_rate_per_unit: str | None = None
+    rejected_stipend_pay: str | None = None
+    total_payable_now: str | None = None
+    rejected_material_loss: str | None = None
+    recipient_role: Literal["member", "quality_checker", "leader"] | None = None
+    payment_mode: Literal["upi", "cash"] | None = None
+    upi_id: str | None = None
+    utr_reference: str | None = None
+    settlement_status: Literal[
+        "pending", "awaiting_cash_confirm", "verified_paid"
+    ] | None = None
+    paid_at: str | None = None
+    confirmed_at: str | None = None
+    coordination_fee: str | None = None
+    production_pay: str | None = None
+    inspected_units: int | None = None
     explanation_facts: dict[str, Any] | None = None
     plain_explanation: str | None = None
 
@@ -419,6 +474,102 @@ class PayoutMemberItem(BaseModel):
         self.piece_rate = self.piece_rate or self.pieceRate
         self.gross_piece_earnings = self.gross_piece_earnings or self.grossAmount
         self.net_payout = self.net_payout or self.netAmount
+        self.grade_a_pay = self.grade_a_pay or self.gradeAPay
+        self.rework_payable_now = self.rework_payable_now or self.reworkPayableNow
+        self.rework_held_potential = self.rework_held_potential or self.reworkHeldPotential
+        if self.rejection_allowance_cap is None:
+            self.rejection_allowance_cap = self.rejectionAllowanceCap
+        if self.stipend_eligible_rejected is None:
+            self.stipend_eligible_rejected = self.stipendEligibleRejected
+        if self.uncapped_excess_rejected is None:
+            self.uncapped_excess_rejected = self.uncappedExcessRejected
+        self.stipend_rate_per_unit = self.stipend_rate_per_unit or self.stipendRatePerUnit
+        self.rejected_stipend_pay = self.rejected_stipend_pay or self.rejectedStipendPay
+        self.total_payable_now = self.total_payable_now or self.totalPayableNow
+        self.rejected_material_loss = self.rejected_material_loss or self.rejectedMaterialLoss
+        self.recipient_role = self.recipient_role or self.recipientRole
+        self.payment_mode = self.payment_mode or self.paymentMode
+        self.upi_id = self.upi_id if self.upi_id is not None else self.upiId
+        self.utr_reference = (
+            self.utr_reference if self.utr_reference is not None else self.utrReference
+        )
+        self.settlement_status = self.settlement_status or self.settlementStatus
+        self.paid_at = self.paid_at if self.paid_at is not None else self.paidAt
+        self.confirmed_at = (
+            self.confirmed_at if self.confirmed_at is not None else self.confirmedAt
+        )
+        self.coordination_fee = self.coordination_fee or self.coordinationFee
+        self.production_pay = self.production_pay or self.productionPay
+        if self.inspected_units is None:
+            self.inspected_units = self.inspectedUnits
+        if self.explanation_facts is None:
+            self.explanation_facts = dict(self.explanationFacts)
+        self.plain_explanation = (
+            self.explanationText
+            if self.plain_explanation is None
+            else self.plain_explanation
+        )
+        return self
+
+
+class PayoutFeeItem(BaseModel):
+    recipientId: str
+    recipientName: str
+    recipientRole: Literal["quality_checker", "leader"]
+    taskName: str
+    amount: str
+    coordinationFee: str = "0.00"
+    productionPay: str = "0.00"
+    inspectedUnits: int = 0
+    paymentMode: Literal["upi", "cash"] = "cash"
+    upiId: str | None = None
+    utrReference: str | None = None
+    settlementStatus: Literal[
+        "pending", "awaiting_cash_confirm", "verified_paid"
+    ] = "pending"
+    paidAt: str | None = None
+    confirmedAt: str | None = None
+    explanationText: str = ""
+    explanationFacts: dict[str, Any] = Field(default_factory=dict)
+    # Mirrored snake_case
+    recipient_id: str | None = None
+    recipient_name: str | None = None
+    recipient_role: Literal["quality_checker", "leader"] | None = None
+    task_name: str | None = None
+    coordination_fee: str | None = None
+    production_pay: str | None = None
+    inspected_units: int | None = None
+    payment_mode: Literal["upi", "cash"] | None = None
+    upi_id: str | None = None
+    utr_reference: str | None = None
+    settlement_status: Literal[
+        "pending", "awaiting_cash_confirm", "verified_paid"
+    ] | None = None
+    paid_at: str | None = None
+    confirmed_at: str | None = None
+    plain_explanation: str | None = None
+    explanation_facts: dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def _sync_fee_item_aliases(self) -> PayoutFeeItem:
+        self.recipient_id = self.recipient_id or self.recipientId
+        self.recipient_name = self.recipient_name or self.recipientName
+        self.recipient_role = self.recipient_role or self.recipientRole
+        self.task_name = self.task_name or self.taskName
+        self.coordination_fee = self.coordination_fee or self.coordinationFee
+        self.production_pay = self.production_pay or self.productionPay
+        if self.inspected_units is None:
+            self.inspected_units = self.inspectedUnits
+        self.payment_mode = self.payment_mode or self.paymentMode
+        self.upi_id = self.upi_id if self.upi_id is not None else self.upiId
+        self.utr_reference = (
+            self.utr_reference if self.utr_reference is not None else self.utrReference
+        )
+        self.settlement_status = self.settlement_status or self.settlementStatus
+        self.paid_at = self.paid_at if self.paid_at is not None else self.paidAt
+        self.confirmed_at = (
+            self.confirmed_at if self.confirmed_at is not None else self.confirmedAt
+        )
         if self.explanation_facts is None:
             self.explanation_facts = dict(self.explanationFacts)
         self.plain_explanation = (
@@ -461,10 +612,34 @@ class OrderPayoutSummary(BaseModel):
     total_deductions: str | None = None
     total_net_payout: str | None = None
     items: list[PayoutMemberItem] | None = None
+    profit_protection: dict[str, Any] | None = None
+    orderCode: str | None = None
+    orderStatus: str | None = None
+    dueDate: str | None = None
+    leaderCoordinationFee: str | None = None
+    qcInspectionFee: str | None = None
+    totalOrderPayout: str | None = None
+    inspectedUnits: int | None = None
+    qcFeeItem: PayoutFeeItem | None = None
+    leaderFeeItem: PayoutFeeItem | None = None
+    disputeCount: int = 0
+    order_code: str | None = None
+    order_status: str | None = None
+    due_date: str | None = None
+    leader_coordination_fee: str | None = None
+    qc_inspection_fee: str | None = None
+    total_order_payout: str | None = None
+    inspected_units: int | None = None
+    qc_fee_item: PayoutFeeItem | None = None
+    leader_fee_item: PayoutFeeItem | None = None
+    dispute_count: int | None = None
 
     @model_validator(mode="after")
     def _sync_payout_summary_aliases(self) -> OrderPayoutSummary:
         self.order_id = self.order_id or self.orderId
+        self.order_code = self.order_code or self.orderCode
+        self.order_status = self.order_status or self.orderStatus
+        self.due_date = self.due_date or self.dueDate
         self.quality_passed = (
             self.qualityPassed if self.quality_passed is None else self.quality_passed
         )
@@ -484,6 +659,20 @@ class OrderPayoutSummary(BaseModel):
         self.total_gross_payout = self.total_gross_payout or self.totalGrossPayout
         self.total_deductions = self.total_deductions or self.totalDeductions
         self.total_net_payout = self.total_net_payout or self.totalNetPayout
+        if self.leader_coordination_fee is None and self.leaderCoordinationFee is not None:
+            self.leader_coordination_fee = self.leaderCoordinationFee
+        if self.qc_inspection_fee is None and self.qcInspectionFee is not None:
+            self.qc_inspection_fee = self.qcInspectionFee
+        if self.total_order_payout is None and self.totalOrderPayout is not None:
+            self.total_order_payout = self.totalOrderPayout
+        if self.inspected_units is None and self.inspectedUnits is not None:
+            self.inspected_units = self.inspectedUnits
+        if self.qc_fee_item is None and self.qcFeeItem is not None:
+            self.qc_fee_item = self.qcFeeItem
+        if self.leader_fee_item is None and self.leaderFeeItem is not None:
+            self.leader_fee_item = self.leaderFeeItem
+        if self.dispute_count is None:
+            self.dispute_count = self.disputeCount
         if self.items is None:
             self.items = list(self.members)
         if self.total_logged_units is None:
@@ -503,6 +692,95 @@ class OrderPayoutSummary(BaseModel):
         if self.total_rejected_units is None:
             self.total_rejected_units = sum(m.rejectedQuantity for m in self.members)
         return self
+
+
+class PayoutSettleInput(BaseModel):
+    recipientId: str | None = None
+    recipient_id: str | None = None
+    recipientRole: Literal["member", "quality_checker", "leader"] = "member"
+    recipient_role: Literal["member", "quality_checker", "leader"] | None = None
+    paymentMode: Literal["upi", "cash"] = "upi"
+    payment_mode: Literal["upi", "cash"] | None = None
+    upiId: str | None = None
+    upi_id: str | None = None
+    utrReference: str | None = None
+    utr_reference: str | None = None
+
+    @property
+    def resolved_recipient_id(self) -> str:
+        rid = (self.recipient_id or self.recipientId or "").strip()
+        if not rid:
+            raise ValueError("recipientId is required.")
+        return rid
+
+    @property
+    def resolved_recipient_role(
+        self,
+    ) -> Literal["member", "quality_checker", "leader"]:
+        return self.recipient_role or self.recipientRole
+
+    @property
+    def resolved_payment_mode(self) -> Literal["upi", "cash"]:
+        return self.payment_mode or self.paymentMode
+
+    @property
+    def resolved_upi_id(self) -> str | None:
+        raw = self.upi_id if self.upi_id is not None else self.upiId
+        cleaned = (raw or "").strip()
+        return cleaned or None
+
+    @property
+    def resolved_utr_reference(self) -> str | None:
+        raw = (
+            self.utr_reference
+            if self.utr_reference is not None
+            else self.utrReference
+        )
+        cleaned = (raw or "").strip()
+        return cleaned or None
+
+
+class PayoutConfirmCashInput(BaseModel):
+    recipientId: str | None = None
+    recipient_id: str | None = None
+    recipientRole: Literal["member", "quality_checker", "leader"] | None = None
+    recipient_role: Literal["member", "quality_checker", "leader"] | None = None
+
+    @property
+    def resolved_recipient_id(self) -> str | None:
+        raw = self.recipient_id if self.recipient_id is not None else self.recipientId
+        cleaned = (raw or "").strip()
+        return cleaned or None
+
+    @property
+    def resolved_recipient_role(
+        self,
+    ) -> Literal["member", "quality_checker", "leader"] | None:
+        return self.recipient_role or self.recipientRole
+
+
+class PayoutSettlementActionResponse(BaseModel):
+    orderId: str
+    recipientId: str
+    recipientRole: Literal["member", "quality_checker", "leader"]
+    paymentMode: Literal["upi", "cash"]
+    upiId: str | None = None
+    utrReference: str | None = None
+    settlementStatus: Literal[
+        "pending", "awaiting_cash_confirm", "verified_paid"
+    ]
+    paidAt: str | None = None
+    confirmedAt: str | None = None
+    summary: OrderPayoutSummary
+
+
+class RolePayoutOverviewResponse(BaseModel):
+    role: Literal["leader", "member", "quality_checker"]
+    totalPaidOut: str = "0.00"
+    pendingRelease: str = "0.00"
+    upiPaidTotal: str = "0.00"
+    cashPaidTotal: str = "0.00"
+    orders: list[OrderPayoutSummary] = Field(default_factory=list)
 
 
 class WorkLogInput(BaseModel):
@@ -590,7 +868,8 @@ class VoiceIntakeResponse(BaseModel):
 
 
 class TtsRequest(BaseModel):
-    text: str = Field(..., min_length=1, max_length=2000)
+    text: str = Field(..., min_length=1, max_length=4000)
+    language: Literal["en", "mr", "hi"] | None = None
     lang: str = Field(default="mr-IN", min_length=2, max_length=20)
 
 
@@ -723,6 +1002,53 @@ class UpdateMemberInput(BaseModel):
     language: Literal["en", "mr", "hi"] | None = None
 
 
+class SkillProficiencyItem(BaseModel):
+    name: str = Field(..., min_length=1)
+    level: Literal["beginner", "experienced", "expert"] = "experienced"
+    score: int = 85
+
+    @model_validator(mode="after")
+    def _sync_score_from_level(self) -> SkillProficiencyItem:
+        level_scores = {"beginner": 60, "experienced": 85, "expert": 100}
+        self.name = self.name.strip().lower()
+        self.score = level_scores[self.level]
+        return self
+
+
+class ProfileMeResponse(BaseModel):
+    user_id: str
+    group_id: str
+    role: Literal["leader", "member", "quality_checker"]
+    canonical_role: Literal["leader", "member", "checker"]
+    display_name: str
+    phone: str | None = None
+    profile_completed: bool = False
+    skills: list[SkillProficiencyItem] = Field(default_factory=list)
+    daily_hours: float = 4.5
+    available_for_orders: bool = True
+    upi_id: str | None = None
+    shg_name: str = ""
+    village_area: str = ""
+    group_upi_id: str | None = None
+    does_production: bool = False
+    inspection_specialties: list[str] = Field(default_factory=list)
+    invite_codes: dict[str, str] = Field(default_factory=dict)
+    updated_at: str = ""
+
+
+class ProfileMeUpdateInput(BaseModel):
+    skills: list[SkillProficiencyItem] | None = None
+    daily_hours: float | None = Field(default=None, ge=1.0, le=12.0)
+    available_for_orders: bool | None = None
+    upi_id: str | None = None
+    shg_name: str | None = None
+    village_area: str | None = None
+    group_upi_id: str | None = None
+    does_production: bool | None = None
+    inspection_specialties: list[str] | None = None
+    display_name: str | None = None
+
+
 class MemberSchema(BaseModel):
     id: str
     groupId: str
@@ -730,11 +1056,19 @@ class MemberSchema(BaseModel):
     role: Literal["leader", "member", "checker"]
     mobileNumber: str | None = None
     skills: list[str] = Field(default_factory=list)
+    skillProfiles: list[SkillProficiencyItem] = Field(default_factory=list)
     availableCapacity: int
     currentAssignedLoad: int
     remainingCapacity: int
+    dailyHours: float = 4.5
+    isAvailable: bool
     isAvailable: bool
     isActive: bool = True
+    availableForOrders: bool = True
+    doesProduction: bool = True
+    profileCompleted: bool = False
+    upiId: str | None = None
+    inspectionSpecialties: list[str] = Field(default_factory=list)
     language: str
     consentRecorded: bool = True
     createdAt: str
@@ -1266,6 +1600,7 @@ class AuthSessionResponse(BaseModel):
     groupId: str
     role: Literal["leader", "member", "checker"]
     displayName: str
+    profileCompleted: bool = True
 
 
 class OtpSendRequest(BaseModel):
@@ -1375,3 +1710,398 @@ class MaterialStockPatchInput(BaseModel):
 
 
 GroupRegisterResponse.model_rebuild()
+
+
+class TranslateRequest(BaseModel):
+    texts: list[str] = Field(default_factory=list, max_length=40)
+    target_locale: Literal["en", "mr", "hi"] = "en"
+
+
+class TranslateResponse(BaseModel):
+    translations: dict[str, str] = Field(default_factory=dict)
+
+
+class InviteCodeItem(BaseModel):
+    code: str
+    groupId: str
+    role: Literal["quality_checker", "member"]
+    createdAt: str
+
+
+class KeypadMemberSchema(BaseModel):
+    id: str
+    groupId: str
+    memberName: str
+    phone: str
+    phoneE164: str
+    preferredLanguage: Literal["en", "mr", "hi"] = "mr"
+    createdAt: str
+
+
+class GroupInvitesResponse(BaseModel):
+    groupId: str
+    groupName: str
+    inviteCodes: dict[str, str] = Field(default_factory=dict)
+    codes: list[InviteCodeItem] = Field(default_factory=list)
+    members: list[MemberSchema] = Field(default_factory=list)
+    keypadMembers: list[KeypadMemberSchema] = Field(default_factory=list)
+
+
+class CreateShgGroupRequest(BaseModel):
+    group_name: str = Field(..., min_length=1)
+    leader_name: str = Field(..., min_length=1)
+    phone: str = Field(..., min_length=1)
+    preferred_language: Literal["en", "mr", "hi"] = "mr"
+
+
+class GroupCreateWithInvitesResponse(BaseModel):
+    group_id: str
+    group_name: str
+    leader_id: str
+    leader_name: str
+    role: Literal["leader"] = "leader"
+    preferred_language: Literal["en", "mr", "hi"] = "mr"
+    phone: str
+    profile_completed: bool = False
+    invites: dict[str, str] = Field(default_factory=dict)
+    inviteCodes: dict[str, str] = Field(default_factory=dict)
+    codes: list[InviteCodeItem] = Field(default_factory=list)
+    accessToken: str
+    tokenType: str = "bearer"
+    expiresIn: int = 86400
+    createdAt: str
+
+
+class JoinInviteRequest(BaseModel):
+    invite_code: str = Field(..., min_length=1)
+    member_name: str = Field(..., min_length=1)
+    phone: str = Field(..., min_length=1)
+    preferred_language: Literal["en", "mr", "hi"] = "mr"
+    expected_role: Literal["member", "quality_checker", "checker"] | None = None
+
+
+class JoinInviteResponse(BaseModel):
+    group_id: str
+    group_name: str
+    member_id: str
+    member_name: str
+    role: Literal["quality_checker", "member"]
+    canonical_role: Literal["checker", "member"]
+    preferred_language: Literal["en", "mr", "hi"]
+    phone: str
+    profile_completed: bool = False
+    accessToken: str
+    tokenType: str = "bearer"
+    expiresIn: int = 86400
+
+
+class CreateKeypadMemberInput(BaseModel):
+    member_name: str = Field(..., min_length=1)
+    phone: str = Field(..., min_length=1)
+    preferred_language: Literal["en", "mr", "hi"] = "mr"
+
+
+class SimpleCostingRequest(BaseModel):
+    order_id: str | None = None
+    orderId: str | None = None
+    order_quantity: int | None = None
+    orderQuantity: int | None = None
+    labour_hours: str | int | float | None = None
+    labourHours: str | int | float | None = None
+    hourly_rate: str | int | float | None = None
+    hourlyRate: str | int | float | None = None
+    material_cost: str | int | float | None = None
+    materialCost: str | int | float | None = None
+    overhead_cost: str | int | float | None = None
+    overheadCost: str | int | float | None = None
+    leader_coordination_fee: str | int | float | None = None
+    leaderCoordinationFee: str | int | float | None = None
+    qc_inspection_fee: str | int | float | None = None
+    qcInspectionFee: str | int | float | None = None
+    markup_percent: str | int | float | None = None
+    markupPercent: str | int | float | None = None
+    buyer_offer: str | int | float | None = None
+    buyerOffer: str | int | float | None = None
+    labour_total_override: str | int | float | None = None
+    labourTotal: str | int | float | None = None
+
+    @property
+    def resolved_order_id(self) -> str | None:
+        return self.order_id if self.order_id is not None else self.orderId
+
+    @property
+    def resolved_quantity(self) -> int:
+        val = self.order_quantity if self.order_quantity is not None else self.orderQuantity
+        if val is None or isinstance(val, bool) or val <= 0:
+            raise ValueError("order_quantity must be a positive integer.")
+        return int(val)
+
+    @property
+    def resolved_labour_hours(self) -> str | int | float:
+        v = self.labour_hours if self.labour_hours is not None else self.labourHours
+        return 0 if v is None else v
+
+    @property
+    def resolved_hourly_rate(self) -> str | int | float:
+        v = self.hourly_rate if self.hourly_rate is not None else self.hourlyRate
+        return 0 if v is None else v
+
+    @property
+    def resolved_material_cost(self) -> str | int | float:
+        v = self.material_cost if self.material_cost is not None else self.materialCost
+        return "0.00" if v is None else v
+
+    @property
+    def resolved_overhead_cost(self) -> str | int | float:
+        v = self.overhead_cost if self.overhead_cost is not None else self.overheadCost
+        return "0.00" if v is None else v
+
+    @property
+    def resolved_leader_coordination_fee(self) -> str | int | float:
+        v = (
+            self.leader_coordination_fee
+            if self.leader_coordination_fee is not None
+            else self.leaderCoordinationFee
+        )
+        return "0.00" if v is None else v
+
+    @property
+    def resolved_qc_inspection_fee(self) -> str | int | float:
+        v = (
+            self.qc_inspection_fee
+            if self.qc_inspection_fee is not None
+            else self.qcInspectionFee
+        )
+        return "0.00" if v is None else v
+
+    @property
+    def resolved_markup_percent(self) -> str | int | float:
+        v = self.markup_percent if self.markup_percent is not None else self.markupPercent
+        return "20" if v is None else v
+
+    @property
+    def resolved_buyer_offer(self) -> str | int | float | None:
+        return self.buyer_offer if self.buyer_offer is not None else self.buyerOffer
+
+    @property
+    def resolved_labour_override(self) -> str | int | float | None:
+        return (
+            self.labour_total_override
+            if self.labour_total_override is not None
+            else self.labourTotal
+        )
+
+
+class SimpleCostingResponse(BaseModel):
+    order_id: str | None = None
+    order_quantity: int
+    material_cost: str
+    labour_hours: str
+    hourly_rate: str
+    total_labour_cost: str
+    overhead_cost: str
+    leader_coordination_fee: str = "0.00"
+    qc_inspection_fee: str = "0.00"
+    total_cost: str
+    markup_percent: str
+    markup_amount: str
+    fair_quote: str
+    projected_group_profit: str
+    profit_margin_percent: str
+    piece_rate: str
+    material_cost_per_unit: str
+    daily_wage_equivalent: str
+    min_wage_compliant: bool
+    buyer_offer: str | None = None
+    buyer_offer_profit: str | None = None
+    buyer_offer_shortfall: str | None = None
+    buyer_offer_warning: bool = False
+
+
+class MemberQualityPayoutBreakdown(BaseModel):
+    assigned_qty: int
+    grade_a_qty: int
+    rework_qty: int
+    rejected_qty: int
+    uninspected_qty: int
+    piece_rate: str | None = None
+    material_cost_per_unit: str | None = None
+    grade_a_pay: str | None = None
+    rework_payable_now: str | None = None
+    rework_held_potential: str | None = None
+    rejection_allowance_cap: int
+    stipend_eligible_rejected: int
+    uncapped_excess_rejected: int
+    stipend_rate_per_unit: str | None = None
+    rejected_stipend_pay: str | None = None
+    total_payable_now: str | None = None
+    rejected_material_loss: str | None = None
+    total_rejection_impact: str | None = None
+
+
+class MemberQualitySummaryRow(BaseModel):
+    member_id: str
+    member_name: str
+    task_name: str
+    status: Literal["passed", "needs_rework", "pending"] = "pending"
+    assigned_qty: int
+    grade_a_qty: int
+    rework_qty: int
+    rejected_qty: int
+    uninspected_qty: int
+    grade_a_pay: str | None = None
+    rework_held_potential: str | None = None
+    rejection_allowance_cap: int
+    stipend_eligible_rejected: int
+    uncapped_excess_rejected: int
+    rejected_stipend_pay: str | None = None
+    total_payable_now: str | None = None
+    rejected_material_loss: str | None = None
+
+
+class OverallQualitySummary(BaseModel):
+    total_assigned: int
+    total_inspected: int = 0
+    total_grade_a: int
+    total_rework: int
+    total_rejected: int
+    total_uninspected: int
+    batch_quality_pass_pct: str = "0.0"
+    rejection_rate_pct: str = "0.0"
+    rejection_rate_percent: str = "0.0"
+    total_grade_a_pay: str | None = None
+    total_rework_held: str | None = None
+    total_rejected_stipend: str | None = None
+    total_member_payout_now: str | None = None
+    total_rejected_material_loss: str | None = None
+    total_rejection_impact: str | None = None
+    projected_group_profit: str | None = None
+    adjusted_group_profit: str | None = None
+    revised_group_profit: str | None = None
+    member_rows: list[MemberQualitySummaryRow] = Field(default_factory=list)
+
+
+class MemberQualityInspectionItem(BaseModel):
+    member_id: str
+    member_name: str
+    role: str
+    task_name: str
+    stage: str
+    assigned_qty: int
+    grade_a_qty: int
+    rework_qty: int
+    rejected_qty: int
+    uninspected_qty: int
+    checklist_results: list[dict[str, Any]] = Field(default_factory=list)
+    defect_tags: list[str] = Field(default_factory=list)
+    severity: Literal["minor", "major", "critical"] = "minor"
+    notes: str | None = None
+    inspector_name: str | None = None
+    updated_at: str | None = None
+    payout: MemberQualityPayoutBreakdown
+
+
+class OrderMemberQualityResponse(BaseModel):
+    order_id: str
+    order_title: str
+    unit: str
+    stage: str
+    piece_rate: str | None = None
+    material_cost_per_unit: str | None = None
+    projected_group_profit: str | None = None
+    quality_passed: bool
+    overall_summary: OverallQualitySummary
+    member_inspections: list[MemberQualityInspectionItem] = Field(default_factory=list)
+
+
+class MemberQualityUpdateInput(BaseModel):
+    stage: str = "before_dispatch"
+    grade_a_qty: int | None = None
+    gradeAQty: int | None = None
+    rework_qty: int | None = None
+    reworkQty: int | None = None
+    rejected_qty: int | None = None
+    rejectedQty: int | None = None
+    checklist_results: list[dict[str, Any]] | None = None
+    checklistResults: list[dict[str, Any]] | None = None
+    defect_tags: list[str] | None = None
+    defectTags: list[str] | None = None
+    severity: Literal["minor", "major", "critical"] = "minor"
+    notes: str | None = None
+    inspector_name: str | None = None
+    inspectorName: str | None = None
+
+    @property
+    def resolved_grade_a(self) -> int:
+        v = self.grade_a_qty if self.grade_a_qty is not None else self.gradeAQty
+        if v is None or isinstance(v, bool) or v < 0:
+            raise ValueError("grade_a_qty must be a non-negative integer.")
+        return int(v)
+
+    @property
+    def resolved_rework(self) -> int:
+        v = self.rework_qty if self.rework_qty is not None else self.reworkQty
+        if v is None:
+            return 0
+        if isinstance(v, bool) or v < 0:
+            raise ValueError("rework_qty must be a non-negative integer.")
+        return int(v)
+
+    @property
+    def resolved_rejected(self) -> int:
+        v = self.rejected_qty if self.rejected_qty is not None else self.rejectedQty
+        if v is None:
+            return 0
+        if isinstance(v, bool) or v < 0:
+            raise ValueError("rejected_qty must be a non-negative integer.")
+        return int(v)
+
+    @property
+    def resolved_checklist_results(self) -> list[dict[str, Any]]:
+        if self.checklist_results is not None:
+            return self.checklist_results
+        return self.checklistResults or []
+
+    @property
+    def resolved_defect_tags(self) -> list[str]:
+        if self.defect_tags is not None:
+            return self.defect_tags
+        return self.defectTags or []
+
+    @property
+    def resolved_inspector_name(self) -> str | None:
+        return (
+            self.inspector_name
+            if self.inspector_name is not None
+            else self.inspectorName
+        )
+
+
+AnnouncementCategory = Literal[
+    "new_order",
+    "billing_status",
+    "payment_received",
+    "meeting_details",
+    "general",
+]
+
+
+class AnnouncementCreateInput(BaseModel):
+    category: AnnouncementCategory = "general"
+    title: str = Field(..., min_length=1, max_length=160)
+    message: str = Field(..., min_length=1, max_length=1000)
+    orderId: str | None = None
+    orderCode: str | None = None
+
+
+class AnnouncementSchema(BaseModel):
+    id: str
+    groupId: str
+    category: AnnouncementCategory
+    title: str
+    message: str
+    orderId: str | None = None
+    orderCode: str | None = None
+    createdBy: str
+    createdByRole: str
+    createdAt: str

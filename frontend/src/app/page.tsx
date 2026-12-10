@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -18,9 +18,14 @@ import { AsymmetricPhotoFrame } from "@/components/design-system/AsymmetricPhoto
 import { EditorialCard } from "@/components/design-system/EditorialCard";
 import { ProgressMetric } from "@/components/design-system/ProgressMetric";
 import { WaveDivider } from "@/components/design-system/WaveDivider";
+import { GroupInviteRosterCard } from "@/components/group/GroupInviteRosterCard";
 import { apiClient, isMockModeEnabled } from "@/lib/api";
+import { useTranslatedTextLookup } from "@/lib/dynamic-translate";
 import { useI18n } from "@/lib/i18n";
+import { usePageReadAloud } from "@/lib/read-aloud-context";
+import { buildHomeReadAloudSummary } from "@/lib/read-aloud-summaries";
 import { useRole } from "@/lib/role-context";
+import { localizeUnitLabel } from "@/lib/workspace-pages-i18n";
 import type { Order, OrderReadiness } from "@/types/api";
 
 const PILLAR_ICONS = [
@@ -49,22 +54,38 @@ const HERO_ITEM_VARIANTS = {
 
 export default function LandingPage() {
   const { t, locale } = useI18n();
-  const { role } = useRole();
+  const { role, groupName, userProfile } = useRole();
   const mockMode = isMockModeEnabled();
 
   const [activeOrder, setActiveOrder] = useState<Order | null>(null);
+  const [ordersCount, setOrdersCount] = useState<number>(0);
+  const [pendingProposalsCount, setPendingProposalsCount] = useState<number>(0);
   const [readiness, setReadiness] = useState<OrderReadiness | null>(null);
   const [loadingReadiness, setLoadingReadiness] = useState<boolean>(true);
+  const [loadFailed, setLoadFailed] = useState<boolean>(false);
+  const [reloadNonce, setReloadNonce] = useState<number>(0);
+  const activeOrderTexts = useMemo(
+    () => (activeOrder ? [activeOrder.title] : []),
+    [activeOrder]
+  );
+  const tx = useTranslatedTextLookup(activeOrderTexts, locale);
 
   useEffect(() => {
     let active = true;
     const loadLandingData = async () => {
+      setLoadingReadiness(true);
+      setLoadFailed(false);
       try {
-        const orders = await apiClient
-          .listOrders({ role, locale })
-          .catch(() => [] as Order[]);
+        const [orders, proposals] = await Promise.all([
+          apiClient.listOrders({ role, locale }),
+          apiClient.listProposals({ role, locale }).catch(() => []),
+        ]);
         if (!active) return;
 
+        setOrdersCount(orders.length);
+        setPendingProposalsCount(
+          proposals.filter((p) => p.status === "pending").length
+        );
         const primaryOrder = orders[0] ?? null;
         setActiveOrder(primaryOrder);
 
@@ -78,6 +99,11 @@ export default function LandingPage() {
         } else {
           setReadiness(null);
         }
+      } catch {
+        if (!active) return;
+        setActiveOrder(null);
+        setReadiness(null);
+        setLoadFailed(true);
       } finally {
         if (active) {
           setLoadingReadiness(false);
@@ -88,7 +114,7 @@ export default function LandingPage() {
     return () => {
       active = false;
     };
-  }, [locale, role]);
+  }, [locale, reloadNonce, role]);
 
   const productionPct =
     readiness && readiness.ordered_quantity > 0
@@ -113,6 +139,40 @@ export default function LandingPage() {
       ? 50
       : 25
     : 0;
+
+  const homeReadAloudText = useMemo(
+    () =>
+      buildHomeReadAloudSummary({
+        locale,
+        groupName: userProfile?.shg_name || groupName || "",
+        role,
+        ordersCount,
+        activeOrderTitle: activeOrder ? tx(activeOrder.title) : undefined,
+        productionPct,
+        qualityPct,
+        pendingProposalsCount,
+        alertCount: readiness?.block_reasons?.length ?? 0,
+        hasInviteCodes: Boolean(
+          userProfile?.invite_codes &&
+            Object.keys(userProfile.invite_codes).length > 0
+        ),
+      }),
+    [
+      activeOrder,
+      groupName,
+      locale,
+      ordersCount,
+      pendingProposalsCount,
+      productionPct,
+      qualityPct,
+      readiness,
+      role,
+      tx,
+      userProfile,
+    ]
+  );
+
+  usePageReadAloud(homeReadAloudText);
 
   const categoryPills = [
     {
@@ -314,6 +374,9 @@ export default function LandingPage() {
         <WaveDivider to="ivory" />
       </section>
 
+      {/* 3.5 Leader Group Invite & Keypad Roster Card */}
+      <GroupInviteRosterCard />
+
       {/* 4. Ivory (#FFFBF8) — Order Readiness (wired to live order data from api.ts) */}
       <section aria-labelledby="readiness-heading" className="bg-surface-ivory">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 md:py-24 lg:px-8">
@@ -331,18 +394,18 @@ export default function LandingPage() {
               {activeOrder && (
                 <div className="pt-2 text-xs text-ink-body">
                   <span className="font-semibold text-ink-plum">
-                    {activeOrder.title}
+                    {tx(activeOrder.title)}
                   </span>{" "}
                   ·{" "}
                   <span className="tabular-nums">
                     {activeOrder.items
-                      .map((it) => `${it.quantity} ${it.unit.label}`)
+                      .map((it) => `${it.quantity} ${localizeUnitLabel(it.unit.label, locale)}`)
                       .join(", ")}
                   </span>
                 </div>
               )}
-              {mockMode && (
-                <p className="text-xs font-medium text-accent-terracotta">
+              {mockMode && !loadFailed && (
+                <p className="inline-flex w-fit items-center gap-1.5 rounded-full border border-border-warm bg-surface-ivory px-3 py-1 text-xs font-medium text-ink-plum">
                   {t.landing.readinessDemoNote}
                 </p>
               )}
@@ -354,6 +417,24 @@ export default function LandingPage() {
                   <div className="h-6 w-full animate-pulse rounded-full bg-surface-ivory" />
                   <div className="h-6 w-full animate-pulse rounded-full bg-surface-ivory" />
                   <div className="h-6 w-full animate-pulse rounded-full bg-surface-ivory" />
+                </div>
+              ) : loadFailed ? (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/40 bg-surface-ivory p-5 text-sm text-destructive"
+                >
+                  <span>{t.landing.readinessOfflineNote}</span>
+                  <button
+                    type="button"
+                    onClick={() => setReloadNonce((n) => n + 1)}
+                    className="cursor-pointer rounded-full border border-border-warm bg-canvas-peach px-4 py-1.5 text-xs font-semibold text-ink-plum hover:bg-canvas-peach/80"
+                  >
+                    {locale === "mr"
+                      ? "पुन्हा प्रयत्न करा"
+                      : locale === "hi"
+                      ? "पुनः प्रयास करें"
+                      : "Retry"}
+                  </button>
                 </div>
               ) : activeOrder && readiness ? (
                 <>

@@ -10,6 +10,7 @@ import {
 } from "./material-capacity";
 import { clearOfflineQueue } from "./offline-queue";
 import {
+  appendMockAnnouncement,
   appendMockCreatedProposal,
   appendMockEvidenceProof,
   appendMockMember,
@@ -19,10 +20,14 @@ import {
   clearAllMockStoreData,
   computeMockOrderPayouts,
   computeMockOrderReadiness,
+  confirmMockOrderCashReceipt,
   getAllMockOrdersHydrated,
   getAllMockProposals,
+  getMockOrderMemberQuality,
   listMockReworkRecords,
+  listMockRolePayouts,
   readMockAgentEvents,
+  readMockAnnouncements,
   readMockBuyerPayments,
   readMockCostingSnapshots,
   readMockCreatedOrders,
@@ -32,7 +37,11 @@ import {
   resolveMockRework,
   saveMockAllocationPlan,
   saveMockCostingSnapshot,
+  saveMockMemberQualityInspection,
   saveMockQualityInspection,
+  saveMockSimpleCosting,
+  settleMockOrderPayout,
+  stripFinancialsForQualityRole,
   updateMockMember,
   writeMockBuyerPayments,
   writeMockCreatedOrders,
@@ -43,26 +52,51 @@ import {
 import { queryMockRag } from "./rag-mock";
 import type {
   AgentEvent,
+  Announcement,
   AuthSessionResponse,
   BuyerMilestoneResponse,
   BuyerPaymentConfirmInput,
   BuyerPaymentLinkResponse,
+  CreateAnnouncementInput,
+  CreateKeypadMemberInput,
   CreateMemberPayload,
   CreateOrderInput,
+  CreateShgGroupRequest,
+  CreateShgGroupResponse,
+  DisputeCreateInput,
+  DisputeRecord,
   EnterpriseCategoryConfig,
+  GroupInvitesResponse,
+  GroupMemberSummary,
   GroupRegisterPayload,
   GroupRegisterResponse,
+  JoinInviteRequest,
+  JoinInviteResponse,
+  KeypadMember,
   MaterialStockInput,
   MaterialStockItem,
+  MemberItem,
+  MemberQualityUpdateInput,
   MemberRecord,
+  MonitorRunResponse,
   Order,
+  OrderMemberQualityResponse,
   OrderPayoutSummary,
   OrderReadiness,
   OtpSendResponse,
+  PayoutConfirmCashInput,
+  PayoutSettleInput,
+  PayoutSettlementActionResponse,
+  ProfileMeResponse,
+  ProfileMeUpdateInput,
   Proposal,
   QualityCheck,
   QualityChecksListResponse,
   RagQueryResponse,
+  RolePayoutOverviewResponse,
+  SimpleCostingPayload,
+  SimpleCostingResult,
+  SkillProficiencyItem,
   UpdateMemberPayload,
   WorkLogInput,
 } from "../types/api";
@@ -103,12 +137,337 @@ export function isValidOptionalIndianMobile(
   return normalizedDigits.length === 10;
 }
 
+const MOCK_JOINED_MEMBERS_KEY = "unnati_mock_joined_members";
+const MOCK_KEYPAD_MEMBERS_KEY = "unnati_mock_keypad_members";
+const MOCK_GROUP_INVITES_MAP_KEY = "unnati_mock_group_invites_map";
+const MOCK_PROFILES_MAP_KEY = "unnati_mock_profiles_v1";
+
+interface MockGroupInviteState {
+  groupId: string;
+  groupName: string;
+  qcCode: string;
+  memCode: string;
+  createdAt: string;
+}
+
+const DEFAULT_MOCK_GROUP_INVITES: Record<string, MockGroupInviteState> = {
+  "11111111-1111-4111-8111-000000000001": {
+    groupId: "11111111-1111-4111-8111-000000000001",
+    groupName: "Savitribai Mahila Bachat Gat",
+    qcCode: "UNNATI-QC-482",
+    memCode: "UNNATI-MEM-482",
+    createdAt: "2026-11-20T08:05:00Z",
+  },
+  "11111111-1111-4111-8111-000000000002": {
+    groupId: "11111111-1111-4111-8111-000000000002",
+    groupName: "Sahyadri Udyogini SHG",
+    qcCode: "UNNATI-QC-202",
+    memCode: "UNNATI-MEM-202",
+    createdAt: "2026-11-20T08:05:00Z",
+  },
+};
+
+let memoryMockGroupInvitesMap: Record<string, MockGroupInviteState> | null = null;
+let memoryMockProfilesMap: Record<string, ProfileMeResponse> | null = null;
+const memoryMockLists: Record<string, unknown[]> = {};
+
+function buildDefaultMockProfiles(): Record<string, ProfileMeResponse> {
+  return {
+    "22222222-2222-4222-8222-000000000001": {
+      user_id: "22222222-2222-4222-8222-000000000001",
+      group_id: "11111111-1111-4111-8111-000000000001",
+      role: "leader",
+      canonical_role: "leader",
+      display_name: "Demo Leader (Group A)",
+      phone: "9823011221",
+      profile_completed: true,
+      skills: [{ name: "packaging", level: "experienced", score: 85 }],
+      daily_hours: 4.5,
+      available_for_orders: true,
+      upi_id: "leader.shg@upi",
+      shg_name: "Demo Enterprise Collective A",
+      village_area: "Baramati, Pune",
+      group_upi_id: "unnati.shg@upi",
+      does_production: false,
+      inspection_specialties: [],
+      invite_codes: {
+        quality_checker: "UNNATI-QC-482",
+        member: "UNNATI-MEM-482",
+      },
+      updated_at: "2026-11-20T08:05:00Z",
+    },
+    "22222222-2222-4222-8222-000000000002": {
+      user_id: "22222222-2222-4222-8222-000000000002",
+      group_id: "11111111-1111-4111-8111-000000000001",
+      role: "member",
+      canonical_role: "member",
+      display_name: "Member A (Demo)",
+      phone: "9823011222",
+      profile_completed: true,
+      skills: [
+        { name: "stitching", level: "experienced", score: 85 },
+        { name: "craft", level: "experienced", score: 85 },
+        { name: "food_prep", level: "beginner", score: 60 },
+      ],
+      daily_hours: 7,
+      available_for_orders: true,
+      upi_id: "member.a@upi",
+      shg_name: "Demo Enterprise Collective A",
+      village_area: "Baramati, Pune",
+      group_upi_id: "unnati.shg@upi",
+      does_production: true,
+      inspection_specialties: [],
+      invite_codes: {},
+      updated_at: "2026-11-20T08:05:00Z",
+    },
+    "22222222-2222-4222-8222-000000000003": {
+      user_id: "22222222-2222-4222-8222-000000000003",
+      group_id: "11111111-1111-4111-8111-000000000001",
+      role: "quality_checker",
+      canonical_role: "checker",
+      display_name: "Quality Checker (Demo)",
+      phone: "9823011223",
+      profile_completed: true,
+      skills: [],
+      daily_hours: 4.5,
+      available_for_orders: true,
+      upi_id: "checker.demo@upi",
+      shg_name: "Demo Enterprise Collective A",
+      village_area: "Baramati, Pune",
+      group_upi_id: "unnati.shg@upi",
+      does_production: false,
+      inspection_specialties: ["garments", "crafts"],
+      invite_codes: {},
+      updated_at: "2026-11-20T08:05:00Z",
+    },
+    "22222222-2222-4222-8222-000000000004": {
+      user_id: "22222222-2222-4222-8222-000000000004",
+      group_id: "11111111-1111-4111-8111-000000000001",
+      role: "member",
+      canonical_role: "member",
+      display_name: "Member B (Demo)",
+      phone: "9823011224",
+      profile_completed: true,
+      skills: [
+        { name: "stitching", level: "expert", score: 100 },
+        { name: "cutting", level: "experienced", score: 85 },
+        { name: "packaging", level: "experienced", score: 85 },
+      ],
+      daily_hours: 7,
+      available_for_orders: true,
+      upi_id: "member.b@upi",
+      shg_name: "Demo Enterprise Collective A",
+      village_area: "Baramati, Pune",
+      group_upi_id: "unnati.shg@upi",
+      does_production: true,
+      inspection_specialties: [],
+      invite_codes: {},
+      updated_at: "2026-11-20T08:05:00Z",
+    },
+    "22222222-2222-4222-8222-000000000005": {
+      user_id: "22222222-2222-4222-8222-000000000005",
+      group_id: "11111111-1111-4111-8111-000000000001",
+      role: "member",
+      canonical_role: "member",
+      display_name: "Member C (Demo)",
+      phone: "9823011225",
+      profile_completed: true,
+      skills: [
+        { name: "stitching", level: "experienced", score: 85 },
+        { name: "packaging", level: "expert", score: 100 },
+        { name: "craft", level: "experienced", score: 85 },
+      ],
+      daily_hours: 4.5,
+      available_for_orders: true,
+      upi_id: "member.c@upi",
+      shg_name: "Demo Enterprise Collective A",
+      village_area: "Baramati, Pune",
+      group_upi_id: "unnati.shg@upi",
+      does_production: true,
+      inspection_specialties: [],
+      invite_codes: {},
+      updated_at: "2026-11-20T08:05:00Z",
+    },
+    "22222222-2222-4222-8222-000000000006": {
+      user_id: "22222222-2222-4222-8222-000000000006",
+      group_id: "11111111-1111-4111-8111-000000000001",
+      role: "member",
+      canonical_role: "member",
+      display_name: "Member D (Demo)",
+      phone: "9823011226",
+      profile_completed: true,
+      skills: [
+        { name: "food_prep", level: "expert", score: 100 },
+        { name: "spice_grinding", level: "experienced", score: 85 },
+        { name: "packaging", level: "experienced", score: 85 },
+      ],
+      daily_hours: 7,
+      available_for_orders: true,
+      upi_id: "member.d@upi",
+      shg_name: "Demo Enterprise Collective A",
+      village_area: "Baramati, Pune",
+      group_upi_id: "unnati.shg@upi",
+      does_production: true,
+      inspection_specialties: [],
+      invite_codes: {},
+      updated_at: "2026-11-20T08:05:00Z",
+    },
+  };
+}
+
+function readMockProfilesMap(): Record<string, ProfileMeResponse> {
+  const defaults = buildDefaultMockProfiles();
+  if (typeof window === "undefined") {
+    return memoryMockProfilesMap ?? defaults;
+  }
+  try {
+    const raw = window.localStorage.getItem(MOCK_PROFILES_MAP_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Record<string, ProfileMeResponse>;
+    return { ...defaults, ...parsed };
+  } catch {
+    return defaults;
+  }
+}
+
+function writeMockProfilesMap(map: Record<string, ProfileMeResponse>): void {
+  memoryMockProfilesMap = { ...map };
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(MOCK_PROFILES_MAP_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+function resolveMockSessionUser(roleHint?: string): {
+  userId: string;
+  groupId: string;
+  canonicalRole: "leader" | "member" | "checker";
+} {
+  const tok = getAuthToken();
+  if (tok) {
+    const parts = tok.split(".");
+    if (parts.length >= 2) {
+      try {
+        const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+        const claims = JSON.parse(atob(b64)) as Record<string, unknown>;
+        const sub = typeof claims.sub === "string" ? claims.sub : "";
+        const gid = typeof claims.group_id === "string" ? claims.group_id : "";
+        const rawRole = typeof claims.role === "string" ? claims.role : "";
+        const canonical =
+          rawRole === "leader"
+            ? "leader"
+            : rawRole === "checker" || rawRole === "quality_checker"
+            ? "checker"
+            : "member";
+        if (sub && gid) {
+          return { userId: sub, groupId: gid, canonicalRole: canonical };
+        }
+      } catch {
+        // Fallback to roleHint below
+      }
+    }
+  }
+  const canonical =
+    roleHint === "checker" || roleHint === "quality_checker"
+      ? "checker"
+      : roleHint === "member"
+      ? "member"
+      : "leader";
+  const userId =
+    canonical === "leader"
+      ? "22222222-2222-4222-8222-000000000001"
+      : canonical === "member"
+      ? "22222222-2222-4222-8222-000000000002"
+      : "22222222-2222-4222-8222-000000000003";
+  return {
+    userId,
+    groupId: "11111111-1111-4111-8111-000000000001",
+    canonicalRole: canonical,
+  };
+}
+
+function readMockGroupInvitesMap(): Record<string, MockGroupInviteState> {
+  if (typeof window === "undefined") {
+    return memoryMockGroupInvitesMap ?? { ...DEFAULT_MOCK_GROUP_INVITES };
+  }
+  try {
+    const raw = window.localStorage.getItem(MOCK_GROUP_INVITES_MAP_KEY);
+    if (!raw) return { ...DEFAULT_MOCK_GROUP_INVITES };
+    const parsed = JSON.parse(raw) as Record<string, MockGroupInviteState>;
+    return { ...DEFAULT_MOCK_GROUP_INVITES, ...parsed };
+  } catch {
+    return { ...DEFAULT_MOCK_GROUP_INVITES };
+  }
+}
+
+function writeMockGroupInvitesMap(map: Record<string, MockGroupInviteState>): void {
+  memoryMockGroupInvitesMap = { ...map };
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(MOCK_GROUP_INVITES_MAP_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+function generateDistinctMockSuffix(
+  existingStates: MockGroupInviteState[],
+  excludedCodes: Set<string> = new Set()
+): string {
+  for (let i = 0; i < 40; i += 1) {
+    const candidate = String(Math.floor(100 + Math.random() * 900));
+    const qc = `UNNATI-QC-${candidate}`;
+    const mem = `UNNATI-MEM-${candidate}`;
+    const collides =
+      excludedCodes.has(qc) ||
+      excludedCodes.has(mem) ||
+      existingStates.some((st) => st.qcCode === qc || st.memCode === mem);
+    if (!collides) return candidate;
+  }
+  return String(Math.floor(1000 + Math.random() * 8999));
+}
+
+function readStoredMockList<T>(key: string): T[] {
+  if (typeof window === "undefined") {
+    return (memoryMockLists[key] as T[] | undefined) ?? [];
+  }
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredMockList<T>(key: string, rows: T[]): void {
+  memoryMockLists[key] = rows;
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(rows));
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
 async function clearClientMockDemoState(): Promise<void> {
   clearAllMockStoreData();
   resetStoredMaterialStock();
+  memoryMockGroupInvitesMap = null;
+  memoryMockProfilesMap = null;
+  for (const key of Object.keys(memoryMockLists)) {
+    delete memoryMockLists[key];
+  }
   if (typeof window !== "undefined") {
     try {
       window.localStorage.removeItem("unnati_demo_mobile");
+      window.localStorage.removeItem(MOCK_JOINED_MEMBERS_KEY);
+      window.localStorage.removeItem(MOCK_KEYPAD_MEMBERS_KEY);
+      window.localStorage.removeItem(MOCK_GROUP_INVITES_MAP_KEY);
+      window.localStorage.removeItem(MOCK_PROFILES_MAP_KEY);
     } catch {
       // Ignore storage access errors
     }
@@ -149,6 +508,26 @@ function adaptLiveOrder(order: Order): Order {
 }
 
 const AUTH_TOKEN_KEY = "unnati_auth_token";
+const MOCK_DISPUTES_STORAGE_KEY = "unnati_mock_disputes_v1";
+
+function readMockDisputesMap(): Record<string, DisputeRecord[]> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(MOCK_DISPUTES_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, DisputeRecord[]>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeMockDisputesMap(map: Record<string, DisputeRecord[]>): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(MOCK_DISPUTES_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage access errors
+  }
+}
 
 export function getApiUrl(): string {
   const raw = process.env.NEXT_PUBLIC_API_URL?.trim();
@@ -174,21 +553,30 @@ export function getApiConfig(): ApiClientConfig {
   };
 }
 
+let memoryAuthToken: string | null = null;
+
 export function getAuthToken(): string | null {
-  if (typeof window === "undefined") return null;
+  if (typeof window === "undefined") return memoryAuthToken;
   try {
-    return window.localStorage.getItem(AUTH_TOKEN_KEY);
+    return (
+      window.sessionStorage.getItem(AUTH_TOKEN_KEY) ??
+      window.localStorage.getItem(AUTH_TOKEN_KEY) ??
+      memoryAuthToken
+    );
   } catch {
-    return null;
+    return memoryAuthToken;
   }
 }
 
 export function setAuthToken(token: string | null): void {
+  memoryAuthToken = token;
   if (typeof window === "undefined") return;
   try {
     if (token) {
+      window.sessionStorage.setItem(AUTH_TOKEN_KEY, token);
       window.localStorage.setItem(AUTH_TOKEN_KEY, token);
     } else {
+      window.sessionStorage.removeItem(AUTH_TOKEN_KEY);
       window.localStorage.removeItem(AUTH_TOKEN_KEY);
     }
   } catch {
@@ -778,6 +1166,89 @@ export const apiClient = {
     );
   },
 
+  saveCosting: async (
+    payload: SimpleCostingPayload,
+    opts?: { role?: string; locale?: string }
+  ): Promise<SimpleCostingResult> => {
+    if (isMockModeEnabled()) {
+      return saveMockSimpleCosting(payload);
+    }
+    try {
+      return await apiRequest<SimpleCostingResult>("/api/costing", {
+        method: "POST",
+        body: payload,
+        ...opts,
+      });
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return saveMockSimpleCosting(payload);
+      }
+      throw err;
+    }
+  },
+
+  getOrderMemberQuality: async (
+    orderId: string,
+    stage = "before_dispatch",
+    opts?: { role?: string; locale?: string }
+  ): Promise<OrderMemberQualityResponse> => {
+    if (isMockModeEnabled()) {
+      return stripFinancialsForQualityRole(
+        getMockOrderMemberQuality(orderId, stage),
+        opts?.role
+      );
+    }
+    try {
+      return await apiRequest<OrderMemberQualityResponse>(
+        `/api/quality/${encodeURIComponent(orderId)}?stage=${encodeURIComponent(stage)}`,
+        {
+          method: "GET",
+          ...opts,
+        }
+      );
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return stripFinancialsForQualityRole(
+          getMockOrderMemberQuality(orderId, stage),
+          opts?.role
+        );
+      }
+      throw err;
+    }
+  },
+
+  updateMemberQuality: async (
+    orderId: string,
+    memberId: string,
+    payload: MemberQualityUpdateInput,
+    opts?: { role?: string; locale?: string }
+  ): Promise<OrderMemberQualityResponse> => {
+    if (isMockModeEnabled()) {
+      return stripFinancialsForQualityRole(
+        saveMockMemberQualityInspection(orderId, memberId, payload),
+        opts?.role
+      );
+    }
+    try {
+      return await apiRequest<OrderMemberQualityResponse>(
+        `/api/quality/${encodeURIComponent(orderId)}/member/${encodeURIComponent(memberId)}`,
+        {
+          method: "PUT",
+          body: payload,
+          ...opts,
+        }
+      );
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return stripFinancialsForQualityRole(
+          saveMockMemberQualityInspection(orderId, memberId, payload),
+          opts?.role
+        );
+      }
+      throw err;
+    }
+  },
+
   listEvidenceProofs: async (): Promise<StoredEvidenceProof[]> => {
     if (isMockModeEnabled()) {
       return readMockEvidenceProofs();
@@ -812,6 +1283,7 @@ export const apiClient = {
         originalBytes: payload.originalBytes,
         compressedBytes: payload.compressedBytes,
         imageDataUrl: payload.imageDataUrl,
+        uploadedByRole: opts?.role,
         timestamp: new Date().toLocaleTimeString(),
       });
       return;
@@ -826,33 +1298,163 @@ export const apiClient = {
     });
   },
 
+  listRolePayouts: async (
+    opts?: { role?: string; locale?: string; memberId?: string }
+  ): Promise<RolePayoutOverviewResponse> => {
+    if (isMockModeEnabled()) {
+      return listMockRolePayouts(opts?.role, opts?.memberId);
+    }
+    try {
+      return await apiRequest<RolePayoutOverviewResponse>("/api/payouts", {
+        method: "GET",
+        ...opts,
+      });
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return listMockRolePayouts(opts?.role, opts?.memberId);
+      }
+      throw err;
+    }
+  },
+
+  settleOrderPayout: async (
+    orderId: string,
+    payload: PayoutSettleInput,
+    opts?: { role?: string; locale?: string; memberId?: string }
+  ): Promise<PayoutSettlementActionResponse> => {
+    if (isMockModeEnabled()) {
+      return settleMockOrderPayout(orderId, payload, opts?.role, opts?.memberId);
+    }
+    try {
+      return await apiRequest<PayoutSettlementActionResponse>(
+        `/api/payouts/${encodeURIComponent(orderId)}/settle`,
+        {
+          method: "POST",
+          body: payload,
+          ...opts,
+        }
+      );
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return settleMockOrderPayout(orderId, payload, opts?.role, opts?.memberId);
+      }
+      throw err;
+    }
+  },
+
+  confirmOrderCashReceipt: async (
+    orderId: string,
+    payload: PayoutConfirmCashInput = {},
+    opts?: { role?: string; locale?: string; memberId?: string }
+  ): Promise<PayoutSettlementActionResponse> => {
+    if (isMockModeEnabled()) {
+      return confirmMockOrderCashReceipt(orderId, payload, opts?.role, opts?.memberId);
+    }
+    try {
+      return await apiRequest<PayoutSettlementActionResponse>(
+        `/api/payouts/${encodeURIComponent(orderId)}/confirm-cash`,
+        {
+          method: "POST",
+          body: payload,
+          ...opts,
+        }
+      );
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return confirmMockOrderCashReceipt(orderId, payload, opts?.role, opts?.memberId);
+      }
+      throw err;
+    }
+  },
+
   getOrderPayouts: async (
     orderId: string,
-    opts?: { role?: string; locale?: string }
+    opts?: { role?: string; locale?: string; memberId?: string }
   ): Promise<OrderPayoutSummary> => {
     if (isMockModeEnabled()) {
-      return computeMockOrderPayouts(orderId);
+      return computeMockOrderPayouts(orderId, opts?.role, opts?.memberId);
     }
-    return apiRequest<OrderPayoutSummary>(`/api/orders/${orderId}/payouts`, {
-      method: "GET",
-      ...opts,
-    });
+    try {
+      return await apiRequest<OrderPayoutSummary>(`/api/orders/${orderId}/payouts`, {
+        method: "GET",
+        ...opts,
+      });
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return computeMockOrderPayouts(orderId, opts?.role, opts?.memberId);
+      }
+      throw err;
+    }
   },
 
   approvePayoutRelease: async (
     orderId: string,
     opts?: { role?: string; locale?: string }
   ): Promise<OrderPayoutSummary> => {
-    if (isMockModeEnabled()) {
+    const runMock = () => {
       const approvedMap = readMockPayoutApprovals();
       approvedMap[orderId] = true;
       writeMockPayoutApprovals(approvedMap);
-      return computeMockOrderPayouts(orderId);
+      return computeMockOrderPayouts(orderId, opts?.role);
+    };
+    if (isMockModeEnabled()) {
+      return runMock();
     }
-    return apiRequest<OrderPayoutSummary>(
-      `/api/orders/${orderId}/payouts/approve`,
-      { method: "POST", ...opts }
-    );
+    try {
+      return await apiRequest<OrderPayoutSummary>(
+        `/api/orders/${orderId}/payouts/approve`,
+        { method: "POST", ...opts }
+      );
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return runMock();
+      }
+      throw err;
+    }
+  },
+
+  listOrderDisputes: async (
+    orderId: string,
+    opts?: { role?: string; locale?: string }
+  ): Promise<DisputeRecord[]> => {
+    if (isMockModeEnabled()) {
+      const all = readMockDisputesMap();
+      return all[orderId] ?? [];
+    }
+    return apiRequest<DisputeRecord[]>(`/api/orders/${orderId}/disputes`, {
+      method: "GET",
+      ...opts,
+    });
+  },
+
+  createOrderDispute: async (
+    orderId: string,
+    input: DisputeCreateInput,
+    opts?: { role?: string; locale?: string }
+  ): Promise<DisputeRecord> => {
+    if (isMockModeEnabled()) {
+      const all = readMockDisputesMap();
+      const record: DisputeRecord = {
+        id: createIdempotencyKey(),
+        groupId: "11111111-1111-4111-8111-000000000001",
+        orderId,
+        memberId: input.memberId || "22222222-2222-4222-8222-000000000002",
+        payoutItemId: input.payoutItemId ?? null,
+        reason: input.reason.trim(),
+        status: "open",
+        resolutionNotes: null,
+        createdAt: new Date().toISOString(),
+        resolvedAt: null,
+      };
+      all[orderId] = [record, ...(all[orderId] ?? [])];
+      writeMockDisputesMap(all);
+      return record;
+    }
+    return apiRequest<DisputeRecord>(`/api/orders/${orderId}/disputes`, {
+      method: "POST",
+      body: input,
+      ...opts,
+    });
   },
 
   submitWorkLog: async (
@@ -884,6 +1486,50 @@ export const apiClient = {
     const query = orderId ? `?order_id=${encodeURIComponent(orderId)}` : "";
     return apiRequest<AgentEvent[]>(`/api/agents/events${query}`, {
       method: "GET",
+      ...opts,
+    });
+  },
+
+  runMonitorScan: async (
+    params?: { orderId?: string; language?: string },
+    opts?: { role?: string; locale?: string }
+  ): Promise<MonitorRunResponse> => {
+    if (isMockModeEnabled()) {
+      const lang =
+        params?.language === "mr" || params?.language === "hi"
+          ? params.language
+          : opts?.locale === "mr" || opts?.locale === "hi"
+          ? opts.locale
+          : "en";
+      return {
+        runId: createIdempotencyKey(),
+        scannedCount: MOCK_ORDERS.length,
+        highestRiskLevel: "medium",
+        riskScore: 42,
+        requiresHumanApproval: false,
+        proposalId: null,
+        proposal: null,
+        alerts: [
+          lang === "mr"
+            ? "सर्व सक्रिय ऑर्डर्सची प्रगती आणि खरेदीदार पेमेंट स्थिती तपासली."
+            : lang === "hi"
+            ? "सभी सक्रिय ऑर्डर की प्रगति और खरीदार भुगतान स्थिति जांची गई।"
+            : "Scanned active orders for deadline risk and payment status.",
+        ],
+        rescueActions: [],
+      };
+    }
+    return apiRequest<MonitorRunResponse>("/api/monitor/run", {
+      method: "POST",
+      body: {
+        ...(params?.orderId ? { orderId: params.orderId } : {}),
+        language:
+          params?.language === "mr" || params?.language === "hi"
+            ? params.language
+            : opts?.locale === "mr" || opts?.locale === "hi"
+            ? opts.locale
+            : "en",
+      },
       ...opts,
     });
   },
@@ -1016,39 +1662,47 @@ export const apiClient = {
       demoOnly: boolean;
     }>;
   }> => {
+    const runMock = () => ({
+      demoOnly: true,
+      mockMode: true,
+      accounts: [
+        {
+          memberId: "22222222-2222-4222-8222-000000000001",
+          groupId: "11111111-1111-4111-8111-000000000001",
+          role: "leader",
+          displayName: "Group Coordinator (Demo)",
+          language: "mr",
+          demoOnly: true,
+        },
+        {
+          memberId: "22222222-2222-4222-8222-000000000002",
+          groupId: "11111111-1111-4111-8111-000000000001",
+          role: "member",
+          displayName: "SHG Member (Demo)",
+          language: "mr",
+          demoOnly: true,
+        },
+        {
+          memberId: "22222222-2222-4222-8222-000000000003",
+          groupId: "11111111-1111-4111-8111-000000000001",
+          role: "checker",
+          displayName: "Quality Checker (Demo)",
+          language: "mr",
+          demoOnly: true,
+        },
+      ],
+    });
     if (isMockModeEnabled()) {
-      return {
-        demoOnly: true,
-        mockMode: true,
-        accounts: [
-          {
-            memberId: "22222222-2222-4222-8222-000000000001",
-            groupId: "11111111-1111-4111-8111-000000000001",
-            role: "leader",
-            displayName: "Group Coordinator (Demo)",
-            language: "mr",
-            demoOnly: true,
-          },
-          {
-            memberId: "22222222-2222-4222-8222-000000000002",
-            groupId: "11111111-1111-4111-8111-000000000001",
-            role: "member",
-            displayName: "SHG Member (Demo)",
-            language: "mr",
-            demoOnly: true,
-          },
-          {
-            memberId: "22222222-2222-4222-8222-000000000003",
-            groupId: "11111111-1111-4111-8111-000000000001",
-            role: "checker",
-            displayName: "Quality Checker (Demo)",
-            language: "mr",
-            demoOnly: true,
-          },
-        ],
-      };
+      return runMock();
     }
-    return apiRequest("/api/demo/accounts", { method: "GET" });
+    try {
+      return await apiRequest("/api/demo/accounts", { method: "GET" });
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return runMock();
+      }
+      throw err;
+    }
   },
 
   queryRag: async (
@@ -1076,6 +1730,31 @@ export const apiClient = {
     });
   },
 
+  translateTexts: async (
+    texts: string[],
+    targetLocale: "en" | "mr" | "hi"
+  ): Promise<Record<string, string>> => {
+    if (isMockModeEnabled() || targetLocale === "en" || texts.length === 0) {
+      return Object.fromEntries(texts.map((t) => [t, t]));
+    }
+    try {
+      const res = await apiRequest<{ translations: Record<string, string> }>(
+        "/api/translate",
+        {
+          method: "POST",
+          body: {
+            texts,
+            target_locale: targetLocale,
+          },
+          timeoutMs: 8000,
+        }
+      );
+      return res?.translations ?? {};
+    } catch {
+      return {};
+    }
+  },
+
   createAuthSession: async (input: {
     role: string;
     memberId?: string;
@@ -1087,7 +1766,7 @@ export const apiClient = {
         400
       );
     }
-    if (isMockModeEnabled()) {
+    const runMock = (): AuthSessionResponse => {
       const roleKey =
         input.role === "quality_checker" || input.role === "checker"
           ? "checker"
@@ -1118,14 +1797,25 @@ export const apiClient = {
             : roleKey === "member"
             ? "SHG Member (Demo)"
             : "Quality Checker (Demo)",
+        profileCompleted: true,
       };
+    };
+    if (isMockModeEnabled()) {
+      return runMock();
     }
-    const res = await apiRequest<AuthSessionResponse>("/api/auth/session", {
-      method: "POST",
-      body: input,
-    });
-    setAuthToken(res.accessToken);
-    return res;
+    try {
+      const res = await apiRequest<AuthSessionResponse>("/api/auth/session", {
+        method: "POST",
+        body: input,
+      });
+      setAuthToken(res.accessToken);
+      return res;
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return runMock();
+      }
+      throw err;
+    }
   },
 
   sendLoginOtp: async (input: {
@@ -1436,17 +2126,688 @@ export const apiClient = {
     return res;
   },
 
-  listMembers: async (opts?: {
-    role?: string;
-    locale?: string;
-  }): Promise<MemberRecord[]> => {
+  getGroupInvites: async (
+    groupId: string,
+    opts?: { role?: string; locale?: string }
+  ): Promise<GroupInvitesResponse> => {
+    const runMock = (): GroupInvitesResponse => {
+      const groupMap = readMockGroupInvitesMap();
+      const groupState = groupMap[groupId] ?? {
+        groupId,
+        groupName: "Savitribai Mahila Bachat Gat",
+        qcCode: "UNNATI-QC-482",
+        memCode: "UNNATI-MEM-482",
+        createdAt: "2026-11-20T08:05:00Z",
+      };
+      const joined = readStoredMockList<GroupMemberSummary>(MOCK_JOINED_MEMBERS_KEY).filter(
+        (m) => m.groupId === groupId
+      );
+      const keypad = readStoredMockList<KeypadMember>(MOCK_KEYPAD_MEMBERS_KEY).filter(
+        (k) => k.groupId === groupId
+      );
+      const defaultDemoMembers: GroupMemberSummary[] =
+        groupId === "11111111-1111-4111-8111-000000000001"
+          ? [
+              {
+                id: "22222222-2222-4222-8222-000000000001",
+                groupId,
+                name: "Sunita Deshmukh (Leader)",
+                role: "leader",
+                skills: ["costing", "coordination"],
+                availableCapacity: 30,
+                currentAssignedLoad: 10,
+                remainingCapacity: 20,
+                isAvailable: true,
+                language: "mr",
+                consentRecorded: true,
+                createdAt: "2026-11-20T08:05:00Z",
+              },
+              {
+                id: "22222222-2222-4222-8222-000000000002",
+                groupId,
+                name: "Member A (Demo)",
+                role: "member",
+                skills: ["stitching", "packaging"],
+                availableCapacity: 30,
+                currentAssignedLoad: 15,
+                remainingCapacity: 15,
+                isAvailable: true,
+                language: "mr",
+                consentRecorded: true,
+                createdAt: "2026-11-20T08:05:00Z",
+              },
+              {
+                id: "22222222-2222-4222-8222-000000000003",
+                groupId,
+                name: "Meena Kulkarni (Checker)",
+                role: "checker",
+                skills: ["quality_check"],
+                availableCapacity: 30,
+                currentAssignedLoad: 0,
+                remainingCapacity: 30,
+                isAvailable: true,
+                language: "mr",
+                consentRecorded: true,
+                createdAt: "2026-11-20T08:05:00Z",
+              },
+            ]
+          : [];
+      const seenIds = new Set<string>();
+      const mergedMembers = [...defaultDemoMembers, ...joined].filter((m) => {
+        if (seenIds.has(m.id)) return false;
+        seenIds.add(m.id);
+        return true;
+      });
+      return {
+        groupId,
+        groupName: groupState.groupName,
+        inviteCodes: {
+          quality_checker: groupState.qcCode,
+          member: groupState.memCode,
+        },
+        codes: [
+          {
+            code: groupState.qcCode,
+            groupId,
+            role: "quality_checker",
+            createdAt: groupState.createdAt,
+          },
+          {
+            code: groupState.memCode,
+            groupId,
+            role: "member",
+            createdAt: groupState.createdAt,
+          },
+        ],
+        members: mergedMembers,
+        keypadMembers: keypad,
+      };
+    };
+
     if (isMockModeEnabled()) {
-      return readMockMembers();
+      return runMock();
     }
-    return apiRequest<MemberRecord[]>("/api/members", {
-      method: "GET",
+    try {
+      return await apiRequest<GroupInvitesResponse>(`/api/groups/${groupId}/invites`, {
+        method: "GET",
+        ...opts,
+      });
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return runMock();
+      }
+      throw err;
+    }
+  },
+
+  createShgGroup: async (
+    input: CreateShgGroupRequest
+  ): Promise<CreateShgGroupResponse> => {
+    const cleanGroup = input.group_name.trim();
+    const cleanLeader = input.leader_name.trim();
+    const digits = input.phone.replace(/\D/g, "");
+    const tenDigit =
+      digits.length === 12 && digits.startsWith("91")
+        ? digits.slice(2)
+        : digits.length === 11 && digits.startsWith("0")
+        ? digits.slice(1)
+        : digits;
+
+    if (!cleanGroup) {
+      throw new ApiError("SHG group name is required.", 400);
+    }
+    if (!cleanLeader) {
+      throw new ApiError("Leader name is required.", 400);
+    }
+    if (tenDigit.length !== 10 || !/^[6-9]/.test(tenDigit)) {
+      throw new ApiError(
+        "Please enter a valid 10-digit Indian mobile number (e.g. 9823011223).",
+        400
+      );
+    }
+
+    const runMock = (): CreateShgGroupResponse => {
+      const groupId = createIdempotencyKey();
+      const leaderId = createIdempotencyKey();
+      const now = new Date().toISOString();
+      const groupMap = readMockGroupInvitesMap();
+      const suffix = generateDistinctMockSuffix(Object.values(groupMap));
+      const qcCode = `UNNATI-QC-${suffix}`;
+      const memCode = `UNNATI-MEM-${suffix}`;
+
+      groupMap[groupId] = {
+        groupId,
+        groupName: cleanGroup,
+        qcCode,
+        memCode,
+        createdAt: now,
+      };
+      writeMockGroupInvitesMap(groupMap);
+
+      const existingMembers = readStoredMockList<GroupMemberSummary>(
+        MOCK_JOINED_MEMBERS_KEY
+      );
+      existingMembers.push({
+        id: leaderId,
+        groupId,
+        name: cleanLeader,
+        role: "leader",
+        skills: ["costing", "coordination"],
+        availableCapacity: 30,
+        currentAssignedLoad: 0,
+        remainingCapacity: 30,
+        isAvailable: true,
+        language: input.preferred_language,
+        consentRecorded: true,
+        createdAt: now,
+      });
+      writeStoredMockList(MOCK_JOINED_MEMBERS_KEY, existingMembers);
+
+      const mockToken = `demo.${btoa(
+        JSON.stringify({ sub: leaderId, group_id: groupId, role: "leader" })
+      )}.demo`;
+      setAuthToken(mockToken);
+
+      const invites = {
+        quality_checker: qcCode,
+        member: memCode,
+      };
+      const profilesMap = readMockProfilesMap();
+      profilesMap[leaderId] = {
+        user_id: leaderId,
+        group_id: groupId,
+        role: "leader",
+        canonical_role: "leader",
+        display_name: cleanLeader,
+        phone: tenDigit,
+        profile_completed: false,
+        skills: [],
+        daily_hours: 4.5,
+        available_for_orders: true,
+        upi_id: null,
+        shg_name: cleanGroup,
+        village_area: "",
+        group_upi_id: null,
+        does_production: false,
+        inspection_specialties: [],
+        invite_codes: invites,
+        updated_at: now,
+      };
+      writeMockProfilesMap(profilesMap);
+
+      return {
+        group_id: groupId,
+        group_name: cleanGroup,
+        leader_id: leaderId,
+        leader_name: cleanLeader,
+        role: "leader",
+        preferred_language: input.preferred_language,
+        phone: tenDigit,
+        profile_completed: false,
+        invites,
+        inviteCodes: invites,
+        codes: [
+          { code: qcCode, groupId, role: "quality_checker", createdAt: now },
+          { code: memCode, groupId, role: "member", createdAt: now },
+        ],
+        accessToken: mockToken,
+        tokenType: "bearer",
+        expiresIn: 86400,
+        createdAt: now,
+      };
+    };
+
+    if (isMockModeEnabled()) {
+      return runMock();
+    }
+
+    try {
+      const res = await apiRequest<CreateShgGroupResponse>("/api/groups/create", {
+        method: "POST",
+        body: {
+          group_name: cleanGroup,
+          leader_name: cleanLeader,
+          phone: tenDigit,
+          preferred_language: input.preferred_language,
+        },
+      });
+      setAuthToken(res.accessToken);
+      return res;
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return runMock();
+      }
+      throw err;
+    }
+  },
+
+  rotateGroupInvites: async (
+    groupId: string,
+    opts?: { role?: string; locale?: string }
+  ): Promise<GroupInvitesResponse> => {
+    const runMock = () => {
+      const groupMap = readMockGroupInvitesMap();
+      const current = groupMap[groupId] ?? {
+        groupId,
+        groupName: "Savitribai Mahila Bachat Gat",
+        qcCode: "UNNATI-QC-482",
+        memCode: "UNNATI-MEM-482",
+        createdAt: "2026-11-20T08:05:00Z",
+      };
+      const excluded = new Set<string>([current.qcCode, current.memCode]);
+      const suffix = generateDistinctMockSuffix(Object.values(groupMap), excluded);
+      const now = new Date().toISOString();
+      groupMap[groupId] = {
+        ...current,
+        qcCode: `UNNATI-QC-${suffix}`,
+        memCode: `UNNATI-MEM-${suffix}`,
+        createdAt: now,
+      };
+      writeMockGroupInvitesMap(groupMap);
+      return apiClient.getGroupInvites(groupId, opts);
+    };
+    if (isMockModeEnabled()) {
+      return runMock();
+    }
+    try {
+      return await apiRequest<GroupInvitesResponse>(
+        `/api/groups/${groupId}/invites/rotate`,
+        {
+          method: "POST",
+          ...opts,
+        }
+      );
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return runMock();
+      }
+      throw err;
+    }
+  },
+
+  joinWithInvite: async (input: JoinInviteRequest): Promise<JoinInviteResponse> => {
+    const cleanCode = input.invite_code.trim().toUpperCase();
+    const cleanName = input.member_name.trim();
+    const digits = input.phone.replace(/\D/g, "");
+    const tenDigit =
+      digits.length === 12 && digits.startsWith("91")
+        ? digits.slice(2)
+        : digits.length === 11 && digits.startsWith("0")
+        ? digits.slice(1)
+        : digits;
+
+    if (!cleanCode) {
+      throw new ApiError("Invite code is required.", 400);
+    }
+    if (!cleanName) {
+      throw new ApiError("Member name is required.", 400);
+    }
+    if (tenDigit.length !== 10 || !/^[6-9]/.test(tenDigit)) {
+      throw new ApiError(
+        "Please enter a valid 10-digit Indian mobile number (e.g. 9823011223).",
+        400
+      );
+    }
+
+    const runMock = (): JoinInviteResponse => {
+      const groupMap = readMockGroupInvitesMap();
+      let match:
+        | { groupId: string; groupName: string; role: "quality_checker" | "member" }
+        | undefined;
+      for (const state of Object.values(groupMap)) {
+        if (state.qcCode.toUpperCase() === cleanCode) {
+          match = {
+            groupId: state.groupId,
+            groupName: state.groupName,
+            role: "quality_checker",
+          };
+          break;
+        }
+        if (state.memCode.toUpperCase() === cleanCode) {
+          match = {
+            groupId: state.groupId,
+            groupName: state.groupName,
+            role: "member",
+          };
+          break;
+        }
+      }
+      if (!match) {
+        throw new ApiError(
+          "Invalid invite code. Ask your SHG Leader for the current active code.",
+          400
+        );
+      }
+      const canonicalRole = match.role === "quality_checker" ? "checker" : "member";
+      if (input.expected_role) {
+        const expectedCanonical =
+          input.expected_role === "quality_checker" ||
+          input.expected_role === "checker"
+            ? "checker"
+            : "member";
+        if (expectedCanonical !== canonicalRole) {
+          throw new ApiError(
+            canonicalRole === "checker"
+              ? "This invite code is for a Quality Checker. Please switch your role to Quality Checker or enter a Member invite code."
+              : "This invite code is for an SHG Member. Please switch your role to Member or enter a Quality Checker invite code.",
+            400
+          );
+        }
+      }
+      const memberId = createIdempotencyKey();
+      const now = new Date().toISOString();
+      const existing = readStoredMockList<GroupMemberSummary>(
+        MOCK_JOINED_MEMBERS_KEY
+      ).filter((m) => m.name.toLowerCase() !== cleanName.toLowerCase());
+      existing.push({
+        id: memberId,
+        groupId: match.groupId,
+        name: cleanName,
+        role: canonicalRole,
+        skills:
+          canonicalRole === "checker" ? ["quality_check"] : ["stitching", "packaging"],
+        availableCapacity: 30,
+        currentAssignedLoad: 0,
+        remainingCapacity: 30,
+        isAvailable: true,
+        language: input.preferred_language,
+        consentRecorded: true,
+        createdAt: now,
+      });
+      writeStoredMockList(MOCK_JOINED_MEMBERS_KEY, existing);
+
+      const mockToken = `demo.${btoa(
+        JSON.stringify({ sub: memberId, group_id: match.groupId, role: canonicalRole })
+      )}.demo`;
+      setAuthToken(mockToken);
+
+      const profilesMap = readMockProfilesMap();
+      profilesMap[memberId] = {
+        user_id: memberId,
+        group_id: match.groupId,
+        role: match.role,
+        canonical_role: canonicalRole,
+        display_name: cleanName,
+        phone: tenDigit,
+        profile_completed: false,
+        skills: [],
+        daily_hours: 4.5,
+        available_for_orders: true,
+        upi_id: null,
+        shg_name: match.groupName,
+        village_area: "",
+        group_upi_id: null,
+        does_production: canonicalRole === "member",
+        inspection_specialties: [],
+        invite_codes: {},
+        updated_at: now,
+      };
+      writeMockProfilesMap(profilesMap);
+
+      return {
+        group_id: match.groupId,
+        group_name: match.groupName,
+        member_id: memberId,
+        member_name: cleanName,
+        role: match.role,
+        canonical_role: canonicalRole,
+        preferred_language: input.preferred_language,
+        phone: tenDigit,
+        profile_completed: false,
+        accessToken: mockToken,
+        tokenType: "bearer",
+        expiresIn: 86400,
+      };
+    };
+
+    if (isMockModeEnabled()) {
+      return runMock();
+    }
+
+    try {
+      const res = await apiRequest<JoinInviteResponse>("/api/auth/join-invite", {
+        method: "POST",
+        body: {
+          invite_code: cleanCode,
+          member_name: cleanName,
+          phone: tenDigit,
+          preferred_language: input.preferred_language,
+          ...(input.expected_role ? { expected_role: input.expected_role } : {}),
+        },
+      });
+      setAuthToken(res.accessToken);
+      return res;
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return runMock();
+      }
+      throw err;
+    }
+  },
+
+  addKeypadMember: async (
+    groupId: string,
+    input: CreateKeypadMemberInput,
+    opts?: { role?: string; locale?: string }
+  ): Promise<KeypadMember> => {
+    const cleanName = input.member_name.trim();
+    const digits = input.phone.replace(/\D/g, "");
+    const tenDigit =
+      digits.length === 12 && digits.startsWith("91")
+        ? digits.slice(2)
+        : digits.length === 11 && digits.startsWith("0")
+        ? digits.slice(1)
+        : digits;
+
+    if (!cleanName) {
+      throw new ApiError("Member name is required.", 400);
+    }
+    if (tenDigit.length !== 10 || !/^[6-9]/.test(tenDigit)) {
+      throw new ApiError(
+        "Please enter a valid 10-digit Indian mobile number (e.g. 9823011223).",
+        400
+      );
+    }
+
+    if (isMockModeEnabled()) {
+      const now = new Date().toISOString();
+      const record: KeypadMember = {
+        id: createIdempotencyKey(),
+        groupId,
+        memberName: cleanName,
+        phone: tenDigit,
+        phoneE164: `+91${tenDigit}`,
+        preferredLanguage: input.preferred_language,
+        createdAt: now,
+      };
+      const existing = readStoredMockList<KeypadMember>(
+        MOCK_KEYPAD_MEMBERS_KEY
+      ).filter((m) => m.phone !== tenDigit);
+      writeStoredMockList(MOCK_KEYPAD_MEMBERS_KEY, [record, ...existing]);
+      return record;
+    }
+
+    return apiRequest<KeypadMember>(`/api/groups/${groupId}/keypad-members`, {
+      method: "POST",
+      body: {
+        member_name: cleanName,
+        phone: tenDigit,
+        preferred_language: input.preferred_language,
+      },
       ...opts,
     });
+  },
+
+  getMyProfile: async (opts?: {
+    role?: string;
+    locale?: string;
+  }): Promise<ProfileMeResponse> => {
+    const runMock = (): ProfileMeResponse => {
+      const { userId, groupId, canonicalRole } = resolveMockSessionUser(opts?.role);
+      const profilesMap = readMockProfilesMap();
+      const groupMap = readMockGroupInvitesMap();
+      const grpState = groupMap[groupId];
+      const existing = profilesMap[userId];
+      if (existing) {
+        return {
+          ...existing,
+          shg_name: grpState?.groupName ?? existing.shg_name,
+          invite_codes:
+            existing.canonical_role === "leader" && grpState
+              ? {
+                  quality_checker: grpState.qcCode,
+                  member: grpState.memCode,
+                }
+              : existing.invite_codes,
+        };
+      }
+      const fallbackRole =
+        canonicalRole === "checker"
+          ? "quality_checker"
+          : canonicalRole === "leader"
+          ? "leader"
+          : "member";
+      return {
+        user_id: userId,
+        group_id: groupId,
+        role: fallbackRole,
+        canonical_role: canonicalRole,
+        display_name:
+          canonicalRole === "leader"
+            ? "Group Coordinator (Demo)"
+            : canonicalRole === "checker"
+            ? "Quality Checker (Demo)"
+            : "SHG Member (Demo)",
+        phone: null,
+        profile_completed: true,
+        skills: [],
+        daily_hours: 4.5,
+        available_for_orders: true,
+        upi_id: null,
+        shg_name: grpState?.groupName ?? "Demo Enterprise Collective A",
+        village_area: "",
+        group_upi_id: "unnati.shg@upi",
+        does_production: canonicalRole === "member",
+        inspection_specialties: [],
+        invite_codes:
+          canonicalRole === "leader" && grpState
+            ? {
+                quality_checker: grpState.qcCode,
+                member: grpState.memCode,
+              }
+            : {},
+        updated_at: new Date().toISOString(),
+      };
+    };
+
+    if (isMockModeEnabled()) {
+      return runMock();
+    }
+    try {
+      return await apiRequest<ProfileMeResponse>("/api/profile/me", {
+        method: "GET",
+        ...opts,
+      });
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return runMock();
+      }
+      throw err;
+    }
+  },
+
+  updateMyProfile: async (
+    input: ProfileMeUpdateInput,
+    opts?: { role?: string; locale?: string }
+  ): Promise<ProfileMeResponse> => {
+    const runMock = async (): Promise<ProfileMeResponse> => {
+      const current = await apiClient.getMyProfile(opts);
+      const profilesMap = readMockProfilesMap();
+      const levelScores: Record<string, 60 | 85 | 100> = {
+        beginner: 60,
+        experienced: 85,
+        expert: 100,
+      };
+      const normalizedSkills: SkillProficiencyItem[] = input.skills
+        ? input.skills.map((item) => ({
+            name: item.name.trim().toLowerCase(),
+            level: item.level,
+            score: levelScores[item.level] ?? 85,
+          }))
+        : current.skills;
+
+      const updated: ProfileMeResponse = {
+        ...current,
+        display_name: input.display_name?.trim() || current.display_name,
+        skills: normalizedSkills,
+        daily_hours:
+          input.daily_hours !== undefined ? input.daily_hours : current.daily_hours,
+        available_for_orders:
+          input.available_for_orders !== undefined
+            ? input.available_for_orders
+            : current.available_for_orders,
+        upi_id:
+          input.upi_id !== undefined
+            ? input.upi_id?.trim() || null
+            : current.upi_id,
+        shg_name:
+          current.canonical_role === "leader" && input.shg_name?.trim()
+            ? input.shg_name.trim()
+            : current.shg_name,
+        village_area:
+          current.canonical_role === "leader" && input.village_area !== undefined
+            ? input.village_area.trim()
+            : current.village_area,
+        group_upi_id:
+          current.canonical_role === "leader" && input.group_upi_id !== undefined
+            ? input.group_upi_id?.trim() || null
+            : current.group_upi_id,
+        does_production:
+          current.canonical_role === "leader" && input.does_production !== undefined
+            ? input.does_production
+            : current.does_production,
+        inspection_specialties:
+          current.canonical_role === "checker" && input.inspection_specialties
+            ? Array.from(
+                new Set(
+                  input.inspection_specialties.map((s) => s.trim().toLowerCase()).filter(Boolean)
+                )
+              )
+            : current.inspection_specialties,
+        profile_completed: true,
+        updated_at: new Date().toISOString(),
+      };
+      profilesMap[current.user_id] = updated;
+      writeMockProfilesMap(profilesMap);
+
+      if (current.canonical_role === "leader" && updated.shg_name) {
+        const gmap = readMockGroupInvitesMap();
+        if (gmap[current.group_id]) {
+          gmap[current.group_id] = {
+            ...gmap[current.group_id],
+            groupName: updated.shg_name,
+          };
+          writeMockGroupInvitesMap(gmap);
+        }
+      }
+      return updated;
+    };
+
+    if (isMockModeEnabled()) {
+      return runMock();
+    }
+    try {
+      return await apiRequest<ProfileMeResponse>("/api/profile/me", {
+        method: "PUT",
+        body: input,
+        ...opts,
+      });
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return runMock();
+      }
+      throw err;
+    }
   },
 
   createMember: async (
@@ -1489,5 +2850,144 @@ export const apiClient = {
       method: "DELETE",
       ...opts,
     });
+  },
+
+  listMembers: async (opts?: {
+    role?: string;
+    locale?: string;
+  }): Promise<MemberItem[]> => {
+    const runMock = (): MemberItem[] => {
+      const profilesMap = readMockProfilesMap();
+      const baseIds = new Set(Object.keys(profilesMap));
+      const joined = readStoredMockList<GroupMemberSummary>(
+        MOCK_JOINED_MEMBERS_KEY
+      ).filter((m) => !baseIds.has(m.id));
+      const extraMockMembers = readMockMembers();
+      const extraById = new Map(extraMockMembers.map((m) => [m.id, m]));
+      const allFromProfiles: MemberItem[] = Object.values(profilesMap).map((p) => {
+        const cap = Math.max(10, Math.round((p.daily_hours || 4.5) * 10));
+        const extra = extraById.get(p.user_id);
+        return {
+          id: p.user_id,
+          groupId: p.group_id,
+          name: p.display_name,
+          role: p.canonical_role,
+          mobileNumber: extra?.mobileNumber ?? p.phone ?? null,
+          skills: p.skills.map((s) => s.name),
+          skillProfiles: p.skills,
+          availableCapacity: cap,
+          currentAssignedLoad: p.user_id === "22222222-2222-4222-8222-000000000002" ? 15 : 0,
+          remainingCapacity: p.available_for_orders ? cap : 0,
+          dailyHours: p.daily_hours,
+          isAvailable: (extra?.isActive ?? true) && p.available_for_orders,
+          isActive: extra?.isActive ?? true,
+          availableForOrders: p.available_for_orders,
+          doesProduction: p.does_production,
+          profileCompleted: p.profile_completed,
+          upiId: p.upi_id,
+          inspectionSpecialties: p.inspection_specialties,
+          language: "mr",
+          consentRecorded: true,
+          createdAt: p.updated_at,
+        };
+      });
+      const existingIds = new Set([...allFromProfiles.map((m) => m.id), ...joined.map((m) => m.id)]);
+      const createdExtra = extraMockMembers.filter(
+        (m) => !existingIds.has(m.id) && (m.isActive ?? true)
+      );
+      return [...allFromProfiles.filter((m) => m.isActive ?? true), ...joined, ...createdExtra];
+    };
+
+    if (isMockModeEnabled()) {
+      return runMock();
+    }
+    try {
+      return await apiRequest<MemberItem[]>("/api/members", {
+        method: "GET",
+        ...opts,
+      });
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return runMock();
+      }
+      throw err;
+    }
+  },
+
+  listAnnouncements: async (opts?: {
+    role?: string;
+    locale?: string;
+  }): Promise<Announcement[]> => {
+    if (isMockModeEnabled()) {
+      return readMockAnnouncements();
+    }
+    try {
+      return await apiRequest<Announcement[]>("/api/announcements", {
+        method: "GET",
+        ...opts,
+      });
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return readMockAnnouncements();
+      }
+      throw err;
+    }
+  },
+
+  createAnnouncement: async (
+    input: CreateAnnouncementInput,
+    opts?: { role?: string; locale?: string; authorName?: string }
+  ): Promise<Announcement> => {
+    const cleanTitle = input.title.trim();
+    const cleanMessage = input.message.trim();
+    if (!cleanTitle || !cleanMessage) {
+      throw new ApiError("Title and message are required.", 400);
+    }
+
+    if (isMockModeEnabled()) {
+      return appendMockAnnouncement(
+        { ...input, title: cleanTitle, message: cleanMessage },
+        { createdBy: opts?.authorName ?? "Group Leader", createdByRole: opts?.role ?? "leader" }
+      );
+    }
+
+    try {
+      const created = await apiRequest<Announcement>("/api/announcements", {
+        method: "POST",
+        body: {
+          category: input.category,
+          title: cleanTitle,
+          message: cleanMessage,
+          orderId: input.orderId ?? null,
+          orderCode: input.orderCode ?? null,
+        },
+        ...opts,
+        timeoutMs: 8000,
+      });
+      appendMockAnnouncement(
+        {
+          category: created.category,
+          title: created.title,
+          message: created.message,
+          orderId: created.orderId ?? null,
+          orderCode: created.orderCode ?? null,
+        },
+        {
+          id: created.id,
+          createdBy: created.createdBy,
+          createdByRole: created.createdByRole,
+          createdAt: created.createdAt,
+        }
+      );
+      return created;
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return appendMockAnnouncement(
+          { ...input, title: cleanTitle, message: cleanMessage },
+          { createdBy: opts?.authorName ?? "Group Leader", createdByRole: opts?.role ?? "leader" }
+        );
+      }
+      throw err;
+    }
   },
 };

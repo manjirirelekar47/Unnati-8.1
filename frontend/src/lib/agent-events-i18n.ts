@@ -1,3 +1,4 @@
+import { formatInrAmount, formatInrAmountsInText } from "./format";
 import type { Locale } from "@/lib/i18n";
 import type { AgentEvent, AgentEventStatus } from "@/types/api";
 
@@ -143,6 +144,18 @@ function extractNumbers(text: string): string[] {
 
 function hasDevanagari(text: string): boolean {
   return /[\u0900-\u097F]/.test(text);
+}
+
+function isDeveloperJargon(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return true;
+  if (/^tool\s+/i.test(trimmed) || /completed with status/i.test(trimmed)) {
+    return true;
+  }
+  if (/[a-z]+_[a-z]+/i.test(trimmed) || /^golden\s+/i.test(trimmed)) {
+    return true;
+  }
+  return false;
 }
 
 function getAgentLabel(rawKey: string, originalName: string, locale: Locale): string {
@@ -319,22 +332,22 @@ export function presentAgentEvent(
       title = "Calculated Fair Cost & Price";
       explanation =
         totalCost && recPrice
-          ? `Total cost ₹${totalCost}, suggested group price ₹${recPrice}.`
-          : rawMsg && !hasDevanagari(rawMsg)
-          ? rawMsg
-          : "Checked materials, labour, and fair minimum wages.";
+          ? `Total cost ${formatInrAmount(totalCost)}, suggested group price ${formatInrAmount(recPrice)}.`
+          : rawMsg && !hasDevanagari(rawMsg) && !isDeveloperJargon(rawMsg)
+          ? formatInrAmountsInText(rawMsg)
+          : "Calculated material, labour, and fair-price totals.";
     } else if (locale === "mr") {
       title = "योग्य खर्च व किंमत काढली";
       explanation =
         totalCost && recPrice
-          ? `एकूण खर्च ₹${totalCost}, शिफारस गट किंमत ₹${recPrice}.`
-          : "कच्चा माल, मजुरी आणि किमान आधार मजुरी तपासली.";
+          ? `एकूण खर्च ${formatInrAmount(totalCost)}, शिफारस गट किंमत ${formatInrAmount(recPrice)}.`
+          : "कच्चा माल, मजुरी आणि रास्त किमतीची बेरीज काढली.";
     } else {
       title = "उचित लागत और मूल्य निकाला";
       explanation =
         totalCost && recPrice
-          ? `कुल लागत ₹${totalCost}, अनुशंसित समूह मूल्य ₹${recPrice}।`
-          : "सामग्री, मजदूरी और न्यूनतम उचित वेतन की जांच की गई।";
+          ? `कुल लागत ${formatInrAmount(totalCost)}, अनुशंसित समूह मूल्य ${formatInrAmount(recPrice)}।`
+          : "सामग्री, मजदूरी और उचित मूल्य का कुल हिसाब निकाला गया।";
     }
   } else if (
     rawEventType === "tool_check_wage_floor" ||
@@ -411,14 +424,15 @@ export function presentAgentEvent(
     }
   } else if (
     rawEventType === "payout_completed" ||
-    rawEventType === "tool_calculate_payout"
+    rawEventType === "tool_calculate_payout" ||
+    rawToolName === "calculate_payout"
   ) {
     category = event.requiresApproval ? "approval" : "orders";
     if (locale === "en") {
       title = "Prepared Payout Breakdown";
       explanation =
-        rawMsg && !hasDevanagari(rawMsg)
-          ? rawMsg
+        rawMsg && !hasDevanagari(rawMsg) && !isDeveloperJargon(rawMsg)
+          ? formatInrAmountsInText(rawMsg)
           : "Calculated member earnings strictly from accepted units.";
     } else if (locale === "mr") {
       title = "मोबदला हिशोब तयार केला";
@@ -429,14 +443,15 @@ export function presentAgentEvent(
     }
   } else if (
     rawEventType === "proposal_awaiting_approval" ||
-    rawEventType === "tool_create_pending_proposal"
+    rawEventType === "tool_create_pending_proposal" ||
+    rawToolName === "create_pending_proposal"
   ) {
     category = "approval";
     if (locale === "en") {
       title = "Waiting for Group Approval";
       explanation =
-        rawMsg && !hasDevanagari(rawMsg)
-          ? rawMsg
+        rawMsg && !hasDevanagari(rawMsg) && !isDeveloperJargon(rawMsg)
+          ? formatInrAmountsInText(rawMsg)
           : "Prepared a new suggestion waiting for your group’s decision.";
     } else if (locale === "mr") {
       title = "गट मंजुरीसाठी प्रतीक्षेत";
@@ -450,8 +465,8 @@ export function presentAgentEvent(
     if (locale === "en") {
       title = "Group Decision Recorded";
       explanation =
-        rawMsg && !hasDevanagari(rawMsg)
-          ? rawMsg
+        rawMsg && !hasDevanagari(rawMsg) && !isDeveloperJargon(rawMsg)
+          ? formatInrAmountsInText(rawMsg)
           : "Recorded member approval response and updated the order workflow.";
     } else if (locale === "mr") {
       title = "गटाचा निर्णय नोंदवला";
@@ -460,16 +475,37 @@ export function presentAgentEvent(
       title = "समूह निर्णय दर्ज किया गया";
       explanation = "सदस्य का निर्णय दर्ज कर ऑर्डर की स्थिति अपडेट की गई।";
     }
-  } else if (rawEventType.startsWith("tool_")) {
+  } else if (rawToolName === "search_documents" || rawEventType === "tool_search_documents") {
+    category = "routine";
+    if (locale === "en") {
+      title = "Checked Policy & Buyer Specs";
+      explanation = "Checked UNNATI policy rules and buyer specifications for guidance.";
+    } else if (locale === "mr") {
+      title = "नियम व खरेदीदार तपशील तपासले";
+      explanation = "मार्गदर्शनासाठी उन्नती नियम आणि खरेदीदार तपशील तपासले.";
+    } else {
+      title = "नीति और खरीदार विवरण जांचे";
+      explanation = "मार्गदर्शन के लिए उन्नति नियम और खरीदार विवरण खोजे गए।";
+    }
+  } else if (rawToolName === "parse_voice_intake" || rawEventType === "tool_parse_voice_intake") {
+    category = "orders";
+    if (locale === "en") {
+      title = "Processed Voice / Text Entry";
+      explanation = "Extracted structured order and work details from voice or text input.";
+    } else if (locale === "mr") {
+      title = "आवाज / मजकूर नोंद तपासली";
+      explanation = "आवाज किंवा मजकुरातून ऑर्डर व कामाचा तपशील तयार केला.";
+    } else {
+      title = "आवाज़ / पाठ प्रविष्टि संभाली";
+      explanation = "आवाज़ या पाठ से ऑर्डर और काम का विवरण निकाला गया।";
+    }
+  } else if (rawEventType.startsWith("tool_") || Boolean(rawToolName)) {
     category = "routine";
     if (locale === "en") {
       title = "Checked Order Records";
       explanation =
-        rawMsg &&
-        !hasDevanagari(rawMsg) &&
-        !/^tool\b/i.test(rawMsg.trim()) &&
-        !/[a-z]+_[a-z]+/.test(rawMsg)
-          ? rawMsg
+        rawMsg && !hasDevanagari(rawMsg) && !isDeveloperJargon(rawMsg)
+          ? formatInrAmountsInText(rawMsg)
           : "Checked order progress and group records.";
     } else if (locale === "mr") {
       title = "ऑर्डर नोंदी तपासल्या";
@@ -479,14 +515,14 @@ export function presentAgentEvent(
       explanation = "ऑर्डर की प्रगति और समूह रिकॉर्ड की जांच की गई।";
     }
   } else {
-    // Enforce target language even on custom/unmapped mock or backend events
-    if (locale === "en" && hasDevanagari(explanation)) {
+    // Enforce target language and plain language even on custom/unmapped mock or backend events
+    if (locale === "en" && (hasDevanagari(explanation) || isDeveloperJargon(explanation))) {
       title = "Checked Order Update";
       explanation = "Checked active order status and updated group timeline.";
-    } else if (locale === "mr" && !hasDevanagari(explanation)) {
+    } else if (locale === "mr" && (!hasDevanagari(explanation) || isDeveloperJargon(explanation))) {
       title = "ऑर्डर स्थिती तपासली";
       explanation = "सक्रिय ऑर्डरची स्थिती तपासून गटाची नोंद अद्ययावत केली.";
-    } else if (locale === "hi" && !hasDevanagari(explanation)) {
+    } else if (locale === "hi" && (!hasDevanagari(explanation) || isDeveloperJargon(explanation))) {
       title = "ऑर्डर अपडेट जांचा गया";
       explanation = "सक्रिय ऑर्डर की स्थिति जांचकर समूह समयरेखा अपडेट की गई।";
     }
@@ -495,7 +531,7 @@ export function presentAgentEvent(
   return {
     agentLabel,
     title,
-    explanation,
+    explanation: formatInrAmountsInText(explanation),
     category,
     rawAgent: event.agentName,
     rawEventType: event.eventType || rawEventType,
@@ -547,12 +583,21 @@ export function getAgentsPageCopy(locale: Locale) {
       pause: "थांबवा",
       resume: "सुरू करा",
       refresh: "रिफ्रेश",
+      runMonitorScan: "निरीक्षण स्कॅन चालवा",
+      runningMonitorScan: "स्कॅन सुरू…",
+      monitorSuccess: (scannedCount: number, riskLevel: string, hasProposal: boolean) =>
+        `निरीक्षकाने ${scannedCount} ऑर्डर्स तपासल्या (कमाल जोखीम: ${riskLevel.toUpperCase()}).${
+          hasProposal ? " मदतीचा नवीन प्रस्ताव तयार केला." : ""
+        }`,
+      monitorError: "सध्या निरीक्षण स्कॅन चालवता आला नाही.",
       emptyTitle: "अजून कोणतीही नोंद नाही",
       emptyDesc:
         "खर्च तपासणी, गुणवत्ता सूचना आणि मंजुरी विनंत्या येथे रिअल टाइममध्ये दिसतात.",
       emptyFilterDesc: "या विभागात सध्या कोणतीही नोंद नाही.",
       reviewProposals: "प्रस्तावांमध्ये पहा",
       technicalDetails: "तांत्रिक तपशील",
+      showTechnicalDetails: "तांत्रिक तपशील पहा",
+      hideTechnicalDetails: "तांत्रिक तपशील लपवा",
       tryAgain: "पुन्हा प्रयत्न करा",
       streamPausedWarn: "थेट अपडेट कनेक्शन थांबले — पुन्हा तपासण्यासाठी रिफ्रेश दाबा.",
       loadError: "सध्या नोंदी लोड करता आल्या नाहीत.",
@@ -581,12 +626,21 @@ export function getAgentsPageCopy(locale: Locale) {
       pause: "रोकें",
       resume: "फिर शुरू करें",
       refresh: "रीफ्रेश",
+      runMonitorScan: "मॉनिटर स्कैन चलाएं",
+      runningMonitorScan: "स्कैन हो रहा है…",
+      monitorSuccess: (scannedCount: number, riskLevel: string, hasProposal: boolean) =>
+        `मॉनिटर ने ${scannedCount} ऑर्डर जांचे (अधिकतम जोखिम: ${riskLevel.toUpperCase()})।${
+          hasProposal ? " नया सहायता प्रस्ताव बनाया गया।" : ""
+        }`,
+      monitorError: "अभी मॉनिटर स्कैन नहीं चल सका।",
       emptyTitle: "अभी तक कोई गतिविधि दर्ज नहीं है",
       emptyDesc:
         "लागत जांच, गुणवत्ता अनुस्मारक और मंजूरी अनुरोध यहां रीयल टाइम में दिखाई देते हैं।",
       emptyFilterDesc: "इस श्रेणी में अभी कोई गतिविधि नहीं है।",
       reviewProposals: "प्रस्ताव में देखें",
       technicalDetails: "तकनीकी विवरण",
+      showTechnicalDetails: "तकनीकी विवरण देखें",
+      hideTechnicalDetails: "तकनीकी विवरण छिपाएं",
       tryAgain: "फिर कोशिश करें",
       streamPausedWarn: "लाइव अपडेट कनेक्शन रुक गया — जांचने के लिए रीफ्रेश दबाएं।",
       loadError: "अभी गतिविधि लोड नहीं हो सकी।",
@@ -614,12 +668,21 @@ export function getAgentsPageCopy(locale: Locale) {
     pause: "Pause",
     resume: "Resume",
     refresh: "Refresh",
+    runMonitorScan: "Run Monitor Scan",
+    runningMonitorScan: "Scanning…",
+    monitorSuccess: (scannedCount: number, riskLevel: string, hasProposal: boolean) =>
+      `Monitor scanned ${scannedCount} order(s) (highest risk: ${riskLevel.toUpperCase()}).${
+        hasProposal ? " New rescue proposal created." : ""
+      }`,
+    monitorError: "Could not run monitor scan right now.",
     emptyTitle: "No activity recorded yet",
     emptyDesc:
       "Cost checks, quality reminders, and approval requests appear here in real time.",
     emptyFilterDesc: "No items match this filter yet.",
     reviewProposals: "Review in Proposals",
     technicalDetails: "Technical details",
+    showTechnicalDetails: "Show technical details",
+    hideTechnicalDetails: "Hide technical details",
     tryAgain: "Try again",
     streamPausedWarn: "Live update connection paused — click Refresh to check again.",
     loadError: "Could not load recent activity right now.",

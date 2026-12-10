@@ -3,8 +3,19 @@
 from __future__ import annotations
 
 import os
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+
+try:
+    from dotenv import load_dotenv
+
+    if "pytest" not in sys.modules and not os.getenv("PYTEST_CURRENT_TEST"):
+        _BACKEND_DOTENV = Path(__file__).resolve().parents[2] / ".env"
+        if _BACKEND_DOTENV.is_file():
+            load_dotenv(_BACKEND_DOTENV, override=False)
+except Exception:
+    pass
 
 
 def _resolve_mock_mode() -> bool:

@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertCircle,
   AlertTriangle,
   CheckCircle2,
   ClipboardCheck,
   History,
+  MessageSquare,
   SlidersHorizontal,
   UserCheck,
   UserX,
@@ -23,16 +25,42 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { apiClient, apiRequest, isMockModeEnabled } from "@/lib/api";
-import { COSTING_ALLOCATION_COPY } from "@/lib/costing-allocation-i18n";
+import { apiClient } from "@/lib/api";
+import {
+  COSTING_ALLOCATION_COPY,
+  COSTING_EXTRA_COPY,
+} from "@/lib/costing-allocation-i18n";
 import {
   computeAllocationRecommendation,
   SEEDED_SHG_MEMBERS,
   type ShgMemberProfile,
 } from "@/lib/engines";
 import { useI18n } from "@/lib/i18n";
+import { usePageReadAloud } from "@/lib/read-aloud-context";
+import { buildAllocationReadAloudSummary } from "@/lib/read-aloud-summaries";
 import { enqueueOfflineItem } from "@/lib/offline-queue";
 import { useRole } from "@/lib/role-context";
+import {
+  analyzeMultiOrderCapacity,
+  resolveSkillForOrder,
+} from "@/lib/material-capacity";
+import {
+  buildTaskAssignmentSmsText,
+  resolveMemberPhone,
+  triggerSmsShare,
+} from "@/lib/sms-share";
+import {
+  localizeOrderTitle,
+  localizeUnitLabel,
+  SMS_SHARE_COPY,
+} from "@/lib/workspace-pages-i18n";
+import {
+  expandSkillAliases,
+  formatSkillOrSpecialtyDisplay,
+  getProfilePageCopy,
+  PROFILE_SKILL_IDS,
+  type ProfileSkillId,
+} from "@/lib/profile-i18n";
 import type { Order } from "@/types/api";
 
 interface AuditEditEntry {
@@ -44,23 +72,35 @@ interface AuditEditEntry {
   reason: string;
 }
 
-interface BackendMemberItem {
-  id: string;
-  name: string;
-  role: string;
-  skills: string[];
-  availableCapacity: number;
-  currentAssignedLoad: number;
-  isAvailable: boolean;
-  language: string;
-}
+const AVAILABLE_SKILLS = [
+  "stitching",
+  "cutting",
+  "overlock",
+  "finishing",
+  "ironing",
+  "packaging",
+  "craft",
+  "food_prep",
+  ...PROFILE_SKILL_IDS,
+];
 
-const AVAILABLE_SKILLS = ["stitching", "cutting", "overlock", "finishing", "packaging", "embroidery"];
+function findPreferredAllocationOrder(orderList: Order[]): Order | undefined {
+  return (
+    orderList.find(
+      (o) =>
+        o.code === "ORD-2026-101" ||
+        o.id === "10000000-0000-4000-8000-000000000101" ||
+        /cotton tote/i.test(o.title)
+    ) ?? orderList[0]
+  );
+}
 
 export default function AllocationPage() {
   const { locale } = useI18n();
   const { role } = useRole();
   const copy = COSTING_ALLOCATION_COPY[locale].allocation;
+  const extra = COSTING_EXTRA_COPY[locale];
+  const profileCopy = useMemo(() => getProfilePageCopy(locale), [locale]);
 
   const [members, setMembers] = useState<ShgMemberProfile[]>(SEEDED_SHG_MEMBERS);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -73,78 +113,140 @@ export default function AllocationPage() {
   const [auditLog, setAuditLog] = useState<AuditEditEntry[]>([]);
   const [simulatedOffline, setSimulatedOffline] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState<number>(0);
+  const [approving, setApproving] = useState<boolean>(false);
+  const initializedOrderRef = useRef<boolean>(false);
 
   useEffect(() => {
     let active = true;
     apiClient
       .listOrders({ role, locale })
       .then((fetchedOrders) => {
-        if (!active || fetchedOrders.length === 0) return;
+        if (!active) return;
+        setLoadError(null);
         setOrders(fetchedOrders);
-        setSelectedOrderId((prev) =>
-          prev && fetchedOrders.some((o) => o.id === prev) ? prev : fetchedOrders[0].id
-        );
+        if (fetchedOrders.length > 0 && !initializedOrderRef.current) {
+          const chosen = findPreferredAllocationOrder(fetchedOrders);
+          if (chosen) {
+            initializedOrderRef.current = true;
+            setSelectedOrderId(chosen.id);
+            setRequiredSkill(resolveSkillForOrder(chosen));
+            const qty = chosen.items.reduce((s, it) => s + it.quantity, 0);
+            if (qty > 0) setQuantityRequired(qty);
+            if (chosen.dueDate) setDueDate(chosen.dueDate.slice(0, 10));
+          }
+        }
       })
-      .catch(() => {
-        // Ignore order load fallback
+      .catch((err) => {
+        if (!active) return;
+        setLoadError(
+          err instanceof Error && err.message ? err.message : extra.allocationLoadError
+        );
       });
 
-    if (isMockModeEnabled()) {
-      return () => {
-        active = false;
-      };
-    }
-    apiRequest<BackendMemberItem[]>("/api/members", {
-      method: "GET",
-      role,
-      locale,
-    })
+    apiClient
+      .listMembers({ role, locale })
       .then((fetched) => {
         if (!active || !Array.isArray(fetched) || fetched.length === 0) return;
-        const mapped: ShgMemberProfile[] = fetched.map((m) => ({
-          memberId: m.id,
-          name: m.name,
-          skills: Array.isArray(m.skills) ? m.skills : [],
-          availableCapacity: Number(m.availableCapacity) || 0,
-          currentAssignedLoad: Number(m.currentAssignedLoad) || 0,
-          isAvailable: Boolean(m.isAvailable),
-          language: m.language === "hi" || m.language === "en" ? m.language : "mr",
-        }));
+        const mapped: ShgMemberProfile[] = fetched.map((m) => {
+          const baseSkills = Array.isArray(m.skills) ? m.skills : [];
+          const expandedSkills = expandSkillAliases(baseSkills);
+          const proficiencyMap: Record<string, number> = {};
+          if (Array.isArray(m.skillProfiles) && m.skillProfiles.length > 0) {
+            for (const sp of m.skillProfiles) {
+              const key = sp.name.trim().toLowerCase();
+              const score = Number(sp.score) || 85;
+              proficiencyMap[key] = score;
+              for (const alias of expandSkillAliases([key])) {
+                proficiencyMap[alias] = Math.max(proficiencyMap[alias] ?? 0, score);
+              }
+            }
+          }
+          const canonicalRole =
+            m.role === "leader" || m.role === "checker" || m.role === "member"
+              ? m.role
+              : "member";
+          const cap =
+            typeof m.dailyHours === "number" && m.dailyHours > 0
+              ? Math.max(10, Math.round(m.dailyHours * 10))
+              : Number(m.availableCapacity) || 0;
+          return {
+            memberId: m.id,
+            name: m.name,
+            role: canonicalRole,
+            doesProduction: m.doesProduction !== false,
+            skills: expandedSkills.length > 0 ? expandedSkills : baseSkills,
+            skillProficiency:
+              Object.keys(proficiencyMap).length > 0 ? proficiencyMap : undefined,
+            availableCapacity: cap,
+            currentAssignedLoad: Number(m.currentAssignedLoad) || 0,
+            dailyHours: typeof m.dailyHours === "number" ? m.dailyHours : undefined,
+            isAvailable:
+              typeof m.availableForOrders === "boolean"
+                ? m.availableForOrders
+                : Boolean(m.isAvailable),
+            language: m.language === "hi" || m.language === "en" ? m.language : "mr",
+          };
+        });
         setMembers(mapped);
         setManualOverrides({});
       })
-      .catch(() => {
-        // Keep seeded fallback members gracefully when backend is unreachable
+      .catch((err) => {
+        if (!active) return;
+        setLoadError((prev) =>
+          prev ??
+          (err instanceof Error && err.message ? err.message : extra.allocationLoadError)
+        );
       });
     return () => {
       active = false;
     };
-  }, [locale, role]);
+  }, [extra.allocationLoadError, locale, reloadNonce, role]);
 
   const skillOptions = useMemo(() => {
-    const set = new Set<string>(AVAILABLE_SKILLS);
+    const merged = new Set<string>(AVAILABLE_SKILLS);
     for (const m of members) {
-      for (const sk of m.skills) {
-        if (sk && sk.trim()) set.add(sk.trim().toLowerCase());
+      for (const s of m.skills) {
+        const clean = s.trim().toLowerCase();
+        if (clean) merged.add(clean);
       }
     }
-    return Array.from(set);
+    return Array.from(merged);
   }, [members]);
+
+  const syncedMembers = useMemo(() => {
+    const concurrentSummary = analyzeMultiOrderCapacity({
+      members,
+      draftAssignments: [],
+      targetDueDate: dueDate,
+      requiredSkill,
+      excludeOrderId: selectedOrderId || undefined,
+    });
+    const concurrentByMember = new Map(
+      concurrentSummary.memberRows.map((row) => [row.memberId, row.concurrentUnits])
+    );
+    return members.map((member) => ({
+      ...member,
+      currentAssignedLoad: concurrentByMember.get(member.memberId) ?? 0,
+    }));
+  }, [dueDate, members, requiredSkill, selectedOrderId]);
 
   const recommendation = useMemo(
     () =>
       computeAllocationRecommendation(
         requiredSkill,
         quantityRequired,
-        members,
+        syncedMembers,
         fairnessVsSpeed
       ),
-    [fairnessVsSpeed, members, quantityRequired, requiredSkill]
+    [fairnessVsSpeed, quantityRequired, requiredSkill, syncedMembers]
   );
 
   const memberMap = useMemo(
-    () => Object.fromEntries(members.map((m) => [m.memberId, m])),
-    [members]
+    () => Object.fromEntries(syncedMembers.map((m) => [m.memberId, m])),
+    [syncedMembers]
   );
 
   const effectiveCards = useMemo(() => {
@@ -199,7 +301,10 @@ export default function AllocationPage() {
   };
 
   const handleApproveAllocation = async () => {
-    if (hasValidationErrors) return;
+    if (hasValidationErrors || approving) return;
+    setApproving(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
 
     const payload = {
       ...(selectedOrderId ? { orderId: selectedOrderId } : {}),
@@ -219,22 +324,68 @@ export default function AllocationPage() {
       auditLog,
     };
 
-    const offline = simulatedOffline || (typeof navigator !== "undefined" && !navigator.onLine);
-    if (offline) {
-      await enqueueOfflineItem({
-        actionType: "allocation_approval",
-        endpoint: "/api/allocation/approve",
-        payload,
-      });
-      setStatusMessage("Allocation saved offline and queued for sync.");
-      return;
-    }
+    try {
+      const offline = simulatedOffline || (typeof navigator !== "undefined" && !navigator.onLine);
+      if (offline) {
+        await enqueueOfflineItem({
+          actionType: "allocation_approval",
+          endpoint: "/api/allocation/approve",
+          payload,
+        });
+        setStatusMessage(extra.allocationSavedOfflineMsg);
+        return;
+      }
 
-    await apiClient.approveAllocation(payload, { role, locale });
-    setStatusMessage(
-      `Published ${effectiveCards.length} task cards (${totalEffectiveAllocated}/${quantityRequired} units).`
-    );
+      await apiClient.approveAllocation(payload, { role, locale });
+      setStatusMessage(
+        extra.allocationPublishedMsg(
+          effectiveCards.length,
+          totalEffectiveAllocated,
+          quantityRequired
+        )
+      );
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error && err.message ? err.message : extra.allocationApproveError
+      );
+    } finally {
+      setApproving(false);
+    }
   };
+
+  const [smsNotice, setSmsNotice] = useState<string | null>(null);
+  const smsCopy = SMS_SHARE_COPY[locale];
+  const activeAllocationOrder =
+    orders.find((o) => o.id === selectedOrderId) ?? orders[0];
+
+  const allocationReadAloudText = useMemo(
+    () =>
+      buildAllocationReadAloudSummary({
+        locale,
+        orderTitle: activeAllocationOrder
+          ? localizeOrderTitle(activeAllocationOrder.title, locale)
+          : "",
+        requiredSkill,
+        quantityRequired,
+        totalAllocated: totalEffectiveAllocated,
+        assignments: effectiveCards.map((c) => ({
+          memberName: c.memberName,
+          finalQty: c.finalQty,
+        })),
+        excludedCount: recommendation.excludedMembers.length,
+      }),
+    [
+      activeAllocationOrder,
+      effectiveCards,
+      locale,
+      quantityRequired,
+      recommendation.excludedMembers.length,
+      requiredSkill,
+      totalEffectiveAllocated,
+    ]
+  );
+
+  usePageReadAloud(allocationReadAloudText);
 
   return (
     <div className="space-y-6">
@@ -258,6 +409,33 @@ export default function AllocationPage() {
         onToggleSimulatedOffline={setSimulatedOffline}
       />
 
+      {(loadError || errorMessage) && (
+        <div
+          role="alert"
+          data-testid="allocation-error-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/40 bg-surface-ivory p-4 text-sm text-destructive"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="size-4 shrink-0" />
+            <span>{errorMessage ?? loadError}</span>
+          </div>
+          {loadError && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setLoadError(null);
+                setReloadNonce((n) => n + 1);
+              }}
+              className="rounded-full"
+            >
+              {extra.retryLabel}
+            </Button>
+          )}
+        </div>
+      )}
+
       {statusMessage && (
         <div
           data-testid="allocation-status-banner"
@@ -265,6 +443,17 @@ export default function AllocationPage() {
         >
           <CheckCircle2 className="size-4 shrink-0" />
           <span>{statusMessage}</span>
+        </div>
+      )}
+
+      {smsNotice && (
+        <div
+          role="status"
+          data-testid="allocation-sms-feedback"
+          className="flex items-center gap-2 rounded-xl border border-[#BDD3B9] bg-[#E6EFE4] px-4 py-3 text-sm font-medium text-[#244D32]"
+        >
+          <CheckCircle2 className="size-4 shrink-0" />
+          <span>{smsNotice}</span>
         </div>
       )}
 
@@ -280,7 +469,7 @@ export default function AllocationPage() {
           {orders.length > 0 && (
             <div>
               <label className="text-xs font-semibold text-muted-foreground" htmlFor="alloc-order-select">
-                Linked Order
+                {extra.linkedOrderLabel}
               </label>
               <select
                 id="alloc-order-select"
@@ -290,6 +479,8 @@ export default function AllocationPage() {
                   setSelectedOrderId(nextId);
                   const ord = orders.find((o) => o.id === nextId);
                   if (ord) {
+                    setRequiredSkill(resolveSkillForOrder(ord));
+                    setManualOverrides({});
                     const qty = ord.items.reduce((s, it) => s + it.quantity, 0);
                     if (qty > 0) setQuantityRequired(qty);
                     if (ord.dueDate) setDueDate(ord.dueDate.slice(0, 10));
@@ -321,7 +512,8 @@ export default function AllocationPage() {
               >
                 {skillOptions.map((sk) => (
                   <option key={sk} value={sk}>
-                    {sk}
+                    {profileCopy.skillLabels[sk as ProfileSkillId] ??
+                      formatSkillOrSpecialtyDisplay(sk)}
                   </option>
                 ))}
               </select>
@@ -407,8 +599,11 @@ export default function AllocationPage() {
             <AlertTriangle className="mt-0.5 size-5 shrink-0" />
             <div className="space-y-1">
               <p className="font-semibold">
-                Capacity Shortfall: {totalEffectiveAllocated}/{quantityRequired} units allocated (
-                {Math.max(0, quantityRequired - totalEffectiveAllocated)} units short)
+                {extra.shortfallTitle(
+                  totalEffectiveAllocated,
+                  quantityRequired,
+                  Math.max(0, quantityRequired - totalEffectiveAllocated)
+                )}
               </p>
               <ul className="list-disc space-y-0.5 pl-4 text-xs">
                 {recommendation.rescueOptions.map((opt) => (
@@ -432,14 +627,14 @@ export default function AllocationPage() {
               data-testid="allocated-total-badge"
               className="font-mono text-xs"
             >
-              Allocated: {totalEffectiveAllocated} / {quantityRequired} units
+              {extra.allocatedBadgeLabel(totalEffectiveAllocated, quantityRequired)}
             </Badge>
           </div>
 
           {effectiveCards.length === 0 ? (
             <Card className="border-border bg-card">
               <CardContent className="py-8 text-center text-sm text-muted-foreground">
-                No eligible available members match skill &ldquo;{requiredSkill}&rdquo;.
+                {extra.noMatchingMembersMsg(requiredSkill)}
               </CardContent>
             </Card>
           ) : (
@@ -462,8 +657,10 @@ export default function AllocationPage() {
                           {card.memberName}
                         </CardTitle>
                         <CardDescription className="text-xs">
-                          Score {(card.compositeScore * 100).toFixed(0)} · Capacity {card.remCap}{" "}
-                          units
+                          {extra.scoreCapacityLine(
+                            (card.compositeScore * 100).toFixed(0),
+                            card.remCap
+                          )}
                         </CardDescription>
                       </div>
                       <Badge variant="secondary" className="uppercase text-[10px]">
@@ -477,7 +674,7 @@ export default function AllocationPage() {
                         htmlFor={`qty-${card.memberId}`}
                         className="text-xs font-medium text-muted-foreground"
                       >
-                        Assigned Units
+                        {extra.assignedUnitsLabel}
                       </label>
                       <input
                         id={`qty-${card.memberId}`}
@@ -499,11 +696,50 @@ export default function AllocationPage() {
 
                     {card.exceedsCapacity && (
                       <p className="text-xs font-semibold text-destructive">
-                        Exceeds safe remaining capacity ({card.remCap} units)!
+                        {extra.exceedsCapacityError(card.remCap)}
                       </p>
                     )}
 
                     <p className="text-xs leading-relaxed text-muted-foreground">{card.reason}</p>
+
+                    <div className="pt-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        data-testid={`send-task-sms-${card.memberId}`}
+                        onClick={async () => {
+                          const phone = resolveMemberPhone(card.memberId, card.memberName);
+                          const unit = localizeUnitLabel(
+                            activeAllocationOrder?.items?.[0]?.unit?.label ?? "units",
+                            locale
+                          );
+                          const smsBody = buildTaskAssignmentSmsText(
+                            {
+                              memberName: card.memberName,
+                              orderTitle: localizeOrderTitle(
+                                activeAllocationOrder?.title ?? requiredSkill,
+                                locale
+                              ),
+                              taskName: requiredSkill,
+                              quantity: card.finalQty,
+                              unitLabel: unit,
+                              dueDate,
+                            },
+                            locale
+                          );
+                          await triggerSmsShare({ body: smsBody, phone });
+                          setSmsNotice(
+                            smsCopy.smsReadyForRecipientToast(card.memberName, phone)
+                          );
+                          setTimeout(() => setSmsNotice(null), 3200);
+                        }}
+                        className="h-9 w-full rounded-full border-border-warm bg-[#FBF2DB] px-3.5 text-xs font-semibold text-ink-plum hover:bg-[#F5E7C3]"
+                      >
+                        <MessageSquare className="size-3.5 text-accent-terracotta" />
+                        {smsCopy.sendTaskSms}
+                      </Button>
+                    </div>
                   </CardContent>
                 </Card>
               ))}
@@ -514,13 +750,13 @@ export default function AllocationPage() {
             <Button
               type="button"
               size="lg"
-              disabled={hasValidationErrors || effectiveCards.length === 0}
+              disabled={hasValidationErrors || effectiveCards.length === 0 || approving}
               onClick={() => void handleApproveAllocation()}
               className="h-12 w-full rounded-xl text-base sm:w-auto"
               data-testid="approve-allocation-btn"
             >
               <ClipboardCheck className="size-5" />
-              {copy.approveAllocation}
+              {approving ? extra.publishingLabel : copy.approveAllocation}
             </Button>
           </div>
         </div>
@@ -537,13 +773,13 @@ export default function AllocationPage() {
             <CardContent className="space-y-2.5">
               {recommendation.excludedMembers.length === 0 ? (
                 <p className="text-xs text-muted-foreground">
-                  All {members.length} members are eligible.
+                  {extra.allMembersEligibleMsg(members.length)}
                 </p>
               ) : (
                 recommendation.excludedMembers.map((ex) => (
                   <div
                     key={ex.memberId}
-                    className="flex items-start justify-between gap-2 rounded-xl border border-border bg-muted/30 p-2.5 text-xs"
+                    className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-border bg-muted/30 p-2.5 text-xs"
                   >
                     <div>
                       <p className="font-semibold text-foreground">{ex.memberName}</p>
@@ -556,7 +792,7 @@ export default function AllocationPage() {
                         size="xs"
                         onClick={() => toggleAvailability(ex.memberId)}
                       >
-                        Mark Available
+                        {extra.markAvailableBtn}
                       </Button>
                     )}
                   </div>
@@ -612,7 +848,11 @@ export default function AllocationPage() {
             <CardContent className="space-y-2">
               {auditLog.length === 0 ? (
                 <p className="text-xs text-muted-foreground">
-                  No manual overrides yet. Edit any card quantity to record an audit entry.
+                  {locale === "mr"
+                    ? "अद्याप कोणतेही बदल केलेले नाहीत. नोंद ठेवण्यासाठी कोणत्याही कार्डवरील संख्या बदला."
+                    : locale === "hi"
+                    ? "अभी कोई बदलाव नहीं किया गया है। ऑडिट लॉग के लिए किसी कार्ड की संख्या बदलें।"
+                    : "No manual overrides yet. Edit any card quantity to record an audit entry."}
                 </p>
               ) : (
                 auditLog.map((entry) => (
@@ -632,13 +872,14 @@ export default function AllocationPage() {
       </div>
 
       <MaterialAndCapacitySection
-        members={members}
+        members={syncedMembers}
         draftAssignments={effectiveCards.map((c) => ({
           memberId: c.memberId,
           assignedQty: c.finalQty,
         }))}
         dueDate={dueDate}
         requiredSkill={requiredSkill}
+        activeOrderId={selectedOrderId || undefined}
       />
     </div>
   );

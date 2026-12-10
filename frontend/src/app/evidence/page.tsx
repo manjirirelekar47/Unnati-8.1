@@ -1,15 +1,14 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import {
+  AlertCircle,
   AlertTriangle,
   Award,
   Camera,
   CheckCircle2,
-  FileCheck2,
   ImagePlus,
-  Languages,
   RefreshCw,
   Send,
   Sparkles,
@@ -20,7 +19,6 @@ import {
 } from "lucide-react";
 import { AsymmetricPhotoFrame } from "@/components/design-system/AsymmetricPhotoFrame";
 import { EditorialCard } from "@/components/design-system/EditorialCard";
-import { ProgressMetric } from "@/components/design-system/ProgressMetric";
 import { OfflineQueueBanner } from "@/components/offline/OfflineQueueBanner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,28 +36,29 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
-import {
-  apiClient,
-  isOfflineOrTransientError,
-} from "@/lib/api";
+import { apiClient, isMockModeEnabled, isOfflineOrTransientError } from "@/lib/api";
+import { useTranslatedTextLookup } from "@/lib/dynamic-translate";
 import {
   buildEvidenceReadbackSentence,
   compressImageOnCanvas,
+  computeCompressionStats,
   createDemoCompressedPhoto,
+  DEFAULT_MAX_IMAGE_DIMENSION,
   EVIDENCE_COPY,
-  VOICE_EVAL_REPORT_SNAPSHOT,
+  formatBandwidthSaved,
+  resolveProofUploaderRole,
   type CompressedPhotoResult,
   type EvidenceProofCategory,
-  type VoiceEvalReportSnapshot,
 } from "@/lib/evidence-scorecard";
 import { type Locale, useI18n } from "@/lib/i18n";
-import { localizeTaskName, localizeUnitName } from "@/lib/work-log-voice";
 import { MOCK_ORDERS, MOCK_READINESS } from "@/lib/mock-data";
 import { buildIdempotencyKey, enqueueOfflineItem } from "@/lib/offline-queue";
 import { useRole } from "@/lib/role-context";
-import { playTtsReadback, stopTtsPlayback } from "@/lib/tts";
-import type { Order } from "@/types/api";
+import {
+  usePageReadAloud,
+  useReadAloud,
+} from "@/lib/read-aloud-context";
+import type { Order, OrderReadiness } from "@/types/api";
 
 interface SavedEvidenceItem {
   id: string;
@@ -69,7 +68,62 @@ interface SavedEvidenceItem {
   caption: string;
   photo: CompressedPhotoResult;
   queuedOffline: boolean;
+  uploadedByRole?: string;
   timestamp: string;
+}
+
+const THUMB_CACHE_KEY = "unnati_evidence_thumb_cache_v1";
+
+function thumbCacheEntryKey(orderId: string, fileName: string, compressedBytes: number): string {
+  return `${orderId}::${fileName}::${compressedBytes}`;
+}
+
+function readCachedProofThumbnails(): Record<
+  string,
+  { dataUrl: string; uploadedByRole?: string }
+> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(THUMB_CACHE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === "object"
+      ? (parsed as Record<string, { dataUrl: string; uploadedByRole?: string }>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeCachedProofThumbnail(
+  orderId: string,
+  fileName: string,
+  compressedBytes: number,
+  dataUrl: string,
+  uploadedByRole?: string
+): void {
+  if (typeof window === "undefined" || !dataUrl) return;
+  try {
+    const current = readCachedProofThumbnails();
+    const key = thumbCacheEntryKey(orderId, fileName, compressedBytes);
+    const next = {
+      ...current,
+      [key]: { dataUrl, uploadedByRole },
+    };
+    const keys = Object.keys(next);
+    if (keys.length > 20) {
+      delete next[keys[0]];
+    }
+    window.localStorage.setItem(THUMB_CACHE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors cleanly
+  }
+}
+
+function fallbackThumbnailForProof(proofType: EvidenceProofCategory): string {
+  if (proofType === "packaging") return "/images/shg-food.jpg";
+  if (proofType === "dispatch_receipt") return "/images/shg-crafts.jpg";
+  return "/images/shg-garments.jpg";
 }
 
 const VOICE_LOCALE_MAP: Record<Locale, string> = {
@@ -119,24 +173,16 @@ function hydratePhotoMeta(params: {
   originalBytes: number;
   compressedBytes: number;
 }): CompressedPhotoResult {
-  const originalKb = Number((params.originalBytes / 1024).toFixed(1));
-  const compressedKb = Number((params.compressedBytes / 1024).toFixed(1));
-  const savingsPercent =
-    params.originalBytes > 0
-      ? Math.max(
-          0,
-          Math.round((1 - params.compressedBytes / params.originalBytes) * 100)
-        )
-      : 0;
+  const stats = computeCompressionStats(params.originalBytes, params.compressedBytes);
   return {
     dataUrl: params.dataUrl,
     fileName: params.fileName,
     mimeType: params.mimeType,
     originalBytes: params.originalBytes,
     compressedBytes: params.compressedBytes,
-    originalKb,
-    compressedKb,
-    savingsPercent,
+    originalKb: stats.originalKb,
+    compressedKb: stats.compressedKb,
+    savingsPercent: stats.savingsPercent,
     width: 640,
     height: 480,
   };
@@ -149,23 +195,34 @@ export default function EvidencePage() {
 
   const [orders, setOrders] = useState<Order[]>(MOCK_ORDERS);
   const [selectedOrderId, setSelectedOrderId] = useState<string>(MOCK_ORDERS[1].id);
+  const [readinessByOrder, setReadinessByOrder] = useState<
+    Record<string, OrderReadiness>
+  >({});
   const [proofType, setProofType] =
     useState<EvidenceProofCategory>("batch_completion");
   const [caption, setCaption] = useState<string>("");
   const [compressedPhoto, setCompressedPhoto] =
     useState<CompressedPhotoResult | null>(null);
   const [savedProofs, setSavedProofs] = useState<SavedEvidenceItem[]>([]);
-  const [report, setReport] = useState<VoiceEvalReportSnapshot>(
-    VOICE_EVAL_REPORT_SNAPSHOT
-  );
 
   const [simulatedOffline, setSimulatedOffline] = useState<boolean>(false);
   const [browserOnline, setBrowserOnline] = useState<boolean>(true);
   const [compressing, setCompressing] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
-  const [speaking, setSpeaking] = useState<boolean>(false);
-  const [ttsNotice, setTtsNotice] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState<number>(0);
+  const {
+    speak,
+    stop,
+    isSpeaking: globalIsSpeaking,
+    isLoading: globalIsLoading,
+    activeId: globalActiveId,
+    error: readAloudError,
+  } = useReadAloud();
+  const speaking =
+    (globalIsSpeaking || globalIsLoading) && globalActiveId === "evidence-card";
+  const ttsNotice = readAloudError;
   const [feedback, setFeedback] = useState<{
     kind: "success" | "offline" | "error";
     text: string;
@@ -189,34 +246,6 @@ export default function EvidencePage() {
   }, []);
 
   useEffect(() => {
-    return () => {
-      stopTtsPlayback();
-    };
-  }, []);
-
-  const mergeBackendEvidence = useCallback(
-    (payload: Record<string, unknown>) => {
-      const voiceSummary = payload.voiceLlmEval as
-        | Partial<VoiceEvalReportSnapshot["summary"]>
-        | undefined;
-      if (
-        voiceSummary &&
-        typeof voiceSummary.total === "number" &&
-        voiceSummary.total > 0
-      ) {
-        setReport((prev) => ({
-          ...prev,
-          summary: {
-            ...prev.summary,
-            ...voiceSummary,
-          },
-        }));
-      }
-    },
-    []
-  );
-
-  useEffect(() => {
     let active = true;
     Promise.all([
       apiClient.listOrders({ role, locale }),
@@ -225,14 +254,14 @@ export default function EvidencePage() {
     ])
       .then(([fetchedOrders, evidencePayload, localProofs]) => {
         if (!active) return;
-        if (fetchedOrders.length > 0) {
+        setLoadError(null);
+        if (!isMockModeEnabled() || fetchedOrders.length > 0) {
           setOrders(fetchedOrders);
           setSelectedOrderId((prev) =>
-            fetchedOrders.some((o) => o.id === prev) ? prev : fetchedOrders[0].id
+            fetchedOrders.some((o) => o.id === prev) ? prev : fetchedOrders[0]?.id ?? ""
           );
         }
         if (evidencePayload) {
-          mergeBackendEvidence(evidencePayload);
           const backendProofs = Array.isArray(evidencePayload.proofs)
             ? (evidencePayload.proofs as Array<{
                 id: string;
@@ -243,70 +272,134 @@ export default function EvidencePage() {
                 mimeType: string;
                 originalBytes: number;
                 compressedBytes: number;
+                uploadedBy?: string;
                 createdAt: string;
               }>)
             : [];
           if (localProofs.length === 0 && backendProofs.length > 0) {
             const orderTitleMap = new Map(fetchedOrders.map((o) => [o.id, o.title]));
+            const thumbCache = readCachedProofThumbnails();
             setSavedProofs(
-              backendProofs.map((p) => ({
-                id: p.id,
-                orderId: p.orderId,
-                orderTitle: orderTitleMap.get(p.orderId) ?? "SHG Order",
-                proofType: p.proofType as EvidenceProofCategory,
-                caption: p.caption,
-                photo: hydratePhotoMeta({
-                  dataUrl: "",
-                  fileName: p.fileName,
-                  mimeType: p.mimeType,
-                  originalBytes: p.originalBytes,
-                  compressedBytes: p.compressedBytes,
-                }),
-                queuedOffline: false,
-                timestamp: new Date(p.createdAt).toLocaleTimeString(),
-              }))
+              backendProofs.map((p) => {
+                const cached =
+                  thumbCache[thumbCacheEntryKey(p.orderId, p.fileName, p.compressedBytes)];
+                const category = p.proofType as EvidenceProofCategory;
+                return {
+                  id: p.id,
+                  orderId: p.orderId,
+                  orderTitle: orderTitleMap.get(p.orderId) ?? "SHG Order",
+                  proofType: category,
+                  caption: p.caption,
+                  photo: hydratePhotoMeta({
+                    dataUrl: cached?.dataUrl || fallbackThumbnailForProof(category),
+                    fileName: p.fileName,
+                    mimeType: p.mimeType,
+                    originalBytes: p.originalBytes,
+                    compressedBytes: p.compressedBytes,
+                  }),
+                  queuedOffline: false,
+                  uploadedByRole: cached?.uploadedByRole ?? p.uploadedBy,
+                  timestamp: new Date(p.createdAt).toLocaleTimeString(),
+                };
+              })
             );
           }
         }
         if (localProofs.length > 0) {
           const orderTitleMap = new Map(fetchedOrders.map((o) => [o.id, o.title]));
           setSavedProofs(
-            localProofs.map((p) => ({
-              id: p.id,
-              orderId: p.orderId,
-              orderTitle: orderTitleMap.get(p.orderId) ?? p.orderTitle,
-              proofType: p.proofType as EvidenceProofCategory,
-              caption: p.caption,
-              photo: hydratePhotoMeta({
-                dataUrl: p.imageDataUrl ?? "",
-                fileName: p.fileName,
-                mimeType: p.mimeType,
-                originalBytes: p.originalBytes,
-                compressedBytes: p.compressedBytes,
-              }),
-              queuedOffline: false,
-              timestamp: p.timestamp,
-            }))
+            localProofs.map((p) => {
+              const category = p.proofType as EvidenceProofCategory;
+              return {
+                id: p.id,
+                orderId: p.orderId,
+                orderTitle: orderTitleMap.get(p.orderId) ?? p.orderTitle,
+                proofType: category,
+                caption: p.caption,
+                photo: hydratePhotoMeta({
+                  dataUrl: p.imageDataUrl || fallbackThumbnailForProof(category),
+                  fileName: p.fileName,
+                  mimeType: p.mimeType,
+                  originalBytes: p.originalBytes,
+                  compressedBytes: p.compressedBytes,
+                }),
+                queuedOffline: false,
+                uploadedByRole: p.uploadedByRole,
+                timestamp: p.timestamp,
+              };
+            })
           );
         }
       })
-      .catch(() => {
-        // Keep seeded snapshot smoothly
+      .catch((err) => {
+        if (!active) return;
+        setLoadError(
+          err instanceof Error && err.message
+            ? err.message
+            : locale === "mr"
+            ? "बॅकएंडवरून पुरावे व ऑर्डर्स लोड करता आले नाहीत."
+            : locale === "hi"
+            ? "बैकएंड से प्रमाण और ऑर्डर लोड नहीं हो सके।"
+            : "Could not load evidence and orders from backend."
+        );
       });
     return () => {
       active = false;
     };
-  }, [locale, mergeBackendEvidence, role]);
+  }, [locale, reloadNonce, role]);
+
+  useEffect(() => {
+    if (!selectedOrderId) return;
+    let active = true;
+    apiClient
+      .getOrderReadiness(selectedOrderId, { role, locale })
+      .then((res) => {
+        if (!active || !res) return;
+        setReadinessByOrder((prev) => ({
+          ...prev,
+          [selectedOrderId]: res,
+        }));
+      })
+      .catch(() => {
+        // Handled cleanly via selectedReadiness fallback if order readiness is unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, [locale, reloadNonce, role, selectedOrderId]);
 
   const handleRefresh = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
-      const evidencePayload = await apiClient.getEvidence({ role, locale });
-      if (evidencePayload) {
-        mergeBackendEvidence(evidencePayload);
+      const [, fetchedOrders] = await Promise.all([
+        apiClient.getEvidence({ role, locale }),
+        apiClient.listOrders({ role, locale }),
+      ]);
+      if (!isMockModeEnabled() || fetchedOrders.length > 0) {
+        setOrders(fetchedOrders);
       }
-    } catch {
-      // Keep local snapshot
+      if (selectedOrderId) {
+        const orderReadiness = await apiClient
+          .getOrderReadiness(selectedOrderId, { role, locale })
+          .catch(() => null);
+        if (orderReadiness) {
+          setReadinessByOrder((prev) => ({
+            ...prev,
+            [selectedOrderId]: orderReadiness,
+          }));
+        }
+      }
+    } catch (err) {
+      setLoadError(
+        err instanceof Error && err.message
+          ? err.message
+          : locale === "mr"
+          ? "बॅकएंडवरून पुरावे व ऑर्डर्स लोड करता आले नाहीत."
+          : locale === "hi"
+          ? "बैकएंड से प्रमाण और ऑर्डर लोड नहीं हो सके।"
+          : "Could not load evidence and orders from backend."
+      );
     } finally {
       setLoading(false);
     }
@@ -319,9 +412,26 @@ export default function EvidencePage() {
     [orders, selectedOrderId]
   );
 
+  const dynamicEvidenceTexts = useMemo(
+    () => [
+      ...orders.map((o) => o.title),
+      ...savedProofs.map((p) => p.orderTitle),
+      ...SEEDED_PROOF_GALLERY.map((s) => s.orderTitle),
+    ],
+    [orders, savedProofs]
+  );
+  const tx = useTranslatedTextLookup(dynamicEvidenceTexts, locale);
+
   const selectedReadiness = useMemo(() => {
-    if (!selectedOrder) return { accepted: 100, ordered: 100 };
-    const r = MOCK_READINESS[selectedOrder.id];
+    if (!selectedOrder) return { accepted: 0, ordered: 0 };
+    const live = readinessByOrder[selectedOrder.id];
+    if (live) {
+      return {
+        accepted: live.accepted_quantity,
+        ordered: live.ordered_quantity,
+      };
+    }
+    const r = isMockModeEnabled() ? MOCK_READINESS[selectedOrder.id] : undefined;
     if (r) {
       return {
         accepted: r.accepted_quantity,
@@ -333,7 +443,7 @@ export default function EvidencePage() {
       accepted: selectedOrder.qualityPassed ? qty : 0,
       ordered: Math.max(1, qty),
     };
-  }, [selectedOrder]);
+  }, [readinessByOrder, selectedOrder]);
 
   const totalProofCount = SEEDED_PROOF_GALLERY.length + savedProofs.length;
 
@@ -344,18 +454,18 @@ export default function EvidencePage() {
         acceptedQty: selectedReadiness.accepted,
         orderedQty: selectedReadiness.ordered,
         proofCount: totalProofCount,
-        report,
         locale,
       }),
     [
       locale,
-      report,
       selectedOrder?.title,
       selectedReadiness.accepted,
       selectedReadiness.ordered,
       totalProofCount,
     ]
   );
+
+  usePageReadAloud(readbackSentence);
 
   const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -364,7 +474,7 @@ export default function EvidencePage() {
     setCompressing(true);
     try {
       const result = await compressImageOnCanvas(file, {
-        maxDimension: 1024,
+        maxDimension: DEFAULT_MAX_IMAGE_DIMENSION,
         quality: 0.72,
       });
       setCompressedPhoto(result);
@@ -419,6 +529,13 @@ export default function EvidencePage() {
     });
 
     const addSavedItem = (queuedOffline: boolean) => {
+      writeCachedProofThumbnail(
+        orderId,
+        compressedPhoto.fileName,
+        compressedPhoto.compressedBytes,
+        compressedPhoto.dataUrl,
+        role
+      );
       setSavedProofs((prev) => [
         {
           id: `${idempotencyKey}-${Date.now()}`,
@@ -428,6 +545,7 @@ export default function EvidencePage() {
           caption: finalCaption,
           photo: compressedPhoto,
           queuedOffline,
+          uploadedByRole: role,
           timestamp: new Date().toLocaleTimeString(),
         },
         ...prev,
@@ -494,24 +612,11 @@ export default function EvidencePage() {
   };
 
   const handleSpeakSummary = () => {
-    setTtsNotice(null);
     if (speaking) {
-      stopTtsPlayback();
-      setSpeaking(false);
+      stop();
       return;
     }
-
-    void playTtsReadback({
-      text: readbackSentence,
-      locale,
-      offline: effectiveOffline,
-      onStart: () => setSpeaking(true),
-      onEnd: () => setSpeaking(false),
-      onUnsupported: () => {
-        setSpeaking(false);
-        setTtsNotice(copy.ttsUnavailable);
-      },
-    });
+    void speak(readbackSentence, "evidence-card");
   };
 
   return (
@@ -556,7 +661,6 @@ export default function EvidencePage() {
           title={copy.rules[0].title}
           subtitle={copy.rules[0].subtitle}
           icon={<Camera className="size-7" />}
-          active
         />
         <EditorialCard
           title={copy.rules[1].title}
@@ -575,6 +679,36 @@ export default function EvidencePage() {
         simulatedOffline={simulatedOffline}
         onToggleSimulatedOffline={setSimulatedOffline}
       />
+
+      {loadError && (
+        <div
+          role="alert"
+          data-testid="evidence-error-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/40 bg-surface-ivory p-4 text-sm text-destructive"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="size-4 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setLoadError(null);
+              setReloadNonce((n) => n + 1);
+            }}
+            disabled={loading}
+            className="rounded-full"
+          >
+            {locale === "mr"
+              ? "पुन्हा प्रयत्न करा"
+              : locale === "hi"
+              ? "पुनः प्रयास करें"
+              : "Retry"}
+          </Button>
+        </div>
+      )}
 
       {/* Showcase Strip with Manjiri's AsymmetricPhotoFrame */}
       <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
@@ -663,7 +797,7 @@ export default function EvidencePage() {
         </CardContent>
       </Card>
 
-      {/* Main Two-Column Grid: Left Uploader, Right Evals Scorecard */}
+      {/* Main Two-Column Grid: Left Photo Uploader, Right Saved Proofs */}
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Left: Client-Compressed Photo Evidence Uploader */}
         <div className="space-y-5 lg:col-span-6">
@@ -695,12 +829,13 @@ export default function EvidencePage() {
                     className="h-11 w-full rounded-xl border-border-warm bg-canvas-peach/50 px-3.5 text-sm font-semibold text-ink-plum"
                   >
                     <SelectValue>
-                      {selectedOrder?.title ??
-                        (locale === "mr"
-                          ? "ऑर्डर निवडा"
-                          : locale === "hi"
-                          ? "ऑर्डर चुनें"
-                          : "Select Order")}
+                      {selectedOrder?.title
+                        ? tx(selectedOrder.title)
+                        : locale === "mr"
+                        ? "ऑर्डर निवडा"
+                        : locale === "hi"
+                        ? "ऑर्डर चुनें"
+                        : "Select Order"}
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent className="border-border-warm bg-surface-ivory">
@@ -710,7 +845,7 @@ export default function EvidencePage() {
                         value={ord.id}
                         className="min-h-10"
                       >
-                        {ord.code} — {ord.title}
+                        {ord.code} — {tx(ord.title)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -722,7 +857,7 @@ export default function EvidencePage() {
                 <span className="block text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                   {copy.proofTypeLabel}
                 </span>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                   {(
                     [
                       "batch_completion",
@@ -803,7 +938,7 @@ export default function EvidencePage() {
                       />
                     </div>
                   )}
-                  <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                  <div className="grid grid-cols-2 gap-2 text-center text-xs sm:grid-cols-3">
                     <div className="rounded-lg border border-border-warm bg-surface-ivory p-2">
                       <p className="text-[11px] text-muted-foreground">
                         {copy.originalSizeLabel}
@@ -814,21 +949,36 @@ export default function EvidencePage() {
                     </div>
                     <div className="rounded-lg border border-[#BDD3B9] bg-[#E6EFE4] p-2">
                       <p className="text-[11px] text-[#244D32]">
-                        {copy.compressedSizeLabel}
+                        {compressedPhoto.keptOriginal
+                          ? copy.keptOriginalSizeLabel
+                          : copy.compressedSizeLabel}
                       </p>
                       <p className="mt-0.5 font-mono font-bold text-[#244D32]">
                         {compressedPhoto.compressedKb} KB
                       </p>
                     </div>
-                    <div className="rounded-lg border border-border-warm bg-surface-ivory p-2">
+                    <div className="col-span-2 rounded-lg border border-border-warm bg-surface-ivory p-2 sm:col-span-1">
                       <p className="text-[11px] text-muted-foreground">
                         {copy.savingsLabel}
                       </p>
-                      <p className="mt-0.5 font-mono font-bold text-accent-terracotta">
-                        -{compressedPhoto.savingsPercent}%
+                      <p
+                        data-testid="compression-savings-value"
+                        className="mt-0.5 font-mono font-bold text-accent-terracotta"
+                      >
+                        {formatBandwidthSaved(compressedPhoto.savingsPercent)}
                       </p>
                     </div>
                   </div>
+                  {compressedPhoto.keptOriginal && (
+                    <p
+                      data-testid="kept-original-note"
+                      className="text-center text-xs font-medium text-[#244D32]"
+                    >
+                      {compressedPhoto.keptOriginalReason === "below_threshold"
+                        ? copy.keptOriginalThresholdNote
+                        : copy.keptOriginalNoReductionNote}
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -886,8 +1036,10 @@ export default function EvidencePage() {
               )}
             </CardContent>
           </Card>
+        </div>
 
-          {/* Saved Batch & Dispatch Proofs List */}
+        {/* Right: Saved Batch & Dispatch Proofs List */}
+        <div className="space-y-5 lg:col-span-6">
           <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
             <CardHeader>
               <CardTitle className="text-base font-bold text-ink-plum">
@@ -895,231 +1047,123 @@ export default function EvidencePage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              {savedProofs.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-border-warm bg-canvas-peach/45 p-3 text-xs"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate font-bold text-ink-plum">
-                      {copy.proofTypes[item.proofType]} • {item.orderTitle}
-                    </p>
-                    <p className="truncate text-ink-body">{item.caption}</p>
-                    <p className="font-mono text-[11px] text-muted-foreground">
-                      {item.photo.originalKb} KB → {item.photo.compressedKb} KB (
-                      -{item.photo.savingsPercent}%) • {item.timestamp}
-                    </p>
-                  </div>
-                  <Badge
-                    variant="outline"
-                    className={
-                      item.queuedOffline
-                        ? "shrink-0 border-[#E2C98A] bg-[#FBF2DB] text-[#7D510D]"
-                        : "shrink-0 border-[#BDD3B9] bg-[#E6EFE4] text-[#244D32]"
-                    }
+              {savedProofs.map((item) => {
+                const thumbSrc =
+                  item.photo.dataUrl || fallbackThumbnailForProof(item.proofType);
+                const roleKey = resolveProofUploaderRole(
+                  item.proofType,
+                  item.uploadedByRole
+                );
+                const roleLabel = copy.uploaderRoles[roleKey];
+                return (
+                  <div
+                    key={item.id}
+                    data-testid="saved-proof-card"
+                    className="flex flex-col gap-2.5 rounded-xl border border-border-warm bg-canvas-peach/45 p-3 text-xs sm:flex-row sm:items-center sm:justify-between"
                   >
-                    {item.queuedOffline ? "Queued Offline" : "Saved"}
-                  </Badge>
-                </div>
-              ))}
-
-              {SEEDED_PROOF_GALLERY.map((seed) => (
-                <div
-                  key={seed.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-border-warm bg-canvas-peach/30 p-3 text-xs"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div className="relative size-12 shrink-0 overflow-hidden rounded-lg border border-border-warm">
-                      <Image
-                        src={seed.imageSrc}
-                        alt={seed.caption}
-                        fill
-                        sizes="48px"
-                        className="object-cover"
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-ink-plum">
-                        {copy.proofTypes[seed.proofType]} • {seed.orderTitle}
-                      </p>
-                      <p className="truncate text-muted-foreground">
-                        {seed.caption}
-                      </p>
-                    </div>
-                  </div>
-                  <Badge
-                    variant="outline"
-                    className="shrink-0 border-border-warm bg-surface-ivory font-mono text-[11px] text-ink-plum"
-                  >
-                    {seed.kb} KB
-                  </Badge>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Right: Live Voice & Extraction Evaluation Scorecard */}
-        <div className="space-y-5 lg:col-span-6">
-          <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
-            <CardHeader>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <CardTitle className="flex items-center gap-2 text-lg font-bold text-ink-plum">
-                  <FileCheck2 className="size-5 text-accent-terracotta" />
-                  <span>{copy.scorecardTitle}</span>
-                </CardTitle>
-                <Badge className="rounded-full bg-[#244D32] px-3 py-1 text-xs font-semibold text-white">
-                  {report.summary.exact_matches}/{report.summary.total}{" "}
-                  {locale === "mr" ? "अचूक" : locale === "hi" ? "सटीक" : "Exact"}
-                </Badge>
-              </div>
-              <CardDescription className="text-xs text-ink-body">
-                {copy.scorecardSubtitle}
-              </CardDescription>
-            </CardHeader>
-
-            <CardContent className="space-y-5">
-              {/* Headline KPI Tiles */}
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div className="rounded-xl border border-[#BDD3B9] bg-[#E6EFE4]/70 p-3">
-                  <p className="text-[11px] font-semibold text-[#244D32]">
-                    {copy.taskAccuracyLabel}
-                  </p>
-                  <p
-                    data-testid="eval-task-accuracy"
-                    className="mt-1 text-2xl font-bold tabular-nums text-[#244D32]"
-                  >
-                    {Math.round(report.summary.task_accuracy * 100)}%
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-[#BDD3B9] bg-[#E6EFE4]/70 p-3">
-                  <p className="text-[11px] font-semibold text-[#244D32]">
-                    {copy.quantityAccuracyLabel}
-                  </p>
-                  <p
-                    data-testid="eval-quantity-accuracy"
-                    className="mt-1 text-2xl font-bold tabular-nums text-[#244D32]"
-                  >
-                    {Math.round(report.summary.quantity_accuracy * 100)}%
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-border-warm bg-canvas-peach/65 p-3">
-                  <p className="text-[11px] font-semibold text-ink-plum">
-                    {copy.exactMatchLabel}
-                  </p>
-                  <p
-                    data-testid="eval-exact-accuracy"
-                    className="mt-1 text-2xl font-bold tabular-nums text-ink-plum"
-                  >
-                    {Math.round(report.summary.exact_match_accuracy * 100)}%
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-border-warm bg-canvas-peach/65 p-3">
-                  <p className="text-[11px] font-semibold text-ink-plum">
-                    {copy.backendTestsLabel}
-                  </p>
-                  <p
-                    data-testid="eval-backend-tests"
-                    className="mt-1 text-2xl font-bold tabular-nums text-ink-plum"
-                  >
-                    {report.backend_unit_tests_passed}
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <ProgressMetric
-                  label={`${copy.taskAccuracyLabel} (${report.summary.task_correct}/${report.summary.total})`}
-                  percent={report.summary.task_accuracy * 100}
-                  tone="plum"
-                />
-                <ProgressMetric
-                  label={`${copy.quantityAccuracyLabel} (${report.summary.quantity_correct}/${report.summary.total})`}
-                  percent={report.summary.quantity_accuracy * 100}
-                  tone="terra"
-                />
-              </div>
-
-              <Separator className="bg-border-warm" />
-
-              {/* Per-Language Breakdown */}
-              <div className="space-y-3">
-                <p className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-ink-plum uppercase">
-                  <Languages className="size-4 text-accent-terracotta" />
-                  <span>{copy.byLanguageTitle}</span>
-                </p>
-
-                <div className="grid gap-3 sm:grid-cols-3">
-                  {(
-                    [
-                      { code: "mr" as const, name: "मराठी (Marathi)" },
-                      { code: "hi" as const, name: "हिंदी (Hindi)" },
-                      { code: "en" as const, name: "English" },
-                    ] as const
-                  ).map((lang) => {
-                    const metrics = report.by_language[lang.code];
-                    return (
+                    <div className="flex min-w-0 items-center gap-3">
                       <div
-                        key={lang.code}
-                        data-testid={`eval-lang-card-${lang.code}`}
-                        className="space-y-2 rounded-xl border border-border-warm bg-canvas-peach/50 p-3"
+                        data-testid="saved-proof-thumbnail"
+                        className="relative size-12 shrink-0 overflow-hidden rounded-lg border border-border-warm bg-surface-ivory"
                       >
-                        <div className="flex items-center justify-between text-xs font-bold text-ink-plum">
-                          <span>{lang.name}</span>
-                          <span className="font-mono">
-                            {metrics.exact_matches}/{metrics.total}
-                          </span>
-                        </div>
-                        <ProgressMetric
-                          label={copy.exactMatchLabel}
-                          percent={metrics.exact_match_accuracy * 100}
-                          tone={lang.code === "mr" ? "plum" : "terra"}
+                        <Image
+                          src={thumbSrc}
+                          alt={item.caption}
+                          fill
+                          unoptimized
+                          sizes="48px"
+                          className="object-cover"
                         />
                       </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <Separator className="bg-border-warm" />
-
-              {/* Sample Evaluated Phrases */}
-              <div className="space-y-2.5">
-                <p className="text-xs font-bold tracking-wide text-ink-plum uppercase">
-                  {copy.samplesTitle}
-                </p>
-                <div className="space-y-2">
-                  {report.featured_samples.map((sample) => (
-                    <div
-                      key={sample.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-warm bg-canvas-peach/35 px-3 py-2 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-semibold text-ink-plum">
-                          <span className="mr-1.5 font-mono uppercase text-accent-terracotta">
-                            [{sample.language}]
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="truncate font-bold text-ink-plum">
+                          {copy.proofTypes[item.proofType]} • {tx(item.orderTitle)}
+                        </p>
+                        <p className="truncate text-ink-body">{item.caption}</p>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+                          <span>
+                            {copy.uploadedByPrefix}{" "}
+                            <strong className="font-semibold text-ink-plum">
+                              {roleLabel}
+                            </strong>
                           </span>
-                          “{sample.transcript}”
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-muted-foreground">
-                          → {localizeTaskName(sample.predicted_task, locale)} ·{" "}
-                          {sample.predicted_quantity}{" "}
-                          {localizeUnitName(sample.predicted_unit, locale)}
-                        </p>
+                          <span>·</span>
+                          <span>{copy.sharedVisibilityLabel}</span>
+                        </div>
                       </div>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:flex-col sm:items-end">
                       <Badge
                         variant="outline"
-                        className="border-[#BDD3B9] bg-[#E6EFE4] text-[11px] font-semibold text-[#244D32]"
+                        className={
+                          item.queuedOffline
+                            ? "border-[#E2C98A] bg-[#FBF2DB] text-[#7D510D]"
+                            : "border-[#BDD3B9] bg-[#E6EFE4] text-[#244D32]"
+                        }
                       >
-                        {locale === "mr" ? "पास" : locale === "hi" ? "पास" : "PASS"}
+                        {item.queuedOffline
+                          ? copy.queuedOfflineBadgeLabel
+                          : copy.savedBadgeLabel}
+                      </Badge>
+                      <Badge
+                        variant="outline"
+                        data-testid="compression-metric-badge"
+                        className="border-border-warm bg-surface-ivory font-mono text-[11px] text-ink-plum"
+                      >
+                        {item.photo.originalKb} KB → {item.photo.compressedKb} KB (
+                        {formatBandwidthSaved(item.photo.savingsPercent)})
                       </Badge>
                     </div>
-                  ))}
-                </div>
-              </div>
+                  </div>
+                );
+              })}
+
+              {SEEDED_PROOF_GALLERY.map((seed) => {
+                const seedRoleKey = resolveProofUploaderRole(seed.proofType);
+                const seedRoleLabel = copy.uploaderRoles[seedRoleKey];
+                return (
+                  <div
+                    key={seed.id}
+                    className="flex flex-col gap-2.5 rounded-xl border border-border-warm bg-canvas-peach/30 p-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className="relative size-12 shrink-0 overflow-hidden rounded-lg border border-border-warm">
+                        <Image
+                          src={seed.imageSrc}
+                          alt={seed.caption}
+                          fill
+                          sizes="48px"
+                          className="object-cover"
+                        />
+                      </div>
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="truncate font-semibold text-ink-plum">
+                          {copy.proofTypes[seed.proofType]} • {tx(seed.orderTitle)}
+                        </p>
+                        <p className="truncate text-muted-foreground">
+                          {seed.caption}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+                          <span>
+                            {copy.uploadedByPrefix}{" "}
+                            <strong className="font-semibold text-ink-plum">
+                              {seedRoleLabel}
+                            </strong>
+                          </span>
+                          <span>·</span>
+                          <span>{copy.sharedVisibilityLabel}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <Badge
+                      variant="outline"
+                      className="self-start shrink-0 border-border-warm bg-surface-ivory font-mono text-[11px] text-ink-plum sm:self-center"
+                    >
+                      {seed.kb} KB
+                    </Badge>
+                  </div>
+                );
+              })}
             </CardContent>
           </Card>
         </div>

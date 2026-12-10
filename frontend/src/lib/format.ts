@@ -12,6 +12,18 @@ export function formatInrAmount(value: string | number | undefined | null): stri
   }).format(numeric);
 }
 
+/**
+ * Normalizes any inline `₹12345.00` or `INR 12345.00` substrings in a sentence
+ * into Indian comma-grouped `₹12,345.00` formatting.
+ */
+export function formatInrAmountsInText(text: string): string {
+  if (!text) return text;
+  return text.replace(
+    /(?:₹\s*|INR\s+)(\d[\d,]*(?:\.\d+)?)/gi,
+    (_full, rawNum: string) => formatInrAmount(rawNum.replace(/,/g, ""))
+  );
+}
+
 export function formatShortDate(
   isoDate: string,
   locale: Locale = "en"

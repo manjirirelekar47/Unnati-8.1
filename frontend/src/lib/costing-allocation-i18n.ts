@@ -276,8 +276,13 @@ export interface CostingExtraCopy {
   perUnitSuffix: string;
   materialsRow: string;
   labourRow: string;
+  pieceRateRow: string;
+  materialPerUnitRow: string;
   expensesRow: string;
   wastageRow: string;
+  leaderFeeLabel: string;
+  qcFeeLabel: string;
+  operationalFeesHint: string;
   markupVsMarginLabel: string;
   markupSuffix: string;
   marginSuffix: string;
@@ -296,6 +301,31 @@ export interface CostingExtraCopy {
   slipLineMargin: (pct: string) => string;
   slipWageNote: (id: string, daily: string) => string;
   snapshotCostPrefix: string;
+  linkedOrderLabel: string;
+  goldenSeedTimestamp: string;
+  retryLabel: string;
+  savingLabel: string;
+  sendingLabel: string;
+  publishingLabel: string;
+  costingLoadError: string;
+  costingSaveError: string;
+  costingProposalError: string;
+  costingSavedMsg: (version: number, totalInr: string) => string;
+  costingSavedOfflineMsg: (version: number) => string;
+  proposalCreatedMsg: (orderName: string, recommendedInr: string) => string;
+  proposalSavedOfflineMsg: string;
+  allocationLoadError: string;
+  allocationApproveError: string;
+  allocationSavedOfflineMsg: string;
+  allocationPublishedMsg: (cards: number, allocated: number, required: number) => string;
+  allocatedBadgeLabel: (allocated: number, required: number) => string;
+  scoreCapacityLine: (score: string, remCap: number) => string;
+  assignedUnitsLabel: string;
+  exceedsCapacityError: (remCap: number) => string;
+  allMembersEligibleMsg: (count: number) => string;
+  noMatchingMembersMsg: (skill: string) => string;
+  markAvailableBtn: string;
+  shortfallTitle: (allocated: number, required: number, shortQty: number) => string;
 }
 
 export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
@@ -315,9 +345,9 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
     pieceRateInput: "Piece Rate / Unit (₹)",
     totalHoursInput: "Total Hours",
     hourlyRateInput: "Hourly Rate (₹)",
-    skillUnskilled: "Unskilled (Floor ₹420/day)",
-    skillSemiSkilled: "Semi-Skilled (Floor ₹480/day)",
-    skillSkilled: "Skilled (Floor ₹540/day)",
+    skillUnskilled: "Unskilled (₹420/day)",
+    skillSemiSkilled: "Semi-Skilled (₹480/day)",
+    skillSkilled: "Skilled (₹540/day)",
     pricingSubtitle:
       "Markup adds % on cost; Margin ensures % of final selling price is profit.",
     targetPctLabel: (isMarkup) =>
@@ -327,8 +357,13 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
     perUnitSuffix: "/ unit",
     materialsRow: "Materials",
     labourRow: "Labour",
+    pieceRateRow: "Derived Piece Rate / Unit",
+    materialPerUnitRow: "Material Cost / Unit",
     expensesRow: "Packaging + Transport + Overhead",
     wastageRow: "Wastage Buffer",
+    leaderFeeLabel: "Leader Coordination Fee (₹)",
+    qcFeeLabel: "Q.C. Inspection Fee (₹)",
+    operationalFeesHint: "Budgeted group oversight fees (editable to ₹0)",
     markupVsMarginLabel: "Markup vs Margin",
     markupSuffix: "markup",
     marginSuffix: "margin",
@@ -344,7 +379,7 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
       `Effective daily wage: ₹${daily}/day (₹${hourly}/hr) vs floor ₹${floor}/day.${
         shortfall ? ` Shortfall: ₹${shortfall} total.` : ""
       }`,
-    shareQuoteBtn: "Share Quote (WhatsApp / PDF)",
+    shareQuoteBtn: "Share Quote",
     slipUnitsSuffix: "units",
     slipLineMaterials: "Raw Materials",
     slipLineLabour: "Fair Labour",
@@ -355,6 +390,41 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
     slipWageNote: (id, daily) =>
       `Wage floor verified (${id}): ₹${daily}/day.`,
     snapshotCostPrefix: "Cost",
+    linkedOrderLabel: "Linked Order",
+    goldenSeedTimestamp: "Seeded Golden Scenario",
+    retryLabel: "Retry",
+    savingLabel: "Saving…",
+    sendingLabel: "Creating…",
+    publishingLabel: "Publishing…",
+    costingLoadError: "Could not load live orders or saved cost estimates from backend.",
+    costingSaveError: "Could not save cost snapshot. Please try again.",
+    costingProposalError: "Could not create pricing proposal. Please try again.",
+    costingSavedMsg: (version, totalInr) =>
+      `Saved cost snapshot v${version} (₹${totalInr}).`,
+    costingSavedOfflineMsg: (version) =>
+      `Snapshot v${version} saved offline — queued for sync.`,
+    proposalCreatedMsg: (orderName, recommendedInr) =>
+      `Pricing proposal created for ${orderName} (Quote ₹${recommendedInr}) — added to Proposals & Approvals.`,
+    proposalSavedOfflineMsg:
+      "Pricing proposal saved offline and will sync automatically.",
+    allocationLoadError: "Could not load live orders or SHG member capacity from backend.",
+    allocationApproveError: "Could not publish allocation plan. Please try again.",
+    allocationSavedOfflineMsg: "Allocation saved offline and queued for sync.",
+    allocationPublishedMsg: (cards, allocated, required) =>
+      `Published ${cards} task cards (${allocated}/${required} units).`,
+    allocatedBadgeLabel: (allocated, required) =>
+      `Allocated: ${allocated} / ${required} units`,
+    scoreCapacityLine: (score, remCap) =>
+      `Score ${score} · Capacity ${remCap} units`,
+    assignedUnitsLabel: "Assigned Units",
+    exceedsCapacityError: (remCap) =>
+      `Exceeds safe remaining capacity (${remCap} units)!`,
+    allMembersEligibleMsg: (count) => `All ${count} members are eligible.`,
+    noMatchingMembersMsg: (skill) =>
+      `No eligible available members match skill "${skill}".`,
+    markAvailableBtn: "Mark Available",
+    shortfallTitle: (allocated, required, shortQty) =>
+      `Capacity Shortfall: ${allocated}/${required} units allocated (${shortQty} units short)`,
   },
   mr: {
     materialTotalPrefix: "एकूण",
@@ -372,9 +442,9 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
     pieceRateInput: "प्रति नग मजुरी (₹)",
     totalHoursInput: "एकूण तास",
     hourlyRateInput: "तासाचा दर (₹)",
-    skillUnskilled: "अकुशल (किमान ₹४२०/दिवस)",
-    skillSemiSkilled: "अर्ध-कुशल (किमान ₹४८०/दिवस)",
-    skillSkilled: "कुशल (किमान ₹५४०/दिवस)",
+    skillUnskilled: "अकुशल (₹४२०/दिवस)",
+    skillSemiSkilled: "अर्ध-कुशल (₹४८०/दिवस)",
+    skillSkilled: "कुशल (₹५४०/दिवस)",
     pricingSubtitle:
       "मार्कअप म्हणजे खर्चावर नफा %; मार्जिन म्हणजे विक्री किमतीतील नफ्याचा वाटा %.",
     targetPctLabel: (isMarkup) =>
@@ -384,8 +454,13 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
     perUnitSuffix: "/ नग",
     materialsRow: "कच्चा माल",
     labourRow: "मजुरी",
+    pieceRateRow: "प्रति नग मजुरी दर (Piece Rate)",
+    materialPerUnitRow: "प्रति नग कच्चा माल खर्च",
     expensesRow: "पॅकिंग + वाहतूक + इतर खर्च",
     wastageRow: "अतिरिक्त घट राखीव",
+    leaderFeeLabel: "प्रमुख समन्वय शुल्क (₹)",
+    qcFeeLabel: "गुणवत्ता तपासणी शुल्क (₹)",
+    operationalFeesHint: "ऑर्डर देखरेख शुल्क (गरजेनुसार ₹० करता येईल)",
     markupVsMarginLabel: "मार्कअप विरुद्ध नफा",
     markupSuffix: "मार्कअप",
     marginSuffix: "नफा",
@@ -401,7 +476,7 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
       `प्रत्यक्ष दैनिक मजुरी: ₹${daily}/दिवस (₹${hourly}/तास) विरुद्ध किमान दर ₹${floor}/दिवस.${
         shortfall ? ` एकूण कमतरता: ₹${shortfall}.` : ""
       }`,
-    shareQuoteBtn: "दर पत्रक शेअर करा (WhatsApp / PDF)",
+    shareQuoteBtn: "दर पत्रक शेअर करा",
     slipUnitsSuffix: "नग",
     slipLineMaterials: "कच्चा माल",
     slipLineLabour: "योग्य मजुरी",
@@ -412,6 +487,40 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
     slipWageNote: (id, daily) =>
       `किमान मजुरी तपासणी (${id}): ₹${daily}/दिवस.`,
     snapshotCostPrefix: "खर्च",
+    linkedOrderLabel: "जोडलेली ऑर्डर",
+    goldenSeedTimestamp: "नमुना प्रमाणित अंदाज",
+    retryLabel: "पुन्हा प्रयत्न करा",
+    savingLabel: "जतन करत आहे…",
+    sendingLabel: "तयार करत आहे…",
+    publishingLabel: "प्रसिद्ध करत आहे…",
+    costingLoadError: "बॅकएंडवरून थेट ऑर्डर्स किंवा खर्च नोंदी लोड करता आल्या नाहीत.",
+    costingSaveError: "खर्च नोंदी जतन करता आल्या नाहीत. कृपया पुन्हा प्रयत्न करा.",
+    costingProposalError: "दर प्रस्ताव तयार करता आला नाही. कृपया पुन्हा प्रयत्न करा.",
+    costingSavedMsg: (version, totalInr) =>
+      `खर्च नोंद आवृत्ती v${version} जतन केली (₹${totalInr}).`,
+    costingSavedOfflineMsg: (version) =>
+      `आवृत्ती v${version} ऑफलाइन जतन झाली — नेटवर्क आल्यावर सिंक होईल.`,
+    proposalCreatedMsg: (orderName, recommendedInr) =>
+      `${orderName} साठी दर प्रस्ताव तयार केला (दर ₹${recommendedInr}) — प्रस्ताव व मंजुरी विभागात जोडला.`,
+    proposalSavedOfflineMsg: "दर प्रस्ताव ऑफलाइन जतन झाला आणि आपोआप सिंक होईल.",
+    allocationLoadError: "बॅकएंडवरून ऑर्डर्स किंवा सदस्यांची क्षमता माहिती लोड करता आली नाही.",
+    allocationApproveError: "काम वाटप प्रसिद्ध करता आले नाही. कृपया पुन्हा प्रयत्न करा.",
+    allocationSavedOfflineMsg: "काम वाटप ऑफलाइन जतन झाले आणि सिंकसाठी रांगेत आहे.",
+    allocationPublishedMsg: (cards, allocated, required) =>
+      `${cards} कामाचे कार्ड प्रसिद्ध केले (${allocated}/${required} नग).`,
+    allocatedBadgeLabel: (allocated, required) =>
+      `वाटप: ${allocated} / ${required} नग`,
+    scoreCapacityLine: (score, remCap) =>
+      `गुण ${score} · उर्वरित क्षमता ${remCap} नग`,
+    assignedUnitsLabel: "नेमलेले नग",
+    exceedsCapacityError: (remCap) =>
+      `सुरक्षित उर्वरित क्षमतेपेक्षा (${remCap} नग) जास्त आहे!`,
+    allMembersEligibleMsg: (count) => `सर्व ${count} सदस्य पात्र आहेत.`,
+    noMatchingMembersMsg: (skill) =>
+      `"${skill}" कौशल्यासाठी सध्या पात्र उपलब्ध सदस्य नाहीत.`,
+    markAvailableBtn: "उपलब्ध करा",
+    shortfallTitle: (allocated, required, shortQty) =>
+      `क्षमता तुटवडा: ${allocated}/${required} नग वाटप (${shortQty} नग कमी)`,
   },
   hi: {
     materialTotalPrefix: "कुल",
@@ -429,9 +538,9 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
     pieceRateInput: "प्रति इकाई दर (₹)",
     totalHoursInput: "कुल घंटे",
     hourlyRateInput: "प्रति घंटा दर (₹)",
-    skillUnskilled: "अकुशल (न्यूनतम ₹420/दिन)",
-    skillSemiSkilled: "अर्ध-कुशल (न्यूनतम ₹480/दिन)",
-    skillSkilled: "कुशल (न्यूनतम ₹540/दिन)",
+    skillUnskilled: "अकुशल (₹420/दिन)",
+    skillSemiSkilled: "अर्ध-कुशल (₹480/दिन)",
+    skillSkilled: "कुशल (₹540/दिन)",
     pricingSubtitle:
       "मार्कअप लागत पर % जोड़ता है; मार्जिन बिक्री मूल्य में लाभ का % तय करता है।",
     targetPctLabel: (isMarkup) =>
@@ -441,8 +550,13 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
     perUnitSuffix: "/ इकाई",
     materialsRow: "कच्चा माल",
     labourRow: "मजदूरी",
+    pieceRateRow: "प्रति इकाई मजदूरी दर (Piece Rate)",
+    materialPerUnitRow: "प्रति इकाई कच्चा माल लागत",
     expensesRow: "पैकेजिंग + परिवहन + ऊपरी खर्च",
     wastageRow: "अतिरिक्त बर्बादी बफर",
+    leaderFeeLabel: "प्रमुख समन्वय शुल्क (₹)",
+    qcFeeLabel: "गुणवत्ता जांच शुल्क (₹)",
+    operationalFeesHint: "ऑर्डर देखरेख शुल्क (आवश्यकतानुसार ₹0 किया जा सकता है)",
     markupVsMarginLabel: "मार्कअप बनाम मार्जिन",
     markupSuffix: "मार्कअप",
     marginSuffix: "मार्जिन",
@@ -458,7 +572,7 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
       `प्रभावी दैनिक मजदूरी: ₹${daily}/दिन (₹${hourly}/घंटा) बनाम न्यूनतम ₹${floor}/दिन।${
         shortfall ? ` कुल कमी: ₹${shortfall}।` : ""
       }`,
-    shareQuoteBtn: "कोटेशन साझा करें (WhatsApp / PDF)",
+    shareQuoteBtn: "कोटेशन साझा करें",
     slipUnitsSuffix: "इकाई",
     slipLineMaterials: "कच्चा माल",
     slipLineLabour: "उचित मजदूरी",
@@ -469,5 +583,39 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
     slipWageNote: (id, daily) =>
       `न्यूनतम मजदूरी सत्यापित (${id}): ₹${daily}/दिन।`,
     snapshotCostPrefix: "लागत",
+    linkedOrderLabel: "लिंक किया गया ऑर्डर",
+    goldenSeedTimestamp: "मानक नमूना अनुमान",
+    retryLabel: "पुनः प्रयास करें",
+    savingLabel: "सहेजा जा रहा है…",
+    sendingLabel: "बनाया जा रहा है…",
+    publishingLabel: "प्रकाशित हो रहा है…",
+    costingLoadError: "लाइव ऑर्डर या सहेजे गए लागत अनुमान बैकएंड से लोड नहीं हो सके।",
+    costingSaveError: "लागत स्नैपशॉट सहेजा नहीं जा सका। कृपया पुनः प्रयास करें।",
+    costingProposalError: "मूल्य प्रस्ताव बनाया नहीं जा सका। कृपया पुनः प्रयास करें।",
+    costingSavedMsg: (version, totalInr) =>
+      `लागत स्नैपशॉट v${version} सहेजा गया (₹${totalInr})।`,
+    costingSavedOfflineMsg: (version) =>
+      `स्नैपशॉट v${version} ऑफ़लाइन सहेजा गया — सिंक के लिए कतार में है।`,
+    proposalCreatedMsg: (orderName, recommendedInr) =>
+      `${orderName} के लिए मूल्य प्रस्ताव बनाया गया (कोट ₹${recommendedInr}) — प्रस्ताव और स्वीकृति में जोड़ा गया।`,
+    proposalSavedOfflineMsg: "मूल्य प्रस्ताव ऑफ़लाइन सहेजा गया और अपने आप सिंक होगा।",
+    allocationLoadError: "लाइव ऑर्डर या सदस्यों की क्षमता जानकारी बैकएंड से लोड नहीं हो सकी।",
+    allocationApproveError: "कार्य बंटवारा योजना प्रकाशित नहीं हो सकी। कृपया पुनः प्रयास करें।",
+    allocationSavedOfflineMsg: "कार्य बंटवारा ऑफ़लाइन सहेजा गया और सिंक के लिए कतार में है।",
+    allocationPublishedMsg: (cards, allocated, required) =>
+      `${cards} कार्य कार्ड प्रकाशित किए गए (${allocated}/${required} इकाइयाँ)।`,
+    allocatedBadgeLabel: (allocated, required) =>
+      `बंटवारा: ${allocated} / ${required} इकाइयाँ`,
+    scoreCapacityLine: (score, remCap) =>
+      `स्कोर ${score} · शेष क्षमता ${remCap} इकाइयाँ`,
+    assignedUnitsLabel: "सौंपी गई इकाइयाँ",
+    exceedsCapacityError: (remCap) =>
+      `सुरक्षित शेष क्षमता (${remCap} इकाइयाँ) से अधिक है!`,
+    allMembersEligibleMsg: (count) => `सभी ${count} सदस्य पात्र हैं।`,
+    noMatchingMembersMsg: (skill) =>
+      `"${skill}" कौशल से मेल खाने वाला कोई उपलब्ध सदस्य नहीं है।`,
+    markAvailableBtn: "उपलब्ध चिह्नित करें",
+    shortfallTitle: (allocated, required, shortQty) =>
+      `क्षमता कमी: ${allocated}/${required} इकाइयाँ आवंटित (${shortQty} इकाइयाँ कम)`,
   },
 };
