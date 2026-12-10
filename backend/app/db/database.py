@@ -75,6 +75,8 @@ from app.schemas.api import (
     AllocationApproveResponse,
     AllocationRequestInput,
     AllocationResponse,
+    AnnouncementCreateInput,
+    AnnouncementSchema,
     ApprovalRequestCreateInput,
     ApprovalRequestRecord,
     AssignmentPatchInput,
@@ -216,6 +218,22 @@ class UnnatiDatabase:
             )
             """
         )
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS announcements (
+                id TEXT PRIMARY KEY,
+                group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+                category TEXT NOT NULL CHECK (category IN ('new_order', 'billing_status', 'payment_received', 'meeting_details', 'general')),
+                title TEXT NOT NULL,
+                message TEXT NOT NULL,
+                order_id TEXT REFERENCES orders (id) ON DELETE SET NULL,
+                order_code TEXT,
+                created_by TEXT NOT NULL,
+                created_by_role TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
         cols = {str(row["name"]) for row in cur.execute("PRAGMA table_info(members)").fetchall()}
         if "phone" not in cols:
             cur.execute("ALTER TABLE members ADD COLUMN phone TEXT")
@@ -233,6 +251,7 @@ class UnnatiDatabase:
     def reset_demo_data(self, *, group_id: str = GROUP_1_ID) -> DemoResetResponse:
         """Idempotently clear all tables and re-seed clean demo state."""
         tables_delete_order = (
+            "announcements",
             "evidence_proofs",
             "allocation_approvals",
             "costing_snapshots",
@@ -846,6 +865,77 @@ class UnnatiDatabase:
                 "2026-12-02T09:32:00Z",
             ),
         )
+
+        seeded_announcements = [
+            (
+                "83000000-0000-4000-8000-000000000831",
+                GROUP_1_ID,
+                "new_order",
+                "New Festival Order: 90 Terracotta Planters",
+                "GreenCraft Homes confirmed 90 Hand-Painted Terracotta Festival Planters due Dec 18. Review checklist and member split before dispatch.",
+                ORDER_G1_CRAFTS_ID,
+                "ORD-2026-103",
+                "Manglatai (Group Leader)",
+                "leader",
+                "2026-12-03T10:30:00Z",
+            ),
+            (
+                "83000000-0000-4000-8000-000000000832",
+                GROUP_1_ID,
+                "payment_received",
+                "Buyer Payment Received for ORD-2026-101",
+                "District Craft Emporium settled ₹20,400.00 for 100 Handloom Cotton Tote Sets. Payout release is open for group majority approval.",
+                ORDER_G1_GARMENTS_ID,
+                "ORD-2026-101",
+                "Manglatai (Group Leader)",
+                "leader",
+                "2026-12-02T16:15:00Z",
+            ),
+            (
+                "83000000-0000-4000-8000-000000000833",
+                GROUP_1_ID,
+                "meeting_details",
+                "Weekly SHG Meeting — Friday 4:00 PM",
+                "All members and quality checkers meet at Savitribai Community Hall on Friday at 4:00 PM to review pickle jar labelling and cotton bag stock.",
+                None,
+                None,
+                "Manglatai (Group Leader)",
+                "leader",
+                "2026-12-01T11:00:00Z",
+            ),
+        ]
+        for (
+            ann_id,
+            grp_id,
+            category,
+            title,
+            message,
+            order_id,
+            order_code,
+            created_by,
+            created_by_role,
+            created_at,
+        ) in seeded_announcements:
+            cur.execute(
+                """
+                INSERT INTO announcements (
+                    id, group_id, category, title, message, order_id, order_code,
+                    created_by, created_by_role, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    ann_id,
+                    grp_id,
+                    category,
+                    title,
+                    message,
+                    order_id,
+                    order_code,
+                    created_by,
+                    created_by_role,
+                    created_at,
+                ),
+            )
 
         # Seed agent_runs, tool_calls, agent_memory, agent_events, and initial audit_events
         run_id = "90000000-0000-4000-8000-000000000901"
@@ -4966,6 +5056,110 @@ class UnnatiDatabase:
                 "SELECT * FROM material_stock WHERE id = ?", (mat_id,)
             ).fetchone()
             return self._row_to_material_stock(row)
+
+    def list_announcements(self, *, group_id: str) -> list[AnnouncementSchema]:
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT * FROM announcements
+                WHERE group_id = ?
+                ORDER BY created_at DESC
+                """,
+                (group_id,),
+            ).fetchall()
+            return [
+                AnnouncementSchema(
+                    id=str(r["id"]),
+                    groupId=str(r["group_id"]),
+                    category=str(r["category"]),
+                    title=str(r["title"]),
+                    message=str(r["message"]),
+                    orderId=str(r["order_id"]) if r["order_id"] else None,
+                    orderCode=str(r["order_code"]) if r["order_code"] else None,
+                    createdBy=str(r["created_by"]),
+                    createdByRole=str(r["created_by_role"]),
+                    createdAt=str(r["created_at"]),
+                )
+                for r in rows
+            ]
+
+    def create_announcement(
+        self,
+        payload: AnnouncementCreateInput,
+        *,
+        ctx: RequestContext,
+    ) -> AnnouncementSchema:
+        if ctx.role != "leader":
+            raise RolePermissionError(
+                "Only group leaders can publish announcements."
+            )
+        clean_title = payload.title.strip()
+        clean_message = payload.message.strip()
+        if not clean_title:
+            raise DomainValidationError("Announcement title cannot be empty.")
+        if not clean_message:
+            raise DomainValidationError("Announcement message cannot be empty.")
+
+        with self._lock:
+            resolved_order_id = payload.orderId.strip() if payload.orderId else None
+            resolved_order_code = payload.orderCode.strip() if payload.orderCode else None
+            if resolved_order_id:
+                order = self.get_order(resolved_order_id, group_id=ctx.group_id)
+                if not order:
+                    raise DomainValidationError("Linked order was not found in this group.")
+                resolved_order_code = resolved_order_code or order.code
+
+            ann_id = f"ann-{uuid.uuid4().hex[:12]}"
+            now = _utc_now()
+            created_by = ctx.display_name or "Group Leader"
+            self._conn.execute(
+                """
+                INSERT INTO announcements (
+                    id, group_id, category, title, message, order_id, order_code,
+                    created_by, created_by_role, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    ann_id,
+                    ctx.group_id,
+                    payload.category,
+                    clean_title,
+                    clean_message,
+                    resolved_order_id,
+                    resolved_order_code,
+                    created_by,
+                    ctx.role,
+                    now,
+                ),
+            )
+            self._write_audit_event(
+                group_id=ctx.group_id,
+                entity_type="announcement",
+                entity_id=ann_id,
+                action="announcement_published",
+                actor_id=ctx.user_id,
+                actor_role=ctx.role,
+                details={
+                    "category": payload.category,
+                    "title": clean_title,
+                    "orderId": resolved_order_id,
+                    "orderCode": resolved_order_code,
+                },
+                timestamp=now,
+            )
+            self._conn.commit()
+            return AnnouncementSchema(
+                id=ann_id,
+                groupId=ctx.group_id,
+                category=payload.category,
+                title=clean_title,
+                message=clean_message,
+                orderId=resolved_order_id,
+                orderCode=resolved_order_code,
+                createdBy=created_by,
+                createdByRole=ctx.role,
+                createdAt=now,
+            )
 
     def patch_material_stock(
         self,

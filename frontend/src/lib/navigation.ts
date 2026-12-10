@@ -7,6 +7,7 @@ import {
   ClipboardList,
   Inbox,
   LayoutGrid,
+  Megaphone,
   ShieldCheck,
   ShoppingBag,
   Users,
@@ -77,6 +78,15 @@ export const NAV_ROUTES: NavRouteItem[] = [
     icon: Activity,
     primaryDesktop: true,
     summary: "Live activity timeline showing automated steps and human approvals",
+  },
+  {
+    href: "/announcements",
+    labelKey: "announcements",
+    group: "core",
+    owner: "Sharvari",
+    icon: Megaphone,
+    primaryDesktop: true,
+    summary: "Shared SHG announcements for new orders, payments, billing, and meetings",
   },
   {
     href: "/costing",
