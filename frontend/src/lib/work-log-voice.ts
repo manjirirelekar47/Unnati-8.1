@@ -774,6 +774,7 @@ export interface WorkLogScreenCopy {
   sourceFallbackBadge: string;
   readbackTitle: string;
   readbackButton: string;
+  readbackPlayingLabel: string;
   readbackStopButton: string;
   ttsUnsupportedNotice: string;
   submitOnline: string;
@@ -821,7 +822,8 @@ export const WORK_LOG_COPY: Record<Locale, WorkLogScreenCopy> = {
     sourceBackendBadge: "Live API Extraction",
     sourceFallbackBadge: "Local / Demo Extraction",
     readbackTitle: "Confirm by Listening (Text-to-Speech)",
-    readbackButton: "Read Back Aloud",
+    readbackButton: "Tap to Listen",
+    readbackPlayingLabel: "Playing...",
     readbackStopButton: "Stop Reading",
     ttsUnsupportedNotice:
       "Browser speech synthesis is unavailable here — please review the read-back sentence above.",
@@ -869,7 +871,8 @@ export const WORK_LOG_COPY: Record<Locale, WorkLogScreenCopy> = {
     sourceBackendBadge: "थेट API तपासणी",
     sourceFallbackBadge: "स्थानिक / डेमो तपासणी",
     readbackTitle: "ऐकून खात्री करा (Text-to-Speech)",
-    readbackButton: "मोठ्याने वाचून दाखवा",
+    readbackButton: "ऐकण्यासाठी दाबा",
+    readbackPlayingLabel: "ऐकवत आहे…",
     readbackStopButton: "वाचणे थांबवा",
     ttsUnsupportedNotice:
       "या ब्राउझरमध्ये आवाज वाचन उपलब्ध नाही — कृपया वरील वाक्य वाचून खात्री करा.",
@@ -916,7 +919,8 @@ export const WORK_LOG_COPY: Record<Locale, WorkLogScreenCopy> = {
     sourceBackendBadge: "लाइव API एक्सट्रैक्शन",
     sourceFallbackBadge: "लोकल / डेमो एक्सट्रैक्शन",
     readbackTitle: "सुनकर पुष्टि करें (Text-to-Speech)",
-    readbackButton: "ज़ोर से पढ़कर सुनाएं",
+    readbackButton: "सुनने के लिए दबाएं",
+    readbackPlayingLabel: "बोल रहा है…",
     readbackStopButton: "पढ़ना रोकें",
     ttsUnsupportedNotice:
       "इस ब्राउज़र में स्पीच सिंथेसिस उपलब्ध नहीं है — कृपया ऊपर लिखा वाक्य पढ़कर जांचें।",
