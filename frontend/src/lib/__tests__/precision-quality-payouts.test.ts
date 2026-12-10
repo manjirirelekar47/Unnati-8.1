@@ -359,4 +359,191 @@ describe("Exact Paise Costing, 3-Tier Quality Inspection & Payout Sync", () => {
     expect(leaderAfter.upiPaidTotal).toBe("2450.00");
     expect(leaderAfter.cashPaidTotal).toBe("200.00");
   });
+
+  it("executes full golden-path accuracy chain: Costing -> Allocation -> Work Log cap -> Quality -> Rework Resolve -> Payouts & UPI URI", async () => {
+    const {
+      appendMockWorkLog,
+      computeMockOrderPayouts,
+      getMockOrderMemberQuality,
+      resolveMockRework,
+      saveMockAllocationPlan,
+      saveMockMemberQualityInspection,
+      saveMockSimpleCosting,
+      writeMockCreatedOrders,
+    } = await import("../mock-store");
+    const { calculateCostEstimate } = await import("../engines");
+    const { buildUpiPaymentUri } = await import("../upi");
+    const { COSTING_EXTRA_COPY } = await import("../costing-allocation-i18n");
+
+    const orderId = "golden-audit-order-50";
+    const memberId = "22222222-2222-4222-8222-000000000002";
+    writeMockCreatedOrders([
+      {
+        id: orderId,
+        code: "ORD-AUDIT-50",
+        buyerName: "Audit Buyer",
+        title: "Golden Audit Shawls",
+        categoryLabel: "Garments",
+        status: "in_progress",
+        dueDate: "2026-12-28T12:00:00Z",
+        totalAmount: "10200.00",
+        buyerPaid: true,
+        qualityPassed: false,
+        quorumApproved: true,
+        createdAt: "2026-12-10T08:00:00Z",
+        updatedAt: "2026-12-10T08:00:00Z",
+        items: [
+          {
+            id: "item-audit-1",
+            productCategoryId: "garments",
+            categoryLabel: "Garments",
+            productName: "Golden Audit Shawls",
+            quantity: 50,
+            unit: { id: "pieces", label: "pieces", abbreviation: "pcs" },
+            qualityChecklist: [
+              { id: "chk-1", label: "Hem straight", required: true },
+            ],
+          },
+        ],
+      },
+    ]);
+
+    // 1. Frontend Calculator vs Mock Backend Costing parity (including Leader & QC fees)
+    const calcOut = calculateCostEstimate({
+      orderName: "Golden Audit Shawls",
+      orderQuantity: 50,
+      materials: [{ id: "m1", name: "Wool Yarn", quantity: 50, unit: "pcs", rate: 80 }],
+      labourMode: "hourly",
+      labourTotal: 3500,
+      pieceRate: 70,
+      labourHours: 56,
+      hourlyRate: 62.5,
+      packagingCost: 200,
+      transportCost: 100,
+      utilitiesCost: 0,
+      sharedOverheadCost: 200,
+      leaderCoordinationFee: 300,
+      qcInspectionFee: 200,
+      expectedWastagePct: 0,
+      pricingMode: "markup",
+      targetPct: 20,
+      buyerOffer: null,
+      estimatedPersonDays: 7,
+      skillLevel: "semi_skilled",
+    });
+    expect(calcOut.totalCost).toBe(8500);
+    expect(calcOut.pieceRate).toBe(70); // Operational fees kept separate from worker piece rate!
+    expect(calcOut.recommendedPrice).toBe(10200);
+    expect(calcOut.expectedProfit).toBe(1700);
+
+    const savedCost = saveMockSimpleCosting({
+      order_id: orderId,
+      order_quantity: 50,
+      material_cost: 4000,
+      labour_hours: 56,
+      hourly_rate: 62.5,
+      overhead_cost: 500,
+      leader_coordination_fee: 300,
+      qc_inspection_fee: 200,
+      markup_percent: 20,
+    });
+    expect(savedCost.total_cost).toBe("8500.00");
+    expect(savedCost.piece_rate).toBe("70.00");
+    expect(savedCost.projected_group_profit).toBe("1700.00");
+
+    // Verify Formula Card EN/MR/HI copy renders exact piece-rate division
+    expect(
+      COSTING_EXTRA_COPY.en.formulaCard.step3Line({
+        labour: "3,500.00",
+        qty: 50,
+        pieceRate: "70.00",
+      })
+    ).toContain("₹70.00/unit");
+
+    // 2. Allocate 50 units + log 50 units (no double-counting assignedQty=100, and block 51!)
+    saveMockAllocationPlan({
+      id: "alloc-audit-1",
+      orderId,
+      requiredSkill: "stitching",
+      quantityRequired: 50,
+      dueDate: "2026-12-28",
+      allocatedTotal: 50,
+      shortfallQuantity: 0,
+      assignments: [
+        {
+          memberId,
+          memberName: "Member A (Demo)",
+          assignedQuantity: 50,
+          dueDate: "2026-12-28",
+          status: "assigned",
+        },
+      ],
+      approvedAt: "2026-12-10T09:00:00Z",
+    });
+
+    appendMockWorkLog(
+      {
+        orderId,
+        memberId,
+        taskName: "Shawl stitching",
+        quantity: 50,
+        unitLabel: "pieces",
+      },
+      "wl-audit-50"
+    );
+    expect(() =>
+      appendMockWorkLog(
+        {
+          orderId,
+          memberId,
+          taskName: "Extra",
+          quantity: 1,
+          unitLabel: "pieces",
+        },
+        "wl-audit-over"
+      )
+    ).toThrow(/exceed order quantity/);
+
+    // 3. Quality Check under "before_dispatch" (matches /quality page!)
+    const mq1 = saveMockMemberQualityInspection(orderId, memberId, {
+      stage: "before_dispatch",
+      grade_a_qty: 42,
+      rework_qty: 5,
+      rejected_qty: 3,
+      checklist_results: [{ id: "chk-1", label: "Hem straight", required: true, passed: true }],
+      defect_tags: [],
+      severity: "minor",
+      notes: "5 shawls need edge finish",
+    });
+    expect(mq1.member_inspections[0].assigned_qty).toBe(50); // NOT 100!
+    expect(mq1.overall_summary.total_member_payout_now).toBe("2954.00");
+    expect(mq1.overall_summary.revised_group_profit).toBe("1446.00");
+
+    const p1 = computeMockOrderPayouts(orderId, "leader");
+    expect(p1.total_net_payout).toBe("2954.00");
+    expect(p1.totalOrderPayout).toBe("3454.00"); // 2954 + 200 QC + 300 Leader
+
+    // 4. Resolve all 5 rework -> Grade A (47 / 0 / 3) => immediately unlocks +₹350.00 on /payouts!
+    resolveMockRework(orderId, { acceptedQuantity: 5, rejectedQuantity: 0, notes: "Passed" });
+    const mq2 = getMockOrderMemberQuality(orderId, "before_dispatch");
+    expect(mq2.member_inspections[0].grade_a_qty).toBe(47);
+    expect(mq2.member_inspections[0].rework_qty).toBe(0);
+    expect(mq2.overall_summary.total_member_payout_now).toBe("3304.00");
+
+    const p2 = computeMockOrderPayouts(orderId, "leader");
+    expect(p2.total_net_payout).toBe("3304.00");
+    expect(p2.totalOrderPayout).toBe("3804.00");
+    expect(p2.profit_protection?.revised_group_profit).toBe("1446.00");
+
+    // 5. UPI QR URI matches exact total_payable_now ("3304.00")
+    const memberRow = p2.items.find((m) => m.member_id === memberId)!;
+    const uri = buildUpiPaymentUri({
+      upiId: memberRow.upiId || "member.a@upi",
+      payeeName: memberRow.member_name,
+      amount: memberRow.total_payable_now ?? memberRow.net_payout,
+      orderId: p2.order_code || orderId,
+    });
+    expect(uri).toContain("am=3304.00");
+    expect(uri).toContain("cu=INR");
+  });
 });
