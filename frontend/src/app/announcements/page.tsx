@@ -4,7 +4,6 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   CalendarClock,
-  CheckCheck,
   CheckCircle2,
   Megaphone,
   PackagePlus,
@@ -38,7 +37,6 @@ import {
   ANNOUNCEMENTS_COPY,
   buildAnnouncementReadbackSentence,
   DISMISSED_ANNOUNCEMENTS_STORAGE_KEY,
-  dismissAnnouncementsForUser,
   getUnseenAnnouncements,
   readDismissedAnnouncementIds,
 } from "@/lib/announcements";
@@ -280,15 +278,6 @@ export default function AnnouncementsPage() {
     }
   };
 
-  const handleMarkAllRead = () => {
-    dismissAnnouncementsForUser(
-      announcements.map((a) => a.id),
-      role,
-      demoAccountName
-    );
-    setSyncNonce((n) => n + 1);
-  };
-
   const handleSpeakAnnouncement = (item: Announcement) => {
     setTtsNoticeId(null);
     if (speakingId === item.id) {
@@ -312,9 +301,9 @@ export default function AnnouncementsPage() {
   };
 
   return (
-    <div className="space-y-6 rounded-3xl bg-[#FDF8F5] p-1 sm:p-2">
+    <div className="mx-auto max-w-6xl space-y-6">
       {/* Header */}
-      <section className="flex flex-col gap-4 rounded-2xl border border-border-warm bg-surface-ivory p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-1.5">
           <Badge
             variant="outline"
@@ -323,27 +312,15 @@ export default function AnnouncementsPage() {
             <Megaphone className="mr-1.5 size-3.5 text-accent-terracotta" />
             {copy.eyebrow}
           </Badge>
-          <h1 className="font-serif text-2xl font-bold tracking-tight text-ink-plum sm:text-3xl">
+          <h1 className="text-2xl font-bold tracking-tight text-ink-plum sm:text-3xl">
             {copy.title}
           </h1>
-          <p className="max-w-2xl font-sans text-sm leading-relaxed text-ink-body">
+          <p className="max-w-2xl text-sm leading-relaxed text-ink-body">
             {copy.subtitle}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {unseenIds.size > 0 && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleMarkAllRead}
-              data-testid="mark-all-announcements-read-btn"
-              className="h-11 rounded-full border-border-warm bg-canvas-peach/65 px-4 text-ink-plum hover:bg-canvas-peach"
-            >
-              <CheckCheck className="size-4 text-accent-terracotta" />
-              <span>{copy.markAllReadButton}</span>
-            </Button>
-          )}
           <Button
             type="button"
             variant="outline"
@@ -361,7 +338,7 @@ export default function AnnouncementsPage() {
             </span>
           </Button>
         </div>
-      </section>
+      </div>
 
       {loadError && (
         <div
@@ -391,11 +368,11 @@ export default function AnnouncementsPage() {
           className="rounded-2xl border-border-warm bg-surface-ivory shadow-none"
         >
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 font-serif text-xl font-bold text-ink-plum">
+            <CardTitle className="flex items-center gap-2 text-lg font-bold text-ink-plum">
               <Sparkles className="size-5 text-accent-terracotta" />
               <span>{copy.composerTitle}</span>
             </CardTitle>
-            <CardDescription className="font-sans text-xs text-ink-body">
+            <CardDescription className="text-xs text-ink-body">
               {copy.composerSubtitle}
             </CardDescription>
           </CardHeader>
@@ -447,7 +424,7 @@ export default function AnnouncementsPage() {
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder={copy.titlePlaceholder}
                     data-testid="announcement-title-input"
-                    className="h-11 w-full rounded-xl border border-border-warm bg-[#FDF8F5] px-3.5 font-sans text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none focus:ring-2 focus:ring-ink-plum/20"
+                    className="h-11 w-full rounded-xl border border-border-warm bg-canvas-peach/40 px-3.5 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none focus:ring-2 focus:ring-ink-plum/20"
                   />
                 </div>
 
@@ -464,7 +441,7 @@ export default function AnnouncementsPage() {
                   >
                     <SelectTrigger
                       aria-label={copy.orderLabel}
-                      className="h-11 w-full rounded-xl border-border-warm bg-[#FDF8F5] px-3.5 text-sm font-medium text-ink-plum"
+                      className="h-11 w-full rounded-xl border-border-warm bg-canvas-peach/40 px-3.5 text-sm font-medium text-ink-plum"
                     >
                       <SelectValue>
                         {linkedOrderId === "none"
@@ -512,7 +489,7 @@ export default function AnnouncementsPage() {
                   onChange={(e) => setMessage(e.target.value)}
                   placeholder={copy.messagePlaceholder}
                   data-testid="announcement-message-input"
-                  className="w-full rounded-xl border border-border-warm bg-[#FDF8F5] px-3.5 py-2.5 font-sans text-sm leading-relaxed text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none focus:ring-2 focus:ring-ink-plum/20"
+                  className="w-full rounded-xl border border-border-warm bg-canvas-peach/40 px-3.5 py-2.5 text-sm leading-relaxed text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none focus:ring-2 focus:ring-ink-plum/20"
                 />
               </div>
 
@@ -558,10 +535,10 @@ export default function AnnouncementsPage() {
       <section className="space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h2 className="font-serif text-xl font-bold text-ink-plum">
+            <h2 className="text-xl font-bold text-ink-plum">
               {copy.feedTitle}
             </h2>
-            <p className="font-sans text-xs text-ink-body">
+            <p className="text-xs text-ink-body">
               {copy.feedSubtitle}
             </p>
           </div>
@@ -598,7 +575,7 @@ export default function AnnouncementsPage() {
 
         {filteredAnnouncements.length === 0 ? (
           <Card className="rounded-2xl border-border-warm bg-surface-ivory p-8 text-center shadow-none">
-            <p className="font-sans text-sm text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               {copy.emptyFeed}
             </p>
           </Card>
@@ -632,7 +609,7 @@ export default function AnnouncementsPage() {
                         {item.orderCode && (
                           <Badge
                             variant="outline"
-                            className="rounded-full border-border-warm bg-[#FDF8F5] font-mono text-[11px] font-semibold text-ink-plum"
+                            className="rounded-full border-border-warm bg-canvas-peach/50 font-mono text-[11px] font-semibold text-ink-plum"
                           >
                             {copy.orderChipPrefix}: {item.orderCode}
                           </Badge>
@@ -650,16 +627,16 @@ export default function AnnouncementsPage() {
                     </div>
 
                     <div className="space-y-1.5">
-                      <h3 className="font-serif text-lg font-bold text-ink-plum">
+                      <h3 className="text-lg font-bold text-ink-plum">
                         {item.title}
                       </h3>
-                      <p className="font-sans text-sm leading-relaxed text-ink-body">
+                      <p className="text-sm leading-relaxed text-ink-body">
                         {item.message}
                       </p>
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-warm/70 pt-3">
-                      <p className="font-sans text-xs text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         {copy.postedByPrefix}{" "}
                         <span className="font-semibold text-ink-plum">
                           {item.createdBy || "Group Leader"}
@@ -674,7 +651,7 @@ export default function AnnouncementsPage() {
                         className={`h-10 rounded-full border-border-warm px-4 text-xs font-semibold transition-colors ${
                           isSpeaking
                             ? "border-accent-terracotta bg-accent-terracotta text-white hover:bg-ink-plum"
-                            : "bg-[#FDF8F5] text-ink-plum hover:bg-canvas-peach"
+                            : "bg-canvas-peach/50 text-ink-plum hover:bg-canvas-peach"
                         }`}
                       >
                         {isSpeaking ? (

@@ -161,7 +161,6 @@ export interface AnnouncementsScreenCopy {
   publishedSuccess: string;
   feedTitle: string;
   feedSubtitle: string;
-  markAllReadButton: string;
   newBadge: string;
   orderChipPrefix: string;
   postedByPrefix: string;
@@ -206,7 +205,6 @@ export const ANNOUNCEMENTS_COPY: Record<Locale, AnnouncementsScreenCopy> = {
     feedTitle: "Recent Group Updates",
     feedSubtitle:
       "Tap Read Aloud on any card to listen in English, Marathi, or Hindi.",
-    markAllReadButton: "Mark All Read",
     newBadge: "New",
     orderChipPrefix: "Order",
     postedByPrefix: "Posted by",
@@ -250,7 +248,6 @@ export const ANNOUNCEMENTS_COPY: Record<Locale, AnnouncementsScreenCopy> = {
     feedTitle: "ताज्या गट घोषणा",
     feedSubtitle:
       "कोणतीही घोषणा ऐकण्यासाठी कार्डवरील 'मोठ्याने ऐका' बटण दाबा.",
-    markAllReadButton: "सर्व वाचल्याचे नोंदवा",
     newBadge: "नवीन",
     orderChipPrefix: "ऑर्डर",
     postedByPrefix: "पोस्ट:",
@@ -294,7 +291,6 @@ export const ANNOUNCEMENTS_COPY: Record<Locale, AnnouncementsScreenCopy> = {
     feedTitle: "ताज़ा समूह घोषणाएं",
     feedSubtitle:
       "किसी भी घोषणा को सुनने के लिए कार्ड पर 'ज़ोर से सुनें' बटन दबाएं।",
-    markAllReadButton: "सभी पढ़ा हुआ मानें",
     newBadge: "नया",
     orderChipPrefix: "ऑर्डर",
     postedByPrefix: "द्वारा:",
