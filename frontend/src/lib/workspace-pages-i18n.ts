@@ -1145,6 +1145,18 @@ export interface PayoutsPageCopy {
     minReasonError: string;
     submitSuccess: string;
     submitError: string;
+    resolveBtn: string;
+    resolvingBtn: string;
+    resolutionNotesLabel: string;
+    resolutionNotesPlaceholder: string;
+    bonusInputLabel: string;
+    deductionInputLabel: string;
+    resolveSuccess: string;
+    resolveError: string;
+    resolvedByPrefix: string;
+    bonusAppliedPrefix: string;
+    deductionAppliedPrefix: string;
+    openDisputeBlocker: (count: number) => string;
   };
   tracker: {
     leaderSubtitle: string;
@@ -1198,6 +1210,10 @@ export interface PayoutsPageCopy {
     qcEmptyTitle: string;
     qcEmptyDesc: string;
     memberEmptyDesc: string;
+    exportPayrollCsv: string;
+    exportPayrollPdf: string;
+    exportOrderCsv: string;
+    exportOrderPdf: string;
   };
 }
 
@@ -1318,6 +1334,19 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
       minReasonError: "Please enter at least 3 characters describing the concern.",
       submitSuccess: "Dispute recorded for transparent group review.",
       submitError: "Could not record dispute right now.",
+      resolveBtn: "Resolve & Adjust",
+      resolvingBtn: "Resolving…",
+      resolutionNotesLabel: "Resolution Decision Notes",
+      resolutionNotesPlaceholder: "Explain count verification, bonus, or deduction decision",
+      bonusInputLabel: "Bonus (₹)",
+      deductionInputLabel: "Deduction (₹)",
+      resolveSuccess: "Dispute resolved and order payout summary updated.",
+      resolveError: "Could not resolve dispute right now.",
+      resolvedByPrefix: "Resolved by",
+      bonusAppliedPrefix: "Bonus applied",
+      deductionAppliedPrefix: "Deduction applied",
+      openDisputeBlocker: (count) =>
+        `${count} open dispute(s) must be resolved before releasing final group payout.`,
     },
     tracker: {
       leaderSubtitle:
@@ -1374,6 +1403,10 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
       qcEmptyTitle: "No inspected orders yet",
       qcEmptyDesc: "Once you inspect units on an order in Quality Check, your inspection fee appears here.",
       memberEmptyDesc: "Once you log work or get assigned an order, your personal payout appears here.",
+      exportPayrollCsv: "Payroll CSV",
+      exportPayrollPdf: "Payroll PDF",
+      exportOrderCsv: "Order CSV",
+      exportOrderPdf: "Order PDF",
     },
   },
   mr: {
@@ -1492,6 +1525,19 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
       minReasonError: "कृपया तक्रारीचे वर्णन किमान ३ अक्षरांत लिहा.",
       submitSuccess: "तक्रार गट तपासणीसाठी यशस्वीरित्या नोंदवली आहे.",
       submitError: "सध्या तक्रार नोंदवता आली नाही.",
+      resolveBtn: "निकाली काढा व समायोजन करा",
+      resolvingBtn: "नोंद होत आहे…",
+      resolutionNotesLabel: "निर्णय व स्पष्टीकरण नोंद",
+      resolutionNotesPlaceholder: "मोजणी तपासणी, बोनस किंवा कपातीचा निर्णय लिहा",
+      bonusInputLabel: "बोनस (₹)",
+      deductionInputLabel: "कपात (₹)",
+      resolveSuccess: "तक्रार निकाली निघाली आणि मोबदला हिशोब अद्ययावत झाला.",
+      resolveError: "सध्या तक्रार निकाली काढता आली नाही.",
+      resolvedByPrefix: "निर्णय",
+      bonusAppliedPrefix: "बोनस जोडला",
+      deductionAppliedPrefix: "कपात लागू",
+      openDisputeBlocker: (count) =>
+        `अंतिम गट पेमेंट मंजूर करण्यापूर्वी ${count} प्रलंबित तक्रार(री) निकाली काढणे आवश्यक आहे.`,
     },
     tracker: {
       leaderSubtitle:
@@ -1548,6 +1594,10 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
       qcEmptyTitle: "अद्याप तपासलेली ऑर्डर नाही",
       qcEmptyDesc: "गुणवत्ता तपासणीत नगांची नोंद केल्यावर तुमचे तपासणी शुल्क येथे दिसेल.",
       memberEmptyDesc: "कामाची नोंद किंवा ऑर्डर वाटप झाल्यावर तुमचा मोबदला येथे दिसेल.",
+      exportPayrollCsv: "पेमेंट CSV",
+      exportPayrollPdf: "पेमेंट PDF",
+      exportOrderCsv: "ऑर्डर CSV",
+      exportOrderPdf: "ऑर्डर PDF",
     },
   },
   hi: {
@@ -1666,6 +1716,19 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
       minReasonError: "कृपया समस्या बताने के लिए कम से कम 3 अक्षर लिखें।",
       submitSuccess: "पारदर्शी समूह समीक्षा के लिए विवाद दर्ज कर लिया गया है।",
       submitError: "अभी विवाद दर्ज नहीं किया जा सका।",
+      resolveBtn: "सुलझाएं व समायोजित करें",
+      resolvingBtn: "सहेजा जा रहा है…",
+      resolutionNotesLabel: "समाधान निर्णय नोट्स",
+      resolutionNotesPlaceholder: "गिनती जांच, बोनस या कटौती का निर्णय लिखें",
+      bonusInputLabel: "बोनस (₹)",
+      deductionInputLabel: "कटौती (₹)",
+      resolveSuccess: "विवाद सुलझ गया और ऑर्डर भुगतान विवरण अपडेट हो गया।",
+      resolveError: "अभी विवाद सुलझाया नहीं जा सका।",
+      resolvedByPrefix: "द्वारा सुलझाया गया",
+      bonusAppliedPrefix: "बोनस जोड़ा गया",
+      deductionAppliedPrefix: "कटौती लागू",
+      openDisputeBlocker: (count) =>
+        `अंतिम समूह भुगतान जारी करने से पहले ${count} लंबित विवाद सुलझाना आवश्यक है।`,
     },
     tracker: {
       leaderSubtitle:
@@ -1722,6 +1785,10 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
       qcEmptyTitle: "अभी कोई जांचा गया ऑर्डर नहीं",
       qcEmptyDesc: "जब आप गुणवत्ता जांच में इकाइयाँ जांचेंगी, आपका निरीक्षण शुल्क यहां दिखेगा।",
       memberEmptyDesc: "कार्य दर्ज होने या ऑर्डर मिलने के बाद आपका भुगतान यहां दिखाई देगा।",
+      exportPayrollCsv: "पेरोल CSV",
+      exportPayrollPdf: "पेरोल PDF",
+      exportOrderCsv: "ऑर्डर CSV",
+      exportOrderPdf: "ऑर्डर PDF",
     },
   },
 };
@@ -1770,6 +1837,8 @@ export interface ShareSlipModalCopy {
   sms: string;
   smsCopiedNotice: string;
   printPdf: string;
+  downloadCsv: string;
+  downloadPdf: string;
 }
 
 export interface SmsShareCopy {
@@ -1879,6 +1948,8 @@ export const SHARE_SLIP_MODAL_COPY: Record<Locale, ShareSlipModalCopy> = {
     sms: "SMS",
     smsCopiedNotice: "SMS ready & copied",
     printPdf: "Save PDF",
+    downloadCsv: "Download CSV",
+    downloadPdf: "Download PDF",
   },
   mr: {
     quoteHeading: "दरपत्रक पाठवा",
@@ -1925,6 +1996,8 @@ export const SHARE_SLIP_MODAL_COPY: Record<Locale, ShareSlipModalCopy> = {
     sms: "SMS",
     smsCopiedNotice: "SMS तयार आणि कॉपी केला",
     printPdf: "PDF जतन करा",
+    downloadCsv: "CSV डाउनलोड करा",
+    downloadPdf: "PDF डाउनलोड करा",
   },
   hi: {
     quoteHeading: "खरीदार कोटेशन साझा करें",
@@ -1971,5 +2044,7 @@ export const SHARE_SLIP_MODAL_COPY: Record<Locale, ShareSlipModalCopy> = {
     sms: "SMS",
     smsCopiedNotice: "SMS तैयार और कॉपी किया गया",
     printPdf: "PDF सहेजें",
+    downloadCsv: "CSV डाउनलोड करें",
+    downloadPdf: "PDF डाउनलोड करें",
   },
 };

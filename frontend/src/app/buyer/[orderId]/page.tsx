@@ -245,7 +245,11 @@ function BuyerOrderMilestoneContent() {
         if (!active) return;
         setData(res);
         setPayerName(res.order.buyerName);
-        setPaidAmount(res.order.totalAmount);
+        setPaidAmount(
+          res.remainingBalance && Number(res.remainingBalance) > 0
+            ? res.remainingBalance
+            : res.order.totalAmount
+        );
       } catch (err) {
         if (!active) return;
         setError(err instanceof Error ? err.message : copy.notFound);
@@ -263,7 +267,26 @@ function BuyerOrderMilestoneContent() {
     e.preventDefault();
     if (!data) return;
     setFormError(null);
-    const trimmedAmt = paidAmount.trim() || data.order.totalAmount;
+    const cleanRef = paymentRef.trim();
+    if (
+      cleanRef.length < 4 ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:/-]{3,119}$/.test(cleanRef) ||
+      (cleanRef.match(/\d/g)?.length ?? 0) < 2
+    ) {
+      setFormError(
+        locale === "mr"
+          ? "कृपया वैध UTR / बँक संदर्भ क्रमांक टाका (किमान ४ अक्षरे आणि २ अंक)."
+          : locale === "hi"
+          ? "कृपया मान्य UTR / बैंक संदर्भ संख्या दर्ज करें (कम से कम 4 अक्षर और 2 अंक)।"
+          : "Please enter a valid UTR / bank transaction reference (min 4 characters with at least 2 digits)."
+      );
+      return;
+    }
+    const defaultAmt =
+      data.remainingBalance && Number(data.remainingBalance) > 0
+        ? data.remainingBalance
+        : data.order.totalAmount;
+    const trimmedAmt = paidAmount.trim() || defaultAmt;
     const parsedAmt = Number(trimmedAmt);
     if (!Number.isFinite(parsedAmt) || parsedAmt <= 0) {
       setFormError(copy.invalidAmountError);
@@ -276,7 +299,7 @@ function BuyerOrderMilestoneContent() {
         data.order.id,
         {
           payerName: payerName.trim() || data.order.buyerName,
-          paymentRef: paymentRef.trim(),
+          paymentRef: cleanRef,
           paidAmount: parsedAmt.toFixed(2),
           notes: notes.trim() || undefined,
           paymentToken: buyerToken,
@@ -284,6 +307,11 @@ function BuyerOrderMilestoneContent() {
         { locale, token: buyerToken }
       );
       setData(updated);
+      setPaymentRef("");
+      setNotes("");
+      if (updated.remainingBalance && Number(updated.remainingBalance) > 0) {
+        setPaidAmount(updated.remainingBalance);
+      }
     } catch (err) {
       setFormError(
         err instanceof Error ? err.message : copy.confirmError
@@ -538,6 +566,27 @@ function BuyerOrderMilestoneContent() {
               </div>
             ) : (
               <form onSubmit={handleConfirmPayment} className="space-y-4">
+                {data.paymentStatus === "partial" && data.payments && data.payments.length > 0 && (
+                  <div
+                    data-testid="buyer-partial-installments-box"
+                    className="space-y-2 rounded-2xl border border-[#E5B88B] bg-[#FFF8F0] p-3.5 text-xs text-[#7A3E0A]"
+                  >
+                    <p className="font-bold">
+                      {locale === "mr"
+                        ? `अंशतः पेमेंट भरले: ${formatInrAmount(data.totalPaidAmount || "0.00")} · बाकी: ${formatInrAmount(data.remainingBalance || data.order.totalAmount)}`
+                        : locale === "hi"
+                        ? `आंशिक भुगतान दर्ज: ${formatInrAmount(data.totalPaidAmount || "0.00")} · शेष: ${formatInrAmount(data.remainingBalance || data.order.totalAmount)}`
+                        : `Partial payment recorded: ${formatInrAmount(data.totalPaidAmount || "0.00")} · Remaining balance: ${formatInrAmount(data.remainingBalance || data.order.totalAmount)}`}
+                    </p>
+                    <ul className="space-y-1 text-[11px]">
+                      {data.payments.map((inst) => (
+                        <li key={inst.id} className="font-mono">
+                          • {inst.paymentRef} — {formatInrAmount(inst.paidAmount)}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 <div className="space-y-1.5">
                   <label
                     htmlFor="buyer-payer-name"
@@ -568,8 +617,13 @@ function BuyerOrderMilestoneContent() {
                       id="buyer-payment-ref"
                       name="paymentRef"
                       type="text"
+                      required
+                      minLength={4}
                       value={paymentRef}
-                      onChange={(e) => setPaymentRef(e.target.value)}
+                      onChange={(e) => {
+                        setPaymentRef(e.target.value);
+                        if (formError) setFormError(null);
+                      }}
                       placeholder={copy.refPlaceholder}
                       className="min-h-11 w-full rounded-xl border border-border-warm bg-canvas-peach/40 px-3.5 font-mono text-sm text-ink-plum"
                     />

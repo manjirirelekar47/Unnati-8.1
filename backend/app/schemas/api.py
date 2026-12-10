@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -623,6 +624,7 @@ class OrderPayoutSummary(BaseModel):
     qcFeeItem: PayoutFeeItem | None = None
     leaderFeeItem: PayoutFeeItem | None = None
     disputeCount: int = 0
+    openDisputeCount: int = 0
     order_code: str | None = None
     order_status: str | None = None
     due_date: str | None = None
@@ -633,6 +635,7 @@ class OrderPayoutSummary(BaseModel):
     qc_fee_item: PayoutFeeItem | None = None
     leader_fee_item: PayoutFeeItem | None = None
     dispute_count: int | None = None
+    open_dispute_count: int | None = None
 
     @model_validator(mode="after")
     def _sync_payout_summary_aliases(self) -> OrderPayoutSummary:
@@ -673,6 +676,8 @@ class OrderPayoutSummary(BaseModel):
             self.leader_fee_item = self.leaderFeeItem
         if self.dispute_count is None:
             self.dispute_count = self.disputeCount
+        if self.open_dispute_count is None:
+            self.open_dispute_count = self.openDisputeCount
         if self.items is None:
             self.items = list(self.members)
         if self.total_logged_units is None:
@@ -1337,6 +1342,29 @@ class DisputeCreateInput(BaseModel):
     reason: str = Field(..., min_length=3)
 
 
+class DisputeResolveInput(BaseModel):
+    resolutionNotes: str = Field(..., min_length=3, max_length=1000)
+    bonusAmount: str | int | float = "0.00"
+    deductionAmount: str | int | float = "0.00"
+    payoutItemId: str | None = None
+
+    @field_validator("bonusAmount", mode="before")
+    @classmethod
+    def _validate_bonus(cls, v: Any) -> str:
+        formatted = _to_inr(v if v is not None else "0.00", field_name="bonusAmount")
+        if to_decimal(formatted, field_name="bonusAmount") < 0:
+            raise ValueError("bonusAmount must be non-negative.")
+        return formatted
+
+    @field_validator("deductionAmount", mode="before")
+    @classmethod
+    def _validate_deduction(cls, v: Any) -> str:
+        formatted = _to_inr(v if v is not None else "0.00", field_name="deductionAmount")
+        if to_decimal(formatted, field_name="deductionAmount") < 0:
+            raise ValueError("deductionAmount must be non-negative.")
+        return formatted
+
+
 class DisputeRecord(BaseModel):
     id: str
     groupId: str
@@ -1346,6 +1374,9 @@ class DisputeRecord(BaseModel):
     reason: str
     status: Literal["open", "resolved"] = "open"
     resolutionNotes: str | None = None
+    resolvedBy: str | None = None
+    bonusAmount: str = "0.00"
+    deductionAmount: str = "0.00"
     createdAt: str
     resolvedAt: str | None = None
 
@@ -1672,11 +1703,23 @@ class OtpVerifyRequest(BaseModel):
 
 
 class BuyerPaymentConfirmInput(BaseModel):
-    paymentRef: str = Field(default="", max_length=120)
+    paymentRef: str = Field(..., min_length=4, max_length=120)
     payerName: str = Field(default="", max_length=120)
     paidAmount: str | int | float | None = None
     notes: str | None = None
     paymentToken: str | None = Field(default=None, max_length=512)
+
+    @field_validator("paymentRef", mode="before")
+    @classmethod
+    def _validate_payment_ref(cls, v: Any) -> str:
+        cleaned = str(v or "").strip()
+        if len(cleaned) < 4:
+            raise ValueError("Please enter a valid UTR / transaction reference (min 4 chars).")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{3,119}", cleaned):
+            raise ValueError(
+                "Payment reference may only contain letters, digits, '-', '_', '.', '/', and ':' without spaces."
+            )
+        return cleaned
 
     @field_validator("paidAmount", mode="before")
     @classmethod
@@ -1691,6 +1734,15 @@ class BuyerPaymentConfirmInput(BaseModel):
         return formatted
 
 
+class BuyerPaymentRecord(BaseModel):
+    id: str
+    paymentRef: str
+    payerName: str
+    paidAmount: str
+    notes: str | None = None
+    confirmedAt: str
+
+
 class BuyerPaymentLinkResponse(BaseModel):
     orderId: str
     token: str
@@ -1703,10 +1755,14 @@ class BuyerMilestoneResponse(BaseModel):
     qualityPassed: bool
     buyerPaid: bool
     quorumApproved: bool
+    paymentStatus: Literal["unpaid", "partial", "paid"] = "unpaid"
+    totalPaidAmount: str = "0.00"
+    remainingBalance: str = "0.00"
     paymentRef: str | None = None
     payerName: str | None = None
     paidAmount: str | None = None
     paymentConfirmedAt: str | None = None
+    payments: list[BuyerPaymentRecord] = Field(default_factory=list)
 
 
 class MaterialStockItemSchema(BaseModel):

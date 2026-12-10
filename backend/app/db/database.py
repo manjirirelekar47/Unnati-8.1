@@ -88,6 +88,7 @@ from app.schemas.api import (
     AuditEvent,
     BuyerMilestoneResponse,
     BuyerPaymentConfirmInput,
+    BuyerPaymentRecord,
     CostEstimateRequest,
     CostEstimateResponse,
     CostingSnapshotCreateInput,
@@ -101,6 +102,7 @@ from app.schemas.api import (
     DemoResetResponse,
     DisputeCreateInput,
     DisputeRecord,
+    DisputeResolveInput,
     EvidenceCreateInput,
     EvidenceProofRecord,
     GroupCreateWithInvitesResponse,
@@ -223,6 +225,9 @@ class UnnatiDatabase:
             ("defects", "member_id", "TEXT"),
             ("rework_records", "resolved_quantity", "INTEGER NOT NULL DEFAULT 0"),
             ("rework_records", "rejected_quantity", "INTEGER NOT NULL DEFAULT 0"),
+            ("disputes", "resolved_by", "TEXT"),
+            ("disputes", "bonus_amount", "TEXT NOT NULL DEFAULT '0.00'"),
+            ("disputes", "deduction_amount", "TEXT NOT NULL DEFAULT '0.00'"),
             ("otp_challenges", "group_id", "TEXT"),
         )
         for tbl, col, ddl in migrations:
@@ -2519,10 +2524,30 @@ class UnnatiDatabase:
 
         return {mid: (vals[0], vals[1], vals[2], vals[3]) for mid, vals in allocated.items()}
 
+    def _get_dispute_adjustments_by_member_locked(
+        self, order_id: str, group_id: str
+    ) -> dict[str, tuple[Decimal, Decimal]]:
+        rows = self._conn.execute(
+            """
+            SELECT member_id, bonus_amount, deduction_amount
+            FROM disputes
+            WHERE order_id = ? AND group_id = ? AND status = 'resolved'
+            """,
+            (order_id, group_id),
+        ).fetchall()
+        adjustments: dict[str, tuple[Decimal, Decimal]] = {}
+        for r in rows:
+            mid = str(r["member_id"])
+            prev_b, prev_d = adjustments.get(mid, (Decimal("0.00"), Decimal("0.00")))
+            b_val = Decimal(str(r["bonus_amount"] or "0.00")) if "bonus_amount" in r.keys() else Decimal("0.00")
+            d_val = Decimal(str(r["deduction_amount"] or "0.00")) if "deduction_amount" in r.keys() else Decimal("0.00")
+            adjustments[mid] = (prev_b + b_val, prev_d + d_val)
+        return adjustments
+
     def _recompute_order_payouts_locked(
         self, order_id: str, group_id: str
     ) -> None:
-        """Recalculate persisted payout_items whenever costing or member-wise quality changes."""
+        """Recalculate persisted payout_items whenever costing, quality, or resolved disputes change."""
         order = self.get_order(order_id, group_id=group_id)
         if not order:
             return
@@ -2530,6 +2555,7 @@ class UnnatiDatabase:
         linked = self._get_order_linked_members_locked(order_id, group_id)
         if not linked:
             return
+        dispute_adj = self._get_dispute_adjustments_by_member_locked(order_id, group_id)
 
         has_mqc = self._conn.execute(
             "SELECT 1 FROM member_quality_inspections WHERE order_id = ? AND group_id = ? LIMIT 1",
@@ -2597,6 +2623,12 @@ class UnnatiDatabase:
                 piece_rate=piece_rate,
                 material_cost_per_unit=mat_unit,
             )
+            disp_bonus, disp_ded = dispute_adj.get(mid, (Decimal("0.00"), Decimal("0.00")))
+            eff_bonus_str = format_inr(Decimal(calc.rejected_stipend_pay) + disp_bonus)
+            eff_ded_str = format_inr(disp_ded)
+            eff_net_str = format_inr(
+                max(Decimal("0.00"), Decimal(calc.total_payable_now) + disp_bonus - disp_ded)
+            )
             expl = self._format_payout_explanation(
                 member_name=str(mem["member_name"]),
                 accepted_qty=calc.grade_a_qty,
@@ -2604,9 +2636,9 @@ class UnnatiDatabase:
                 rejected_qty=calc.rejected_qty,
                 unit_label=order.unit,
                 piece_rate=calc.piece_rate,
-                bonus="0.00",
-                deductions="0.00",
-                net_payout=calc.total_payable_now,
+                bonus=eff_bonus_str,
+                deductions=eff_ded_str,
+                net_payout=eff_net_str,
                 stage=stage,
                 language="en",
                 grade_a_pay=calc.grade_a_pay,
@@ -2618,6 +2650,9 @@ class UnnatiDatabase:
             )
             facts = {
                 **calc.to_dict(),
+                "dispute_bonus": format_inr(disp_bonus),
+                "dispute_deductions": eff_ded_str,
+                "total_payable_now": eff_net_str,
                 "member_name": mem["member_name"],
                 "task_name": mem["task_name"],
                 "stage": stage,
@@ -2644,9 +2679,9 @@ class UnnatiDatabase:
                         calc.rejected_qty,
                         calc.piece_rate,
                         calc.grade_a_pay,
-                        calc.rejected_stipend_pay,
-                        "0.00",
-                        calc.total_payable_now,
+                        eff_bonus_str,
+                        eff_ded_str,
+                        eff_net_str,
                         stage,
                         cur_status,
                         expl,
@@ -2681,9 +2716,9 @@ class UnnatiDatabase:
                         order.unit,
                         calc.piece_rate,
                         calc.grade_a_pay,
-                        calc.rejected_stipend_pay,
-                        "0.00",
-                        calc.total_payable_now,
+                        eff_bonus_str,
+                        eff_ded_str,
+                        eff_net_str,
                         stage,
                         "approved" if (order.quorumApproved and order.buyerPaid and order.qualityPassed) else "pending",
                         expl,
@@ -2749,8 +2784,10 @@ class UnnatiDatabase:
             total_rejected=total_rejected,
         )
 
+        dispute_adj = self._get_dispute_adjustments_by_member_locked(order.id, group_id)
         member_items: list[PayoutMemberItem] = []
         sum_gross = Decimal("0.00")
+        sum_deductions = Decimal("0.00")
         sum_net = Decimal("0.00")
         sum_accepted_units = 0
 
@@ -2769,6 +2806,13 @@ class UnnatiDatabase:
                 piece_rate=piece_rate,
                 material_cost_per_unit=mat_unit,
             )
+            disp_bonus, disp_ded = dispute_adj.get(mid, (Decimal("0.00"), Decimal("0.00")))
+            eff_bonus_str = format_inr(Decimal(calc.rejected_stipend_pay) + disp_bonus)
+            eff_ded_str = format_inr(disp_ded)
+            eff_net_dec = max(
+                Decimal("0.00"), Decimal(calc.total_payable_now) + disp_bonus - disp_ded
+            )
+            eff_net_str = format_inr(eff_net_dec)
             expl = self._format_payout_explanation(
                 member_name=str(b["member_name"]),
                 accepted_qty=calc.grade_a_qty,
@@ -2776,9 +2820,9 @@ class UnnatiDatabase:
                 rejected_qty=calc.rejected_qty,
                 unit_label=order.unit,
                 piece_rate=calc.piece_rate,
-                bonus=calc.rejected_stipend_pay,
-                deductions="0.00",
-                net_payout=calc.total_payable_now,
+                bonus=eff_bonus_str,
+                deductions=eff_ded_str,
+                net_payout=eff_net_str,
                 stage=stage,
                 language=language,
                 grade_a_pay=calc.grade_a_pay,
@@ -2790,6 +2834,9 @@ class UnnatiDatabase:
             )
             facts = {
                 **calc.to_dict(),
+                "dispute_bonus": format_inr(disp_bonus),
+                "dispute_deductions": eff_ded_str,
+                "total_payable_now": eff_net_str,
                 "member_name": b["member_name"],
                 "task_name": b["task_name"],
                 "stage": stage,
@@ -2806,9 +2853,9 @@ class UnnatiDatabase:
                     unitLabel=order.unit,
                     pieceRate=calc.piece_rate,
                     grossAmount=calc.grade_a_pay,
-                    bonus=calc.rejected_stipend_pay,
-                    deductions="0.00",
-                    netAmount=calc.total_payable_now,
+                    bonus=eff_bonus_str,
+                    deductions=eff_ded_str,
+                    netAmount=eff_net_str,
                     stage=stage,  # type: ignore[arg-type]
                     status="approved" if order.quorumApproved else "pending",
                     explanationText=expl,
@@ -2822,12 +2869,13 @@ class UnnatiDatabase:
                     uncappedExcessRejected=calc.uncapped_excess_rejected,
                     stipendRatePerUnit=calc.stipend_rate_per_unit,
                     rejectedStipendPay=calc.rejected_stipend_pay,
-                    totalPayableNow=calc.total_payable_now,
+                    totalPayableNow=eff_net_str,
                     rejectedMaterialLoss=calc.rejected_material_loss,
                 )
             )
             sum_gross += Decimal(calc.grade_a_pay)
-            sum_net += Decimal(calc.total_payable_now)
+            sum_deductions += disp_ded
+            sum_net += eff_net_dec
             sum_accepted_units += calc.grade_a_qty
 
         return OrderPayoutSummary(
@@ -2843,7 +2891,7 @@ class UnnatiDatabase:
                 order.qualityPassed and order.buyerPaid and order.quorumApproved
             ),
             totalGrossPayout=format_inr(sum_gross),
-            totalDeductions="0.00",
+            totalDeductions=format_inr(sum_deductions),
             totalNetPayout=format_inr(sum_net),
             totalUnits=sum_accepted_units,
             status="approved" if order.quorumApproved else "pending",
@@ -2918,10 +2966,17 @@ class UnnatiDatabase:
             inspected_units = int(order.quantity or 0)
 
         dispute_cnt_row = self._conn.execute(
-            "SELECT COUNT(*) AS cnt FROM disputes WHERE order_id = ? AND group_id = ?",
+            """
+            SELECT
+                COUNT(*) AS cnt,
+                COALESCE(SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END), 0) AS open_cnt
+            FROM disputes
+            WHERE order_id = ? AND group_id = ?
+            """,
             (order.id, group_id),
         ).fetchone()
         dispute_cnt = int(dispute_cnt_row["cnt"] or 0) if dispute_cnt_row else 0
+        open_dispute_cnt = int(dispute_cnt_row["open_cnt"] or 0) if dispute_cnt_row else 0
 
         def _apply_settlement(recipient_id: str, recipient_role: str, target: Any) -> None:
             srow = settle_map.get((recipient_id, recipient_role))
@@ -3067,6 +3122,8 @@ class UnnatiDatabase:
         summary.leader_fee_item = leader_item
         summary.disputeCount = dispute_cnt
         summary.dispute_count = dispute_cnt
+        summary.openDisputeCount = open_dispute_cnt
+        summary.open_dispute_count = open_dispute_cnt
         return summary
 
     def _apply_payout_role_privacy_locked(
@@ -3200,6 +3257,7 @@ class UnnatiDatabase:
             elif order.qualityPassed:
                 stage = "quality_passed"
 
+            dispute_adj = self._get_dispute_adjustments_by_member_locked(order_id, group_id)
             members: list[PayoutMemberItem] = []
             for r in rows:
                 acc = int(r["accepted_quantity"])
@@ -3216,6 +3274,14 @@ class UnnatiDatabase:
                     piece_rate=eff_rate,
                     material_cost_per_unit=order_mat_unit,
                 )
+                mid = str(r["member_id"])
+                disp_bonus, disp_ded = dispute_adj.get(mid, (Decimal("0.00"), Decimal("0.00")))
+                row_ded_dec = max(Decimal(str(r["deductions"] or "0.00")), disp_ded)
+                eff_bonus_str = format_inr(Decimal(calc.rejected_stipend_pay) + disp_bonus)
+                eff_ded_str = format_inr(row_ded_dec)
+                eff_net_str = format_inr(
+                    max(Decimal("0.00"), Decimal(calc.total_payable_now) + disp_bonus - row_ded_dec)
+                )
                 expl = self._format_payout_explanation(
                     member_name=str(r["member_name"]),
                     accepted_qty=calc.grade_a_qty,
@@ -3223,9 +3289,9 @@ class UnnatiDatabase:
                     rejected_qty=calc.rejected_qty,
                     unit_label=str(r["unit_label"] or order.unit),
                     piece_rate=calc.piece_rate,
-                    bonus=calc.rejected_stipend_pay,
-                    deductions=str(r["deductions"] or "0.00"),
-                    net_payout=calc.total_payable_now,
+                    bonus=eff_bonus_str,
+                    deductions=eff_ded_str,
+                    net_payout=eff_net_str,
                     stage=stage,
                     language=norm_lang,
                     grade_a_pay=calc.grade_a_pay,
@@ -3237,13 +3303,16 @@ class UnnatiDatabase:
                 )
                 facts = {
                     **calc.to_dict(),
+                    "dispute_bonus": format_inr(disp_bonus),
+                    "dispute_deductions": eff_ded_str,
+                    "total_payable_now": eff_net_str,
                     "member_name": str(r["member_name"]),
                     "task_name": str(r["task_name"]),
                     "stage": stage,
                 }
                 members.append(
                     PayoutMemberItem(
-                        memberId=r["member_id"],
+                        memberId=mid,
                         memberName=r["member_name"],
                         taskName=r["task_name"],
                         loggedQuantity=logged,
@@ -3253,9 +3322,9 @@ class UnnatiDatabase:
                         unitLabel=r["unit_label"],
                         pieceRate=calc.piece_rate,
                         grossAmount=calc.grade_a_pay,
-                        bonus=calc.rejected_stipend_pay,
-                        deductions=str(r["deductions"] or "0.00"),
-                        netAmount=calc.total_payable_now,
+                        bonus=eff_bonus_str,
+                        deductions=eff_ded_str,
+                        netAmount=eff_net_str,
                         stage=stage,  # type: ignore[arg-type]
                         status=r["status"],
                         explanationText=expl,
@@ -3269,7 +3338,7 @@ class UnnatiDatabase:
                         uncappedExcessRejected=calc.uncapped_excess_rejected,
                         stipendRatePerUnit=calc.stipend_rate_per_unit,
                         rejectedStipendPay=calc.rejected_stipend_pay,
-                        totalPayableNow=calc.total_payable_now,
+                        totalPayableNow=eff_net_str,
                         rejectedMaterialLoss=calc.rejected_material_loss,
                     )
                 )
@@ -3734,6 +3803,16 @@ class UnnatiDatabase:
             if unapproved_req and unapproved_req["status"] != "approved":
                 raise PayoutGateError(
                     "Group SMS/app quorum approval is required before payout release; silence is never consent."
+                )
+
+            open_disputes_row = self._conn.execute(
+                "SELECT COUNT(*) AS cnt FROM disputes WHERE group_id = ? AND order_id = ? AND status = 'open'",
+                (ctx.group_id, order_id),
+            ).fetchone()
+            open_disputes = int(open_disputes_row["cnt"] or 0) if open_disputes_row else 0
+            if open_disputes > 0:
+                raise PayoutGateError(
+                    f"Cannot approve payout release while {open_disputes} open dispute(s) remain unresolved."
                 )
 
             now = _utc_now()
@@ -7269,11 +7348,110 @@ class UnnatiDatabase:
                 reason=r["reason"],
                 status=r["status"],
                 resolutionNotes=r["resolution_notes"],
+                resolvedBy=r["resolved_by"] if "resolved_by" in r.keys() else None,
+                bonusAmount=(
+                    format_inr(r["bonus_amount"])
+                    if "bonus_amount" in r.keys() and r["bonus_amount"] is not None
+                    else "0.00"
+                ),
+                deductionAmount=(
+                    format_inr(r["deduction_amount"])
+                    if "deduction_amount" in r.keys() and r["deduction_amount"] is not None
+                    else "0.00"
+                ),
                 createdAt=r["created_at"],
                 resolvedAt=r["resolved_at"],
             )
             for r in rows
         ]
+
+    def resolve_dispute(
+        self,
+        order_id: str,
+        dispute_id: str,
+        payload: DisputeResolveInput,
+        *,
+        ctx: RequestContext,
+    ) -> DisputeRecord | None:
+        if ctx.role != "leader":
+            raise RolePermissionError(
+                "Only an SHG group leader can resolve payout disputes."
+            )
+        with self._lock:
+            order = self.get_order(order_id, group_id=ctx.group_id)
+            if not order:
+                return None
+            disp_row = self._conn.execute(
+                "SELECT * FROM disputes WHERE id = ? AND order_id = ?",
+                (dispute_id, order_id),
+            ).fetchone()
+            if not disp_row:
+                return None
+            if disp_row["group_id"] != ctx.group_id:
+                raise CrossGroupAccessError(
+                    "Dispute belongs to another SHG group."
+                )
+            if str(disp_row["status"]) == "resolved":
+                raise DomainValidationError("This dispute has already been resolved.")
+
+            now = _utc_now()
+            notes_clean = payload.resolutionNotes.strip()
+            bonus_str = format_inr(payload.bonusAmount, field_name="bonusAmount")
+            ded_str = format_inr(payload.deductionAmount, field_name="deductionAmount")
+            self._conn.execute(
+                """
+                UPDATE disputes
+                SET status = 'resolved',
+                    resolution_notes = ?,
+                    resolved_by = ?,
+                    bonus_amount = ?,
+                    deduction_amount = ?,
+                    resolved_at = ?
+                WHERE id = ? AND group_id = ?
+                """,
+                (
+                    notes_clean,
+                    ctx.user_id,
+                    bonus_str,
+                    ded_str,
+                    now,
+                    dispute_id,
+                    ctx.group_id,
+                ),
+            )
+            self._recompute_order_payouts_locked(order_id, ctx.group_id)
+            self._write_audit_event(
+                group_id=ctx.group_id,
+                entity_type="dispute",
+                entity_id=dispute_id,
+                action="dispute_resolved",
+                actor_id=ctx.user_id,
+                actor_role=ctx.role,
+                details={
+                    "orderId": order_id,
+                    "memberId": str(disp_row["member_id"]),
+                    "bonusAmount": bonus_str,
+                    "deductionAmount": ded_str,
+                    "resolutionNotes": notes_clean,
+                },
+                timestamp=now,
+            )
+            self._conn.commit()
+            return DisputeRecord(
+                id=dispute_id,
+                groupId=ctx.group_id,
+                orderId=order_id,
+                memberId=str(disp_row["member_id"]),
+                payoutItemId=disp_row["payout_item_id"],
+                reason=str(disp_row["reason"]),
+                status="resolved",
+                resolutionNotes=notes_clean,
+                resolvedBy=ctx.user_id,
+                bonusAmount=bonus_str,
+                deductionAmount=ded_str,
+                createdAt=str(disp_row["created_at"]),
+                resolvedAt=now,
+            )
 
     def create_approval_request(
         self, payload: ApprovalRequestCreateInput, *, ctx: RequestContext
@@ -7593,25 +7771,58 @@ class UnnatiDatabase:
             readiness = self.get_order_readiness(order.id, group_id=order.groupId)
             if not readiness:
                 return None
-            pay_row = self._conn.execute(
+            pay_rows = self._conn.execute(
                 """
-                SELECT payment_ref, payer_name, paid_amount, confirmed_at
+                SELECT id, payment_ref, payer_name, paid_amount, notes, confirmed_at
                 FROM buyer_payments
                 WHERE order_id = ?
-                ORDER BY confirmed_at DESC LIMIT 1
+                ORDER BY confirmed_at ASC, rowid ASC
                 """,
                 (order.id,),
-            ).fetchone()
+            ).fetchall()
+            order_total = Decimal(str(order.totalAmount or "0.00"))
+            payments = [
+                BuyerPaymentRecord(
+                    id=str(pr["id"]),
+                    paymentRef=str(pr["payment_ref"]),
+                    payerName=str(pr["payer_name"]),
+                    paidAmount=format_inr(pr["paid_amount"]),
+                    notes=pr["notes"],
+                    confirmedAt=str(pr["confirmed_at"]),
+                )
+                for pr in pay_rows
+            ]
+            if payments:
+                total_paid_dec = sum(
+                    (Decimal(p.paidAmount) for p in payments), Decimal("0.00")
+                )
+            elif order.buyerPaid:
+                total_paid_dec = order_total
+            else:
+                total_paid_dec = Decimal("0.00")
+
+            remaining_dec = max(Decimal("0.00"), order_total - total_paid_dec)
+            if order.buyerPaid or (order_total > Decimal("0.00") and total_paid_dec >= order_total):
+                pay_status: Literal["unpaid", "partial", "paid"] = "paid"
+            elif total_paid_dec > Decimal("0.00"):
+                pay_status = "partial"
+            else:
+                pay_status = "unpaid"
+            latest = payments[-1] if payments else None
             return BuyerMilestoneResponse(
                 order=order,
                 readiness=readiness,
                 qualityPassed=order.qualityPassed,
                 buyerPaid=order.buyerPaid,
                 quorumApproved=order.quorumApproved,
-                paymentRef=pay_row["payment_ref"] if pay_row else None,
-                payerName=pay_row["payer_name"] if pay_row else None,
-                paidAmount=pay_row["paid_amount"] if pay_row else None,
-                paymentConfirmedAt=pay_row["confirmed_at"] if pay_row else None,
+                paymentStatus=pay_status,
+                totalPaidAmount=format_inr(total_paid_dec),
+                remainingBalance=format_inr(remaining_dec),
+                paymentRef=latest.paymentRef if latest else None,
+                payerName=latest.payerName if latest else None,
+                paidAmount=latest.paidAmount if latest else None,
+                paymentConfirmedAt=latest.confirmedAt if latest else None,
+                payments=payments,
             )
 
     def confirm_buyer_payment(
@@ -7624,14 +7835,52 @@ class UnnatiDatabase:
             if not row:
                 return None
             order = self._row_to_order(row)
-            if order.buyerPaid:
+            order_total = Decimal(str(order.totalAmount or "0.00"))
+            existing_rows = self._conn.execute(
+                "SELECT paid_amount, payment_ref FROM buyer_payments WHERE order_id = ?",
+                (order.id,),
+            ).fetchall()
+            existing_paid_dec = sum(
+                (Decimal(str(r["paid_amount"] or "0.00")) for r in existing_rows),
+                Decimal("0.00"),
+            )
+            if order.buyerPaid or existing_paid_dec >= order_total:
                 raise DomainValidationError(
                     "Buyer payment has already been confirmed for this order."
                 )
+
+            ref = payload.paymentRef.strip()
+            if sum(ch.isdigit() for ch in ref) < 2:
+                raise DomainValidationError(
+                    "Payment reference must include at least 2 transaction digits (e.g. UTR-43289102)."
+                )
+            dup_ref = self._conn.execute(
+                "SELECT 1 FROM buyer_payments WHERE order_id = ? AND LOWER(payment_ref) = LOWER(?)",
+                (order.id, ref),
+            ).fetchone()
+            if dup_ref:
+                raise DomainValidationError(
+                    f"Payment reference '{ref}' has already been recorded for this order."
+                )
+
+            remaining_due = max(Decimal("0.00"), order_total - existing_paid_dec)
+            paid_amt_dec = (
+                Decimal(str(payload.paidAmount))
+                if payload.paidAmount is not None
+                else remaining_due
+            )
+            if paid_amt_dec <= Decimal("0.00"):
+                raise DomainValidationError("Payment amount must be greater than 0.00.")
+            if paid_amt_dec > remaining_due:
+                raise DomainValidationError(
+                    f"Payment amount (₹{format_inr(paid_amt_dec)}) exceeds remaining order balance (₹{format_inr(remaining_due)})."
+                )
+
             now = _utc_now()
-            paid_amt = payload.paidAmount or order.totalAmount
+            paid_amt_str = format_inr(paid_amt_dec)
             payer = payload.payerName.strip() or order.buyerName
-            ref = payload.paymentRef.strip() or f"BUYER-{uuid.uuid4().hex[:8].upper()}"
+            new_total_paid = existing_paid_dec + paid_amt_dec
+            fully_paid = new_total_paid >= order_total
 
             self._conn.execute(
                 """
@@ -7645,36 +7894,48 @@ class UnnatiDatabase:
                     order.id,
                     ref,
                     payer,
-                    str(paid_amt),
+                    paid_amt_str,
                     payload.notes,
                     now,
                 ),
             )
-            self._conn.execute(
-                """
-                UPDATE orders
-                SET buyer_paid = 1, updated_at = ?
-                WHERE id = ?
-                """,
-                (now, order.id),
-            )
-            if order.qualityPassed:
+            if fully_paid:
                 self._conn.execute(
                     """
-                    UPDATE payout_items
-                    SET stage = 'buyer_paid', updated_at = ?
-                    WHERE order_id = ? AND stage IN ('work_done', 'quality_passed')
+                    UPDATE orders
+                    SET buyer_paid = 1, updated_at = ?
+                    WHERE id = ?
                     """,
+                    (now, order.id),
+                )
+                if order.qualityPassed:
+                    self._conn.execute(
+                        """
+                        UPDATE payout_items
+                        SET stage = 'buyer_paid', updated_at = ?
+                        WHERE order_id = ? AND stage IN ('work_done', 'quality_passed')
+                        """,
+                        (now, order.id),
+                    )
+            else:
+                self._conn.execute(
+                    "UPDATE orders SET updated_at = ? WHERE id = ?",
                     (now, order.id),
                 )
             self._write_audit_event(
                 group_id=order.groupId,
                 entity_type="buyer_payment",
                 entity_id=order.id,
-                action="buyer_payment_confirmed",
+                action="buyer_payment_confirmed" if fully_paid else "buyer_installment_recorded",
                 actor_id="buyer-portal",
                 actor_role=actor_role,
-                details={"paymentRef": ref, "payerName": payer, "paidAmount": paid_amt},
+                details={
+                    "paymentRef": ref,
+                    "payerName": payer,
+                    "paidAmount": paid_amt_str,
+                    "totalPaidAmount": format_inr(new_total_paid),
+                    "fullyPaid": fully_paid,
+                },
                 timestamp=now,
             )
             self._conn.commit()
@@ -7682,11 +7943,20 @@ class UnnatiDatabase:
                 group_id=order.groupId,
                 order_id=order.id,
                 agent_name="payout",
-                event_type="buyer_payment_confirmed",
-                message=f"Buyer confirmed payment ({ref}) for {order.title}.",
-                status="waiting_human" if order.qualityPassed else "completed",
-                requires_approval=order.qualityPassed,
-                metadata={"paymentRef": ref, "paidAmount": paid_amt},
+                event_type="buyer_payment_confirmed" if fully_paid else "buyer_installment_recorded",
+                message=(
+                    f"Buyer confirmed full payment ({ref}) for {order.title}."
+                    if fully_paid
+                    else f"Buyer recorded partial installment ₹{paid_amt_str} ({ref}) for {order.title}."
+                ),
+                status="waiting_human" if (fully_paid and order.qualityPassed) else "completed",
+                requires_approval=bool(fully_paid and order.qualityPassed),
+                metadata={
+                    "paymentRef": ref,
+                    "paidAmount": paid_amt_str,
+                    "totalPaidAmount": format_inr(new_total_paid),
+                    "fullyPaid": fully_paid,
+                },
             )
             return self.get_buyer_milestone_view(order.id)
 

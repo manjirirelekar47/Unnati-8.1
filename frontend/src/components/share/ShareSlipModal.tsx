@@ -7,6 +7,8 @@ import QRCode from "qrcode";
 import {
   Check,
   Copy,
+  Download,
+  FileSpreadsheet,
   MessageCircle,
   MessageSquare,
   Printer,
@@ -17,6 +19,12 @@ import { UnnatiMark } from "@/components/brand/UnnatiMark";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
+import {
+  buildPayoutSlipCsv,
+  buildSimplePdfBytes,
+  buildSlipPdfLines,
+  triggerDownload,
+} from "@/lib/payout-exports";
 import {
   buildUpiUri,
   buildWhatsAppSummaryText,
@@ -178,6 +186,34 @@ function ShareSlipDialogContent({
 
   const handlePrint = () => {
     window.print();
+  };
+
+  const handleDownloadCsv = () => {
+    const csv = buildPayoutSlipCsv(slip, locale);
+    const slug = (
+      slip.kind === "quote"
+        ? `quote-${slip.orderCode || slip.title}`
+        : `payout-${slip.orderCode || slip.orderTitle}-${slip.memberName}`
+    )
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    triggerDownload(csv, `${slug || "unnati-slip"}.csv`, "text/csv;charset=utf-8");
+  };
+
+  const handleDownloadPdf = () => {
+    const { title, subtitle, lines } = buildSlipPdfLines(slip);
+    const bytes = buildSimplePdfBytes(title, subtitle, lines);
+    const slug = (
+      slip.kind === "quote"
+        ? `quote-${slip.orderCode || slip.title}`
+        : `payout-${slip.orderCode || slip.orderTitle}-${slip.memberName}`
+    )
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    const copyBuffer = new Uint8Array(bytes).buffer;
+    triggerDownload(copyBuffer, `${slug || "unnati-slip"}.pdf`, "application/pdf");
   };
 
   const intlLocale =
@@ -542,6 +578,31 @@ function ShareSlipDialogContent({
           >
             <Printer className="size-4 shrink-0" />
             <span className="truncate">{copy.printPdf}</span>
+          </Button>
+        </div>
+
+        {/* Downloadable CSV & PDF File Exports (hidden in print view) */}
+        <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2 print:hidden">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleDownloadCsv}
+            data-testid="download-csv-btn"
+            className="h-10 w-full rounded-full border-border-warm bg-white px-4 text-xs font-semibold text-ink-plum hover:bg-canvas-peach/40"
+          >
+            <FileSpreadsheet className="size-4 shrink-0 text-accent-terracotta" />
+            <span className="truncate">{copy.downloadCsv}</span>
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleDownloadPdf}
+            data-testid="download-pdf-btn"
+            className="h-10 w-full rounded-full border-border-warm bg-white px-4 text-xs font-semibold text-ink-plum hover:bg-canvas-peach/40"
+          >
+            <Download className="size-4 shrink-0 text-accent-terracotta" />
+            <span className="truncate">{copy.downloadPdf}</span>
           </Button>
         </div>
       </div>

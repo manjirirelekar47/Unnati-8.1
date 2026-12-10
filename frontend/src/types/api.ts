@@ -242,6 +242,8 @@ export type OrderPayoutSummary = {
   leader_fee_item?: PayoutFeeItem | null;
   disputeCount?: number;
   dispute_count?: number;
+  openDisputeCount?: number;
+  open_dispute_count?: number;
 };
 
 export type RolePayoutOverviewResponse = {
@@ -394,16 +396,29 @@ export type BuyerPaymentLinkResponse = {
   path: string;
 };
 
+export type BuyerPaymentRecord = {
+  id: string;
+  paymentRef: string;
+  payerName: string;
+  paidAmount: MoneyString;
+  notes?: string | null;
+  confirmedAt: string;
+};
+
 export type BuyerMilestoneResponse = {
   order: Order;
   readiness: OrderReadiness;
   qualityPassed: boolean;
   buyerPaid: boolean;
   quorumApproved: boolean;
+  paymentStatus?: "unpaid" | "partial" | "paid";
+  totalPaidAmount?: MoneyString;
+  remainingBalance?: MoneyString;
   paymentRef?: string | null;
   payerName?: string | null;
   paidAmount?: string | null;
   paymentConfirmedAt?: string | null;
+  payments?: BuyerPaymentRecord[];
 };
 
 export type MaterialStockItem = {
@@ -447,6 +462,13 @@ export type DisputeCreateInput = {
   reason: string;
 };
 
+export type DisputeResolveInput = {
+  resolutionNotes: string;
+  bonusAmount?: string | number;
+  deductionAmount?: string | number;
+  payoutItemId?: string;
+};
+
 export type DisputeRecord = {
   id: UUID;
   groupId: UUID;
@@ -456,6 +478,9 @@ export type DisputeRecord = {
   reason: string;
   status: "open" | "resolved";
   resolutionNotes?: string | null;
+  resolvedBy?: string | null;
+  bonusAmount?: MoneyString;
+  deductionAmount?: MoneyString;
   createdAt: ISODateTimeString;
   resolvedAt?: ISODateTimeString | null;
 };

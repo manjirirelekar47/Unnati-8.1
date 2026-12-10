@@ -266,6 +266,9 @@ CREATE TABLE IF NOT EXISTS disputes (
     reason TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'open',
     resolution_notes TEXT,
+    resolved_by TEXT,
+    bonus_amount TEXT NOT NULL DEFAULT '0.00',
+    deduction_amount TEXT NOT NULL DEFAULT '0.00',
     created_at TEXT NOT NULL,
     resolved_at TEXT
 );
