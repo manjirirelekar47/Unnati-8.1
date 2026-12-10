@@ -21,6 +21,7 @@ export type DemoRole = "leader" | "member" | "quality_checker";
 
 export const DEMO_ROLES: DemoRole[] = ["leader", "member", "quality_checker"];
 export const DEFAULT_GROUP_ID = "11111111-1111-4111-8111-000000000001";
+export const AFTER_LOGIN_PROFILE_ROUTE = "/profile";
 
 interface RoleContextValue {
   role: DemoRole;
@@ -285,6 +286,7 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
       setGroupId(DEFAULT_GROUP_ID);
       setGroupName("");
       setJoinedViaInvite(false);
+      setUserProfileState(null);
       setHasAuthToken(Boolean(getAuthToken()));
 
       if (typeof window !== "undefined") {
@@ -332,6 +334,7 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
       setGroupId(targetGroupId);
       setGroupName(targetGroupName);
       setJoinedViaInvite(true);
+      setUserProfileState(null);
       setHasAuthToken(Boolean(getAuthToken()));
 
       if (typeof window !== "undefined") {
@@ -375,6 +378,7 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
       setGroupId(targetGroupId);
       setGroupName(targetGroupName);
       setJoinedViaInvite(false);
+      setUserProfileState(null);
       setHasAuthToken(Boolean(getAuthToken()));
 
       if (typeof window !== "undefined") {

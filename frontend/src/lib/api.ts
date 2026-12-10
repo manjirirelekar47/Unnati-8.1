@@ -222,6 +222,78 @@ function buildDefaultMockProfiles(): Record<string, ProfileMeResponse> {
       invite_codes: {},
       updated_at: "2026-11-20T08:05:00Z",
     },
+    "22222222-2222-4222-8222-000000000004": {
+      user_id: "22222222-2222-4222-8222-000000000004",
+      group_id: "11111111-1111-4111-8111-000000000001",
+      role: "member",
+      canonical_role: "member",
+      display_name: "Member B (Demo)",
+      phone: "9823011224",
+      profile_completed: true,
+      skills: [
+        { name: "stitching", level: "expert", score: 100 },
+        { name: "cutting", level: "experienced", score: 85 },
+        { name: "packaging", level: "experienced", score: 85 },
+      ],
+      daily_hours: 7,
+      available_for_orders: true,
+      upi_id: "member.b@upi",
+      shg_name: "Demo Enterprise Collective A",
+      village_area: "Baramati, Pune",
+      group_upi_id: "unnati.shg@upi",
+      does_production: true,
+      inspection_specialties: [],
+      invite_codes: {},
+      updated_at: "2026-11-20T08:05:00Z",
+    },
+    "22222222-2222-4222-8222-000000000005": {
+      user_id: "22222222-2222-4222-8222-000000000005",
+      group_id: "11111111-1111-4111-8111-000000000001",
+      role: "member",
+      canonical_role: "member",
+      display_name: "Member C (Demo)",
+      phone: "9823011225",
+      profile_completed: true,
+      skills: [
+        { name: "stitching", level: "experienced", score: 85 },
+        { name: "packaging", level: "expert", score: 100 },
+        { name: "craft", level: "experienced", score: 85 },
+      ],
+      daily_hours: 4.5,
+      available_for_orders: true,
+      upi_id: "member.c@upi",
+      shg_name: "Demo Enterprise Collective A",
+      village_area: "Baramati, Pune",
+      group_upi_id: "unnati.shg@upi",
+      does_production: true,
+      inspection_specialties: [],
+      invite_codes: {},
+      updated_at: "2026-11-20T08:05:00Z",
+    },
+    "22222222-2222-4222-8222-000000000006": {
+      user_id: "22222222-2222-4222-8222-000000000006",
+      group_id: "11111111-1111-4111-8111-000000000001",
+      role: "member",
+      canonical_role: "member",
+      display_name: "Member D (Demo)",
+      phone: "9823011226",
+      profile_completed: true,
+      skills: [
+        { name: "food_prep", level: "expert", score: 100 },
+        { name: "spice_grinding", level: "experienced", score: 85 },
+        { name: "packaging", level: "experienced", score: 85 },
+      ],
+      daily_hours: 7,
+      available_for_orders: true,
+      upi_id: "member.d@upi",
+      shg_name: "Demo Enterprise Collective A",
+      village_area: "Baramati, Pune",
+      group_upi_id: "unnati.shg@upi",
+      does_production: true,
+      inspection_specialties: [],
+      invite_codes: {},
+      updated_at: "2026-11-20T08:05:00Z",
+    },
   };
 }
 
@@ -1006,11 +1078,18 @@ export const apiClient = {
     if (isMockModeEnabled()) {
       return saveMockSimpleCosting(payload);
     }
-    return apiRequest<SimpleCostingResult>("/api/costing", {
-      method: "POST",
-      body: payload,
-      ...opts,
-    });
+    try {
+      return await apiRequest<SimpleCostingResult>("/api/costing", {
+        method: "POST",
+        body: payload,
+        ...opts,
+      });
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return saveMockSimpleCosting(payload);
+      }
+      throw err;
+    }
   },
 
   getOrderMemberQuality: async (
@@ -1024,13 +1103,23 @@ export const apiClient = {
         opts?.role
       );
     }
-    return apiRequest<OrderMemberQualityResponse>(
-      `/api/quality/${encodeURIComponent(orderId)}?stage=${encodeURIComponent(stage)}`,
-      {
-        method: "GET",
-        ...opts,
+    try {
+      return await apiRequest<OrderMemberQualityResponse>(
+        `/api/quality/${encodeURIComponent(orderId)}?stage=${encodeURIComponent(stage)}`,
+        {
+          method: "GET",
+          ...opts,
+        }
+      );
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return stripFinancialsForQualityRole(
+          getMockOrderMemberQuality(orderId, stage),
+          opts?.role
+        );
       }
-    );
+      throw err;
+    }
   },
 
   updateMemberQuality: async (
@@ -1045,14 +1134,24 @@ export const apiClient = {
         opts?.role
       );
     }
-    return apiRequest<OrderMemberQualityResponse>(
-      `/api/quality/${encodeURIComponent(orderId)}/member/${encodeURIComponent(memberId)}`,
-      {
-        method: "PUT",
-        body: payload,
-        ...opts,
+    try {
+      return await apiRequest<OrderMemberQualityResponse>(
+        `/api/quality/${encodeURIComponent(orderId)}/member/${encodeURIComponent(memberId)}`,
+        {
+          method: "PUT",
+          body: payload,
+          ...opts,
+        }
+      );
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return stripFinancialsForQualityRole(
+          saveMockMemberQualityInspection(orderId, memberId, payload),
+          opts?.role
+        );
       }
-    );
+      throw err;
+    }
   },
 
   listEvidenceProofs: async (): Promise<StoredEvidenceProof[]> => {
@@ -1111,26 +1210,43 @@ export const apiClient = {
     if (isMockModeEnabled()) {
       return computeMockOrderPayouts(orderId, opts?.role, opts?.memberId);
     }
-    return apiRequest<OrderPayoutSummary>(`/api/orders/${orderId}/payouts`, {
-      method: "GET",
-      ...opts,
-    });
+    try {
+      return await apiRequest<OrderPayoutSummary>(`/api/orders/${orderId}/payouts`, {
+        method: "GET",
+        ...opts,
+      });
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return computeMockOrderPayouts(orderId, opts?.role, opts?.memberId);
+      }
+      throw err;
+    }
   },
 
   approvePayoutRelease: async (
     orderId: string,
     opts?: { role?: string; locale?: string }
   ): Promise<OrderPayoutSummary> => {
-    if (isMockModeEnabled()) {
+    const runMock = () => {
       const approvedMap = readMockPayoutApprovals();
       approvedMap[orderId] = true;
       writeMockPayoutApprovals(approvedMap);
-      return computeMockOrderPayouts(orderId);
+      return computeMockOrderPayouts(orderId, opts?.role);
+    };
+    if (isMockModeEnabled()) {
+      return runMock();
     }
-    return apiRequest<OrderPayoutSummary>(
-      `/api/orders/${orderId}/payouts/approve`,
-      { method: "POST", ...opts }
-    );
+    try {
+      return await apiRequest<OrderPayoutSummary>(
+        `/api/orders/${orderId}/payouts/approve`,
+        { method: "POST", ...opts }
+      );
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return runMock();
+      }
+      throw err;
+    }
   },
 
   listOrderDisputes: async (
@@ -1382,39 +1498,47 @@ export const apiClient = {
       demoOnly: boolean;
     }>;
   }> => {
+    const runMock = () => ({
+      demoOnly: true,
+      mockMode: true,
+      accounts: [
+        {
+          memberId: "22222222-2222-4222-8222-000000000001",
+          groupId: "11111111-1111-4111-8111-000000000001",
+          role: "leader",
+          displayName: "Group Coordinator (Demo)",
+          language: "mr",
+          demoOnly: true,
+        },
+        {
+          memberId: "22222222-2222-4222-8222-000000000002",
+          groupId: "11111111-1111-4111-8111-000000000001",
+          role: "member",
+          displayName: "SHG Member (Demo)",
+          language: "mr",
+          demoOnly: true,
+        },
+        {
+          memberId: "22222222-2222-4222-8222-000000000003",
+          groupId: "11111111-1111-4111-8111-000000000001",
+          role: "checker",
+          displayName: "Quality Checker (Demo)",
+          language: "mr",
+          demoOnly: true,
+        },
+      ],
+    });
     if (isMockModeEnabled()) {
-      return {
-        demoOnly: true,
-        mockMode: true,
-        accounts: [
-          {
-            memberId: "22222222-2222-4222-8222-000000000001",
-            groupId: "11111111-1111-4111-8111-000000000001",
-            role: "leader",
-            displayName: "Group Coordinator (Demo)",
-            language: "mr",
-            demoOnly: true,
-          },
-          {
-            memberId: "22222222-2222-4222-8222-000000000002",
-            groupId: "11111111-1111-4111-8111-000000000001",
-            role: "member",
-            displayName: "SHG Member (Demo)",
-            language: "mr",
-            demoOnly: true,
-          },
-          {
-            memberId: "22222222-2222-4222-8222-000000000003",
-            groupId: "11111111-1111-4111-8111-000000000001",
-            role: "checker",
-            displayName: "Quality Checker (Demo)",
-            language: "mr",
-            demoOnly: true,
-          },
-        ],
-      };
+      return runMock();
     }
-    return apiRequest("/api/demo/accounts", { method: "GET" });
+    try {
+      return await apiRequest("/api/demo/accounts", { method: "GET" });
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return runMock();
+      }
+      throw err;
+    }
   },
 
   queryRag: async (
@@ -1478,7 +1602,7 @@ export const apiClient = {
         400
       );
     }
-    if (isMockModeEnabled()) {
+    const runMock = (): AuthSessionResponse => {
       const roleKey =
         input.role === "quality_checker" || input.role === "checker"
           ? "checker"
@@ -1511,13 +1635,23 @@ export const apiClient = {
             : "Quality Checker (Demo)",
         profileCompleted: true,
       };
+    };
+    if (isMockModeEnabled()) {
+      return runMock();
     }
-    const res = await apiRequest<AuthSessionResponse>("/api/auth/session", {
-      method: "POST",
-      body: input,
-    });
-    setAuthToken(res.accessToken);
-    return res;
+    try {
+      const res = await apiRequest<AuthSessionResponse>("/api/auth/session", {
+        method: "POST",
+        body: input,
+      });
+      setAuthToken(res.accessToken);
+      return res;
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return runMock();
+      }
+      throw err;
+    }
   },
 
   sendLoginOtp: async (input: {
@@ -1792,7 +1926,7 @@ export const apiClient = {
     groupId: string,
     opts?: { role?: string; locale?: string }
   ): Promise<GroupInvitesResponse> => {
-    if (isMockModeEnabled()) {
+    const runMock = (): GroupInvitesResponse => {
       const groupMap = readMockGroupInvitesMap();
       const groupState = groupMap[groupId] ?? {
         groupId,
@@ -1884,11 +2018,22 @@ export const apiClient = {
         members: mergedMembers,
         keypadMembers: keypad,
       };
+    };
+
+    if (isMockModeEnabled()) {
+      return runMock();
     }
-    return apiRequest<GroupInvitesResponse>(`/api/groups/${groupId}/invites`, {
-      method: "GET",
-      ...opts,
-    });
+    try {
+      return await apiRequest<GroupInvitesResponse>(`/api/groups/${groupId}/invites`, {
+        method: "GET",
+        ...opts,
+      });
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return runMock();
+      }
+      throw err;
+    }
   },
 
   createShgGroup: async (
@@ -1917,7 +2062,7 @@ export const apiClient = {
       );
     }
 
-    if (isMockModeEnabled()) {
+    const runMock = (): CreateShgGroupResponse => {
       const groupId = createIdempotencyKey();
       const leaderId = createIdempotencyKey();
       const now = new Date().toISOString();
@@ -2006,26 +2151,37 @@ export const apiClient = {
         expiresIn: 86400,
         createdAt: now,
       };
+    };
+
+    if (isMockModeEnabled()) {
+      return runMock();
     }
 
-    const res = await apiRequest<CreateShgGroupResponse>("/api/groups/create", {
-      method: "POST",
-      body: {
-        group_name: cleanGroup,
-        leader_name: cleanLeader,
-        phone: tenDigit,
-        preferred_language: input.preferred_language,
-      },
-    });
-    setAuthToken(res.accessToken);
-    return res;
+    try {
+      const res = await apiRequest<CreateShgGroupResponse>("/api/groups/create", {
+        method: "POST",
+        body: {
+          group_name: cleanGroup,
+          leader_name: cleanLeader,
+          phone: tenDigit,
+          preferred_language: input.preferred_language,
+        },
+      });
+      setAuthToken(res.accessToken);
+      return res;
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return runMock();
+      }
+      throw err;
+    }
   },
 
   rotateGroupInvites: async (
     groupId: string,
     opts?: { role?: string; locale?: string }
   ): Promise<GroupInvitesResponse> => {
-    if (isMockModeEnabled()) {
+    const runMock = () => {
       const groupMap = readMockGroupInvitesMap();
       const current = groupMap[groupId] ?? {
         groupId,
@@ -2045,14 +2201,24 @@ export const apiClient = {
       };
       writeMockGroupInvitesMap(groupMap);
       return apiClient.getGroupInvites(groupId, opts);
+    };
+    if (isMockModeEnabled()) {
+      return runMock();
     }
-    return apiRequest<GroupInvitesResponse>(
-      `/api/groups/${groupId}/invites/rotate`,
-      {
-        method: "POST",
-        ...opts,
+    try {
+      return await apiRequest<GroupInvitesResponse>(
+        `/api/groups/${groupId}/invites/rotate`,
+        {
+          method: "POST",
+          ...opts,
+        }
+      );
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return runMock();
       }
-    );
+      throw err;
+    }
   },
 
   joinWithInvite: async (input: JoinInviteRequest): Promise<JoinInviteResponse> => {
@@ -2079,7 +2245,7 @@ export const apiClient = {
       );
     }
 
-    if (isMockModeEnabled()) {
+    const runMock = (): JoinInviteResponse => {
       const groupMap = readMockGroupInvitesMap();
       let match:
         | { groupId: string; groupName: string; role: "quality_checker" | "member" }
@@ -2188,20 +2354,31 @@ export const apiClient = {
         tokenType: "bearer",
         expiresIn: 86400,
       };
+    };
+
+    if (isMockModeEnabled()) {
+      return runMock();
     }
 
-    const res = await apiRequest<JoinInviteResponse>("/api/auth/join-invite", {
-      method: "POST",
-      body: {
-        invite_code: cleanCode,
-        member_name: cleanName,
-        phone: tenDigit,
-        preferred_language: input.preferred_language,
-        ...(input.expected_role ? { expected_role: input.expected_role } : {}),
-      },
-    });
-    setAuthToken(res.accessToken);
-    return res;
+    try {
+      const res = await apiRequest<JoinInviteResponse>("/api/auth/join-invite", {
+        method: "POST",
+        body: {
+          invite_code: cleanCode,
+          member_name: cleanName,
+          phone: tenDigit,
+          preferred_language: input.preferred_language,
+          ...(input.expected_role ? { expected_role: input.expected_role } : {}),
+        },
+      });
+      setAuthToken(res.accessToken);
+      return res;
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return runMock();
+      }
+      throw err;
+    }
   },
 
   addKeypadMember: async (
@@ -2261,7 +2438,7 @@ export const apiClient = {
     role?: string;
     locale?: string;
   }): Promise<ProfileMeResponse> => {
-    if (isMockModeEnabled()) {
+    const runMock = (): ProfileMeResponse => {
       const { userId, groupId, canonicalRole } = resolveMockSessionUser(opts?.role);
       const profilesMap = readMockProfilesMap();
       const groupMap = readMockGroupInvitesMap();
@@ -2317,18 +2494,29 @@ export const apiClient = {
             : {},
         updated_at: new Date().toISOString(),
       };
+    };
+
+    if (isMockModeEnabled()) {
+      return runMock();
     }
-    return apiRequest<ProfileMeResponse>("/api/profile/me", {
-      method: "GET",
-      ...opts,
-    });
+    try {
+      return await apiRequest<ProfileMeResponse>("/api/profile/me", {
+        method: "GET",
+        ...opts,
+      });
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return runMock();
+      }
+      throw err;
+    }
   },
 
   updateMyProfile: async (
     input: ProfileMeUpdateInput,
     opts?: { role?: string; locale?: string }
   ): Promise<ProfileMeResponse> => {
-    if (isMockModeEnabled()) {
+    const runMock = async (): Promise<ProfileMeResponse> => {
       const current = await apiClient.getMyProfile(opts);
       const profilesMap = readMockProfilesMap();
       const levelScores: Record<string, 60 | 85 | 100> = {
@@ -2399,19 +2587,30 @@ export const apiClient = {
         }
       }
       return updated;
+    };
+
+    if (isMockModeEnabled()) {
+      return runMock();
     }
-    return apiRequest<ProfileMeResponse>("/api/profile/me", {
-      method: "PUT",
-      body: input,
-      ...opts,
-    });
+    try {
+      return await apiRequest<ProfileMeResponse>("/api/profile/me", {
+        method: "PUT",
+        body: input,
+        ...opts,
+      });
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return runMock();
+      }
+      throw err;
+    }
   },
 
   listMembers: async (opts?: {
     role?: string;
     locale?: string;
   }): Promise<MemberItem[]> => {
-    if (isMockModeEnabled()) {
+    const runMock = (): MemberItem[] => {
       const profilesMap = readMockProfilesMap();
       const baseIds = new Set(Object.keys(profilesMap));
       const joined = readStoredMockList<GroupMemberSummary>(
@@ -2442,11 +2641,22 @@ export const apiClient = {
         };
       });
       return [...allFromProfiles, ...joined];
+    };
+
+    if (isMockModeEnabled()) {
+      return runMock();
     }
-    return apiRequest<MemberItem[]>("/api/members", {
-      method: "GET",
-      ...opts,
-    });
+    try {
+      return await apiRequest<MemberItem[]>("/api/members", {
+        method: "GET",
+        ...opts,
+      });
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return runMock();
+      }
+      throw err;
+    }
   },
 
   listAnnouncements: async (opts?: {

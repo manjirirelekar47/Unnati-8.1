@@ -48,8 +48,8 @@ import {
   readMockAnnouncements,
 } from "@/lib/mock-store";
 import { useIsClientHydrated } from "@/lib/persisted-store";
+import { usePageReadAloud, useReadAloud } from "@/lib/read-aloud-context";
 import { useRole } from "@/lib/role-context";
-import { playTtsReadback, stopTtsPlayback } from "@/lib/tts";
 import type {
   Announcement,
   AnnouncementCategory,
@@ -122,8 +122,19 @@ export default function AnnouncementsPage() {
   >("all");
   const [loading, setLoading] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [speakingId, setSpeakingId] = useState<string | null>(null);
-  const [ttsNoticeId, setTtsNoticeId] = useState<string | null>(null);
+  const {
+    speak,
+    stop,
+    isSpeaking: globalIsSpeaking,
+    isLoading: globalIsLoading,
+    activeId: globalActiveId,
+    error: globalTtsError,
+  } = useReadAloud();
+  const speakingId =
+    (globalIsSpeaking || globalIsLoading) && globalActiveId?.startsWith("ann-")
+      ? globalActiveId.slice("ann-".length)
+      : null;
+  const ttsNoticeId = globalTtsError && speakingId ? speakingId : null;
 
   const refreshFromBackend = async () => {
     setLoading(true);
@@ -202,11 +213,25 @@ export default function AnnouncementsPage() {
     };
   }, []);
 
-  useEffect(() => {
-    return () => {
-      stopTtsPlayback();
-    };
-  }, []);
+  const announcementsSummaryText = useMemo(() => {
+    const count = announcements.length;
+    const latest = announcements[0];
+    if (locale === "mr") {
+      return `${copy.title}. गटाच्या एकूण ${count} सूचना आहेत.${
+        latest ? ` ताजी सूचना: ${latest.title}. ${latest.message}` : ""
+      }`;
+    }
+    if (locale === "hi") {
+      return `${copy.title}। समूह की कुल ${count} सूचनाएं हैं।${
+        latest ? ` ताज़ा सूचना: ${latest.title}। ${latest.message}` : ""
+      }`;
+    }
+    return `${copy.title}. ${count} group announcements.${
+      latest ? ` Latest: ${latest.title}. ${latest.message}` : ""
+    }`;
+  }, [announcements, copy.title, locale]);
+
+  usePageReadAloud(announcementsSummaryText);
 
   const dismissedIds = useMemo(() => {
     void syncNonce;
@@ -279,25 +304,14 @@ export default function AnnouncementsPage() {
   };
 
   const handleSpeakAnnouncement = (item: Announcement) => {
-    setTtsNoticeId(null);
-    if (speakingId === item.id) {
-      stopTtsPlayback();
-      setSpeakingId(null);
+    const trackId = `ann-${item.id}`;
+    if ((globalIsSpeaking || globalIsLoading) && globalActiveId === trackId) {
+      stop();
       return;
     }
 
     const spokenText = buildAnnouncementReadbackSentence(item, locale);
-    void playTtsReadback({
-      text: spokenText,
-      locale,
-      onStart: () => setSpeakingId(item.id),
-      onEnd: () =>
-        setSpeakingId((current) => (current === item.id ? null : current)),
-      onUnsupported: () => {
-        setSpeakingId(null);
-        setTtsNoticeId(item.id);
-      },
-    });
+    void speak(spokenText, trackId);
   };
 
   return (

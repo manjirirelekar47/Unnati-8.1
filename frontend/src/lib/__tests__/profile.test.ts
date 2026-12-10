@@ -16,6 +16,7 @@ import {
   QC_SPECIALTY_IDS,
 } from "../profile-i18n";
 import { buildProfileReadAloudSummary } from "../read-aloud-summaries";
+import { AFTER_LOGIN_PROFILE_ROUTE } from "../role-context";
 
 describe("Role-Based Profiles & Allocation/Order Matching", () => {
   beforeEach(() => {
@@ -214,5 +215,49 @@ describe("Role-Based Profiles & Allocation/Order Matching", () => {
     const busyExclusion = result.excludedMembers.find((e) => e.memberId === "mem-busy");
     expect(busyExclusion?.reasonCode).toBe("unavailable");
     expect(busyExclusion?.reason).toBe("Marked Busy this week");
+  });
+
+  it("redirects post-login to /profile and falls back cleanly offline for Vercel parity", async () => {
+    expect(AFTER_LOGIN_PROFILE_ROUTE).toBe("/profile");
+
+    vi.stubEnv("NEXT_PUBLIC_MOCK_MODE", "false");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new TypeError("Failed to fetch"))
+    );
+
+    try {
+      const profile = await apiClient.getMyProfile({ role: "member", locale: "en" });
+      expect(profile.role).toBe("member");
+
+      const updated = await apiClient.updateMyProfile(
+        {
+          skills: [{ name: "soap_making", level: "expert", score: 100 }],
+          daily_hours: 7,
+          available_for_orders: true,
+        },
+        { role: "member", locale: "en" }
+      );
+      expect(updated.skills.some((s) => s.name === "soap_making")).toBe(true);
+
+      const members = await apiClient.listMembers({ role: "leader", locale: "en" });
+      expect(members.length).toBeGreaterThanOrEqual(4);
+
+      const qcQuality = await apiClient.getOrderMemberQuality(
+        "10000000-0000-4000-8000-000000000101",
+        "before_dispatch",
+        { role: "quality_checker", locale: "en" }
+      );
+      expect(qcQuality.overall_summary.projected_group_profit).toBeNull();
+      expect(qcQuality.overall_summary.rejection_rate_percent).toBe("0.0");
+
+      const leaderPayout = await apiClient.getOrderPayouts(
+        "10000000-0000-4000-8000-000000000101",
+        { role: "leader", locale: "en" }
+      );
+      expect(leaderPayout.profit_protection?.revised_group_profit).toBe("3400.00");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
