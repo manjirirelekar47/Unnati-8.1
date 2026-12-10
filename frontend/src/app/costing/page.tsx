@@ -1290,6 +1290,74 @@ export default function CostingPage() {
             </CardContent>
           </Card>
 
+          {/* How This Costing & Piece Rate Is Calculated */}
+          <Card
+            data-testid="costing-formula-card"
+            className="border-border-warm bg-[#FFFDFB] shadow-xs"
+          >
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2 text-base text-ink-plum">
+                <Calculator className="size-4 text-accent-terracotta" />
+                {extra.formulaCard.title}
+              </CardTitle>
+              <CardDescription className="text-xs text-ink-body">
+                {extra.formulaCard.subtitle}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3 text-xs">
+              <div className="rounded-xl border border-border-warm/80 bg-canvas-peach/30 p-3">
+                <p className="font-semibold text-ink-plum">{extra.formulaCard.step1Title}</p>
+                <p className="mt-1 font-mono text-[11px] leading-relaxed text-ink-body">
+                  {extra.formulaCard.step1Line({
+                    materials: formatInr(result.totalMaterialCost),
+                    labour: formatInr(result.totalLabourCost),
+                    overhead: formatInr(
+                      Math.max(
+                        0,
+                        result.otherOrderExpenses -
+                          result.leaderCoordinationFee -
+                          result.qcInspectionFee +
+                          result.wastageBufferCost
+                      )
+                    ),
+                    leaderFee: formatInr(result.leaderCoordinationFee),
+                    qcFee: formatInr(result.qcInspectionFee),
+                    totalCost: formatInr(result.totalCost),
+                  })}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-border-warm/80 bg-canvas-peach/30 p-3">
+                <p className="font-semibold text-ink-plum">{extra.formulaCard.step2Title}</p>
+                <p className="mt-1 font-mono text-[11px] leading-relaxed text-ink-body">
+                  {extra.formulaCard.step2Line({
+                    totalCost: formatInr(result.totalCost),
+                    margin: formatInr(result.expectedProfit),
+                    quote: formatInr(result.recommendedPrice),
+                    perUnit: formatInr(result.pricePerUnit),
+                  })}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-[#BDD3B9]/70 bg-[#E6EFE4]/45 p-3">
+                <p className="font-semibold text-[#244D32]">{extra.formulaCard.step3Title}</p>
+                <p
+                  data-testid="formula-piece-rate-line"
+                  className="mt-1 font-mono text-[11px] font-semibold leading-relaxed text-[#244D32]"
+                >
+                  {extra.formulaCard.step3Line({
+                    labour: formatInr(result.totalLabourCost),
+                    qty: Math.max(1, Math.round(form.orderQuantity || 1)),
+                    pieceRate: formatInr(result.pieceRate),
+                  })}
+                </p>
+                <p className="mt-1 text-[11px] text-ink-body">
+                  {extra.formulaCard.step3Note}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+
           {/* Versioned Snapshots */}
           <Card className="border-border bg-card shadow-xs">
             <CardHeader className="pb-3">

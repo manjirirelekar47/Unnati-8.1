@@ -295,6 +295,9 @@ export default function LandingPage() {
         <WaveDivider to="ivory" />
       </section>
 
+      {/* Leader Group Invite & Keypad Roster Card (placed at top for Leader dashboard) */}
+      <GroupInviteRosterCard />
+
       {/* 2. Ivory (#FFFBF8) — How UNNATI Works (4 universal steps, no hardcoded spotlight) */}
       <section aria-labelledby="how-heading" className="bg-surface-ivory">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 md:py-24 lg:px-8">
@@ -373,9 +376,6 @@ export default function LandingPage() {
         </div>
         <WaveDivider to="ivory" />
       </section>
-
-      {/* 3.5 Leader Group Invite & Keypad Roster Card */}
-      <GroupInviteRosterCard />
 
       {/* 4. Ivory (#FFFBF8) — Order Readiness (wired to live order data from api.ts) */}
       <section aria-labelledby="readiness-heading" className="bg-surface-ivory">
