@@ -6,14 +6,18 @@ import {
   AlertCircle,
   ArrowRight,
   Box,
+  CalendarCheck2,
   Check,
   Copy,
   Flame,
   FlameKindling,
   Gem,
+  IndianRupee,
+  Info,
   KeyRound,
   Layers,
   Loader2,
+  MapPin,
   Package,
   Palette,
   Plus,
@@ -24,8 +28,11 @@ import {
   ShoppingBag,
   ShoppingBasket,
   Sparkles,
+  UserRound,
+  Users,
   UtensilsCrossed,
   Volume2,
+  Wallet,
   X,
 } from "lucide-react";
 import { apiClient } from "@/lib/api";
@@ -168,6 +175,7 @@ export function RoleProfileView() {
         title: copy.leader.title,
         subtitle: copy.leader.subtitle,
         image: "/images/profiles/leader-profile.webp",
+        PillIcon: Users,
       };
     }
     if (effectiveRole === "quality_checker") {
@@ -175,12 +183,14 @@ export function RoleProfileView() {
         title: copy.checker.title,
         subtitle: copy.checker.subtitle,
         image: "/images/profiles/qc-profile.webp",
+        PillIcon: ShieldCheck,
       };
     }
     return {
       title: copy.member.title,
       subtitle: copy.member.subtitle,
       image: "/images/profiles/member-profile.webp",
+      PillIcon: UserRound,
     };
   }, [copy.checker, copy.leader, copy.member, effectiveRole]);
 
@@ -424,9 +434,9 @@ export function RoleProfileView() {
   );
 
   const renderSkillsAndHoursSection = () => (
-    <>
+    <div className="space-y-6">
       {/* 1. Expanded 12-Skill Catalog + Category Pills + Custom Skill Entry */}
-      <div className="space-y-4 rounded-2xl border border-border-warm bg-surface-ivory p-4 shadow-xs sm:p-5">
+      <div className="space-y-4 rounded-2xl border border-[#F2E3DA] bg-[#FFF7F2]/70 p-4 sm:p-5">
         <div>
           <h2 className="font-sans text-base font-bold text-ink-plum">
             {copy.member.skillsTitle}
@@ -454,8 +464,8 @@ export function RoleProfileView() {
                 className={cn(
                   "min-h-8 cursor-pointer rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
                   active
-                    ? "border-accent-terracotta bg-accent-terracotta text-white"
-                    : "border-border-warm bg-canvas-peach/55 text-ink-plum hover:bg-canvas-peach"
+                    ? "border-accent-terracotta bg-accent-terracotta text-white shadow-xs"
+                    : "border-[#EEDBD0] bg-[#FFFDFB] text-ink-plum hover:bg-[#FCECE4]/60"
                 )}
               >
                 {copy.skillCategoryLabels[catId]}
@@ -489,82 +499,84 @@ export function RoleProfileView() {
                   }
                 }}
                 className={cn(
-                  "relative flex min-h-28 cursor-pointer flex-col justify-between rounded-2xl border p-3 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
+                  "relative flex min-h-32 cursor-pointer flex-col justify-between rounded-2xl border p-3.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
                   isSelected
-                    ? "border-2 border-accent-terracotta bg-canvas-peach shadow-xs"
-                    : "border-border-warm bg-surface-ivory hover:border-accent-terracotta/55 hover:bg-canvas-peach/40"
+                    ? "border-2 border-accent-terracotta bg-[#FDF1EA] shadow-sm"
+                    : "border-[#EEDBD0] bg-[#FFFDFB] hover:border-accent-terracotta/55 hover:bg-[#FFF7F2]"
                 )}
               >
+                {/* Top-right speaker + circular checkmark badge */}
                 <div className="flex items-start justify-between gap-2">
-                  <span
-                    className={cn(
-                      "inline-flex size-9 items-center justify-center rounded-xl",
-                      isSelected
-                        ? "bg-accent-terracotta text-white"
-                        : "bg-canvas-peach text-accent-terracotta"
-                    )}
+                  <button
+                    type="button"
+                    aria-label={`${copy.member.hearSkillLabel}: ${label}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      speakText(label, `skill-${skillId}`);
+                    }}
+                    className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-[#EEDBD0] bg-[#FFFDFB] text-ink-body transition-colors hover:border-accent-terracotta hover:text-accent-terracotta"
                   >
-                    <Icon className="size-4.5" aria-hidden="true" />
-                  </span>
+                    <Volume2 className="size-3.5" aria-hidden="true" />
+                  </button>
 
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      aria-label={`${copy.member.hearSkillLabel}: ${label}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        speakText(label, `skill-${skillId}`);
-                      }}
-                      className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-border-warm/60 bg-surface-ivory text-ink-body transition-colors hover:border-accent-terracotta hover:text-accent-terracotta"
+                  {isSelected && (
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex size-6 items-center justify-center rounded-full bg-accent-terracotta text-white shadow-xs"
                     >
-                      <Volume2 className="size-3.5" aria-hidden="true" />
-                    </button>
-
-                    {isSelected && (
-                      <span
-                        aria-hidden="true"
-                        className="inline-flex size-6 items-center justify-center rounded-full bg-accent-terracotta text-white"
-                      >
-                        <Check className="size-3.5 stroke-[2.5]" />
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="mt-2 space-y-2">
-                  <p className="text-sm leading-snug font-bold text-ink-plum">
-                    {label}
-                  </p>
-
-                  {isSelected && selectedItem && (
-                    <div
-                      className="grid grid-cols-3 gap-1"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {SKILL_LEVEL_OPTIONS.map((opt) => {
-                        const activeLevel = selectedItem.level === opt.level;
-                        return (
-                          <button
-                            key={opt.level}
-                            type="button"
-                            data-testid={`skill-level-${skillId}-${opt.level}`}
-                            onClick={() =>
-                              setSkillLevel(skillId, opt.level, opt.score)
-                            }
-                            className={cn(
-                              "min-h-7 cursor-pointer rounded-lg px-1 text-[10px] font-bold transition-colors",
-                              activeLevel
-                                ? "bg-ink-plum text-white"
-                                : "border border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach/60"
-                            )}
-                          >
-                            {copy.levelLabels[opt.level]}
-                          </button>
-                        );
-                      })}
-                    </div>
+                      <Check className="size-3.5 stroke-[2.5]" />
+                    </span>
                   )}
                 </div>
+
+                {/* Centered Warm Icon + Skill Name */}
+                <div className="my-2 flex flex-col items-center text-center">
+                  <span
+                    className={cn(
+                      "inline-flex size-10 items-center justify-center rounded-xl transition-colors",
+                      isSelected
+                        ? "bg-accent-terracotta text-white"
+                        : "bg-[#FCECE4] text-[#A84A32]"
+                    )}
+                  >
+                    <Icon className="size-5" aria-hidden="true" />
+                  </span>
+                  <p className="mt-2 text-[13px] leading-snug font-bold text-ink-plum">
+                    {label}
+                  </p>
+                </div>
+
+                {/* Compact Filled Terracotta Comfort Level Pills */}
+                {isSelected && selectedItem ? (
+                  <div
+                    className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)] gap-1 pt-1"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {SKILL_LEVEL_OPTIONS.map((opt) => {
+                      const activeLevel = selectedItem.level === opt.level;
+                      return (
+                        <button
+                          key={opt.level}
+                          type="button"
+                          data-testid={`skill-level-${skillId}-${opt.level}`}
+                          onClick={() =>
+                            setSkillLevel(skillId, opt.level, opt.score)
+                          }
+                          className={cn(
+                            "min-h-7 cursor-pointer rounded-full px-1 text-[10px] font-bold transition-colors",
+                            activeLevel
+                              ? "bg-accent-terracotta text-white shadow-xs"
+                              : "border border-[#EEDBD0] bg-[#FFFDFB] text-ink-plum hover:bg-[#FCECE4]/70"
+                          )}
+                        >
+                          {copy.levelLabels[opt.level]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="h-1" aria-hidden="true" />
+                )}
               </div>
             );
           })}
@@ -579,7 +591,7 @@ export function RoleProfileView() {
                 <div
                   key={customItem.name}
                   data-testid={`custom-skill-card-${customItem.name}`}
-                  className="flex flex-col justify-between gap-2 rounded-2xl border-2 border-accent-terracotta bg-canvas-peach p-3"
+                  className="flex flex-col justify-between gap-2 rounded-2xl border-2 border-accent-terracotta bg-[#FDF1EA] p-3"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
@@ -595,7 +607,7 @@ export function RoleProfileView() {
                         type="button"
                         aria-label={`${copy.member.hearSkillLabel}: ${displayLabel}`}
                         onClick={() => speakText(displayLabel, `skill-${customItem.name}`)}
-                        className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-border-warm bg-surface-ivory text-ink-body hover:text-accent-terracotta"
+                        className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-[#EEDBD0] bg-[#FFFDFB] text-ink-body hover:text-accent-terracotta"
                       >
                         <Volume2 className="size-3.5" aria-hidden="true" />
                       </button>
@@ -603,13 +615,13 @@ export function RoleProfileView() {
                         type="button"
                         aria-label={`${copy.member.removeSkillAria}: ${displayLabel}`}
                         onClick={() => toggleSkill(customItem.name)}
-                        className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-border-warm bg-surface-ivory text-ink-plum hover:border-destructive hover:text-destructive"
+                        className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-[#EEDBD0] bg-[#FFFDFB] text-ink-plum hover:border-destructive hover:text-destructive"
                       >
                         <X className="size-3.5" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-1">
+                  <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)] gap-1">
                     {SKILL_LEVEL_OPTIONS.map((opt) => {
                       const activeLevel = customItem.level === opt.level;
                       return (
@@ -620,10 +632,10 @@ export function RoleProfileView() {
                             setSkillLevel(customItem.name, opt.level, opt.score)
                           }
                           className={cn(
-                            "min-h-7 cursor-pointer rounded-lg px-1 text-[10px] font-bold transition-colors",
+                            "min-h-7 cursor-pointer rounded-full px-1 text-[10px] font-bold transition-colors",
                             activeLevel
-                              ? "bg-ink-plum text-white"
-                              : "border border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach/60"
+                              ? "bg-accent-terracotta text-white"
+                              : "border border-[#EEDBD0] bg-[#FFFDFB] text-ink-plum hover:bg-[#FCECE4]/70"
                           )}
                         >
                           {copy.levelLabels[opt.level]}
@@ -638,7 +650,7 @@ export function RoleProfileView() {
         )}
 
         {/* Other — Add Custom Skill Input */}
-        <div className="rounded-2xl border border-border-warm bg-canvas-peach/35 p-3.5">
+        <div className="rounded-2xl border border-[#EEDBD0] bg-[#FFFDFB] p-3.5">
           <label
             htmlFor="custom-skill-input"
             className="mb-1.5 block text-xs font-bold text-ink-plum"
@@ -659,14 +671,14 @@ export function RoleProfileView() {
                 }
               }}
               placeholder={copy.member.otherSkillPlaceholder}
-              className="h-10 flex-1 rounded-xl border border-border-warm bg-surface-ivory px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none focus:ring-2 focus:ring-ink-plum/15"
+              className="h-10 flex-1 rounded-xl border border-[#EEDBD0] bg-[#FFF9F5] px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:bg-[#FFFDFB] focus:outline-none focus:ring-2 focus:ring-accent-terracotta/20"
             />
             <button
               type="button"
               data-testid="add-custom-skill-btn"
               onClick={handleAddCustomSkill}
               disabled={!customSkillInput.trim()}
-              className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-accent-terracotta px-4 text-xs font-bold text-white transition-colors hover:bg-ink-plum disabled:cursor-not-allowed disabled:opacity-55"
+              className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-accent-terracotta px-4 text-xs font-bold text-white transition-colors hover:bg-[#B8615B] disabled:cursor-not-allowed disabled:opacity-55"
             >
               {copy.member.addSkillBtn}
             </button>
@@ -674,12 +686,12 @@ export function RoleProfileView() {
         </div>
       </div>
 
-      {/* Daily Hours Pills */}
-      <div className="space-y-3 rounded-2xl border border-border-warm bg-surface-ivory p-4 shadow-xs sm:p-5">
+      {/* Daily Hours — Sleek 3-Segment Pill Bar */}
+      <div className="space-y-3 border-t border-[#F2E3DA] pt-5">
         <h2 className="font-sans text-base font-bold text-ink-plum">
           {copy.member.hoursTitle}
         </h2>
-        <div className="grid grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-3 gap-1.5 rounded-full border border-[#EEDBD0] bg-[#FFF7F2] p-1">
           {DAILY_HOUR_OPTIONS.map((opt) => {
             const active = Math.abs(dailyHours - opt.hours) < 0.25;
             return (
@@ -693,10 +705,10 @@ export function RoleProfileView() {
                   setDailyHours(opt.hours);
                 }}
                 className={cn(
-                  "min-h-12 cursor-pointer rounded-2xl border px-3 py-2.5 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
+                  "min-h-11 cursor-pointer rounded-full px-2 py-2 text-xs font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:text-sm",
                   active
-                    ? "border-2 border-accent-terracotta bg-canvas-peach text-ink-plum"
-                    : "border-border-warm bg-canvas-peach/35 text-ink-body hover:border-accent-terracotta/55 hover:bg-canvas-peach/65"
+                    ? "bg-accent-terracotta text-white shadow-sm"
+                    : "text-ink-body hover:bg-[#FCECE4]/60 hover:text-ink-plum"
                 )}
               >
                 {copy.hourLabels[opt.key]}
@@ -705,571 +717,657 @@ export function RoleProfileView() {
           })}
         </div>
       </div>
-    </>
+    </div>
   );
+
+  const RolePillIcon = bannerConfig.PillIcon;
 
   return (
     <div
-      className="mx-auto max-w-3xl space-y-5"
+      className="mx-auto w-full max-w-3xl space-y-6"
       data-testid={`profile-view-${effectiveRole}`}
     >
-      {/* Role-Specific Editorial Header Banner with Crisp Right Illustration */}
-      <div className="relative overflow-hidden rounded-2xl border border-border-warm bg-surface-ivory shadow-xs">
-        <div className="relative z-10 max-w-[64%] space-y-1.5 p-5 sm:max-w-[62%] sm:p-6">
-          {(profile?.display_name || demoAccountName) && (
-            <span className="inline-flex items-center rounded-full border border-border-warm bg-canvas-peach px-3 py-0.5 text-xs font-bold text-ink-plum">
-              {profile?.display_name || demoAccountName}
-            </span>
-          )}
-          <h1 className="font-serif text-2xl font-bold tracking-tight text-ink-plum sm:text-3xl">
-            {bannerConfig.title}
-          </h1>
-          <p className="text-sm leading-snug text-ink-body">
-            {bannerConfig.subtitle}
-          </p>
-        </div>
-
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 right-0 w-44 sm:w-64"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={bannerConfig.image}
-            alt={bannerConfig.title}
-            className="h-full w-full object-cover object-right"
-          />
-          <div className="absolute inset-y-0 left-0 w-20 bg-gradient-to-r from-[#FFFBF8] via-[#FFFBF8]/55 to-transparent sm:w-24" />
-        </div>
+      {/* Centered Page Heading Above Card */}
+      <div className="mx-auto max-w-xl space-y-2 text-center">
+        <span className="mx-auto inline-flex size-11 items-center justify-center rounded-2xl border border-[#EEDBD0] bg-[#FCECE4] text-[#A84A32] shadow-xs">
+          <RolePillIcon className="size-5" aria-hidden="true" />
+        </span>
+        <h1 className="font-serif text-2xl font-bold tracking-tight text-ink-plum sm:text-3xl">
+          {copy.setupHeading}
+        </h1>
+        <p className="text-xs leading-relaxed text-ink-body sm:text-sm">
+          {copy.setupSubheading}
+        </p>
       </div>
 
-      {loading ? (
-        <div className="space-y-4">
-          <div className="h-44 animate-pulse rounded-2xl border border-border-warm bg-surface-ivory" />
-          <div className="h-28 animate-pulse rounded-2xl border border-border-warm bg-surface-ivory" />
-        </div>
-      ) : loadError ? (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/40 bg-surface-ivory p-4 text-sm text-destructive"
-        >
-          <span className="inline-flex items-center gap-2">
-            <AlertCircle className="size-4 shrink-0" />
-            <span>{loadError}</span>
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              setLoadError(null);
-              setLoading(true);
-              setReloadNonce((n) => n + 1);
-            }}
-            className="min-h-9 cursor-pointer rounded-full border border-destructive/40 px-4 text-xs font-bold"
-          >
-            {copy.retryBtn}
-          </button>
-        </div>
-      ) : (
-        <form onSubmit={handleSaveProfile} className="space-y-4">
-          {/* A. MEMBER VIEW */}
-          {effectiveRole === "member" && (
-            <>
-              {renderSkillsAndHoursSection()}
+      {/* Unified Elevated Card with Floating Role Pill */}
+      <div className="pt-3">
+        <div className="relative rounded-3xl border border-[#EEDBD0] bg-[#FFFDFB] shadow-[0_14px_36px_-10px_rgba(130,58,38,0.12)]">
+          {/* Floating Overlapping Role Pill Badge */}
+          <div className="relative z-20 -mt-5 mx-auto flex w-fit items-center gap-2 rounded-full bg-accent-terracotta px-5 py-2 text-xs font-bold tracking-wide text-white shadow-sm">
+            <RolePillIcon className="size-4 shrink-0" aria-hidden="true" />
+            <span>{bannerConfig.title}</span>
+          </div>
 
-              {/* Availability Card */}
-              <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border-warm bg-surface-ivory p-4 shadow-xs sm:p-5">
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <h2 className="font-sans text-base font-bold text-ink-plum">
-                    {copy.member.availabilityTitle}
-                  </h2>
-                  <p className="text-sm font-semibold text-[#244D32]">
-                    {availableForOrders
-                      ? copy.member.availableOn
-                      : copy.member.busyOff}
-                  </p>
-                  <p className="text-xs text-ink-body">
-                    {availableForOrders
-                      ? copy.member.availableOnDesc
-                      : copy.member.busyOffDesc}
-                  </p>
-                </div>
+          {/* Richer Hero Banner Inside Card Top */}
+          <div className="relative -mt-5 overflow-hidden rounded-t-3xl border-b border-[#F2E3DA] bg-gradient-to-br from-[#FFF4EC] via-[#FDECE1] to-[#FFF9F5] pt-8 sm:pt-9">
+            <div className="relative z-10 max-w-[64%] space-y-2 px-5 pb-6 sm:max-w-[58%] sm:px-7 sm:pb-7">
+              {(profile?.display_name || demoAccountName) && (
+                <span className="inline-flex items-center rounded-full border border-[#EEDBD0] bg-[#FFFDFB] px-3 py-1 text-xs font-bold text-ink-plum shadow-2xs">
+                  {profile?.display_name || demoAccountName}
+                </span>
+              )}
+              <h2 className="font-serif text-2xl font-bold tracking-tight text-ink-plum sm:text-3xl">
+                {bannerConfig.title}
+              </h2>
+              <p className="text-sm leading-snug text-ink-body">
+                {bannerConfig.subtitle}
+              </p>
+            </div>
 
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-0 w-44 sm:w-64 md:w-72"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={bannerConfig.image}
+                alt={bannerConfig.title}
+                className="h-full w-full object-cover object-right"
+              />
+              <div className="absolute inset-y-0 left-0 w-12 bg-gradient-to-r from-[#FDECE1]/85 to-transparent sm:w-16" />
+            </div>
+          </div>
+
+          {/* Unified Card Body */}
+          <div className="p-5 sm:p-7">
+            {loading ? (
+              <div className="space-y-4">
+                <div className="h-44 animate-pulse rounded-2xl border border-[#F2E3DA] bg-[#FFF7F2]" />
+                <div className="h-28 animate-pulse rounded-2xl border border-[#F2E3DA] bg-[#FFF7F2]" />
+              </div>
+            ) : loadError ? (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/40 bg-[#FFF7F2] p-4 text-sm text-destructive"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <AlertCircle className="size-4 shrink-0" />
+                  <span>{loadError}</span>
+                </span>
                 <button
                   type="button"
-                  role="switch"
-                  aria-checked={availableForOrders}
-                  data-testid="profile-availability-switch"
                   onClick={() => {
-                    setSaveError(null);
-                    setAvailableForOrders((prev) => !prev);
+                    setLoadError(null);
+                    setLoading(true);
+                    setReloadNonce((n) => n + 1);
                   }}
-                  className={cn(
-                    "relative inline-flex h-11 w-20 shrink-0 cursor-pointer items-center rounded-full p-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
-                    availableForOrders ? "bg-[#244D32]" : "bg-[#DFBFB2]"
-                  )}
+                  className="min-h-9 cursor-pointer rounded-full border border-destructive/40 px-4 text-xs font-bold"
                 >
-                  <span
-                    className={cn(
-                      "inline-block size-9 rounded-full bg-surface-ivory shadow-sm transition-transform",
-                      availableForOrders ? "translate-x-9" : "translate-x-0"
-                    )}
-                  />
+                  {copy.retryBtn}
                 </button>
               </div>
+            ) : (
+              <form onSubmit={handleSaveProfile} className="space-y-6">
+                {/* A. MEMBER VIEW */}
+                {effectiveRole === "member" && (
+                  <>
+                    {renderSkillsAndHoursSection()}
 
-              {/* Optional UPI ID */}
-              <div className="space-y-2 rounded-2xl border border-border-warm bg-surface-ivory p-4 shadow-xs sm:p-5">
-                <label
-                  htmlFor="member-upi-input"
-                  className="block font-sans text-base font-bold text-ink-plum"
-                >
-                  {copy.member.upiTitle}
-                </label>
-                <input
-                  id="member-upi-input"
-                  type="text"
-                  value={upiId}
-                  onChange={(e) => setUpiId(e.target.value)}
-                  placeholder={copy.member.upiPlaceholder}
-                  className="h-12 w-full rounded-xl border border-border-warm bg-canvas-peach/35 px-3.5 text-sm font-medium text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:bg-surface-ivory focus:outline-none focus:ring-2 focus:ring-ink-plum/15"
-                />
-                <p className="text-xs text-ink-body">{copy.member.upiHelper}</p>
-              </div>
-            </>
-          )}
-
-          {/* B. LEADER VIEW */}
-          {effectiveRole === "leader" && (
-            <>
-              <div className="space-y-4 rounded-2xl border border-border-warm bg-surface-ivory p-4 shadow-xs sm:p-5">
-                <div>
-                  <label
-                    htmlFor="leader-shg-name"
-                    className="mb-1 block text-sm font-bold text-ink-plum"
-                  >
-                    {copy.leader.shgNameLabel} *
-                  </label>
-                  <input
-                    id="leader-shg-name"
-                    type="text"
-                    required
-                    value={shgName}
-                    onChange={(e) => {
-                      setShgName(e.target.value);
-                      setSaveError(null);
-                    }}
-                    placeholder={copy.leader.shgNamePlaceholder}
-                    className="h-12 w-full rounded-xl border border-border-warm bg-canvas-peach/35 px-3.5 text-sm font-medium text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:bg-surface-ivory focus:outline-none focus:ring-2 focus:ring-ink-plum/15"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="leader-village-area"
-                    className="mb-1 block text-sm font-bold text-ink-plum"
-                  >
-                    {copy.leader.villageLabel} *
-                  </label>
-                  <input
-                    id="leader-village-area"
-                    type="text"
-                    required
-                    value={villageArea}
-                    onChange={(e) => {
-                      setVillageArea(e.target.value);
-                      setSaveError(null);
-                    }}
-                    placeholder={copy.leader.villagePlaceholder}
-                    className="h-12 w-full rounded-xl border border-border-warm bg-canvas-peach/35 px-3.5 text-sm font-medium text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:bg-surface-ivory focus:outline-none focus:ring-2 focus:ring-ink-plum/15"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="leader-group-upi"
-                    className="mb-1 block text-sm font-bold text-ink-plum"
-                  >
-                    {copy.leader.groupUpiLabel} *
-                  </label>
-                  <input
-                    id="leader-group-upi"
-                    type="text"
-                    required
-                    value={groupUpiId}
-                    onChange={(e) => {
-                      setGroupUpiId(e.target.value);
-                      setSaveError(null);
-                    }}
-                    placeholder={copy.leader.groupUpiPlaceholder}
-                    className="h-12 w-full rounded-xl border border-border-warm bg-canvas-peach/35 px-3.5 text-sm font-medium text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:bg-surface-ivory focus:outline-none focus:ring-2 focus:ring-ink-plum/15"
-                  />
-                  <p className="mt-1 text-xs text-ink-body">
-                    {copy.leader.groupUpiHelper}
-                  </p>
-                </div>
-              </div>
-
-              {/* Production Participation Toggle */}
-              <div className="space-y-3 rounded-2xl border border-border-warm bg-surface-ivory p-4 shadow-xs sm:p-5">
-                <h2 className="font-sans text-base font-bold text-ink-plum">
-                  {copy.leader.productionTitle}
-                </h2>
-                <p className="text-sm text-ink-body">
-                  {copy.leader.productionQuestion}
-                </p>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    data-testid="leader-production-yes"
-                    aria-pressed={doesProduction}
-                    onClick={() => setDoesProduction(true)}
-                    className={cn(
-                      "min-h-12 cursor-pointer rounded-2xl border text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
-                      doesProduction
-                        ? "border-2 border-accent-terracotta bg-canvas-peach text-ink-plum"
-                        : "border-border-warm bg-canvas-peach/35 text-ink-body hover:border-accent-terracotta/55 hover:bg-canvas-peach/65"
-                    )}
-                  >
-                    {copy.leader.yesLabel}
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="leader-production-no"
-                    aria-pressed={!doesProduction}
-                    onClick={() => setDoesProduction(false)}
-                    className={cn(
-                      "min-h-12 cursor-pointer rounded-2xl border text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
-                      !doesProduction
-                        ? "border-2 border-accent-terracotta bg-canvas-peach text-ink-plum"
-                        : "border-border-warm bg-canvas-peach/35 text-ink-body hover:border-accent-terracotta/55 hover:bg-canvas-peach/65"
-                    )}
-                  >
-                    {copy.leader.noLabel}
-                  </button>
-                </div>
-
-                {!doesProduction && (
-                  <p className="rounded-xl border border-border-warm/70 bg-canvas-peach/45 px-3.5 py-2.5 text-xs font-medium text-ink-plum">
-                    {copy.leader.coordinatorOnlyNote}
-                  </p>
-                )}
-              </div>
-
-              {doesProduction && renderSkillsAndHoursSection()}
-
-              {/* Synced Invite Codes Strip (Read-Only) */}
-              {profile?.invite_codes &&
-                Object.keys(profile.invite_codes).length > 0 && (
-                  <div className="space-y-3 rounded-2xl border border-border-warm bg-surface-ivory p-4 shadow-xs sm:p-5">
-                    <div className="flex items-center gap-2">
-                      <KeyRound className="size-4 text-accent-terracotta" aria-hidden="true" />
-                      <h2 className="font-sans text-sm font-bold text-ink-plum">
-                        {copy.leader.inviteStripTitle}
-                      </h2>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      {(
-                        [
-                          {
-                            key: "quality_checker",
-                            label: copy.leader.qcCodeLabel,
-                            code: profile.invite_codes.quality_checker,
-                          },
-                          {
-                            key: "member",
-                            label: copy.leader.memCodeLabel,
-                            code: profile.invite_codes.member,
-                          },
-                        ] as const
-                      )
-                        .filter((item) => Boolean(item.code))
-                        .map((item) => (
-                          <div
-                            key={item.key}
-                            className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-accent-terracotta/50 bg-canvas-peach/50 px-3 py-2.5"
-                          >
-                            <div className="min-w-0">
-                              <p className="text-[11px] font-semibold text-ink-body">
-                                {item.label}
-                              </p>
-                              <p className="truncate font-mono text-sm font-bold text-ink-plum">
-                                {item.code}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void handleCopyInviteCode(item.key, item.code)
-                              }
-                              className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border-warm bg-surface-ivory px-3 text-xs font-bold text-ink-plum hover:bg-canvas-peach"
-                            >
-                              {copiedKey === item.key ? (
-                                <Check className="size-3.5 text-[#244D32]" />
-                              ) : (
-                                <Copy className="size-3.5" />
-                              )}
-                              <span>
-                                {copiedKey === item.key
-                                  ? copy.leader.copiedBtn
-                                  : copy.leader.copyBtn}
-                              </span>
-                            </button>
-                          </div>
-                        ))}
-                    </div>
-                  </div>
-                )}
-            </>
-          )}
-
-          {/* C. QUALITY CHECKER VIEW (8 Cards + Card #9 Other) */}
-          {effectiveRole === "quality_checker" && (
-            <>
-              <div className="space-y-4 rounded-2xl border border-border-warm bg-surface-ivory p-4 shadow-xs sm:p-5">
-                <div>
-                  <h2 className="font-sans text-base font-bold text-ink-plum">
-                    {copy.checker.specialtiesTitle}
-                  </h2>
-                  <p className="mt-0.5 text-xs text-ink-body">
-                    {copy.checker.specialtiesHint}
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
-                  {QC_SPECIALTY_IDS.map((specId) => {
-                    const Icon = SPECIALTY_ICONS[specId];
-                    const isSelected = specialties.some(
-                      (s) => s.trim().toLowerCase() === specId
-                    );
-                    const specCopy = copy.specialtyLabels[specId];
-                    return (
-                      <button
-                        key={specId}
-                        type="button"
-                        data-testid={`qc-specialty-${specId}`}
-                        aria-pressed={isSelected}
-                        onClick={() => toggleSpecialty(specId)}
-                        className={cn(
-                          "relative flex min-h-28 cursor-pointer flex-col justify-between rounded-2xl border p-3.5 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
-                          isSelected
-                            ? "border-2 border-accent-terracotta bg-canvas-peach shadow-xs"
-                            : "border-border-warm bg-surface-ivory hover:border-accent-terracotta/55 hover:bg-canvas-peach/40"
-                        )}
-                      >
-                        <div className="flex items-start justify-between">
-                          <span
-                            className={cn(
-                              "inline-flex size-10 items-center justify-center rounded-xl",
-                              isSelected
-                                ? "bg-accent-terracotta text-white"
-                                : "bg-canvas-peach text-accent-terracotta"
-                            )}
-                          >
-                            <Icon className="size-5" aria-hidden="true" />
+                    {/* Soft Sage-Green Availability Strip */}
+                    <div className="border-t border-[#F2E3DA] pt-5">
+                      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#CFE4D1] bg-[#EDF6EE] p-4 sm:p-5">
+                        <div className="flex min-w-0 flex-1 items-start gap-3">
+                          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/85 text-[#244D32] shadow-2xs">
+                            <CalendarCheck2 className="size-5" aria-hidden="true" />
                           </span>
-                          {isSelected && (
-                            <span
-                              aria-hidden="true"
-                              className="inline-flex size-6 items-center justify-center rounded-full bg-accent-terracotta text-white"
-                            >
-                              <Check className="size-3.5 stroke-[2.5]" />
-                            </span>
-                          )}
+                          <div className="min-w-0 space-y-0.5">
+                            <h2 className="font-sans text-base font-bold text-[#1E4029]">
+                              {copy.member.availabilityTitle}
+                            </h2>
+                            <p className="text-sm font-bold text-[#244D32]">
+                              {availableForOrders
+                                ? copy.member.availableOn
+                                : copy.member.busyOff}
+                            </p>
+                            <p className="text-xs text-[#2E5939]">
+                              {availableForOrders
+                                ? copy.member.availableOnDesc
+                                : copy.member.busyOffDesc}
+                            </p>
+                          </div>
                         </div>
-                        <div className="mt-2.5">
-                          <p className="text-sm leading-snug font-bold text-ink-plum">
-                            {specCopy.title}
-                          </p>
-                          <p className="mt-0.5 text-xs leading-snug text-ink-body">
-                            {specCopy.desc}
-                          </p>
-                        </div>
-                      </button>
-                    );
-                  })}
 
-                  {/* Card #9: Other (Specify Your Own) */}
-                  <button
-                    type="button"
-                    data-testid="qc-specialty-other"
-                    aria-pressed={showOtherSpecialtyInput || customSpecialties.length > 0}
-                    onClick={() => setShowOtherSpecialtyInput((prev) => !prev)}
-                    className={cn(
-                      "relative flex min-h-28 cursor-pointer flex-col justify-between rounded-2xl border p-3.5 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
-                      showOtherSpecialtyInput || customSpecialties.length > 0
-                        ? "border-2 border-accent-terracotta bg-canvas-peach shadow-xs"
-                        : "border-dashed border-border-warm bg-canvas-peach/25 hover:border-accent-terracotta/60 hover:bg-canvas-peach/45"
-                    )}
-                  >
-                    <div className="flex items-start justify-between">
-                      <span
-                        className={cn(
-                          "inline-flex size-10 items-center justify-center rounded-xl",
-                          showOtherSpecialtyInput || customSpecialties.length > 0
-                            ? "bg-accent-terracotta text-white"
-                            : "bg-canvas-peach text-accent-terracotta"
-                        )}
-                      >
-                        <Plus className="size-5" aria-hidden="true" />
-                      </span>
-                      {customSpecialties.length > 0 && (
-                        <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-accent-terracotta px-2 py-0.5 text-[11px] font-bold text-white">
-                          {customSpecialties.length}
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-2.5">
-                      <p className="text-sm leading-snug font-bold text-ink-plum">
-                        {copy.checker.otherSpecialtyTitle}
-                      </p>
-                      <p className="mt-0.5 text-xs leading-snug text-ink-body">
-                        {copy.checker.otherSpecialtyDesc}
-                      </p>
-                    </div>
-                  </button>
-                </div>
-
-                {/* Inline Other Specialty Input + Removable Custom Pills */}
-                {(showOtherSpecialtyInput || customSpecialties.length > 0) && (
-                  <div className="space-y-3 rounded-2xl border border-border-warm bg-canvas-peach/35 p-3.5">
-                    <div>
-                      <label
-                        htmlFor="qc-custom-specialty-input"
-                        className="mb-1.5 block text-xs font-bold text-ink-plum"
-                      >
-                        {copy.checker.otherSpecialtyInputLabel}
-                      </label>
-                      <div className="flex flex-col gap-2 sm:flex-row">
-                        <input
-                          id="qc-custom-specialty-input"
-                          type="text"
-                          data-testid="qc-custom-specialty-input"
-                          value={customSpecialtyInput}
-                          onChange={(e) => setCustomSpecialtyInput(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault();
-                              handleAddCustomSpecialty();
-                            }
-                          }}
-                          placeholder={copy.checker.otherSpecialtyPlaceholder}
-                          className="h-10 flex-1 rounded-xl border border-border-warm bg-surface-ivory px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none focus:ring-2 focus:ring-ink-plum/15"
-                        />
                         <button
                           type="button"
-                          data-testid="add-custom-specialty-btn"
-                          onClick={handleAddCustomSpecialty}
-                          disabled={!customSpecialtyInput.trim()}
-                          className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-accent-terracotta px-4 text-xs font-bold text-white transition-colors hover:bg-ink-plum disabled:cursor-not-allowed disabled:opacity-55"
+                          role="switch"
+                          aria-checked={availableForOrders}
+                          data-testid="profile-availability-switch"
+                          onClick={() => {
+                            setSaveError(null);
+                            setAvailableForOrders((prev) => !prev);
+                          }}
+                          className={cn(
+                            "relative inline-flex h-11 w-20 shrink-0 cursor-pointer items-center rounded-full p-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
+                            availableForOrders ? "bg-[#244D32]" : "bg-[#CBB4A9]"
+                          )}
                         >
-                          {copy.checker.addSpecialtyBtn}
+                          <span
+                            className={cn(
+                              "inline-block size-9 rounded-full bg-surface-ivory shadow-sm transition-transform",
+                              availableForOrders ? "translate-x-9" : "translate-x-0"
+                            )}
+                          />
                         </button>
                       </div>
                     </div>
 
-                    {customSpecialties.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-semibold text-ink-body">
-                          {copy.checker.selectedCustomLabel}
+                    {/* Optional Member UPI ID with Rupee Icon & Info Helper */}
+                    <div className="space-y-2 border-t border-[#F2E3DA] pt-5">
+                      <label
+                        htmlFor="member-upi-input"
+                        className="block font-sans text-base font-bold text-ink-plum"
+                      >
+                        {copy.member.upiTitle}
+                      </label>
+                      <div className="flex h-12 items-center gap-2.5 rounded-xl border border-[#EEDBD0] bg-[#FFF7F2]/65 px-3 focus-within:border-accent-terracotta focus-within:bg-[#FFFDFB] focus-within:ring-2 focus-within:ring-accent-terracotta/20">
+                        <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#FCECE4] text-[#A84A32]">
+                          <IndianRupee className="size-4" aria-hidden="true" />
                         </span>
-                        {customSpecialties.map((spec) => (
-                          <span
-                            key={spec}
-                            data-testid={`custom-specialty-pill-${spec}`}
-                            className="inline-flex items-center gap-1.5 rounded-full border border-accent-terracotta/50 bg-surface-ivory px-3 py-1 text-xs font-bold text-ink-plum"
-                          >
-                            <span>{formatSkillOrSpecialtyDisplay(spec)}</span>
-                            <button
-                              type="button"
-                              aria-label={`${copy.member.removeSkillAria}: ${spec}`}
-                              onClick={() => toggleSpecialty(spec)}
-                              className="inline-flex size-4 cursor-pointer items-center justify-center rounded-full text-ink-plum hover:text-destructive"
-                            >
-                              <X className="size-3" aria-hidden="true" />
-                            </button>
-                          </span>
-                        ))}
+                        <input
+                          id="member-upi-input"
+                          type="text"
+                          value={upiId}
+                          onChange={(e) => setUpiId(e.target.value)}
+                          placeholder={copy.member.upiPlaceholder}
+                          className="h-full w-full bg-transparent text-sm font-medium text-ink-plum placeholder:text-muted-foreground focus:outline-none"
+                        />
                       </div>
-                    )}
-                  </div>
+                      <p className="inline-flex items-center gap-1.5 text-xs text-ink-body">
+                        <Info className="size-3.5 shrink-0 text-accent-terracotta" aria-hidden="true" />
+                        <span>{copy.member.upiHelper}</span>
+                      </p>
+                    </div>
+                  </>
                 )}
-              </div>
 
-              {/* Independent Inspector Badge */}
-              <div className="inline-flex w-full items-center gap-2.5 rounded-2xl border border-[#BDD3B9] bg-[#E6EFE4] px-4 py-3 text-sm font-bold text-[#244D32]">
-                <ShieldCheck className="size-5 shrink-0" aria-hidden="true" />
-                <span>{copy.checker.inspectorBadge}</span>
-              </div>
+                {/* B. LEADER VIEW */}
+                {effectiveRole === "leader" && (
+                  <>
+                    <div className="space-y-4 rounded-2xl border border-[#F2E3DA] bg-[#FFF7F2]/70 p-4 sm:p-5">
+                      {/* SHG Name with Users Icon */}
+                      <div className="flex items-start gap-3">
+                        <span className="mt-6 inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#FCECE4] text-[#A84A32]">
+                          <Users className="size-4.5" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <label
+                            htmlFor="leader-shg-name"
+                            className="mb-1 block text-sm font-bold text-ink-plum"
+                          >
+                            {copy.leader.shgNameLabel} *
+                          </label>
+                          <input
+                            id="leader-shg-name"
+                            type="text"
+                            required
+                            value={shgName}
+                            onChange={(e) => {
+                              setShgName(e.target.value);
+                              setSaveError(null);
+                            }}
+                            placeholder={copy.leader.shgNamePlaceholder}
+                            className="h-11 w-full rounded-xl border border-[#EEDBD0] bg-[#FFFDFB] px-3.5 text-sm font-medium text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none focus:ring-2 focus:ring-accent-terracotta/20"
+                          />
+                        </div>
+                      </div>
 
-              {/* Optional Q.C. UPI ID */}
-              <div className="space-y-2 rounded-2xl border border-border-warm bg-surface-ivory p-4 shadow-xs sm:p-5">
-                <label
-                  htmlFor="qc-upi-input"
-                  className="block font-sans text-base font-bold text-ink-plum"
+                      {/* Village / Area with MapPin Icon */}
+                      <div className="flex items-start gap-3">
+                        <span className="mt-6 inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#FCECE4] text-[#A84A32]">
+                          <MapPin className="size-4.5" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <label
+                            htmlFor="leader-village-area"
+                            className="mb-1 block text-sm font-bold text-ink-plum"
+                          >
+                            {copy.leader.villageLabel} *
+                          </label>
+                          <input
+                            id="leader-village-area"
+                            type="text"
+                            required
+                            value={villageArea}
+                            onChange={(e) => {
+                              setVillageArea(e.target.value);
+                              setSaveError(null);
+                            }}
+                            placeholder={copy.leader.villagePlaceholder}
+                            className="h-11 w-full rounded-xl border border-[#EEDBD0] bg-[#FFFDFB] px-3.5 text-sm font-medium text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none focus:ring-2 focus:ring-accent-terracotta/20"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Group UPI ID with Wallet Icon + Info Helper */}
+                      <div className="flex items-start gap-3">
+                        <span className="mt-6 inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#FCECE4] text-[#A84A32]">
+                          <Wallet className="size-4.5" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <label
+                            htmlFor="leader-group-upi"
+                            className="mb-1 block text-sm font-bold text-ink-plum"
+                          >
+                            {copy.leader.groupUpiLabel} *
+                          </label>
+                          <input
+                            id="leader-group-upi"
+                            type="text"
+                            required
+                            value={groupUpiId}
+                            onChange={(e) => {
+                              setGroupUpiId(e.target.value);
+                              setSaveError(null);
+                            }}
+                            placeholder={copy.leader.groupUpiPlaceholder}
+                            className="h-11 w-full rounded-xl border border-[#EEDBD0] bg-[#FFFDFB] px-3.5 text-sm font-medium text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none focus:ring-2 focus:ring-accent-terracotta/20"
+                          />
+                          <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-ink-body">
+                            <Info className="size-3.5 shrink-0 text-accent-terracotta" aria-hidden="true" />
+                            <span>{copy.leader.groupUpiHelper}</span>
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Production Participation Toggle with Scissors Icon */}
+                    <div className="space-y-3.5 border-t border-[#F2E3DA] pt-5">
+                      <div className="flex items-start gap-3">
+                        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#FCECE4] text-[#A84A32]">
+                          <Scissors className="size-4.5" aria-hidden="true" />
+                        </span>
+                        <div>
+                          <h2 className="font-sans text-base font-bold text-ink-plum">
+                            {copy.leader.productionTitle}
+                          </h2>
+                          <p className="mt-0.5 text-sm text-ink-body">
+                            {copy.leader.productionQuestion}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3 rounded-full border border-[#EEDBD0] bg-[#FFF7F2] p-1">
+                        <button
+                          type="button"
+                          data-testid="leader-production-yes"
+                          aria-pressed={doesProduction}
+                          onClick={() => setDoesProduction(true)}
+                          className={cn(
+                            "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-full text-sm font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
+                            doesProduction
+                              ? "bg-accent-terracotta text-white shadow-sm"
+                              : "text-ink-body hover:bg-[#FCECE4]/60 hover:text-ink-plum"
+                          )}
+                        >
+                          {doesProduction && <Check className="size-4 stroke-[2.5]" aria-hidden="true" />}
+                          <span>{copy.leader.yesLabel}</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="leader-production-no"
+                          aria-pressed={!doesProduction}
+                          onClick={() => setDoesProduction(false)}
+                          className={cn(
+                            "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-full text-sm font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
+                            !doesProduction
+                              ? "bg-accent-terracotta text-white shadow-sm"
+                              : "text-ink-body hover:bg-[#FCECE4]/60 hover:text-ink-plum"
+                          )}
+                        >
+                          {!doesProduction && <Check className="size-4 stroke-[2.5]" aria-hidden="true" />}
+                          <span>{copy.leader.noLabel}</span>
+                        </button>
+                      </div>
+
+                      {!doesProduction && (
+                        <p className="rounded-2xl border border-[#F2E3DA] bg-[#FFF7F2] px-4 py-2.5 text-xs font-medium text-ink-plum">
+                          {copy.leader.coordinatorOnlyNote}
+                        </p>
+                      )}
+                    </div>
+
+                    {doesProduction && renderSkillsAndHoursSection()}
+
+                    {/* Synced Invite Codes Strip (Read-Only) */}
+                    {profile?.invite_codes &&
+                      Object.keys(profile.invite_codes).length > 0 && (
+                        <div className="space-y-3 border-t border-[#F2E3DA] pt-5">
+                          <div className="flex items-center gap-3">
+                            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#FCECE4] text-[#A84A32]">
+                              <KeyRound className="size-4.5" aria-hidden="true" />
+                            </span>
+                            <h2 className="font-sans text-sm font-bold text-ink-plum">
+                              {copy.leader.inviteStripTitle}
+                            </h2>
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            {(
+                              [
+                                {
+                                  key: "quality_checker",
+                                  label: copy.leader.qcCodeLabel,
+                                  code: profile.invite_codes.quality_checker,
+                                },
+                                {
+                                  key: "member",
+                                  label: copy.leader.memCodeLabel,
+                                  code: profile.invite_codes.member,
+                                },
+                              ] as const
+                            )
+                              .filter((item) => Boolean(item.code))
+                              .map((item) => (
+                                <div
+                                  key={item.key}
+                                  className="flex items-center justify-between gap-2 rounded-2xl border border-dashed border-accent-terracotta/50 bg-[#FFF7F2] px-3.5 py-3"
+                                >
+                                  <div className="min-w-0">
+                                    <p className="text-[11px] font-semibold text-ink-body">
+                                      {item.label}
+                                    </p>
+                                    <span className="mt-1 inline-block truncate rounded-full border border-[#EEDBD0] bg-[#FFFDFB] px-2.5 py-0.5 font-mono text-xs font-bold text-ink-plum">
+                                      {item.code}
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleCopyInviteCode(item.key, item.code)
+                                    }
+                                    className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[#EEDBD0] bg-[#FFFDFB] px-3 text-xs font-bold text-ink-plum hover:bg-[#FCECE4]"
+                                  >
+                                    {copiedKey === item.key ? (
+                                      <Check className="size-3.5 text-[#244D32]" />
+                                    ) : (
+                                      <Copy className="size-3.5" />
+                                    )}
+                                    <span>
+                                      {copiedKey === item.key
+                                        ? copy.leader.copiedBtn
+                                        : copy.leader.copyBtn}
+                                    </span>
+                                  </button>
+                                </div>
+                              ))}
+                          </div>
+                        </div>
+                      )}
+                  </>
+                )}
+
+                {/* C. QUALITY CHECKER VIEW (8 Cards + Card #9 Other) */}
+                {effectiveRole === "quality_checker" && (
+                  <>
+                    <div className="space-y-4 rounded-2xl border border-[#F2E3DA] bg-[#FFF7F2]/70 p-4 sm:p-5">
+                      <div>
+                        <h2 className="font-sans text-base font-bold text-ink-plum">
+                          {copy.checker.specialtiesTitle}
+                        </h2>
+                        <p className="mt-0.5 text-xs text-ink-body">
+                          {copy.checker.specialtiesHint}
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
+                        {QC_SPECIALTY_IDS.map((specId) => {
+                          const Icon = SPECIALTY_ICONS[specId];
+                          const isSelected = specialties.some(
+                            (s) => s.trim().toLowerCase() === specId
+                          );
+                          const specCopy = copy.specialtyLabels[specId];
+                          return (
+                            <button
+                              key={specId}
+                              type="button"
+                              data-testid={`qc-specialty-${specId}`}
+                              aria-pressed={isSelected}
+                              onClick={() => toggleSpecialty(specId)}
+                              className={cn(
+                                "relative flex min-h-30 cursor-pointer flex-col justify-between rounded-2xl border p-3.5 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
+                                isSelected
+                                  ? "border-2 border-accent-terracotta bg-[#FDF1EA] shadow-sm"
+                                  : "border-[#EEDBD0] bg-[#FFFDFB] hover:border-accent-terracotta/55 hover:bg-[#FFF7F2]"
+                              )}
+                            >
+                              <div className="flex items-start justify-between">
+                                <span
+                                  className={cn(
+                                    "inline-flex size-10 items-center justify-center rounded-xl transition-colors",
+                                    isSelected
+                                      ? "bg-accent-terracotta text-white"
+                                      : "bg-[#FCECE4] text-[#A84A32]"
+                                  )}
+                                >
+                                  <Icon className="size-5" aria-hidden="true" />
+                                </span>
+                                {isSelected && (
+                                  <span
+                                    aria-hidden="true"
+                                    className="inline-flex size-6 items-center justify-center rounded-full bg-accent-terracotta text-white shadow-xs"
+                                  >
+                                    <Check className="size-3.5 stroke-[2.5]" />
+                                  </span>
+                                )}
+                              </div>
+                              <div className="mt-2.5">
+                                <p className="text-sm leading-snug font-bold text-ink-plum">
+                                  {specCopy.title}
+                                </p>
+                                <p className="mt-0.5 text-xs leading-snug text-ink-body">
+                                  {specCopy.desc}
+                                </p>
+                              </div>
+                            </button>
+                          );
+                        })}
+
+                        {/* Card #9: Other (Specify Your Own) */}
+                        <button
+                          type="button"
+                          data-testid="qc-specialty-other"
+                          aria-pressed={showOtherSpecialtyInput || customSpecialties.length > 0}
+                          onClick={() => setShowOtherSpecialtyInput((prev) => !prev)}
+                          className={cn(
+                            "relative flex min-h-30 cursor-pointer flex-col justify-between rounded-2xl border p-3.5 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
+                            showOtherSpecialtyInput || customSpecialties.length > 0
+                              ? "border-2 border-accent-terracotta bg-[#FDF1EA] shadow-sm"
+                              : "border-dashed border-[#EEDBD0] bg-[#FFFDFB] hover:border-accent-terracotta/60 hover:bg-[#FFF7F2]"
+                          )}
+                        >
+                          <div className="flex items-start justify-between">
+                            <span
+                              className={cn(
+                                "inline-flex size-10 items-center justify-center rounded-xl",
+                                showOtherSpecialtyInput || customSpecialties.length > 0
+                                  ? "bg-accent-terracotta text-white"
+                                  : "bg-[#FCECE4] text-[#A84A32]"
+                              )}
+                            >
+                              <Plus className="size-5" aria-hidden="true" />
+                            </span>
+                            {customSpecialties.length > 0 && (
+                              <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-accent-terracotta px-2 py-0.5 text-[11px] font-bold text-white">
+                                {customSpecialties.length}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-2.5">
+                            <p className="text-sm leading-snug font-bold text-ink-plum">
+                              {copy.checker.otherSpecialtyTitle}
+                            </p>
+                            <p className="mt-0.5 text-xs leading-snug text-ink-body">
+                              {copy.checker.otherSpecialtyDesc}
+                            </p>
+                          </div>
+                        </button>
+                      </div>
+
+                      {/* Inline Other Specialty Input + Removable Custom Pills */}
+                      {(showOtherSpecialtyInput || customSpecialties.length > 0) && (
+                        <div className="space-y-3 rounded-2xl border border-[#EEDBD0] bg-[#FFFDFB] p-3.5">
+                          <div>
+                            <label
+                              htmlFor="qc-custom-specialty-input"
+                              className="mb-1.5 block text-xs font-bold text-ink-plum"
+                            >
+                              {copy.checker.otherSpecialtyInputLabel}
+                            </label>
+                            <div className="flex flex-col gap-2 sm:flex-row">
+                              <input
+                                id="qc-custom-specialty-input"
+                                type="text"
+                                data-testid="qc-custom-specialty-input"
+                                value={customSpecialtyInput}
+                                onChange={(e) => setCustomSpecialtyInput(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    handleAddCustomSpecialty();
+                                  }
+                                }}
+                                placeholder={copy.checker.otherSpecialtyPlaceholder}
+                                className="h-10 flex-1 rounded-xl border border-[#EEDBD0] bg-[#FFF9F5] px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:bg-[#FFFDFB] focus:outline-none focus:ring-2 focus:ring-accent-terracotta/20"
+                              />
+                              <button
+                                type="button"
+                                data-testid="add-custom-specialty-btn"
+                                onClick={handleAddCustomSpecialty}
+                                disabled={!customSpecialtyInput.trim()}
+                                className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-accent-terracotta px-4 text-xs font-bold text-white transition-colors hover:bg-[#B8615B] disabled:cursor-not-allowed disabled:opacity-55"
+                              >
+                                {copy.checker.addSpecialtyBtn}
+                              </button>
+                            </div>
+                          </div>
+
+                          {customSpecialties.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-xs font-semibold text-ink-body">
+                                {copy.checker.selectedCustomLabel}
+                              </span>
+                              {customSpecialties.map((spec) => (
+                                <span
+                                  key={spec}
+                                  data-testid={`custom-specialty-pill-${spec}`}
+                                  className="inline-flex items-center gap-1.5 rounded-full border border-accent-terracotta/50 bg-[#FFF7F2] px-3 py-1 text-xs font-bold text-ink-plum"
+                                >
+                                  <span>{formatSkillOrSpecialtyDisplay(spec)}</span>
+                                  <button
+                                    type="button"
+                                    aria-label={`${copy.member.removeSkillAria}: ${spec}`}
+                                    onClick={() => toggleSpecialty(spec)}
+                                    className="inline-flex size-4 cursor-pointer items-center justify-center rounded-full text-ink-plum hover:text-destructive"
+                                  >
+                                    <X className="size-3" aria-hidden="true" />
+                                  </button>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Soft Sage-Green Independent Inspector Callout Card */}
+                    <div className="border-t border-[#F2E3DA] pt-5">
+                      <div className="flex items-center gap-3 rounded-2xl border border-[#CFE4D1] bg-[#EDF6EE] p-4 text-sm font-bold text-[#244D32]">
+                        <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/85 text-[#244D32] shadow-2xs">
+                          <ShieldCheck className="size-5" aria-hidden="true" />
+                        </span>
+                        <span>{copy.checker.inspectorBadge}</span>
+                      </div>
+                    </div>
+
+                    {/* Optional Q.C. UPI ID with Rupee Icon & Info Helper */}
+                    <div className="space-y-2 border-t border-[#F2E3DA] pt-5">
+                      <label
+                        htmlFor="qc-upi-input"
+                        className="block font-sans text-base font-bold text-ink-plum"
+                      >
+                        {copy.checker.upiTitle}
+                      </label>
+                      <div className="flex h-12 items-center gap-2.5 rounded-xl border border-[#EEDBD0] bg-[#FFF7F2]/65 px-3 focus-within:border-accent-terracotta focus-within:bg-[#FFFDFB] focus-within:ring-2 focus-within:ring-accent-terracotta/20">
+                        <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#FCECE4] text-[#A84A32]">
+                          <IndianRupee className="size-4" aria-hidden="true" />
+                        </span>
+                        <input
+                          id="qc-upi-input"
+                          type="text"
+                          value={upiId}
+                          onChange={(e) => setUpiId(e.target.value)}
+                          placeholder={copy.checker.upiPlaceholder}
+                          className="h-full w-full bg-transparent text-sm font-medium text-ink-plum placeholder:text-muted-foreground focus:outline-none"
+                        />
+                      </div>
+                      <p className="inline-flex items-center gap-1.5 text-xs text-ink-body">
+                        <Info className="size-3.5 shrink-0 text-accent-terracotta" aria-hidden="true" />
+                        <span>{copy.checker.upiHelper}</span>
+                      </p>
+                    </div>
+                  </>
+                )}
+
+                {saveError && (
+                  <p
+                    role="alert"
+                    className="rounded-xl border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs font-semibold text-destructive"
+                  >
+                    {saveError}
+                  </p>
+                )}
+
+                {saveSuccess && (
+                  <p
+                    role="status"
+                    data-testid="profile-save-toast"
+                    className="inline-flex w-full items-center gap-2 rounded-xl border border-[#CFE4D1] bg-[#EDF6EE] px-3.5 py-2.5 text-xs font-bold text-[#244D32]"
+                  >
+                    <Check className="size-4 shrink-0" aria-hidden="true" />
+                    <span>{saveSuccess}</span>
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={saving}
+                  data-testid="profile-save-cta"
+                  className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-accent-terracotta px-6 py-3.5 text-base font-bold text-white shadow-md transition-all hover:-translate-y-0.5 hover:bg-[#B8615B] hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum disabled:translate-y-0 disabled:opacity-75"
                 >
-                  {copy.checker.upiTitle}
-                </label>
-                <input
-                  id="qc-upi-input"
-                  type="text"
-                  value={upiId}
-                  onChange={(e) => setUpiId(e.target.value)}
-                  placeholder={copy.checker.upiPlaceholder}
-                  className="h-12 w-full rounded-xl border border-border-warm bg-canvas-peach/35 px-3.5 text-sm font-medium text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:bg-surface-ivory focus:outline-none focus:ring-2 focus:ring-ink-plum/15"
-                />
-                <p className="text-xs text-ink-body">{copy.checker.upiHelper}</p>
-              </div>
-            </>
-          )}
-
-          {saveError && (
-            <p
-              role="alert"
-              className="rounded-xl border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs font-semibold text-destructive"
-            >
-              {saveError}
-            </p>
-          )}
-
-          {saveSuccess && (
-            <p
-              role="status"
-              data-testid="profile-save-toast"
-              className="inline-flex w-full items-center gap-2 rounded-xl border border-[#BDD3B9] bg-[#E6EFE4] px-3.5 py-2.5 text-xs font-bold text-[#244D32]"
-            >
-              <Check className="size-4 shrink-0" aria-hidden="true" />
-              <span>{saveSuccess}</span>
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={saving}
-            data-testid="profile-save-cta"
-            className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-accent-terracotta px-6 text-base font-bold text-white shadow-sm transition-colors hover:bg-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum disabled:opacity-75"
-          >
-            {saving ? (
-              <>
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                <span>{copy.savingLabel}</span>
-              </>
-            ) : (
-              <>
-                <span>
-                  {effectiveRole === "leader"
-                    ? copy.leader.saveCta
-                    : effectiveRole === "quality_checker"
-                    ? copy.checker.saveCta
-                    : copy.member.saveCta}
-                </span>
-                <ArrowRight className="size-4" aria-hidden="true" />
-              </>
+                  {saving ? (
+                    <>
+                      <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                      <span>{copy.savingLabel}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>
+                        {effectiveRole === "leader"
+                          ? copy.leader.saveCta
+                          : effectiveRole === "quality_checker"
+                          ? copy.checker.saveCta
+                          : copy.member.saveCta}
+                      </span>
+                      <ArrowRight className="size-4" aria-hidden="true" />
+                    </>
+                  )}
+                </button>
+              </form>
             )}
-          </button>
-        </form>
-      )}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
