@@ -66,6 +66,7 @@ describe("Role-Based Access & Navigation", () => {
       "/",
       "/quality",
       "/orders",
+      "/payouts",
       "/agents",
     ]);
     expect(checkerNav.moreNav.map((n) => n.href)).toEqual([
@@ -88,7 +89,7 @@ describe("Role-Based Access & Navigation", () => {
 
     expect(canRoleAccessPath("checker", "/quality")).toBe(true);
     expect(canRoleAccessPath("checker", "/orders/123")).toBe(true);
-    expect(canRoleAccessPath("checker", "/payouts")).toBe(false);
+    expect(canRoleAccessPath("checker", "/payouts")).toBe(true);
     expect(canRoleAccessPath("checker", "/costing")).toBe(false);
 
     expect(canRoleAccessPath("member", "/orders")).toBe(true);
@@ -102,7 +103,7 @@ describe("Role-Based Access & Navigation", () => {
     expect(canRoleAccessPath("checker", "/announcements")).toBe(true);
 
     expect(getRolesForPath("/costing")).toEqual(["leader"]);
-    expect(getRolesForPath("/payouts")).toEqual(["leader", "member"]);
+    expect(getRolesForPath("/payouts")).toEqual(["leader", "member", "checker"]);
     expect(getRolesForPath("/quality")).toEqual(["checker"]);
     expect(getRolesForPath("/announcements")).toEqual([
       "leader",

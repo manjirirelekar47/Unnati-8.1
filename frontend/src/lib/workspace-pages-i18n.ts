@@ -1146,6 +1146,59 @@ export interface PayoutsPageCopy {
     submitSuccess: string;
     submitError: string;
   };
+  tracker: {
+    leaderSubtitle: string;
+    memberSubtitle: string;
+    checkerSubtitle: string;
+    kpiPaidOut: string;
+    kpiPendingRelease: string;
+    kpiUpiCashSplit: string;
+    kpiOrdersAssigned: string;
+    kpiQcPaid: string;
+    kpiQcPending: string;
+    totalOrderPayoutLabel: string;
+    membersQcLeaderHint: string;
+    viewDetails: string;
+    hideDetails: string;
+    groupMembers: string;
+    groupQc: string;
+    groupLeader: string;
+    coordPlusProd: (coord: string, prod: string) => string;
+    coordOnlyLabel: string;
+    inspectedUnitsPill: (count: number, unit: string) => string;
+    modeUpi: string;
+    modeCash: string;
+    statusPending: string;
+    statusAwaitingCash: string;
+    statusVerifiedPaid: string;
+    utrTag: (utr: string) => string;
+    payUpiBtn: string;
+    markCashBtn: string;
+    detailsToggle: string;
+    confirmCashBtn: (amountInr: string) => string;
+    confirmingCash: string;
+    upiModalTitle: string;
+    upiModalRecipient: string;
+    upiModalAmount: string;
+    upiIdLabel: string;
+    upiIdPlaceholder: string;
+    copyUpiBtn: string;
+    copiedUpi: string;
+    openUpiAppBtn: string;
+    upiQrScanHint: string;
+    upiInvalidHint: string;
+    utrInputLabel: string;
+    utrInputPlaceholder: string;
+    utrMinError: string;
+    confirmUpiPaidBtn: string;
+    settlingBtn: string;
+    settlementSuccess: string;
+    settlementError: string;
+    qcOrdersHeading: string;
+    qcEmptyTitle: string;
+    qcEmptyDesc: string;
+    memberEmptyDesc: string;
+  };
 }
 
 export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
@@ -1266,6 +1319,62 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
       submitSuccess: "Dispute recorded for transparent group review.",
       submitError: "Could not record dispute right now.",
     },
+    tracker: {
+      leaderSubtitle:
+        "Order-wise payouts across Members, Quality Checker & Leader — settle by UPI or Cash.",
+      memberSubtitle:
+        "Your personal piece-rate earnings, why each rupee is paid, and cash receipt confirmations.",
+      checkerSubtitle:
+        "Your inspection fees across inspected orders. Member wages remain private.",
+      kpiPaidOut: "Total Paid Out",
+      kpiPendingRelease: "Pending Release",
+      kpiUpiCashSplit: "UPI vs Cash Paid",
+      kpiOrdersAssigned: "Orders Assigned",
+      kpiQcPaid: "Inspection Fees Paid",
+      kpiQcPending: "Pending Inspection Fees",
+      totalOrderPayoutLabel: "Total Payout",
+      membersQcLeaderHint: "Members + Q.C. + Leader",
+      viewDetails: "Manage & Pay",
+      hideDetails: "Collapse",
+      groupMembers: "Production Members",
+      groupQc: "Quality Checker",
+      groupLeader: "SHG Leader",
+      coordPlusProd: (coord, prod) => `Coordination ${coord} + Production ${prod}`,
+      coordOnlyLabel: "Coordination Fee",
+      inspectedUnitsPill: (count, unit) => `${count} ${unit} inspected`,
+      modeUpi: "UPI",
+      modeCash: "Cash",
+      statusPending: "Pending",
+      statusAwaitingCash: "Awaiting Cash Confirm",
+      statusVerifiedPaid: "Verified Paid",
+      utrTag: (utr) => `UTR: ${utr}`,
+      payUpiBtn: "Pay via UPI",
+      markCashBtn: "Mark Cash Paid",
+      detailsToggle: "Details",
+      confirmCashBtn: (amountInr) => `✓ Yes, I received ${amountInr} in Cash`,
+      confirmingCash: "Confirming…",
+      upiModalTitle: "Record UPI Payout & UTR",
+      upiModalRecipient: "Recipient",
+      upiModalAmount: "Payable Amount",
+      upiIdLabel: "Recipient UPI ID",
+      upiIdPlaceholder: "e.g. member@upi",
+      copyUpiBtn: "Copy UPI ID",
+      copiedUpi: "Copied!",
+      openUpiAppBtn: "Open in UPI App",
+      upiQrScanHint: "Scan with GPay, PhonePe, Paytm or BHIM",
+      upiInvalidHint: "Enter a valid UPI ID (with @) to generate a scannable QR code.",
+      utrInputLabel: "12-Digit UTR / Transaction Reference",
+      utrInputPlaceholder: "Enter UTR number after paying in UPI app",
+      utrMinError: "Enter a valid UTR reference (at least 6 characters).",
+      confirmUpiPaidBtn: "Confirm UPI Paid",
+      settlingBtn: "Saving…",
+      settlementSuccess: "Payment status updated cleanly.",
+      settlementError: "Could not record payment right now.",
+      qcOrdersHeading: "My Inspected Orders & Fees",
+      qcEmptyTitle: "No inspected orders yet",
+      qcEmptyDesc: "Once you inspect units on an order in Quality Check, your inspection fee appears here.",
+      memberEmptyDesc: "Once you log work or get assigned an order, your personal payout appears here.",
+    },
   },
   mr: {
     pageTitle: "मोबदला नोंदवही व टप्पे",
@@ -1384,6 +1493,62 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
       submitSuccess: "तक्रार गट तपासणीसाठी यशस्वीरित्या नोंदवली आहे.",
       submitError: "सध्या तक्रार नोंदवता आली नाही.",
     },
+    tracker: {
+      leaderSubtitle:
+        "ऑर्डरनिहाय सदस्य, गुणवत्ता तपासणीस व प्रमुख मानधन — UPI किंवा रोख स्वरूपात नोंदवा.",
+      memberSubtitle:
+        "तुमची स्वतःची मजुरी, स्पष्ट हिशोब आणि रोख पावतीची पुष्टी येथे पहा.",
+      checkerSubtitle:
+        "तपासलेल्या ऑर्डर्ससाठी तुमचे तपासणी शुल्क. सदस्यांचा मोबदला गोपनीय राहतो.",
+      kpiPaidOut: "एकूण अदा केलेली रक्कम",
+      kpiPendingRelease: "देणे बाकी रक्कम",
+      kpiUpiCashSplit: "UPI विरुद्ध रोख भरणा",
+      kpiOrdersAssigned: "नेमलेल्या ऑर्डर्स",
+      kpiQcPaid: "मिळालेले तपासणी शुल्क",
+      kpiQcPending: "येणे बाकी तपासणी शुल्क",
+      totalOrderPayoutLabel: "एकूण वितरण",
+      membersQcLeaderHint: "सदस्य + गुणवत्ता तपासणीस + प्रमुख",
+      viewDetails: "पहा व अदा करा",
+      hideDetails: "लपवा",
+      groupMembers: "उत्पादन सदस्य",
+      groupQc: "गुणवत्ता तपासणीस",
+      groupLeader: "गट प्रमुख",
+      coordPlusProd: (coord, prod) => `समन्वय ${coord} + उत्पादन ${prod}`,
+      coordOnlyLabel: "समन्वय शुल्क",
+      inspectedUnitsPill: (count, unit) => `${count} ${unit} तपासले`,
+      modeUpi: "UPI",
+      modeCash: "रोख",
+      statusPending: "प्रलंबित",
+      statusAwaitingCash: "रोख पुष्टी प्रतीक्षेत",
+      statusVerifiedPaid: "प्रमाणित अदा",
+      utrTag: (utr) => `UTR: ${utr}`,
+      payUpiBtn: "UPI ने अदा करा",
+      markCashBtn: "रोख दिले नोंदवा",
+      detailsToggle: "तपशील",
+      confirmCashBtn: (amountInr) => `✓ होय, मला ${amountInr} रोख मिळाले`,
+      confirmingCash: "पुष्टी होत आहे…",
+      upiModalTitle: "UPI पेमेंट आणि UTR नोंदवा",
+      upiModalRecipient: "प्राप्तकर्ता",
+      upiModalAmount: "देय रक्कम",
+      upiIdLabel: "प्राप्तकर्त्याचा UPI ID",
+      upiIdPlaceholder: "उदा. member@upi",
+      copyUpiBtn: "UPI ID कॉपी करा",
+      copiedUpi: "कॉपी झाले!",
+      openUpiAppBtn: "UPI अ‍ॅपमध्ये उघडा",
+      upiQrScanHint: "GPay, PhonePe, Paytm किंवा BHIM ने स्कॅन करा",
+      upiInvalidHint: "स्कॅन करण्यायोग्य QR कोडसाठी वैध UPI ID (@ सह) प्रविष्ट करा.",
+      utrInputLabel: "१२-अंकी UTR / व्यवहार क्रमांक",
+      utrInputPlaceholder: "UPI अ‍ॅपमधून पेमेंट झाल्यावर UTR क्रमांक टाका",
+      utrMinError: "कृपया किमान ६ अक्षरांचा वैध UTR क्रमांक टाका.",
+      confirmUpiPaidBtn: "UPI पेमेंट पूर्ण नोंदवा",
+      settlingBtn: "जतन होत आहे…",
+      settlementSuccess: "पेमेंट स्थिती अद्ययावत झाली आहे.",
+      settlementError: "सध्या पेमेंट नोंदवता आले नाही.",
+      qcOrdersHeading: "माझ्या तपासलेल्या ऑर्डर्स व शुल्क",
+      qcEmptyTitle: "अद्याप तपासलेली ऑर्डर नाही",
+      qcEmptyDesc: "गुणवत्ता तपासणीत नगांची नोंद केल्यावर तुमचे तपासणी शुल्क येथे दिसेल.",
+      memberEmptyDesc: "कामाची नोंद किंवा ऑर्डर वाटप झाल्यावर तुमचा मोबदला येथे दिसेल.",
+    },
   },
   hi: {
     pageTitle: "भुगतान बही और चरण",
@@ -1501,6 +1666,62 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
       minReasonError: "कृपया समस्या बताने के लिए कम से कम 3 अक्षर लिखें।",
       submitSuccess: "पारदर्शी समूह समीक्षा के लिए विवाद दर्ज कर लिया गया है।",
       submitError: "अभी विवाद दर्ज नहीं किया जा सका।",
+    },
+    tracker: {
+      leaderSubtitle:
+        "ऑर्डर-वार सदस्य, गुणवत्ता जांचकर्ता और प्रमुख भुगतान — UPI या नकद से निपटाएं।",
+      memberSubtitle:
+        "आपकी व्यक्तिगत कमाई, पूरा हिसाब और नकद प्राप्ति की पुष्टि यहां देखें।",
+      checkerSubtitle:
+        "आपकी जांची गई ऑर्डर्स का निरीक्षण शुल्क। सदस्यों की मजदूरी निजी रहती है।",
+      kpiPaidOut: "कुल भुगतान किया गया",
+      kpiPendingRelease: "बाकी भुगतान",
+      kpiUpiCashSplit: "UPI बनाम नकद भुगतान",
+      kpiOrdersAssigned: "सौंपे गए ऑर्डर",
+      kpiQcPaid: "मिला निरीक्षण शुल्क",
+      kpiQcPending: "बकाया निरीक्षण शुल्क",
+      totalOrderPayoutLabel: "कुल ऑर्डर भुगतान",
+      membersQcLeaderHint: "सदस्य + गुणवत्ता जांचकर्ता + प्रमुख",
+      viewDetails: "देखें व भुगतान करें",
+      hideDetails: "छुपाएं",
+      groupMembers: "उत्पादन सदस्य",
+      groupQc: "गुणवत्ता जांचकर्ता",
+      groupLeader: "समूह प्रमुख",
+      coordPlusProd: (coord, prod) => `समन्वय ${coord} + उत्पादन ${prod}`,
+      coordOnlyLabel: "समन्वय शुल्क",
+      inspectedUnitsPill: (count, unit) => `${count} ${unit} जांचे गए`,
+      modeUpi: "UPI",
+      modeCash: "नकद",
+      statusPending: "लंबित",
+      statusAwaitingCash: "नकद पुष्टि बाकी",
+      statusVerifiedPaid: "सत्यापित भुगतान",
+      utrTag: (utr) => `UTR: ${utr}`,
+      payUpiBtn: "UPI से भुगतान करें",
+      markCashBtn: "नकद भुगतान दर्ज करें",
+      detailsToggle: "विवरण",
+      confirmCashBtn: (amountInr) => `✓ हां, मुझे ${amountInr} नकद मिले`,
+      confirmingCash: "पुष्टि हो रही है…",
+      upiModalTitle: "UPI भुगतान और UTR दर्ज करें",
+      upiModalRecipient: "प्राप्तकर्ता",
+      upiModalAmount: "देय राशि",
+      upiIdLabel: "प्राप्तकर्ता UPI ID",
+      upiIdPlaceholder: "उदा. member@upi",
+      copyUpiBtn: "UPI ID कॉपी करें",
+      copiedUpi: "कॉपी हो गया!",
+      openUpiAppBtn: "UPI ऐप में खोलें",
+      upiQrScanHint: "GPay, PhonePe, Paytm या BHIM से स्कैन करें",
+      upiInvalidHint: "स्कैन करने योग्य QR कोड के लिए वैध UPI ID (@ सहित) दर्ज करें।",
+      utrInputLabel: "12-अंकीय UTR / लेनदेन संदर्भ",
+      utrInputPlaceholder: "UPI ऐप में भुगतान के बाद UTR नंबर दर्ज करें",
+      utrMinError: "कम से कम 6 अक्षरों का वैध UTR संदर्भ दर्ज करें।",
+      confirmUpiPaidBtn: "UPI भुगतान पक्का करें",
+      settlingBtn: "सहेजा जा रहा है…",
+      settlementSuccess: "भुगतान स्थिति सफलतापूर्वक अपडेट हुई।",
+      settlementError: "अभी भुगतान दर्ज नहीं किया जा सका।",
+      qcOrdersHeading: "मेरे जांचे गए ऑर्डर और शुल्क",
+      qcEmptyTitle: "अभी कोई जांचा गया ऑर्डर नहीं",
+      qcEmptyDesc: "जब आप गुणवत्ता जांच में इकाइयाँ जांचेंगी, आपका निरीक्षण शुल्क यहां दिखेगा।",
+      memberEmptyDesc: "कार्य दर्ज होने या ऑर्डर मिलने के बाद आपका भुगतान यहां दिखाई देगा।",
     },
   },
 };
