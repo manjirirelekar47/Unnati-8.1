@@ -126,6 +126,7 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["X-TTS-Provider"],
     )
 
     @app.get("/health", response_model=HealthResponse, tags=["health"])
