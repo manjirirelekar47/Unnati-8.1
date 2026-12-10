@@ -552,38 +552,76 @@ export default function AllocationPage() {
 
           <Separator />
 
-          {/* Fairness vs Speed Slider */}
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label
-                htmlFor="fairness-slider"
-                className="text-sm font-semibold text-foreground"
-              >
-                {copy.fairnessSlider}
-              </label>
-              <span className="font-mono text-xs text-muted-foreground">
-                Skill {Math.round(recommendation.weights.skillWeight * 100)}% · Capacity{" "}
-                {Math.round(recommendation.weights.capacityWeight * 100)}% · Balance{" "}
-                {Math.round(recommendation.weights.balanceWeight * 100)}%
-              </span>
-            </div>
-            <input
-              id="fairness-slider"
-              type="range"
-              min={0}
-              max={1}
-              step={0.1}
-              value={fairnessVsSpeed}
-              onChange={(e) => {
-                setFairnessVsSpeed(Number(e.target.value));
-                setManualOverrides({});
-              }}
-              className="w-full accent-[#b84a27]"
-            />
-            <div className="flex justify-between text-xs text-muted-foreground">
-              <span>{copy.fairnessFirst}</span>
-              <span>{copy.balancedDefault}</span>
-              <span>{copy.speedFirst}</span>
+          {/* Simple 3-Mode Work Split Selector */}
+          <div className="space-y-2.5">
+            <p className="text-sm font-semibold text-ink-plum">
+              {copy.workSplitModeLabel}
+            </p>
+            <div
+              role="radiogroup"
+              aria-label={copy.workSplitModeLabel}
+              className="grid gap-3 sm:grid-cols-3"
+            >
+              {(
+                [
+                  {
+                    key: "equal_share",
+                    weightValue: 0,
+                    testId: "split-mode-equal-share",
+                    modeCopy: copy.splitModes.equalShare,
+                  },
+                  {
+                    key: "smart_balance",
+                    weightValue: 0.5,
+                    testId: "split-mode-smart-balance",
+                    modeCopy: copy.splitModes.smartBalance,
+                  },
+                  {
+                    key: "urgent_delivery",
+                    weightValue: 1,
+                    testId: "split-mode-urgent-delivery",
+                    modeCopy: copy.splitModes.urgentDelivery,
+                  },
+                ] as const
+              ).map((option) => {
+                const isActive = Math.abs(fairnessVsSpeed - option.weightValue) < 0.05;
+                return (
+                  <button
+                    key={option.key}
+                    type="button"
+                    role="radio"
+                    aria-checked={isActive}
+                    data-testid={option.testId}
+                    onClick={() => {
+                      setFairnessVsSpeed(option.weightValue);
+                      setManualOverrides({});
+                    }}
+                    className={`flex cursor-pointer flex-col items-start justify-between gap-2 rounded-2xl border p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum ${
+                      isActive
+                        ? "border-accent-terracotta bg-[#FDF1EC] ring-1 ring-accent-terracotta/30 shadow-xs"
+                        : "border-border-warm bg-surface-ivory hover:bg-canvas-peach/35"
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span className="font-sans text-sm font-bold text-ink-plum">
+                        {option.modeCopy.title}
+                      </span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                          isActive
+                            ? "bg-accent-terracotta text-white"
+                            : "bg-canvas-peach text-ink-plum"
+                        }`}
+                      >
+                        {option.modeCopy.badge}
+                      </span>
+                    </div>
+                    <p className="text-xs leading-relaxed text-ink-body">
+                      {option.modeCopy.description}
+                    </p>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </CardContent>

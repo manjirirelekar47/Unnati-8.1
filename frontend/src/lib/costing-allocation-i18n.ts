@@ -47,6 +47,12 @@ export const COSTING_ALLOCATION_COPY: Record<
       fairnessFirst: string;
       balancedDefault: string;
       speedFirst: string;
+      workSplitModeLabel: string;
+      splitModes: {
+        equalShare: { title: string; badge: string; description: string };
+        smartBalance: { title: string; badge: string; description: string };
+        urgentDelivery: { title: string; badge: string; description: string };
+      };
       recommendedCards: string;
       excludedMembers: string;
       auditLog: string;
@@ -110,6 +116,24 @@ export const COSTING_ALLOCATION_COPY: Record<
       fairnessFirst: "Max Fairness",
       balancedDefault: "Default (40/35/25)",
       speedFirst: "Max Speed",
+      workSplitModeLabel: "Work-Split Mode",
+      splitModes: {
+        equalShare: {
+          title: "Equal Share",
+          badge: "Fairness",
+          description: "Divides work and income equally among all available members.",
+        },
+        smartBalance: {
+          title: "Smart Balance",
+          badge: "Recommended",
+          description: "Balances skill match, free hours, and fair earnings.",
+        },
+        urgentDelivery: {
+          title: "Urgent Delivery",
+          badge: "Fastest",
+          description: "Prioritizes fastest completion for tight deadlines.",
+        },
+      },
       recommendedCards: "Recommended Member Task Cards",
       excludedMembers: "Excluded Members (Safety Rules)",
       auditLog: "Leader Edit Audit Log",
@@ -172,6 +196,24 @@ export const COSTING_ALLOCATION_COPY: Record<
       fairnessFirst: "जास्त समतोल",
       balancedDefault: "डीफॉल्ट (४०/३५/२५)",
       speedFirst: "जास्त वेग",
+      workSplitModeLabel: "काम वाटप पद्धत",
+      splitModes: {
+        equalShare: {
+          title: "समान वाटा",
+          badge: "समता",
+          description: "सर्व उपलब्ध सदस्यांमध्ये काम आणि उत्पन्न समान वाटते.",
+        },
+        smartBalance: {
+          title: "स्मार्ट समतोल",
+          badge: "शिफारस केलेले",
+          description: "कौशल्य, मोकळे तास आणि योग्य कमाई यांचा समतोल राखते.",
+        },
+        urgentDelivery: {
+          title: "तातडीचे वितरण",
+          badge: "सर्वात वेगवान",
+          description: "कमी वेळेतील ऑर्डर्ससाठी सर्वात जलद पूर्णतेला प्राधान्य देते.",
+        },
+      },
       recommendedCards: "शिफारस केलेले सदस्य टास्क कार्ड्स",
       excludedMembers: "वगळलेले सदस्य (सुरक्षा नियम)",
       auditLog: "प्रमुख बदल नोंदवही",
@@ -234,6 +276,24 @@ export const COSTING_ALLOCATION_COPY: Record<
       fairnessFirst: "अधिक संतुलन",
       balancedDefault: "डिफ़ॉल्ट (40/35/25)",
       speedFirst: "अधिक गति",
+      workSplitModeLabel: "कार्य विभाजन मोड",
+      splitModes: {
+        equalShare: {
+          title: "समान हिस्सा",
+          badge: "निष्पक्षता",
+          description: "सभी उपलब्ध सदस्यों में काम और कमाई बराबर बांटता है।",
+        },
+        smartBalance: {
+          title: "स्मार्ट संतुलन",
+          badge: "अनुशंसित",
+          description: "कौशल, खाली समय और उचित कमाई के बीच संतुलन बनाता है।",
+        },
+        urgentDelivery: {
+          title: "तत्काल डिलीवरी",
+          badge: "सबसे तेज़",
+          description: "कम समयसीमा के लिए सबसे तेज़ काम पूरा करने को प्राथमिकता देता है।",
+        },
+      },
       recommendedCards: "अनुशंसित सदस्य कार्य कार्ड",
       excludedMembers: "बाहर रखे गए सदस्य (सुरक्षा नियम)",
       auditLog: "प्रमुख संपादन ऑडिट लॉग",
@@ -326,6 +386,29 @@ export interface CostingExtraCopy {
   noMatchingMembersMsg: (skill: string) => string;
   markAvailableBtn: string;
   shortfallTitle: (allocated: number, required: number, shortQty: number) => string;
+  formulaCard: {
+    title: string;
+    subtitle: string;
+    step1Title: string;
+    step1Line: (params: {
+      materials: string;
+      labour: string;
+      overhead: string;
+      leaderFee: string;
+      qcFee: string;
+      totalCost: string;
+    }) => string;
+    step2Title: string;
+    step2Line: (params: {
+      totalCost: string;
+      margin: string;
+      quote: string;
+      perUnit: string;
+    }) => string;
+    step3Title: string;
+    step3Line: (params: { labour: string; qty: number; pieceRate: string }) => string;
+    step3Note: string;
+  };
 }
 
 export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
@@ -425,6 +508,21 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
     markAvailableBtn: "Mark Available",
     shortfallTitle: (allocated, required, shortQty) =>
       `Capacity Shortfall: ${allocated}/${required} units allocated (${shortQty} units short)`,
+    formulaCard: {
+      title: "Costing & Piece-Rate Formula Breakdown",
+      subtitle: "See exactly how total order cost, buyer quote, and member piece rates are computed.",
+      step1Title: "1. Production & Operational Cost",
+      step1Line: ({ materials, labour, overhead, leaderFee, qcFee, totalCost }) =>
+        `Materials (₹${materials}) + Member Labour (₹${labour}) + Overhead (₹${overhead}) + Leader Fee (₹${leaderFee}) + Q.C. Fee (₹${qcFee}) = Total Cost (₹${totalCost})`,
+      step2Title: "2. Fair Buyer Quote",
+      step2Line: ({ totalCost, margin, quote, perUnit }) =>
+        `Total Cost (₹${totalCost}) + Group Margin (₹${margin}) = Buyer Quote (₹${quote}) (₹${perUnit}/unit)`,
+      step3Title: "3. Worker Piece Rate",
+      step3Line: ({ labour, qty, pieceRate }) =>
+        `Member Labour (₹${labour}) ÷ Order Qty (${qty}) = ₹${pieceRate}/unit`,
+      step3Note:
+        "Operational fees stay separate so worker piece rates remain fair and transparent.",
+    },
   },
   mr: {
     materialTotalPrefix: "एकूण",
@@ -521,6 +619,21 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
     markAvailableBtn: "उपलब्ध करा",
     shortfallTitle: (allocated, required, shortQty) =>
       `क्षमता तुटवडा: ${allocated}/${required} नग वाटप (${shortQty} नग कमी)`,
+    formulaCard: {
+      title: "खर्च आणि प्रति नग मजुरी सूत्र तपशील",
+      subtitle: "एकूण खर्च, खरेदीदार दर आणि सदस्यांची प्रति नग मजुरी कशी मोजली जाते ते पहा.",
+      step1Title: "१. उत्पादन व व्यवस्थापन खर्च",
+      step1Line: ({ materials, labour, overhead, leaderFee, qcFee, totalCost }) =>
+        `कच्चा माल (₹${materials}) + सदस्य मजुरी (₹${labour}) + इतर खर्च (₹${overhead}) + प्रमुख शुल्क (₹${leaderFee}) + तपासणी शुल्क (₹${qcFee}) = एकूण खर्च (₹${totalCost})`,
+      step2Title: "२. योग्य खरेदीदार दर",
+      step2Line: ({ totalCost, margin, quote, perUnit }) =>
+        `एकूण खर्च (₹${totalCost}) + गट नफा (₹${margin}) = खरेदीदार दर (₹${quote}) (₹${perUnit}/नग)`,
+      step3Title: "३. कामगाराचा प्रति नग दर (Piece Rate)",
+      step3Line: ({ labour, qty, pieceRate }) =>
+        `सदस्य मजुरी (₹${labour}) ÷ ऑर्डर नग (${qty}) = ₹${pieceRate}/नग`,
+      step3Note:
+        "प्रमुख आणि गुणवत्ता तपासणी शुल्क वेगळे ठेवले जाते जेणेकरून सदस्यांचा प्रति नग दर पारदर्शक राहील.",
+    },
   },
   hi: {
     materialTotalPrefix: "कुल",
@@ -617,5 +730,20 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
     markAvailableBtn: "उपलब्ध चिह्नित करें",
     shortfallTitle: (allocated, required, shortQty) =>
       `क्षमता कमी: ${allocated}/${required} इकाइयाँ आवंटित (${shortQty} इकाइयाँ कम)`,
+    formulaCard: {
+      title: "लागत और प्रति इकाई मजदूरी सूत्र विवरण",
+      subtitle: "देखें कि कुल ऑर्डर लागत, खरीदार कोट और श्रमिक दर की गणना कैसे की गई है।",
+      step1Title: "1. उत्पादन और संचालन लागत",
+      step1Line: ({ materials, labour, overhead, leaderFee, qcFee, totalCost }) =>
+        `सामग्री (₹${materials}) + सदस्य मजदूरी (₹${labour}) + ऊपरी खर्च (₹${overhead}) + प्रमुख शुल्क (₹${leaderFee}) + जांच शुल्क (₹${qcFee}) = कुल लागत (₹${totalCost})`,
+      step2Title: "2. उचित खरीदार कोट",
+      step2Line: ({ totalCost, margin, quote, perUnit }) =>
+        `कुल लागत (₹${totalCost}) + समूह मार्जिन (₹${margin}) = खरीदार कोट (₹${quote}) (₹${perUnit}/इकाई)`,
+      step3Title: "3. श्रमिक प्रति इकाई दर (Piece Rate)",
+      step3Line: ({ labour, qty, pieceRate }) =>
+        `सदस्य मजदूरी (₹${labour}) ÷ ऑर्डर मात्रा (${qty}) = ₹${pieceRate}/इकाई`,
+      step3Note:
+        "संचालन शुल्क अलग रखे जाते हैं ताकि श्रमिकों की प्रति इकाई दर निष्पक्ष और पारदर्शी रहे।",
+    },
   },
 };
