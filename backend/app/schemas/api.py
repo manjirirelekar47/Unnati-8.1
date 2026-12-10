@@ -125,6 +125,10 @@ class Order(BaseModel):
     totalCost: str = "0.00"
     fairQuote: str = "0.00"
     projectedGroupProfit: str = "0.00"
+    leaderCoordinationFee: str = "300.00"
+    qcInspectionFee: str = "200.00"
+    leader_coordination_fee: str | None = None
+    qc_inspection_fee: str | None = None
     qualityChecklist: list[QualityCheckItem] = Field(default_factory=list)
     items: list[OrderItemSchema] = Field(default_factory=list)
     buyerPaid: bool = False
@@ -389,6 +393,18 @@ class PayoutMemberItem(BaseModel):
     rejectedStipendPay: str = "0.00"
     totalPayableNow: str = "0.00"
     rejectedMaterialLoss: str = "0.00"
+    recipientRole: Literal["member", "quality_checker", "leader"] = "member"
+    paymentMode: Literal["upi", "cash"] = "cash"
+    upiId: str | None = None
+    utrReference: str | None = None
+    settlementStatus: Literal[
+        "pending", "awaiting_cash_confirm", "verified_paid"
+    ] = "pending"
+    paidAt: str | None = None
+    confirmedAt: str | None = None
+    coordinationFee: str = "0.00"
+    productionPay: str = "0.00"
+    inspectedUnits: int = 0
     # Mirrored snake_case fields matching frontend/src/types/api.ts MemberPayoutItem
     member_id: str | None = None
     member_name: str | None = None
@@ -411,6 +427,18 @@ class PayoutMemberItem(BaseModel):
     rejected_stipend_pay: str | None = None
     total_payable_now: str | None = None
     rejected_material_loss: str | None = None
+    recipient_role: Literal["member", "quality_checker", "leader"] | None = None
+    payment_mode: Literal["upi", "cash"] | None = None
+    upi_id: str | None = None
+    utr_reference: str | None = None
+    settlement_status: Literal[
+        "pending", "awaiting_cash_confirm", "verified_paid"
+    ] | None = None
+    paid_at: str | None = None
+    confirmed_at: str | None = None
+    coordination_fee: str | None = None
+    production_pay: str | None = None
+    inspected_units: int | None = None
     explanation_facts: dict[str, Any] | None = None
     plain_explanation: str | None = None
 
@@ -456,6 +484,89 @@ class PayoutMemberItem(BaseModel):
         self.rejected_stipend_pay = self.rejected_stipend_pay or self.rejectedStipendPay
         self.total_payable_now = self.total_payable_now or self.totalPayableNow
         self.rejected_material_loss = self.rejected_material_loss or self.rejectedMaterialLoss
+        self.recipient_role = self.recipient_role or self.recipientRole
+        self.payment_mode = self.payment_mode or self.paymentMode
+        self.upi_id = self.upi_id if self.upi_id is not None else self.upiId
+        self.utr_reference = (
+            self.utr_reference if self.utr_reference is not None else self.utrReference
+        )
+        self.settlement_status = self.settlement_status or self.settlementStatus
+        self.paid_at = self.paid_at if self.paid_at is not None else self.paidAt
+        self.confirmed_at = (
+            self.confirmed_at if self.confirmed_at is not None else self.confirmedAt
+        )
+        self.coordination_fee = self.coordination_fee or self.coordinationFee
+        self.production_pay = self.production_pay or self.productionPay
+        if self.inspected_units is None:
+            self.inspected_units = self.inspectedUnits
+        if self.explanation_facts is None:
+            self.explanation_facts = dict(self.explanationFacts)
+        self.plain_explanation = (
+            self.explanationText
+            if self.plain_explanation is None
+            else self.plain_explanation
+        )
+        return self
+
+
+class PayoutFeeItem(BaseModel):
+    recipientId: str
+    recipientName: str
+    recipientRole: Literal["quality_checker", "leader"]
+    taskName: str
+    amount: str
+    coordinationFee: str = "0.00"
+    productionPay: str = "0.00"
+    inspectedUnits: int = 0
+    paymentMode: Literal["upi", "cash"] = "cash"
+    upiId: str | None = None
+    utrReference: str | None = None
+    settlementStatus: Literal[
+        "pending", "awaiting_cash_confirm", "verified_paid"
+    ] = "pending"
+    paidAt: str | None = None
+    confirmedAt: str | None = None
+    explanationText: str = ""
+    explanationFacts: dict[str, Any] = Field(default_factory=dict)
+    # Mirrored snake_case
+    recipient_id: str | None = None
+    recipient_name: str | None = None
+    recipient_role: Literal["quality_checker", "leader"] | None = None
+    task_name: str | None = None
+    coordination_fee: str | None = None
+    production_pay: str | None = None
+    inspected_units: int | None = None
+    payment_mode: Literal["upi", "cash"] | None = None
+    upi_id: str | None = None
+    utr_reference: str | None = None
+    settlement_status: Literal[
+        "pending", "awaiting_cash_confirm", "verified_paid"
+    ] | None = None
+    paid_at: str | None = None
+    confirmed_at: str | None = None
+    plain_explanation: str | None = None
+    explanation_facts: dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def _sync_fee_item_aliases(self) -> PayoutFeeItem:
+        self.recipient_id = self.recipient_id or self.recipientId
+        self.recipient_name = self.recipient_name or self.recipientName
+        self.recipient_role = self.recipient_role or self.recipientRole
+        self.task_name = self.task_name or self.taskName
+        self.coordination_fee = self.coordination_fee or self.coordinationFee
+        self.production_pay = self.production_pay or self.productionPay
+        if self.inspected_units is None:
+            self.inspected_units = self.inspectedUnits
+        self.payment_mode = self.payment_mode or self.paymentMode
+        self.upi_id = self.upi_id if self.upi_id is not None else self.upiId
+        self.utr_reference = (
+            self.utr_reference if self.utr_reference is not None else self.utrReference
+        )
+        self.settlement_status = self.settlement_status or self.settlementStatus
+        self.paid_at = self.paid_at if self.paid_at is not None else self.paidAt
+        self.confirmed_at = (
+            self.confirmed_at if self.confirmed_at is not None else self.confirmedAt
+        )
         if self.explanation_facts is None:
             self.explanation_facts = dict(self.explanationFacts)
         self.plain_explanation = (
@@ -499,10 +610,33 @@ class OrderPayoutSummary(BaseModel):
     total_net_payout: str | None = None
     items: list[PayoutMemberItem] | None = None
     profit_protection: dict[str, Any] | None = None
+    orderCode: str | None = None
+    orderStatus: str | None = None
+    dueDate: str | None = None
+    leaderCoordinationFee: str | None = None
+    qcInspectionFee: str | None = None
+    totalOrderPayout: str | None = None
+    inspectedUnits: int | None = None
+    qcFeeItem: PayoutFeeItem | None = None
+    leaderFeeItem: PayoutFeeItem | None = None
+    disputeCount: int = 0
+    order_code: str | None = None
+    order_status: str | None = None
+    due_date: str | None = None
+    leader_coordination_fee: str | None = None
+    qc_inspection_fee: str | None = None
+    total_order_payout: str | None = None
+    inspected_units: int | None = None
+    qc_fee_item: PayoutFeeItem | None = None
+    leader_fee_item: PayoutFeeItem | None = None
+    dispute_count: int | None = None
 
     @model_validator(mode="after")
     def _sync_payout_summary_aliases(self) -> OrderPayoutSummary:
         self.order_id = self.order_id or self.orderId
+        self.order_code = self.order_code or self.orderCode
+        self.order_status = self.order_status or self.orderStatus
+        self.due_date = self.due_date or self.dueDate
         self.quality_passed = (
             self.qualityPassed if self.quality_passed is None else self.quality_passed
         )
@@ -522,6 +656,20 @@ class OrderPayoutSummary(BaseModel):
         self.total_gross_payout = self.total_gross_payout or self.totalGrossPayout
         self.total_deductions = self.total_deductions or self.totalDeductions
         self.total_net_payout = self.total_net_payout or self.totalNetPayout
+        if self.leader_coordination_fee is None and self.leaderCoordinationFee is not None:
+            self.leader_coordination_fee = self.leaderCoordinationFee
+        if self.qc_inspection_fee is None and self.qcInspectionFee is not None:
+            self.qc_inspection_fee = self.qcInspectionFee
+        if self.total_order_payout is None and self.totalOrderPayout is not None:
+            self.total_order_payout = self.totalOrderPayout
+        if self.inspected_units is None and self.inspectedUnits is not None:
+            self.inspected_units = self.inspectedUnits
+        if self.qc_fee_item is None and self.qcFeeItem is not None:
+            self.qc_fee_item = self.qcFeeItem
+        if self.leader_fee_item is None and self.leaderFeeItem is not None:
+            self.leader_fee_item = self.leaderFeeItem
+        if self.dispute_count is None:
+            self.dispute_count = self.disputeCount
         if self.items is None:
             self.items = list(self.members)
         if self.total_logged_units is None:
@@ -541,6 +689,95 @@ class OrderPayoutSummary(BaseModel):
         if self.total_rejected_units is None:
             self.total_rejected_units = sum(m.rejectedQuantity for m in self.members)
         return self
+
+
+class PayoutSettleInput(BaseModel):
+    recipientId: str | None = None
+    recipient_id: str | None = None
+    recipientRole: Literal["member", "quality_checker", "leader"] = "member"
+    recipient_role: Literal["member", "quality_checker", "leader"] | None = None
+    paymentMode: Literal["upi", "cash"] = "upi"
+    payment_mode: Literal["upi", "cash"] | None = None
+    upiId: str | None = None
+    upi_id: str | None = None
+    utrReference: str | None = None
+    utr_reference: str | None = None
+
+    @property
+    def resolved_recipient_id(self) -> str:
+        rid = (self.recipient_id or self.recipientId or "").strip()
+        if not rid:
+            raise ValueError("recipientId is required.")
+        return rid
+
+    @property
+    def resolved_recipient_role(
+        self,
+    ) -> Literal["member", "quality_checker", "leader"]:
+        return self.recipient_role or self.recipientRole
+
+    @property
+    def resolved_payment_mode(self) -> Literal["upi", "cash"]:
+        return self.payment_mode or self.paymentMode
+
+    @property
+    def resolved_upi_id(self) -> str | None:
+        raw = self.upi_id if self.upi_id is not None else self.upiId
+        cleaned = (raw or "").strip()
+        return cleaned or None
+
+    @property
+    def resolved_utr_reference(self) -> str | None:
+        raw = (
+            self.utr_reference
+            if self.utr_reference is not None
+            else self.utrReference
+        )
+        cleaned = (raw or "").strip()
+        return cleaned or None
+
+
+class PayoutConfirmCashInput(BaseModel):
+    recipientId: str | None = None
+    recipient_id: str | None = None
+    recipientRole: Literal["member", "quality_checker", "leader"] | None = None
+    recipient_role: Literal["member", "quality_checker", "leader"] | None = None
+
+    @property
+    def resolved_recipient_id(self) -> str | None:
+        raw = self.recipient_id if self.recipient_id is not None else self.recipientId
+        cleaned = (raw or "").strip()
+        return cleaned or None
+
+    @property
+    def resolved_recipient_role(
+        self,
+    ) -> Literal["member", "quality_checker", "leader"] | None:
+        return self.recipient_role or self.recipientRole
+
+
+class PayoutSettlementActionResponse(BaseModel):
+    orderId: str
+    recipientId: str
+    recipientRole: Literal["member", "quality_checker", "leader"]
+    paymentMode: Literal["upi", "cash"]
+    upiId: str | None = None
+    utrReference: str | None = None
+    settlementStatus: Literal[
+        "pending", "awaiting_cash_confirm", "verified_paid"
+    ]
+    paidAt: str | None = None
+    confirmedAt: str | None = None
+    summary: OrderPayoutSummary
+
+
+class RolePayoutOverviewResponse(BaseModel):
+    role: Literal["leader", "member", "quality_checker"]
+    totalPaidOut: str = "0.00"
+    pendingRelease: str = "0.00"
+    upiPaidTotal: str = "0.00"
+    cashPaidTotal: str = "0.00"
+    orders: list[OrderPayoutSummary] = Field(default_factory=list)
 
 
 class WorkLogInput(BaseModel):
@@ -1521,6 +1758,10 @@ class SimpleCostingRequest(BaseModel):
     materialCost: str | int | float | None = None
     overhead_cost: str | int | float | None = None
     overheadCost: str | int | float | None = None
+    leader_coordination_fee: str | int | float | None = None
+    leaderCoordinationFee: str | int | float | None = None
+    qc_inspection_fee: str | int | float | None = None
+    qcInspectionFee: str | int | float | None = None
     markup_percent: str | int | float | None = None
     markupPercent: str | int | float | None = None
     buyer_offer: str | int | float | None = None
@@ -1560,6 +1801,24 @@ class SimpleCostingRequest(BaseModel):
         return "0.00" if v is None else v
 
     @property
+    def resolved_leader_coordination_fee(self) -> str | int | float:
+        v = (
+            self.leader_coordination_fee
+            if self.leader_coordination_fee is not None
+            else self.leaderCoordinationFee
+        )
+        return "0.00" if v is None else v
+
+    @property
+    def resolved_qc_inspection_fee(self) -> str | int | float:
+        v = (
+            self.qc_inspection_fee
+            if self.qc_inspection_fee is not None
+            else self.qcInspectionFee
+        )
+        return "0.00" if v is None else v
+
+    @property
     def resolved_markup_percent(self) -> str | int | float:
         v = self.markup_percent if self.markup_percent is not None else self.markupPercent
         return "20" if v is None else v
@@ -1585,6 +1844,8 @@ class SimpleCostingResponse(BaseModel):
     hourly_rate: str
     total_labour_cost: str
     overhead_cost: str
+    leader_coordination_fee: str = "0.00"
+    qc_inspection_fee: str = "0.00"
     total_cost: str
     markup_percent: str
     markup_amount: str

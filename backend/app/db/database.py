@@ -123,7 +123,11 @@ from app.schemas.api import (
     OrderPayoutSummary,
     OrderReadiness,
     OverallQualitySummary,
+    PayoutConfirmCashInput,
+    PayoutFeeItem,
     PayoutMemberItem,
+    PayoutSettleInput,
+    PayoutSettlementActionResponse,
     ProfileMeResponse,
     ProfileMeUpdateInput,
     Proposal,
@@ -134,6 +138,7 @@ from app.schemas.api import (
     QualityCheckRecord,
     QualityChecksListResponse,
     ReworkRecord,
+    RolePayoutOverviewResponse,
     SimpleCostingRequest,
     SimpleCostingResponse,
     SkillProficiencyItem,
@@ -213,17 +218,40 @@ class UnnatiDatabase:
             str(row["name"])
             for row in cur.execute("PRAGMA table_info(orders)").fetchall()
         }
-        for col_name in (
-            "piece_rate",
-            "material_cost_per_unit",
-            "total_cost",
-            "fair_quote",
-            "projected_group_profit",
+        for col_name, col_default in (
+            ("piece_rate", "'0.00'"),
+            ("material_cost_per_unit", "'0.00'"),
+            ("total_cost", "'0.00'"),
+            ("fair_quote", "'0.00'"),
+            ("projected_group_profit", "'0.00'"),
+            ("leader_coordination_fee", "'300.00'"),
+            ("qc_inspection_fee", "'200.00'"),
         ):
             if col_name not in order_cols:
                 cur.execute(
-                    f"ALTER TABLE orders ADD COLUMN {col_name} TEXT NOT NULL DEFAULT '0.00'"
+                    f"ALTER TABLE orders ADD COLUMN {col_name} TEXT NOT NULL DEFAULT {col_default}"
                 )
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS payout_settlements (
+                id TEXT PRIMARY KEY,
+                group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+                order_id TEXT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+                recipient_id TEXT NOT NULL,
+                recipient_role TEXT NOT NULL,
+                amount TEXT NOT NULL DEFAULT '0.00',
+                payment_mode TEXT NOT NULL DEFAULT 'cash',
+                upi_id TEXT,
+                utr_reference TEXT,
+                settlement_status TEXT NOT NULL DEFAULT 'pending',
+                paid_at TEXT,
+                confirmed_at TEXT,
+                settled_by TEXT,
+                updated_at TEXT NOT NULL,
+                UNIQUE (group_id, order_id, recipient_id, recipient_role)
+            )
+            """
+        )
         cur.execute(
             """
             CREATE TABLE IF NOT EXISTS member_quality_inspections (
@@ -400,6 +428,7 @@ class UnnatiDatabase:
             "approval_requests",
             "notifications",
             "disputes",
+            "payout_settlements",
             "payout_items",
             "rework_records",
             "defects",
@@ -503,9 +532,10 @@ class UnnatiDatabase:
                     buyer_name, shg_name, status, fair_wage_floor_per_unit,
                     estimated_margin_pct, piece_rate, material_cost_per_unit,
                     total_cost, fair_quote, projected_group_profit,
+                    leader_coordination_fee, qc_inspection_fee,
                     quality_checklist_json, items_json,
                     buyer_paid, quality_passed, quorum_approved, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     order.id,
@@ -531,6 +561,8 @@ class UnnatiDatabase:
                     order.totalCost,
                     order.fairQuote,
                     order.projectedGroupProfit,
+                    order.leaderCoordinationFee,
+                    order.qcInspectionFee,
                     json.dumps([c.model_dump() for c in order.qualityChecklist]),
                     json.dumps([i.model_dump() for i in order.items]),
                     1 if order.buyerPaid else 0,
@@ -1334,6 +1366,26 @@ class UnnatiDatabase:
                 str(r["projected_group_profit"])
                 if "projected_group_profit" in row_keys and r["projected_group_profit"]
                 else "0.00"
+            ),
+            leaderCoordinationFee=(
+                str(r["leader_coordination_fee"])
+                if "leader_coordination_fee" in row_keys and r["leader_coordination_fee"] is not None
+                else "300.00"
+            ),
+            qcInspectionFee=(
+                str(r["qc_inspection_fee"])
+                if "qc_inspection_fee" in row_keys and r["qc_inspection_fee"] is not None
+                else "200.00"
+            ),
+            leader_coordination_fee=(
+                str(r["leader_coordination_fee"])
+                if "leader_coordination_fee" in row_keys and r["leader_coordination_fee"] is not None
+                else "300.00"
+            ),
+            qc_inspection_fee=(
+                str(r["qc_inspection_fee"])
+                if "qc_inspection_fee" in row_keys and r["qc_inspection_fee"] is not None
+                else "200.00"
             ),
             qualityChecklist=checklist,
             items=items,
@@ -2500,6 +2552,225 @@ class UnnatiDatabase:
             members=member_items,
         )
 
+    def _enrich_payout_summary_with_fees_and_settlements_locked(
+        self,
+        summary: OrderPayoutSummary,
+        *,
+        order: Order,
+        group_id: str,
+    ) -> OrderPayoutSummary:
+        member_rows = self._conn.execute(
+            "SELECT id, name, role, upi_id, does_production FROM members WHERE group_id = ?",
+            (group_id,),
+        ).fetchall()
+        member_map: dict[str, dict[str, Any]] = {}
+        leader_row: dict[str, Any] | None = None
+        checker_row: dict[str, Any] | None = None
+        for mr in member_rows:
+            rec = {
+                "id": str(mr["id"]),
+                "name": str(mr["name"]),
+                "role": str(mr["role"]),
+                "upi_id": (str(mr["upi_id"]).strip() if mr["upi_id"] else None),
+                "does_production": bool(mr["does_production"]) if "does_production" in mr.keys() else False,
+            }
+            member_map[rec["id"]] = rec
+            if rec["role"] == "leader" and leader_row is None:
+                leader_row = rec
+            if rec["role"] in ("checker", "quality_checker") and checker_row is None:
+                checker_row = rec
+
+        if leader_row is None:
+            leader_row = {
+                "id": f"leader-{group_id[:8]}",
+                "name": "SHG Leader",
+                "role": "leader",
+                "upi_id": None,
+            }
+        if checker_row is None:
+            checker_row = {
+                "id": f"checker-{group_id[:8]}",
+                "name": "Quality Checker",
+                "role": "checker",
+                "upi_id": None,
+            }
+
+        settle_rows = self._conn.execute(
+            "SELECT * FROM payout_settlements WHERE order_id = ? AND group_id = ?",
+            (order.id, group_id),
+        ).fetchall()
+        settle_map: dict[tuple[str, str], sqlite3.Row] = {
+            (str(sr["recipient_id"]), str(sr["recipient_role"])): sr
+            for sr in settle_rows
+        }
+
+        mq_sum_row = self._conn.execute(
+            """
+            SELECT COALESCE(SUM(grade_a_qty + rework_qty + rejected_qty), 0) AS insp
+            FROM member_quality_inspections
+            WHERE order_id = ? AND group_id = ?
+            """,
+            (order.id, group_id),
+        ).fetchone()
+        inspected_units = int(mq_sum_row["insp"] or 0) if mq_sum_row else 0
+        if inspected_units == 0:
+            readiness = self.get_order_readiness(order.id, group_id=group_id)
+            inspected_units = int(readiness.inspectedQuantity) if readiness else 0
+        if inspected_units == 0 and order.qualityPassed:
+            inspected_units = int(order.quantity or 0)
+
+        dispute_cnt_row = self._conn.execute(
+            "SELECT COUNT(*) AS cnt FROM disputes WHERE order_id = ? AND group_id = ?",
+            (order.id, group_id),
+        ).fetchone()
+        dispute_cnt = int(dispute_cnt_row["cnt"] or 0) if dispute_cnt_row else 0
+
+        def _apply_settlement(recipient_id: str, recipient_role: str, target: Any) -> None:
+            srow = settle_map.get((recipient_id, recipient_role))
+            if srow is None and recipient_role == "quality_checker":
+                srow = settle_map.get((recipient_id, "checker"))
+            prof_upi = (member_map.get(recipient_id, {}) or {}).get("upi_id")
+            if srow is not None:
+                eff_upi = (str(srow["upi_id"]).strip() if srow["upi_id"] else None) or prof_upi
+                pmode_raw = str(srow["payment_mode"] or ("upi" if eff_upi else "cash"))
+                pmode: str = "upi" if pmode_raw == "upi" else "cash"
+                utr = str(srow["utr_reference"]).strip() if srow["utr_reference"] else None
+                sstatus = str(srow["settlement_status"] or "pending")
+                paid_at = str(srow["paid_at"]) if srow["paid_at"] else None
+                conf_at = str(srow["confirmed_at"]) if srow["confirmed_at"] else None
+            else:
+                eff_upi = prof_upi
+                pmode = "upi" if eff_upi else "cash"
+                utr = None
+                sstatus = "pending"
+                paid_at = None
+                conf_at = None
+
+            target.paymentMode = pmode
+            target.payment_mode = pmode
+            target.upiId = eff_upi
+            target.upi_id = eff_upi
+            target.utrReference = utr
+            target.utr_reference = utr
+            target.settlementStatus = sstatus
+            target.settlement_status = sstatus
+            target.paidAt = paid_at
+            target.paid_at = paid_at
+            target.confirmedAt = conf_at
+            target.confirmed_at = conf_at
+
+        leader_id = str(leader_row["id"])
+        leader_coord_dec = round_money(Decimal(order.leaderCoordinationFee or "300.00"))
+        qc_fee_dec = round_money(Decimal(order.qcInspectionFee or "200.00"))
+        leader_prod_dec = Decimal("0.00")
+
+        for m in summary.members:
+            mem_meta = member_map.get(m.memberId, {})
+            is_leader_member = (m.memberId == leader_id) or (mem_meta.get("role") == "leader")
+            if is_leader_member:
+                leader_prod_dec += Decimal(m.totalPayableNow or m.netAmount or "0.00")
+                m.recipientRole = "leader"
+                m.recipient_role = "leader"
+                m.coordinationFee = format_inr(leader_coord_dec)
+                m.coordination_fee = m.coordinationFee
+                m.productionPay = m.totalPayableNow
+                m.production_pay = m.totalPayableNow
+                _apply_settlement(m.memberId, "leader", m)
+            else:
+                m.recipientRole = "member"
+                m.recipient_role = "member"
+                m.coordinationFee = "0.00"
+                m.coordination_fee = "0.00"
+                m.productionPay = m.totalPayableNow
+                m.production_pay = m.totalPayableNow
+                _apply_settlement(m.memberId, "member", m)
+
+        total_member_payout_now = sum(
+            (Decimal(m.totalPayableNow or m.netAmount or "0.00") for m in summary.members),
+            Decimal("0.00"),
+        )
+        # Note: leader_prod_dec is already included once inside total_member_payout_now if leader produced.
+        total_order_payout_dec = round_money(
+            total_member_payout_now + qc_fee_dec + leader_coord_dec
+        )
+
+        qc_id = str(checker_row["id"])
+        qc_item = PayoutFeeItem(
+            recipientId=qc_id,
+            recipientName=str(checker_row["name"]),
+            recipientRole="quality_checker",
+            taskName="Quality Inspection Fee",
+            amount=format_inr(qc_fee_dec),
+            coordinationFee="0.00",
+            productionPay="0.00",
+            inspectedUnits=inspected_units,
+            explanationText=(
+                f"Quality inspection fee of INR {format_inr(qc_fee_dec)} "
+                f"for {inspected_units} inspected {order.unit}."
+            ),
+            explanationFacts={
+                "order_id": order.id,
+                "order_code": order.code,
+                "inspected_units": inspected_units,
+                "unit_label": order.unit,
+                "qc_inspection_fee": format_inr(qc_fee_dec),
+            },
+        )
+        _apply_settlement(qc_id, "quality_checker", qc_item)
+
+        leader_total_dec = round_money(leader_coord_dec + leader_prod_dec)
+        leader_task = (
+            "Order Coordination + Production"
+            if leader_prod_dec > Decimal("0.00")
+            else "Order Coordination Fee"
+        )
+        leader_expl = (
+            f"Coordination Fee INR {format_inr(leader_coord_dec)} + Production Pay INR {format_inr(leader_prod_dec)} = INR {format_inr(leader_total_dec)}."
+            if leader_prod_dec > Decimal("0.00")
+            else f"Order Coordination Fee of INR {format_inr(leader_coord_dec)}."
+        )
+        leader_item = PayoutFeeItem(
+            recipientId=leader_id,
+            recipientName=str(leader_row["name"]),
+            recipientRole="leader",
+            taskName=leader_task,
+            amount=format_inr(leader_total_dec),
+            coordinationFee=format_inr(leader_coord_dec),
+            productionPay=format_inr(leader_prod_dec),
+            inspectedUnits=0,
+            explanationText=leader_expl,
+            explanationFacts={
+                "order_id": order.id,
+                "order_code": order.code,
+                "coordination_fee": format_inr(leader_coord_dec),
+                "production_pay": format_inr(leader_prod_dec),
+                "total_leader_payout": format_inr(leader_total_dec),
+            },
+        )
+        _apply_settlement(leader_id, "leader", leader_item)
+
+        summary.orderCode = order.code
+        summary.order_code = order.code
+        summary.orderStatus = order.status
+        summary.order_status = order.status
+        summary.dueDate = order.dueDate
+        summary.due_date = order.dueDate
+        summary.leaderCoordinationFee = format_inr(leader_coord_dec)
+        summary.leader_coordination_fee = summary.leaderCoordinationFee
+        summary.qcInspectionFee = format_inr(qc_fee_dec)
+        summary.qc_inspection_fee = summary.qcInspectionFee
+        summary.totalOrderPayout = format_inr(total_order_payout_dec)
+        summary.total_order_payout = summary.totalOrderPayout
+        summary.inspectedUnits = inspected_units
+        summary.inspected_units = inspected_units
+        summary.qcFeeItem = qc_item
+        summary.qc_fee_item = qc_item
+        summary.leaderFeeItem = leader_item
+        summary.leader_fee_item = leader_item
+        summary.disputeCount = dispute_cnt
+        summary.dispute_count = dispute_cnt
+        return summary
+
     def _apply_payout_role_privacy_locked(
         self,
         summary: OrderPayoutSummary,
@@ -2542,23 +2813,48 @@ class UnnatiDatabase:
             summary.total_rework_units = tot_rew
             summary.total_rejected_units = tot_rej
             summary.total_logged_units = tot_log
+            summary.leaderCoordinationFee = None
+            summary.leader_coordination_fee = None
+            summary.qcInspectionFee = None
+            summary.qc_inspection_fee = None
+            summary.totalOrderPayout = None
+            summary.total_order_payout = None
+            summary.qcFeeItem = None
+            summary.qc_fee_item = None
+            summary.leaderFeeItem = None
+            summary.leader_fee_item = None
+            summary.inspectedUnits = None
+            summary.inspected_units = None
             summary.profit_protection = None
             return summary
 
-        # Checker role on payouts sees zero member payouts or group profit
+        # Checker role on payouts sees ONLY her own inspection fee for inspected orders
+        has_inspected = ((summary.inspectedUnits or 0) > 0) or summary.qualityPassed
+        qc_item = summary.qcFeeItem if has_inspected else None
+        qc_amount = qc_item.amount if qc_item else "0.00"
         summary.members = []
         summary.items = []
-        summary.totalGrossPayout = "0.00"
+        summary.totalGrossPayout = qc_amount
         summary.totalDeductions = "0.00"
-        summary.totalNetPayout = "0.00"
+        summary.totalNetPayout = qc_amount
         summary.totalUnits = 0
-        summary.total_gross_payout = "0.00"
+        summary.total_gross_payout = qc_amount
         summary.total_deductions = "0.00"
-        summary.total_net_payout = "0.00"
+        summary.total_net_payout = qc_amount
         summary.total_accepted_units = 0
         summary.total_rework_units = 0
         summary.total_rejected_units = 0
         summary.total_logged_units = 0
+        summary.leaderCoordinationFee = None
+        summary.leader_coordination_fee = None
+        summary.leaderFeeItem = None
+        summary.leader_fee_item = None
+        summary.totalOrderPayout = None
+        summary.total_order_payout = None
+        summary.qcFeeItem = qc_item
+        summary.qc_fee_item = qc_item
+        summary.qcInspectionFee = qc_amount
+        summary.qc_inspection_fee = qc_amount
         summary.profit_protection = None
         return summary
 
@@ -2585,8 +2881,11 @@ class UnnatiDatabase:
                 computed = self._compute_order_payout_members_from_logs(
                     order, group_id=group_id, language=language
                 )
+                enriched = self._enrich_payout_summary_with_fees_and_settlements_locked(
+                    computed, order=order, group_id=group_id
+                )
                 return self._apply_payout_role_privacy_locked(
-                    computed,
+                    enriched,
                     order_id=order_id,
                     group_id=group_id,
                     caller_role=caller_role,
@@ -2702,13 +3001,392 @@ class UnnatiDatabase:
                 status="approved" if (order.quorumApproved or all_approved) else "pending",
                 members=members,
             )
+            enriched = self._enrich_payout_summary_with_fees_and_settlements_locked(
+                summary, order=order, group_id=group_id
+            )
             return self._apply_payout_role_privacy_locked(
-                summary,
+                enriched,
                 order_id=order_id,
                 group_id=group_id,
                 caller_role=caller_role,
                 caller_user_id=caller_user_id,
             )
+
+    def list_role_payout_summaries(
+        self, *, ctx: RequestContext, language: str = "en"
+    ) -> RolePayoutOverviewResponse:
+        orders = self.list_orders(group_id=ctx.group_id)
+        role_norm: Literal["leader", "member", "quality_checker"] = (
+            "quality_checker"
+            if ctx.role in ("checker", "quality_checker")
+            else ("leader" if ctx.role == "leader" else "member")
+        )
+        summaries: list[OrderPayoutSummary] = []
+        paid_out = Decimal("0.00")
+        pending_rel = Decimal("0.00")
+        upi_paid = Decimal("0.00")
+        cash_paid = Decimal("0.00")
+
+        for order in orders:
+            s = self.get_payout_summary(
+                order.id,
+                group_id=ctx.group_id,
+                language=language,
+                caller_role=role_norm,
+                caller_user_id=ctx.user_id,
+            )
+            if not s:
+                continue
+            if role_norm == "member":
+                if not s.members:
+                    continue
+                for m in s.members:
+                    amt = Decimal(m.totalPayableNow or m.netAmount or "0.00")
+                    if m.settlementStatus == "verified_paid":
+                        paid_out += amt
+                        if m.paymentMode == "upi":
+                            upi_paid += amt
+                        else:
+                            cash_paid += amt
+                    else:
+                        pending_rel += amt
+                summaries.append(s)
+            elif role_norm == "quality_checker":
+                if not s.qcFeeItem or ((s.inspectedUnits or 0) <= 0 and not s.qualityPassed):
+                    continue
+                amt = Decimal(s.qcFeeItem.amount or "0.00")
+                if s.qcFeeItem.settlementStatus == "verified_paid":
+                    paid_out += amt
+                    if s.qcFeeItem.paymentMode == "upi":
+                        upi_paid += amt
+                    else:
+                        cash_paid += amt
+                else:
+                    pending_rel += amt
+                summaries.append(s)
+            else:
+                # Leader sees pure members + Q.C. + Leader (no double counting)
+                pure_members = [m for m in s.members if m.recipientRole != "leader"]
+                for m in pure_members:
+                    amt = Decimal(m.totalPayableNow or m.netAmount or "0.00")
+                    if m.settlementStatus == "verified_paid":
+                        paid_out += amt
+                        if m.paymentMode == "upi":
+                            upi_paid += amt
+                        else:
+                            cash_paid += amt
+                    else:
+                        pending_rel += amt
+                if s.qcFeeItem:
+                    amt = Decimal(s.qcFeeItem.amount or "0.00")
+                    if s.qcFeeItem.settlementStatus == "verified_paid":
+                        paid_out += amt
+                        if s.qcFeeItem.paymentMode == "upi":
+                            upi_paid += amt
+                        else:
+                            cash_paid += amt
+                    else:
+                        pending_rel += amt
+                if s.leaderFeeItem:
+                    amt = Decimal(s.leaderFeeItem.amount or "0.00")
+                    if s.leaderFeeItem.settlementStatus == "verified_paid":
+                        paid_out += amt
+                        if s.leaderFeeItem.paymentMode == "upi":
+                            upi_paid += amt
+                        else:
+                            cash_paid += amt
+                    else:
+                        pending_rel += amt
+                summaries.append(s)
+
+        return RolePayoutOverviewResponse(
+            role=role_norm,
+            totalPaidOut=format_inr(round_money(paid_out)),
+            pendingRelease=format_inr(round_money(pending_rel)),
+            upiPaidTotal=format_inr(round_money(upi_paid)),
+            cashPaidTotal=format_inr(round_money(cash_paid)),
+            orders=summaries,
+        )
+
+    def settle_payout_recipient(
+        self,
+        order_id: str,
+        payload: PayoutSettleInput,
+        *,
+        ctx: RequestContext,
+        language: str = "en",
+    ) -> PayoutSettlementActionResponse | None:
+        if ctx.role != "leader":
+            raise RolePermissionError(
+                "Only an SHG leader can record payout settlements."
+            )
+
+        with self._lock:
+            order = self.get_order(order_id, group_id=ctx.group_id)
+            if not order:
+                return None
+
+        # Compute full leader summary first to validate recipient & amount
+        leader_summary = self.get_payout_summary(
+            order_id,
+            group_id=ctx.group_id,
+            language=language,
+            caller_role="leader",
+            caller_user_id=ctx.user_id,
+        )
+        if not leader_summary:
+            return None
+
+        rid = payload.resolved_recipient_id
+        rrole = payload.resolved_recipient_role
+        pmode = payload.resolved_payment_mode
+        utr = payload.resolved_utr_reference
+        req_upi = payload.resolved_upi_id
+
+        target_amount: str | None = None
+        default_upi: str | None = None
+        if rrole == "leader" and leader_summary.leaderFeeItem and leader_summary.leaderFeeItem.recipientId == rid:
+            target_amount = leader_summary.leaderFeeItem.amount
+            default_upi = leader_summary.leaderFeeItem.upiId
+        elif rrole == "quality_checker" and leader_summary.qcFeeItem and leader_summary.qcFeeItem.recipientId == rid:
+            target_amount = leader_summary.qcFeeItem.amount
+            default_upi = leader_summary.qcFeeItem.upiId
+        else:
+            for m in leader_summary.members:
+                if m.memberId == rid:
+                    target_amount = m.totalPayableNow or m.netAmount
+                    default_upi = m.upiId
+                    if m.recipientRole == "leader":
+                        rrole = "leader"
+                        if leader_summary.leaderFeeItem:
+                            target_amount = leader_summary.leaderFeeItem.amount
+                    break
+
+        if target_amount is None:
+            raise DomainValidationError("Recipient not found for this order payout.")
+
+        eff_upi = req_upi or default_upi
+        now = _utc_now()
+        if pmode == "upi":
+            if not utr or len(utr.strip()) < 6:
+                raise DomainValidationError(
+                    "Enter a valid UPI UTR / transaction reference (at least 6 characters)."
+                )
+            next_status: Literal["pending", "awaiting_cash_confirm", "verified_paid"] = "verified_paid"
+            paid_at = now
+            confirmed_at: str | None = now
+        else:
+            utr = None
+            is_self_leader = rrole == "leader" or rid == ctx.user_id
+            next_status = "verified_paid" if is_self_leader else "awaiting_cash_confirm"
+            paid_at = now
+            confirmed_at = now if is_self_leader else None
+
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO payout_settlements (
+                    id, group_id, order_id, recipient_id, recipient_role,
+                    amount, payment_mode, upi_id, utr_reference, settlement_status,
+                    paid_at, confirmed_at, settled_by, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (group_id, order_id, recipient_id, recipient_role)
+                DO UPDATE SET
+                    amount = excluded.amount,
+                    payment_mode = excluded.payment_mode,
+                    upi_id = excluded.upi_id,
+                    utr_reference = excluded.utr_reference,
+                    settlement_status = excluded.settlement_status,
+                    paid_at = excluded.paid_at,
+                    confirmed_at = excluded.confirmed_at,
+                    settled_by = excluded.settled_by,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    str(uuid.uuid4()),
+                    ctx.group_id,
+                    order_id,
+                    rid,
+                    rrole,
+                    target_amount,
+                    pmode,
+                    eff_upi,
+                    utr,
+                    next_status,
+                    paid_at,
+                    confirmed_at,
+                    ctx.user_id,
+                    now,
+                ),
+            )
+            self._write_audit_event(
+                group_id=ctx.group_id,
+                entity_type="payout",
+                entity_id=order_id,
+                action="payout_settled",
+                actor_id=ctx.user_id,
+                actor_role=ctx.role,
+                details={
+                    "recipientId": rid,
+                    "recipientRole": rrole,
+                    "paymentMode": pmode,
+                    "settlementStatus": next_status,
+                    "utrReference": utr,
+                    "amount": target_amount,
+                },
+                timestamp=now,
+            )
+            self._conn.commit()
+
+        updated_summary = self.get_payout_summary(
+            order_id,
+            group_id=ctx.group_id,
+            language=language,
+            caller_role=ctx.role,
+            caller_user_id=ctx.user_id,
+        )
+        assert updated_summary is not None
+        return PayoutSettlementActionResponse(
+            orderId=order_id,
+            recipientId=rid,
+            recipientRole=rrole,
+            paymentMode=pmode,
+            upiId=eff_upi,
+            utrReference=utr,
+            settlementStatus=next_status,
+            paidAt=paid_at,
+            confirmedAt=confirmed_at,
+            summary=updated_summary,
+        )
+
+    def confirm_cash_receipt(
+        self,
+        order_id: str,
+        payload: PayoutConfirmCashInput,
+        *,
+        ctx: RequestContext,
+        language: str = "en",
+    ) -> PayoutSettlementActionResponse | None:
+        with self._lock:
+            order = self.get_order(order_id, group_id=ctx.group_id)
+            if not order:
+                return None
+
+        leader_summary = self.get_payout_summary(
+            order_id,
+            group_id=ctx.group_id,
+            language=language,
+            caller_role="leader",
+            caller_user_id=ctx.user_id,
+        )
+        if not leader_summary:
+            return None
+
+        caller_norm = (
+            "quality_checker"
+            if ctx.role in ("checker", "quality_checker")
+            else ("leader" if ctx.role == "leader" else "member")
+        )
+        req_id = payload.resolved_recipient_id
+        if caller_norm != "leader" and req_id and req_id != ctx.user_id:
+            raise RolePermissionError(
+                "You can only confirm cash receipt for your own payout."
+            )
+
+        if caller_norm == "quality_checker":
+            target_role: Literal["member", "quality_checker", "leader"] = "quality_checker"
+            target_id = (
+                leader_summary.qcFeeItem.recipientId
+                if leader_summary.qcFeeItem
+                else ctx.user_id
+            )
+        elif caller_norm == "member":
+            target_role = "member"
+            target_id = ctx.user_id
+        else:
+            target_role = payload.resolved_recipient_role or "leader"
+            target_id = req_id or (
+                leader_summary.leaderFeeItem.recipientId
+                if leader_summary.leaderFeeItem
+                else ctx.user_id
+            )
+
+        now = _utc_now()
+        with self._lock:
+            existing = self._conn.execute(
+                """
+                SELECT * FROM payout_settlements
+                WHERE group_id = ? AND order_id = ? AND recipient_id = ? AND recipient_role = ?
+                """,
+                (ctx.group_id, order_id, target_id, target_role),
+            ).fetchone()
+            if not existing and target_role == "quality_checker":
+                existing = self._conn.execute(
+                    """
+                    SELECT * FROM payout_settlements
+                    WHERE group_id = ? AND order_id = ? AND recipient_role = 'quality_checker'
+                    LIMIT 1
+                    """,
+                    (ctx.group_id, order_id),
+                ).fetchone()
+                if existing:
+                    target_id = str(existing["recipient_id"])
+
+            if not existing:
+                raise DomainValidationError(
+                    "Leader has not recorded a cash payment for this item yet."
+                )
+            if str(existing["payment_mode"]) != "cash":
+                raise DomainValidationError("This payout is recorded as UPI, not Cash.")
+
+            paid_at = str(existing["paid_at"] or now)
+            self._conn.execute(
+                """
+                UPDATE payout_settlements
+                SET settlement_status = 'verified_paid',
+                    confirmed_at = COALESCE(confirmed_at, ?),
+                    updated_at = ?
+                WHERE id = ?
+                """,
+                (now, now, existing["id"]),
+            )
+            self._write_audit_event(
+                group_id=ctx.group_id,
+                entity_type="payout",
+                entity_id=order_id,
+                action="cash_receipt_confirmed",
+                actor_id=ctx.user_id,
+                actor_role=ctx.role,
+                details={
+                    "recipientId": target_id,
+                    "recipientRole": target_role,
+                    "amount": str(existing["amount"]),
+                },
+                timestamp=now,
+            )
+            self._conn.commit()
+            confirmed_at = str(existing["confirmed_at"] or now)
+
+        updated_summary = self.get_payout_summary(
+            order_id,
+            group_id=ctx.group_id,
+            language=language,
+            caller_role=caller_norm,
+            caller_user_id=ctx.user_id,
+        )
+        assert updated_summary is not None
+        return PayoutSettlementActionResponse(
+            orderId=order_id,
+            recipientId=target_id,
+            recipientRole=target_role,
+            paymentMode="cash",
+            upiId=str(existing["upi_id"]) if existing["upi_id"] else None,
+            utrReference=None,
+            settlementStatus="verified_paid",
+            paidAt=paid_at,
+            confirmedAt=confirmed_at,
+            summary=updated_summary,
+        )
 
     def approve_payout(
         self, order_id: str, *, ctx: RequestContext
@@ -7006,6 +7684,8 @@ class UnnatiDatabase:
             labour_hours=payload.resolved_labour_hours,
             hourly_rate=payload.resolved_hourly_rate,
             overhead_cost=payload.resolved_overhead_cost,
+            leader_coordination_fee=payload.resolved_leader_coordination_fee,
+            qc_inspection_fee=payload.resolved_qc_inspection_fee,
             markup_percent=payload.resolved_markup_percent,
             buyer_offer=payload.resolved_buyer_offer,
             labour_total_override=payload.resolved_labour_override,
@@ -7079,6 +7759,7 @@ class UnnatiDatabase:
                         estimated_margin_pct = ?, piece_rate = ?,
                         material_cost_per_unit = ?, total_cost = ?,
                         fair_quote = ?, projected_group_profit = ?,
+                        leader_coordination_fee = ?, qc_inspection_fee = ?,
                         updated_at = ?
                     WHERE id = ? AND group_id = ?
                     """,
@@ -7091,6 +7772,8 @@ class UnnatiDatabase:
                         calc.total_cost,
                         calc.fair_quote,
                         calc.projected_group_profit,
+                        calc.leader_coordination_fee,
+                        calc.qc_inspection_fee,
                         now,
                         order_id,
                         ctx.group_id,

@@ -114,6 +114,9 @@ from app.schemas.api import (
     OtpSendRequest,
     OtpSendResponse,
     OtpVerifyRequest,
+    PayoutConfirmCashInput,
+    PayoutSettleInput,
+    PayoutSettlementActionResponse,
     ProfileMeResponse,
     ProfileMeUpdateInput,
     Proposal,
@@ -126,6 +129,7 @@ from app.schemas.api import (
     RagIngestResponse,
     RagQueryRequest,
     RagQueryResponse,
+    RolePayoutOverviewResponse,
     SimpleCostingRequest,
     SimpleCostingResponse,
     SmsApprovalRequest,
@@ -1030,6 +1034,92 @@ def create_work_log(
 # ---------------------------------------------------------------------------
 # Payouts, Localized Explanations & Disputes
 # ---------------------------------------------------------------------------
+
+
+@router.get(
+    "/payouts",
+    response_model=RolePayoutOverviewResponse,
+    response_model_exclude_none=True,
+    tags=["payouts"],
+)
+def list_role_payouts(
+    lang: str | None = Query(default=None),
+    accept_language: str | None = Header(default=None, alias="Accept-Language"),
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> RolePayoutOverviewResponse:
+    resolved_lang = _resolve_language(accept_language, lang)
+    try:
+        return db.list_role_payout_summaries(ctx=ctx, language=resolved_lang)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
+        raise _handle_domain_error(exc) from exc
+
+
+@router.post(
+    "/payouts/{order_id}/settle",
+    response_model=PayoutSettlementActionResponse,
+    response_model_exclude_none=True,
+    tags=["payouts"],
+)
+def settle_order_payout(
+    order_id: str,
+    payload: PayoutSettleInput,
+    lang: str | None = Query(default=None),
+    accept_language: str | None = Header(default=None, alias="Accept-Language"),
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> PayoutSettlementActionResponse:
+    resolved_lang = _resolve_language(accept_language, lang)
+    try:
+        res = db.settle_payout_recipient(
+            order_id, payload, ctx=ctx, language=resolved_lang
+        )
+    except (
+        CrossGroupAccessError,
+        RolePermissionError,
+        DomainValidationError,
+        ValueError,
+    ) as exc:
+        raise _handle_domain_error(exc) from exc
+    if not res:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Order not found"
+        )
+    return res
+
+
+@router.post(
+    "/payouts/{order_id}/confirm-cash",
+    response_model=PayoutSettlementActionResponse,
+    response_model_exclude_none=True,
+    tags=["payouts"],
+)
+def confirm_order_cash_receipt(
+    order_id: str,
+    payload: PayoutConfirmCashInput | None = None,
+    lang: str | None = Query(default=None),
+    accept_language: str | None = Header(default=None, alias="Accept-Language"),
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> PayoutSettlementActionResponse:
+    resolved_lang = _resolve_language(accept_language, lang)
+    req = payload or PayoutConfirmCashInput()
+    try:
+        res = db.confirm_cash_receipt(
+            order_id, req, ctx=ctx, language=resolved_lang
+        )
+    except (
+        CrossGroupAccessError,
+        RolePermissionError,
+        DomainValidationError,
+        ValueError,
+    ) as exc:
+        raise _handle_domain_error(exc) from exc
+    if not res:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Order not found"
+        )
+    return res
 
 
 @router.get(
