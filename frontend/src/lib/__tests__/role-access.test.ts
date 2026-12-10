@@ -37,6 +37,7 @@ describe("Role-Based Access & Navigation", () => {
       "/agents",
     ]);
     expect(leaderNav.moreNav.map((n) => n.href)).toEqual([
+      "/announcements",
       "/costing",
       "/allocation",
       "/approvals",
@@ -52,7 +53,11 @@ describe("Role-Based Access & Navigation", () => {
       "/payouts",
       "/approvals",
     ]);
-    expect(memberNav.moreNav.map((n) => n.href)).toEqual(["/orders", "/agents"]);
+    expect(memberNav.moreNav.map((n) => n.href)).toEqual([
+      "/announcements",
+      "/orders",
+      "/agents",
+    ]);
 
     const checkerNav = getRoleNavigation("quality_checker");
     expect(checkerNav.postLoginHome).toBe("/");
@@ -63,7 +68,10 @@ describe("Role-Based Access & Navigation", () => {
       "/orders",
       "/agents",
     ]);
-    expect(checkerNav.moreNav.map((n) => n.href)).toEqual(["/evidence"]);
+    expect(checkerNav.moreNav.map((n) => n.href)).toEqual([
+      "/announcements",
+      "/evidence",
+    ]);
   });
 
   it("enforces route guards cleanly across roles and subpaths", () => {
@@ -89,10 +97,18 @@ describe("Role-Based Access & Navigation", () => {
     expect(canRoleAccessPath("checker", "/profile")).toBe(true);
     expect(canRoleAccessPath("member", "/")).toBe(true);
     expect(canRoleAccessPath("checker", "/login")).toBe(true);
+    expect(canRoleAccessPath("leader", "/announcements")).toBe(true);
+    expect(canRoleAccessPath("member", "/announcements")).toBe(true);
+    expect(canRoleAccessPath("checker", "/announcements")).toBe(true);
 
     expect(getRolesForPath("/costing")).toEqual(["leader"]);
     expect(getRolesForPath("/payouts")).toEqual(["leader", "member"]);
     expect(getRolesForPath("/quality")).toEqual(["checker"]);
+    expect(getRolesForPath("/announcements")).toEqual([
+      "leader",
+      "member",
+      "checker",
+    ]);
   });
 
   it("provides full localized copy across EN, MR, and HI", () => {

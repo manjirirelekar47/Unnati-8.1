@@ -10,6 +10,7 @@ import {
 } from "./material-capacity";
 import { clearOfflineQueue } from "./offline-queue";
 import {
+  appendMockAnnouncement,
   appendMockCreatedProposal,
   appendMockEvidenceProof,
   appendMockWorkLog,
@@ -22,6 +23,7 @@ import {
   getAllMockProposals,
   getMockOrderMemberQuality,
   readMockAgentEvents,
+  readMockAnnouncements,
   readMockBuyerPayments,
   readMockCostingSnapshots,
   readMockCreatedOrders,
@@ -42,10 +44,12 @@ import {
 import { queryMockRag } from "./rag-mock";
 import type {
   AgentEvent,
+  Announcement,
   AuthSessionResponse,
   BuyerMilestoneResponse,
   BuyerPaymentConfirmInput,
   BuyerPaymentLinkResponse,
+  CreateAnnouncementInput,
   CreateKeypadMemberInput,
   CreateOrderInput,
   CreateShgGroupRequest,
@@ -2443,5 +2447,82 @@ export const apiClient = {
       method: "GET",
       ...opts,
     });
+  },
+
+  listAnnouncements: async (opts?: {
+    role?: string;
+    locale?: string;
+  }): Promise<Announcement[]> => {
+    if (isMockModeEnabled()) {
+      return readMockAnnouncements();
+    }
+    try {
+      return await apiRequest<Announcement[]>("/api/announcements", {
+        method: "GET",
+        ...opts,
+      });
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return readMockAnnouncements();
+      }
+      throw err;
+    }
+  },
+
+  createAnnouncement: async (
+    input: CreateAnnouncementInput,
+    opts?: { role?: string; locale?: string; authorName?: string }
+  ): Promise<Announcement> => {
+    const cleanTitle = input.title.trim();
+    const cleanMessage = input.message.trim();
+    if (!cleanTitle || !cleanMessage) {
+      throw new ApiError("Title and message are required.", 400);
+    }
+
+    if (isMockModeEnabled()) {
+      return appendMockAnnouncement(
+        { ...input, title: cleanTitle, message: cleanMessage },
+        { createdBy: opts?.authorName ?? "Group Leader", createdByRole: opts?.role ?? "leader" }
+      );
+    }
+
+    try {
+      const created = await apiRequest<Announcement>("/api/announcements", {
+        method: "POST",
+        body: {
+          category: input.category,
+          title: cleanTitle,
+          message: cleanMessage,
+          orderId: input.orderId ?? null,
+          orderCode: input.orderCode ?? null,
+        },
+        ...opts,
+        timeoutMs: 8000,
+      });
+      appendMockAnnouncement(
+        {
+          category: created.category,
+          title: created.title,
+          message: created.message,
+          orderId: created.orderId ?? null,
+          orderCode: created.orderCode ?? null,
+        },
+        {
+          id: created.id,
+          createdBy: created.createdBy,
+          createdByRole: created.createdByRole,
+          createdAt: created.createdAt,
+        }
+      );
+      return created;
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return appendMockAnnouncement(
+          { ...input, title: cleanTitle, message: cleanMessage },
+          { createdBy: opts?.authorName ?? "Group Leader", createdByRole: opts?.role ?? "leader" }
+        );
+      }
+      throw err;
+    }
   },
 };

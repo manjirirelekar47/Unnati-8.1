@@ -634,3 +634,31 @@ export type MemberQualityUpdateInput = {
   notes: string;
   inspector_name?: string;
 };
+
+export type AnnouncementCategory =
+  | "new_order"
+  | "billing_status"
+  | "payment_received"
+  | "meeting_details"
+  | "general";
+
+export type Announcement = {
+  id: UUID;
+  groupId?: UUID;
+  category: AnnouncementCategory;
+  title: string;
+  message: string;
+  orderId?: UUID | null;
+  orderCode?: string | null;
+  createdBy?: string;
+  createdByRole?: string;
+  createdAt: ISODateTimeString;
+};
+
+export type CreateAnnouncementInput = {
+  category: AnnouncementCategory;
+  title: string;
+  message: string;
+  orderId?: UUID | null;
+  orderCode?: string | null;
+};

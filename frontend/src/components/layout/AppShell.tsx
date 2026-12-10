@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
@@ -10,9 +10,11 @@ import {
   LockKeyhole,
   LogIn,
   LogOut,
+  Megaphone,
   Menu,
   UserCheck,
   UserRound,
+  X,
 } from "lucide-react";
 import { cn } from "cn";
 import { UnnatiLogo } from "@/components/brand/UnnatiLogo";
@@ -45,7 +47,17 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import {
+  ANNOUNCEMENTS_CHANGED_EVENT,
+  ANNOUNCEMENTS_COPY,
+  DISMISSED_ANNOUNCEMENTS_STORAGE_KEY,
+  dismissAnnouncementsForUser,
+  getUnseenAnnouncements,
+  readDismissedAnnouncementIds,
+} from "@/lib/announcements";
+import { apiClient, isMockModeEnabled } from "@/lib/api";
 import { LOCALE_OPTIONS, type Locale, useI18n } from "@/lib/i18n";
+import { ANNOUNCEMENTS_STORAGE_KEY, readMockAnnouncements } from "@/lib/mock-store";
 import { NAV_GROUP_ORDER } from "@/lib/navigation";
 import { useIsClientHydrated } from "@/lib/persisted-store";
 import { getInviteOnboardingCopy } from "@/lib/invite-onboarding-i18n";
@@ -59,6 +71,7 @@ import {
   toDemoRole,
 } from "@/lib/role-access";
 import { DEMO_ROLES, type DemoRole, useRole } from "@/lib/role-context";
+import type { Announcement } from "@/types/api";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -78,6 +91,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [announcementSyncNonce, setAnnouncementSyncNonce] = useState(0);
 
   const componentHydrated = useIsClientHydrated();
   const readyForClientRole = isHydrated && componentHydrated;
@@ -108,6 +123,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const switchCopy = getSwitchAccountCopy(locale, isSignedInSession);
   const guardCopy = getRouteGuardCopy(locale);
   const inviteCopy = getInviteOnboardingCopy(locale);
+  const annCopy = ANNOUNCEMENTS_COPY[locale];
   const loginHeaderTagline = getLoginHeaderTagline(locale);
   const allowedRoleLabels = getRolesForPath(pathname)
     .map((candidate) => t.roles[toDemoRole(candidate)])
@@ -116,6 +132,77 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isPartnerRouteActive = partnerRoutes.some(
     (item) => pathname === item.href || pathname.startsWith(`${item.href}/`)
   );
+  const hasAnnouncementsInMore = partnerRoutes.some(
+    (item) => item.href === "/announcements"
+  );
+
+  useEffect(() => {
+    if (hideWorkspaceChrome || !isSignedInSession) return;
+    let active = true;
+    const loader = isMockModeEnabled()
+      ? Promise.resolve(readMockAnnouncements())
+      : apiClient
+          .listAnnouncements({ role: effectiveRole, locale })
+          .catch(() => readMockAnnouncements());
+    void loader.then((items) => {
+      if (active) {
+        setAnnouncements(items);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [announcementSyncNonce, effectiveRole, hideWorkspaceChrome, isSignedInSession, locale]);
+
+  useEffect(() => {
+    if (hideWorkspaceChrome || !isSignedInSession) return;
+    const handleCustomChange = () => {
+      setAnnouncementSyncNonce((n) => n + 1);
+    };
+    const handleStorage = (event: StorageEvent) => {
+      if (
+        !event.key ||
+        event.key === ANNOUNCEMENTS_STORAGE_KEY ||
+        event.key === DISMISSED_ANNOUNCEMENTS_STORAGE_KEY
+      ) {
+        handleCustomChange();
+      }
+    };
+    window.addEventListener(ANNOUNCEMENTS_CHANGED_EVENT, handleCustomChange);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      window.removeEventListener(ANNOUNCEMENTS_CHANGED_EVENT, handleCustomChange);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, [hideWorkspaceChrome, isSignedInSession]);
+
+  const dismissedAnnouncementIds = useMemo(() => {
+    void announcementSyncNonce;
+    if (hideWorkspaceChrome || !isSignedInSession) return [];
+    return readDismissedAnnouncementIds(effectiveRole, demoAccountName);
+  }, [
+    announcementSyncNonce,
+    demoAccountName,
+    effectiveRole,
+    hideWorkspaceChrome,
+    isSignedInSession,
+  ]);
+
+  const unseenAnnouncements = isSignedInSession
+    ? getUnseenAnnouncements(announcements, dismissedAnnouncementIds)
+    : [];
+  const unreadAnnouncementCount = unseenAnnouncements.length;
+  const latestUnseenAnnouncement = unseenAnnouncements[0] ?? null;
+
+  const handleDismissAnnouncementBanner = () => {
+    if (unseenAnnouncements.length === 0) return;
+    dismissAnnouncementsForUser(
+      unseenAnnouncements.map((item) => item.id),
+      effectiveRole,
+      demoAccountName
+    );
+    setAnnouncementSyncNonce((n) => n + 1);
+  };
 
   useEffect(() => {
     if (!moreOpen) return;
@@ -172,6 +259,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   >
                     <Icon className="size-4 shrink-0" />
                     <span>{t.nav[item.labelKey]}</span>
+                    {item.href === "/announcements" && unreadAnnouncementCount > 0 && (
+                      <span
+                        aria-label={`${unreadAnnouncementCount} unread`}
+                        className={cn(
+                          "ml-auto inline-block size-2 shrink-0 rounded-full",
+                          isActive ? "bg-surface-ivory" : "bg-accent-terracotta"
+                        )}
+                      />
+                    )}
                   </Link>
                 );
               })}
@@ -193,7 +289,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             : "border-b border-border-warm bg-surface-ivory"
         )}
       >
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6 sm:py-3 lg:px-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6 sm:py-3 lg:flex-nowrap lg:px-8">
           {/* Left: Clean Brand Lockup */}
           <div className="flex items-center gap-3.5">
             <UnnatiLogo />
@@ -220,7 +316,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     key={item.href}
                     href={item.href}
                     className={cn(
-                      "relative inline-flex min-h-10 items-center rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
+                      "relative inline-flex min-h-10 items-center whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum xl:px-4",
                       isActive
                         ? "text-white"
                         : "text-ink-plum hover:bg-canvas-peach/70"
@@ -246,7 +342,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   aria-haspopup="menu"
                   onClick={() => setMoreOpen((prev) => !prev)}
                   className={cn(
-                    "relative inline-flex min-h-10 items-center gap-1 rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
+                    "relative inline-flex min-h-10 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum xl:px-4",
                     isPartnerRouteActive
                       ? "text-white"
                       : "text-ink-plum hover:bg-canvas-peach/70"
@@ -261,6 +357,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     />
                   )}
                   <span className="relative z-10">{t.moreLabel}</span>
+                  {hasAnnouncementsInMore && unreadAnnouncementCount > 0 && (
+                    <span
+                      data-testid="more-announcements-unread-badge"
+                      aria-label={`${unreadAnnouncementCount} unread`}
+                      className={cn(
+                        "relative z-10 inline-block size-2 shrink-0 rounded-full",
+                        isPartnerRouteActive ? "bg-surface-ivory" : "bg-accent-terracotta"
+                      )}
+                    />
+                  )}
                   <ChevronDown
                     className={cn(
                       "relative z-10 size-4 transition-transform duration-150",
@@ -296,6 +402,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         >
                           <Icon className="size-4 shrink-0 text-accent-terracotta" />
                           <span>{t.nav[item.labelKey]}</span>
+                          {item.href === "/announcements" && unreadAnnouncementCount > 0 && (
+                            <span
+                              data-testid="menu-announcements-unread-badge"
+                              aria-label={`${unreadAnnouncementCount} unread`}
+                              className="ml-auto inline-block size-2 shrink-0 rounded-full bg-accent-terracotta"
+                            />
+                          )}
                         </Link>
                       );
                     })}
@@ -325,7 +438,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
 
           {/* Right: Compact Language Switcher, Policy Help, Demo Role Switcher, Login Link & Tablet Drawer */}
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 sm:gap-2 lg:flex-nowrap">
             <div
               className="inline-flex shrink-0 items-center rounded-full border border-border-warm bg-surface-ivory p-0.5"
               role="group"
@@ -538,6 +651,62 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
+      {/* Top Pop-Up Announcement Banner (hidden on /login, /buyer/*, or once dismissed) */}
+      {!hideWorkspaceChrome && isSignedInSession && latestUnseenAnnouncement && (
+        <div
+          role="region"
+          aria-label={annCopy.bannerBadge}
+          data-testid="announcement-popup-banner"
+          className="border-b border-accent-terracotta/40 bg-ink-plum text-white shadow-sm print:hidden"
+        >
+          <div className="mx-auto flex max-w-7xl flex-col gap-2.5 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+            <div className="flex min-w-0 items-start gap-2.5 sm:items-center">
+              <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-accent-terracotta text-white sm:mt-0">
+                <Megaphone className="size-3.5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center rounded-full bg-accent-terracotta px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-white">
+                    {annCopy.categories[latestUnseenAnnouncement.category]}
+                  </span>
+                  {latestUnseenAnnouncement.orderCode && (
+                    <span className="rounded-full border border-white/25 bg-white/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
+                      {latestUnseenAnnouncement.orderCode}
+                    </span>
+                  )}
+                  <p className="text-sm font-bold text-white">
+                    {latestUnseenAnnouncement.title}
+                  </p>
+                </div>
+                <p className="line-clamp-2 text-xs text-white/90 sm:line-clamp-1">
+                  {latestUnseenAnnouncement.message}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center justify-end gap-2">
+              <Link
+                href="/announcements"
+                data-testid="announcement-banner-view-all"
+                className="inline-flex min-h-8 items-center gap-1 rounded-full bg-surface-ivory px-3.5 py-1 text-xs font-bold text-ink-plum transition-colors hover:bg-canvas-peach focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                <span>{annCopy.bannerViewAll}</span>
+                <ArrowRight className="size-3.5 text-accent-terracotta" />
+              </Link>
+              <button
+                type="button"
+                onClick={handleDismissAnnouncementBanner}
+                aria-label={annCopy.bannerDismissAria}
+                data-testid="dismiss-announcement-banner-btn"
+                className="inline-flex size-8 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Main Content (with login-first redirect & clean Role-Based Route Guard) */}
       <main
         className={cn(
@@ -670,9 +839,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-center text-[10px] leading-tight font-semibold text-ink-body transition-colors hover:bg-canvas-peach hover:text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
+              className="relative flex min-h-13 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-center text-[10px] leading-tight font-semibold text-ink-body transition-colors hover:bg-canvas-peach hover:text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
             >
               <Menu className="size-4 shrink-0" />
+              {unreadAnnouncementCount > 0 && (
+                <span
+                  aria-label={`${unreadAnnouncementCount} unread`}
+                  className="absolute top-1.5 right-3 inline-block size-2 rounded-full bg-accent-terracotta"
+                />
+              )}
               <span className="line-clamp-2 max-w-full break-words">
                 {t.menuButtonLabel}
               </span>

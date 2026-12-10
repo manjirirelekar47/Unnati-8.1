@@ -1758,3 +1758,33 @@ class MemberQualityUpdateInput(BaseModel):
             if self.inspector_name is not None
             else self.inspectorName
         )
+
+
+AnnouncementCategory = Literal[
+    "new_order",
+    "billing_status",
+    "payment_received",
+    "meeting_details",
+    "general",
+]
+
+
+class AnnouncementCreateInput(BaseModel):
+    category: AnnouncementCategory = "general"
+    title: str = Field(..., min_length=1, max_length=160)
+    message: str = Field(..., min_length=1, max_length=1000)
+    orderId: str | None = None
+    orderCode: str | None = None
+
+
+class AnnouncementSchema(BaseModel):
+    id: str
+    groupId: str
+    category: AnnouncementCategory
+    title: str
+    message: str
+    orderId: str | None = None
+    orderCode: str | None = None
+    createdBy: str
+    createdByRole: str
+    createdAt: str

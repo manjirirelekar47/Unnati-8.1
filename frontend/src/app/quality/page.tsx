@@ -858,7 +858,6 @@ export default function QualityPage() {
           title={mCopy.gradeATitle}
           subtitle={`${mCopy.qcGradeABadge} — ${mCopy.qcGradeASub}`}
           icon={<ClipboardCheck className="size-7" />}
-          active
         />
         <EditorialCard
           title={mCopy.reworkTitle}

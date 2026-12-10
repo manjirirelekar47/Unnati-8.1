@@ -61,6 +61,8 @@ from app.schemas.api import (
     AllocationApproveResponse,
     AllocationRequestInput,
     AllocationResponse,
+    AnnouncementCreateInput,
+    AnnouncementSchema,
     ApprovalRequestCreateInput,
     ApprovalRequestRecord,
     AssignmentPatchInput,
@@ -1723,3 +1725,32 @@ def update_order_material(
     if not item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Material lot not found")
     return item
+
+
+@router.get(
+    "/announcements",
+    response_model=list[AnnouncementSchema],
+    tags=["announcements"],
+)
+def list_announcements(
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> list[AnnouncementSchema]:
+    return db.list_announcements(group_id=ctx.group_id)
+
+
+@router.post(
+    "/announcements",
+    response_model=AnnouncementSchema,
+    status_code=status.HTTP_201_CREATED,
+    tags=["announcements"],
+)
+def create_announcement(
+    payload: AnnouncementCreateInput,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> AnnouncementSchema:
+    try:
+        return db.create_announcement(payload, ctx=ctx)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
+        raise _handle_domain_error(exc) from exc

@@ -10,9 +10,17 @@ import {
   MOCK_PROPOSALS,
   MOCK_READINESS,
 } from "./mock-data";
+import {
+  ANNOUNCEMENTS_CHANGED_EVENT,
+  clearDismissedAnnouncements,
+  notifyAnnouncementsChanged,
+  sortAnnouncementsNewestFirst,
+} from "./announcements";
 import { parseApprovalSmsLocally, type ApprovalDecision } from "./approvals-quorum";
 import type {
   AgentEvent,
+  Announcement,
+  CreateAnnouncementInput,
   MemberPayoutItem,
   MemberQualityInspectionItem,
   MemberQualitySummaryRow,
@@ -42,6 +50,7 @@ const EVIDENCE_PROOFS_STORAGE_KEY = "unnati_evidence_proofs_v1";
 const MOCK_AGENT_EVENTS_STORAGE_KEY = "unnati_agent_events_v1";
 const ORDER_COSTING_STORAGE_KEY = "unnati_order_costing_v1";
 const MEMBER_QUALITY_STORAGE_KEY = "unnati_member_quality_v1";
+export const ANNOUNCEMENTS_STORAGE_KEY = "unnati_announcements_v1";
 
 export interface StoredOrderCostMetrics {
   orderId: string;
@@ -71,6 +80,48 @@ export interface StoredMemberQualityRecord {
   inspectorName: string;
   updatedAt: string;
 }
+
+export const SEEDED_ANNOUNCEMENTS: Announcement[] = [
+  {
+    id: "83000000-0000-4000-8000-000000000831",
+    groupId: "11111111-1111-4111-8111-000000000001",
+    category: "new_order",
+    title: "New Festival Order: 90 Terracotta Planters",
+    message:
+      "GreenCraft Homes confirmed 90 Hand-Painted Terracotta Festival Planters due Dec 18. Review checklist and member split before dispatch.",
+    orderId: "10000000-0000-4000-8000-000000000103",
+    orderCode: "ORD-2026-103",
+    createdBy: "Manglatai (Group Leader)",
+    createdByRole: "leader",
+    createdAt: "2026-12-03T10:30:00Z",
+  },
+  {
+    id: "83000000-0000-4000-8000-000000000832",
+    groupId: "11111111-1111-4111-8111-000000000001",
+    category: "payment_received",
+    title: "Buyer Payment Received for ORD-2026-101",
+    message:
+      "District Craft Emporium settled ₹20,400.00 for 100 Handloom Cotton Tote Sets. Payout release is open for group majority approval.",
+    orderId: "10000000-0000-4000-8000-000000000101",
+    orderCode: "ORD-2026-101",
+    createdBy: "Manglatai (Group Leader)",
+    createdByRole: "leader",
+    createdAt: "2026-12-02T16:15:00Z",
+  },
+  {
+    id: "83000000-0000-4000-8000-000000000833",
+    groupId: "11111111-1111-4111-8111-000000000001",
+    category: "meeting_details",
+    title: "Weekly SHG Meeting — Friday 4:00 PM",
+    message:
+      "All members and quality checkers meet at Savitribai Community Hall on Friday at 4:00 PM to review pickle jar labelling and cotton bag stock.",
+    orderId: null,
+    orderCode: null,
+    createdBy: "Manglatai (Group Leader)",
+    createdByRole: "leader",
+    createdAt: "2026-12-01T11:00:00Z",
+  },
+];
 
 export interface StoredBuyerPayment {
   paymentRef: string;
@@ -200,6 +251,7 @@ export function clearAllMockStoreData(): void {
     MOCK_AGENT_EVENTS_STORAGE_KEY,
     ORDER_COSTING_STORAGE_KEY,
     MEMBER_QUALITY_STORAGE_KEY,
+    ANNOUNCEMENTS_STORAGE_KEY,
   ];
   for (const k of keys) {
     memoryStore.delete(k);
@@ -211,6 +263,7 @@ export function clearAllMockStoreData(): void {
       }
     }
   }
+  clearDismissedAnnouncements();
 }
 
 export function readMockCreatedOrders(): Order[] {
@@ -1080,6 +1133,61 @@ export function saveMockMemberQualityInspection(
   });
 
   return updated;
+}
+
+export function readMockAnnouncements(): Announcement[] {
+  const custom = readJson<Announcement[]>(ANNOUNCEMENTS_STORAGE_KEY, []);
+  const byId = new Map<string, Announcement>();
+  for (const item of [...custom, ...SEEDED_ANNOUNCEMENTS]) {
+    if (!byId.has(item.id)) {
+      byId.set(item.id, item);
+    }
+  }
+  return sortAnnouncementsNewestFirst(Array.from(byId.values()));
+}
+
+export function appendMockAnnouncement(
+  input: CreateAnnouncementInput,
+  opts?: {
+    id?: string;
+    createdBy?: string;
+    createdByRole?: string;
+    createdAt?: string;
+  }
+): Announcement {
+  const created: Announcement = {
+    id:
+      opts?.id ??
+      `ann-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    groupId: "11111111-1111-4111-8111-000000000001",
+    category: input.category,
+    title: input.title.trim(),
+    message: input.message.trim(),
+    orderId: input.orderId ?? null,
+    orderCode: input.orderCode ?? null,
+    createdBy: opts?.createdBy ?? "Group Leader",
+    createdByRole: opts?.createdByRole ?? "leader",
+    createdAt: opts?.createdAt ?? new Date().toISOString(),
+  };
+  const custom = readJson<Announcement[]>(ANNOUNCEMENTS_STORAGE_KEY, []).filter(
+    (item) => item.id !== created.id
+  );
+  writeJson(ANNOUNCEMENTS_STORAGE_KEY, [created, ...custom]);
+  notifyAnnouncementsChanged();
+  return created;
+}
+
+export function syncCachedAnnouncements(items: Announcement[]): Announcement[] {
+  const sorted = sortAnnouncementsNewestFirst(items);
+  writeJson(ANNOUNCEMENTS_STORAGE_KEY, sorted);
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    try {
+      window.dispatchEvent(new Event(ANNOUNCEMENTS_CHANGED_EVENT));
+    } catch {
+      // Ignore event dispatch errors
+    }
+  }
+  return sorted;
 }
 
 export function getAllMockOrdersHydrated(): Order[] {

@@ -15,7 +15,6 @@ import {
   Sparkles,
   Square,
   Volume2,
-  VolumeX,
 } from "lucide-react";
 import { OfflineQueueBanner } from "@/components/offline/OfflineQueueBanner";
 import { Badge } from "@/components/ui/badge";
@@ -1235,25 +1234,32 @@ export default function WorkLogPage() {
                   “{extracted.readback}”
                 </p>
 
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleSpeakReadback}
-                  data-testid="readback-aloud-btn"
-                  className="h-11 w-full rounded-full border-border-warm bg-surface-ivory font-semibold text-ink-plum hover:bg-canvas-peach"
-                >
-                  {speaking ? (
-                    <>
-                      <VolumeX className="size-4 text-accent-terracotta" />
-                      <span>{copy.readbackStopButton}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Volume2 className="size-4 text-accent-terracotta" />
-                      <span>{copy.readbackButton}</span>
-                    </>
-                  )}
-                </Button>
+                <div className="flex flex-col items-center pt-1 text-center">
+                  <button
+                    type="button"
+                    onClick={handleSpeakReadback}
+                    aria-pressed={speaking}
+                    aria-label={
+                      speaking ? copy.readbackStopButton : copy.readbackButton
+                    }
+                    data-testid="readback-aloud-btn"
+                    className={`relative flex h-20 w-20 items-center justify-center rounded-full bg-primary text-white shadow-sm transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ink-plum/40 ${
+                      speaking
+                        ? "ring-8 ring-accent-blush/50 animate-pulse"
+                        : "hover:bg-ink-plum hover:ring-4 hover:ring-accent-blush/40"
+                    }`}
+                  >
+                    <Volume2 className="h-8 w-8 text-white" />
+                  </button>
+
+                  <p
+                    className={`mt-3 text-base font-bold text-ink-plum ${
+                      speaking ? "animate-pulse" : ""
+                    }`}
+                  >
+                    {speaking ? copy.readbackPlayingLabel : copy.readbackButton}
+                  </p>
+                </div>
 
                 {ttsNotice && (
                   <p className="text-xs text-muted-foreground">{ttsNotice}</p>

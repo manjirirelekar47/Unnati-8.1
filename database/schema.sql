@@ -485,9 +485,23 @@ CREATE TABLE IF NOT EXISTS keypad_members (
     UNIQUE (group_id, phone_e164)
 );
 
+CREATE TABLE IF NOT EXISTS announcements (
+    id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+    category TEXT NOT NULL CHECK (category IN ('new_order', 'billing_status', 'payment_received', 'meeting_details', 'general')),
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    order_id TEXT REFERENCES orders (id) ON DELETE SET NULL,
+    order_code TEXT,
+    created_by TEXT NOT NULL,
+    created_by_role TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_orders_group_id ON orders (group_id);
 CREATE INDEX IF NOT EXISTS idx_group_invite_codes_group_id ON group_invite_codes (group_id);
 CREATE INDEX IF NOT EXISTS idx_keypad_members_group_id ON keypad_members (group_id);
+CREATE INDEX IF NOT EXISTS idx_announcements_group_id ON announcements (group_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_proposals_group_id ON proposals (group_id);
 CREATE INDEX IF NOT EXISTS idx_work_logs_group_order ON work_logs (group_id, order_id);
 CREATE INDEX IF NOT EXISTS idx_payout_items_group_order ON payout_items (group_id, order_id);
