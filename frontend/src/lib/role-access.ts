@@ -106,7 +106,7 @@ export const ROLE_ACCESS_MAP: Record<CanonicalRole, RoleAccessDefinition> = {
     "checker",
     "quality_checker",
     "/quality",
-    ["/", "/quality", "/orders", "/agents"],
+    ["/", "/quality", "/orders", "/payouts", "/agents"],
     ["/announcements", "/evidence"]
   ),
 };

@@ -19,9 +19,11 @@ import {
   clearAllMockStoreData,
   computeMockOrderPayouts,
   computeMockOrderReadiness,
+  confirmMockOrderCashReceipt,
   getAllMockOrdersHydrated,
   getAllMockProposals,
   getMockOrderMemberQuality,
+  listMockRolePayouts,
   readMockAgentEvents,
   readMockAnnouncements,
   readMockBuyerPayments,
@@ -34,6 +36,7 @@ import {
   saveMockMemberQualityInspection,
   saveMockQualityInspection,
   saveMockSimpleCosting,
+  settleMockOrderPayout,
   stripFinancialsForQualityRole,
   writeMockBuyerPayments,
   writeMockCreatedOrders,
@@ -72,11 +75,15 @@ import type {
   OrderPayoutSummary,
   OrderReadiness,
   OtpSendResponse,
+  PayoutConfirmCashInput,
+  PayoutSettleInput,
+  PayoutSettlementActionResponse,
   ProfileMeResponse,
   ProfileMeUpdateInput,
   Proposal,
   QualityCheck,
   RagQueryResponse,
+  RolePayoutOverviewResponse,
   SimpleCostingPayload,
   SimpleCostingResult,
   SkillProficiencyItem,
@@ -1201,6 +1208,75 @@ export const apiClient = {
       locale: opts?.locale,
       timeoutMs: 8000,
     });
+  },
+
+  listRolePayouts: async (
+    opts?: { role?: string; locale?: string; memberId?: string }
+  ): Promise<RolePayoutOverviewResponse> => {
+    if (isMockModeEnabled()) {
+      return listMockRolePayouts(opts?.role, opts?.memberId);
+    }
+    try {
+      return await apiRequest<RolePayoutOverviewResponse>("/api/payouts", {
+        method: "GET",
+        ...opts,
+      });
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return listMockRolePayouts(opts?.role, opts?.memberId);
+      }
+      throw err;
+    }
+  },
+
+  settleOrderPayout: async (
+    orderId: string,
+    payload: PayoutSettleInput,
+    opts?: { role?: string; locale?: string; memberId?: string }
+  ): Promise<PayoutSettlementActionResponse> => {
+    if (isMockModeEnabled()) {
+      return settleMockOrderPayout(orderId, payload, opts?.role, opts?.memberId);
+    }
+    try {
+      return await apiRequest<PayoutSettlementActionResponse>(
+        `/api/payouts/${encodeURIComponent(orderId)}/settle`,
+        {
+          method: "POST",
+          body: payload,
+          ...opts,
+        }
+      );
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return settleMockOrderPayout(orderId, payload, opts?.role, opts?.memberId);
+      }
+      throw err;
+    }
+  },
+
+  confirmOrderCashReceipt: async (
+    orderId: string,
+    payload: PayoutConfirmCashInput = {},
+    opts?: { role?: string; locale?: string; memberId?: string }
+  ): Promise<PayoutSettlementActionResponse> => {
+    if (isMockModeEnabled()) {
+      return confirmMockOrderCashReceipt(orderId, payload, opts?.role, opts?.memberId);
+    }
+    try {
+      return await apiRequest<PayoutSettlementActionResponse>(
+        `/api/payouts/${encodeURIComponent(orderId)}/confirm-cash`,
+        {
+          method: "POST",
+          body: payload,
+          ...opts,
+        }
+      );
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        return confirmMockOrderCashReceipt(orderId, payload, opts?.role, opts?.memberId);
+      }
+      throw err;
+    }
   },
 
   getOrderPayouts: async (
