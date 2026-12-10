@@ -1,0 +1,332 @@
+import type { Locale } from "./i18n";
+import type { Announcement, AnnouncementCategory } from "../types/api";
+
+export const ANNOUNCEMENT_CATEGORIES: AnnouncementCategory[] = [
+  "new_order",
+  "billing_status",
+  "payment_received",
+  "meeting_details",
+  "general",
+];
+
+export const DISMISSED_ANNOUNCEMENTS_STORAGE_KEY =
+  "unnati_dismissed_announcement_ids_v1";
+export const ANNOUNCEMENTS_CHANGED_EVENT = "unnati-announcements-changed";
+
+const memoryDismissedMap: Record<string, string[]> = {};
+
+export function getDismissedScopeKey(
+  role: string | null | undefined,
+  accountName?: string | null
+): string {
+  const cleanRole = (role || "leader").trim().toLowerCase() || "leader";
+  const cleanAccount = (accountName || "").trim().toLowerCase() || "default";
+  return `${cleanRole}:${cleanAccount}`;
+}
+
+function readDismissedMap(): Record<string, string[]> {
+  if (typeof window === "undefined" || !window.localStorage) {
+    return { ...memoryDismissedMap };
+  }
+  try {
+    const raw = window.localStorage.getItem(DISMISSED_ANNOUNCEMENTS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {};
+    }
+    return parsed as Record<string, string[]>;
+  } catch {
+    return { ...memoryDismissedMap };
+  }
+}
+
+function writeDismissedMap(map: Record<string, string[]>): void {
+  for (const k of Object.keys(memoryDismissedMap)) {
+    delete memoryDismissedMap[k];
+  }
+  Object.assign(memoryDismissedMap, map);
+  if (typeof window !== "undefined" && window.localStorage) {
+    try {
+      window.localStorage.setItem(
+        DISMISSED_ANNOUNCEMENTS_STORAGE_KEY,
+        JSON.stringify(map)
+      );
+    } catch {
+      // Ignore quota errors
+    }
+  }
+}
+
+export function notifyAnnouncementsChanged(): void {
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    try {
+      const evt =
+        typeof CustomEvent === "function"
+          ? new CustomEvent(ANNOUNCEMENTS_CHANGED_EVENT)
+          : new Event(ANNOUNCEMENTS_CHANGED_EVENT);
+      window.dispatchEvent(evt);
+    } catch {
+      // Ignore event dispatch errors in restricted environments
+    }
+  }
+}
+
+export function readDismissedAnnouncementIds(
+  role: string | null | undefined,
+  accountName?: string | null
+): string[] {
+  const scope = getDismissedScopeKey(role, accountName);
+  const map = readDismissedMap();
+  const list = map[scope];
+  return Array.isArray(list) ? list.map(String) : [];
+}
+
+export function dismissAnnouncementsForUser(
+  announcementIds: string[],
+  role: string | null | undefined,
+  accountName?: string | null
+): string[] {
+  const scope = getDismissedScopeKey(role, accountName);
+  const map = readDismissedMap();
+  const current = new Set(Array.isArray(map[scope]) ? map[scope].map(String) : []);
+  for (const id of announcementIds) {
+    if (id) current.add(id);
+  }
+  const next = Array.from(current);
+  map[scope] = next;
+  writeDismissedMap(map);
+  notifyAnnouncementsChanged();
+  return next;
+}
+
+export function clearDismissedAnnouncements(): void {
+  for (const k of Object.keys(memoryDismissedMap)) {
+    delete memoryDismissedMap[k];
+  }
+  if (typeof window !== "undefined" && window.localStorage) {
+    try {
+      window.localStorage.removeItem(DISMISSED_ANNOUNCEMENTS_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  notifyAnnouncementsChanged();
+}
+
+export function sortAnnouncementsNewestFirst(
+  announcements: Announcement[]
+): Announcement[] {
+  return [...announcements].sort((a, b) => {
+    const tA = Date.parse(a.createdAt) || 0;
+    const tB = Date.parse(b.createdAt) || 0;
+    return tB - tA;
+  });
+}
+
+export function getUnseenAnnouncements(
+  announcements: Announcement[],
+  dismissedIds: string[]
+): Announcement[] {
+  const dismissedSet = new Set(dismissedIds);
+  return sortAnnouncementsNewestFirst(announcements).filter(
+    (item) => !dismissedSet.has(item.id)
+  );
+}
+
+export function getLatestUnseenAnnouncement(
+  announcements: Announcement[],
+  dismissedIds: string[]
+): Announcement | null {
+  return getUnseenAnnouncements(announcements, dismissedIds)[0] ?? null;
+}
+
+export interface AnnouncementsScreenCopy {
+  eyebrow: string;
+  title: string;
+  subtitle: string;
+  categories: Record<AnnouncementCategory, string>;
+  composerTitle: string;
+  composerSubtitle: string;
+  categoryLabel: string;
+  orderLabel: string;
+  noOrderOption: string;
+  titleLabel: string;
+  titlePlaceholder: string;
+  messageLabel: string;
+  messagePlaceholder: string;
+  publishButton: string;
+  publishingButton: string;
+  validationWarning: string;
+  publishedSuccess: string;
+  feedTitle: string;
+  feedSubtitle: string;
+  markAllReadButton: string;
+  newBadge: string;
+  orderChipPrefix: string;
+  postedByPrefix: string;
+  listenButton: string;
+  stopListeningButton: string;
+  ttsUnavailable: string;
+  emptyFeed: string;
+  bannerBadge: string;
+  bannerViewAll: string;
+  bannerDismissAria: string;
+}
+
+export const ANNOUNCEMENTS_COPY: Record<Locale, AnnouncementsScreenCopy> = {
+  en: {
+    eyebrow: "Shared SHG Updates",
+    title: "Group Announcements",
+    subtitle:
+      "Clear updates on new bulk orders, buyer payments, billing status, and weekly SHG meetings — shared across leaders, members, and quality checkers.",
+    categories: {
+      new_order: "New Order",
+      billing_status: "Billing Status",
+      payment_received: "Payment Received",
+      meeting_details: "Meeting Details",
+      general: "General",
+    },
+    composerTitle: "Publish New Announcement",
+    composerSubtitle:
+      "Only the group leader can post. Everyone in the group immediately receives a top alert banner.",
+    categoryLabel: "Announcement Category",
+    orderLabel: "Linked Order (Optional)",
+    noOrderOption: "No specific order",
+    titleLabel: "Headline",
+    titlePlaceholder: "e.g. Dispatch scheduled for 100 Tote Sets tomorrow",
+    messageLabel: "Short Message",
+    messagePlaceholder:
+      "Write clear, simple details that members and checkers can also listen to aloud…",
+    publishButton: "Publish Announcement",
+    publishingButton: "Publishing…",
+    validationWarning: "Please enter both a headline and a short message.",
+    publishedSuccess:
+      "Announcement published! All group members will see the alert banner.",
+    feedTitle: "Recent Group Updates",
+    feedSubtitle:
+      "Tap Read Aloud on any card to listen in English, Marathi, or Hindi.",
+    markAllReadButton: "Mark All Read",
+    newBadge: "New",
+    orderChipPrefix: "Order",
+    postedByPrefix: "Posted by",
+    listenButton: "Read Aloud",
+    stopListeningButton: "Stop Reading",
+    ttsUnavailable:
+      "Speech read-aloud is unavailable here — please read the card text above.",
+    emptyFeed: "No announcements posted yet.",
+    bannerBadge: "New Announcement",
+    bannerViewAll: "View All",
+    bannerDismissAria: "Dismiss announcement notification",
+  },
+  mr: {
+    eyebrow: "बचत गट सूचना फलक",
+    title: "गट घोषणा",
+    subtitle:
+      "नवीन ऑर्डर, बिलिंग स्थिती, खरेदीदार पेमेंट आणि साप्ताहिक बैठकीची सर्व माहिती — प्रमुख, सदस्य आणि गुणवत्ता तपासणीस यांच्यासाठी एकाच ठिकाणी.",
+    categories: {
+      new_order: "नवीन ऑर्डर",
+      billing_status: "बिलिंग स्थिती",
+      payment_received: "पेमेंट जमा",
+      meeting_details: "बैठक तपशील",
+      general: "सर्वसाधारण",
+    },
+    composerTitle: "नवीन घोषणा प्रसारित करा",
+    composerSubtitle:
+      "फक्त गट प्रमुख घोषणा पोस्ट करू शकतात. पोस्ट करताच संपूर्ण गटाला वर सूचना पट्टी दिसेल.",
+    categoryLabel: "घोषणेचा प्रकार",
+    orderLabel: "संबंधित ऑर्डर (ऐच्छिक)",
+    noOrderOption: "कोणतीही विशिष्ट ऑर्डर नाही",
+    titleLabel: "मुख्य विषय",
+    titlePlaceholder: "उदा. उद्या १०० बॅग सेट रवाना होणार आहेत",
+    messageLabel: "थोडक्यात संदेश",
+    messagePlaceholder:
+      "सदस्यांना वाचता व ऐकता येईल अशी सोपी आणि स्पष्ट माहिती लिहा…",
+    publishButton: "घोषणा प्रसारित करा",
+    publishingButton: "प्रसारित होत आहे…",
+    validationWarning: "कृपया मुख्य विषय आणि संदेश दोन्ही लिहा.",
+    publishedSuccess:
+      "घोषणा प्रसारित झाली! सर्व सदस्यांना वर नवीन सूचना दिसेल.",
+    feedTitle: "ताज्या गट घोषणा",
+    feedSubtitle:
+      "कोणतीही घोषणा ऐकण्यासाठी कार्डवरील 'मोठ्याने ऐका' बटण दाबा.",
+    markAllReadButton: "सर्व वाचल्याचे नोंदवा",
+    newBadge: "नवीन",
+    orderChipPrefix: "ऑर्डर",
+    postedByPrefix: "पोस्ट:",
+    listenButton: "मोठ्याने ऐका",
+    stopListeningButton: "वाचणे थांबवा",
+    ttsUnavailable:
+      "या ब्राउझरमध्ये आवाज वाचन उपलब्ध नाही — कृपया वरील माहिती वाचा.",
+    emptyFeed: "अद्याप कोणतीही घोषणा नाही.",
+    bannerBadge: "नवीन घोषणा",
+    bannerViewAll: "सर्व पहा",
+    bannerDismissAria: "घोषणा सूचना बंद करा",
+  },
+  hi: {
+    eyebrow: "समूह सूचना पट्ट",
+    title: "समूह घोषणाएं",
+    subtitle:
+      "नए थोक ऑर्डर, बिलिंग स्थिति, भुगतान प्राप्ति और साप्ताहिक बैठक की जानकारी — प्रमुख, सदस्य और गुणवत्ता जांचकर्ता सभी के लिए।",
+    categories: {
+      new_order: "नया ऑर्डर",
+      billing_status: "बिलिंग स्थिति",
+      payment_received: "भुगतान प्राप्त",
+      meeting_details: "बैठक विवरण",
+      general: "सामान्य",
+    },
+    composerTitle: "नई घोषणा प्रकाशित करें",
+    composerSubtitle:
+      "केवल समूह प्रमुख नई घोषणा जोड़ सकते हैं। प्रकाशित होते ही सभी सदस्यों को ऊपर सूचना पट्टी दिखेगी।",
+    categoryLabel: "घोषणा श्रेणी",
+    orderLabel: "संबद्ध ऑर्डर (वैकल्पिक)",
+    noOrderOption: "कोई विशिष्ट ऑर्डर नहीं",
+    titleLabel: "शीर्षक",
+    titlePlaceholder: "जैसे कल 100 टोट बैग सेट डिस्पैच होंगे",
+    messageLabel: "संक्षिप्त संदेश",
+    messagePlaceholder:
+      "सदस्यों के पढ़ने और सुनने के लिए सरल और स्पष्ट संदेश लिखें…",
+    publishButton: "घोषणा प्रकाशित करें",
+    publishingButton: "प्रकाशित हो रहा है…",
+    validationWarning: "कृपया शीर्षक और संक्षिप्त संदेश दोनों लिखें।",
+    publishedSuccess:
+      "घोषणा प्रकाशित हो गई! समूह के सभी सदस्यों को ऊपर सूचना दिखेगी।",
+    feedTitle: "ताज़ा समूह घोषणाएं",
+    feedSubtitle:
+      "किसी भी घोषणा को सुनने के लिए कार्ड पर 'ज़ोर से सुनें' बटन दबाएं।",
+    markAllReadButton: "सभी पढ़ा हुआ मानें",
+    newBadge: "नया",
+    orderChipPrefix: "ऑर्डर",
+    postedByPrefix: "द्वारा:",
+    listenButton: "ज़ोर से सुनें",
+    stopListeningButton: "पढ़ना रोकें",
+    ttsUnavailable:
+      "इस ब्राउज़र में स्पीच सिंथेसिस उपलब्ध नहीं है — कृपया ऊपर लिखा संदेश पढ़ें।",
+    emptyFeed: "अभी तक कोई घोषणा नहीं की गई है।",
+    bannerBadge: "नई घोषणा",
+    bannerViewAll: "सभी देखें",
+    bannerDismissAria: "घोषणा सूचना बंद करें",
+  },
+};
+
+export function buildAnnouncementReadbackSentence(
+  item: Announcement,
+  locale: Locale
+): string {
+  const copy = ANNOUNCEMENTS_COPY[locale];
+  const categoryLabel = copy.categories[item.category];
+  const orderPart = item.orderCode
+    ? locale === "mr"
+      ? ` ${item.orderCode} साठी.`
+      : locale === "hi"
+      ? ` ${item.orderCode} के लिए।`
+      : ` for ${item.orderCode}.`
+    : ".";
+  if (locale === "mr") {
+    return `${categoryLabel}${orderPart} ${item.title}. ${item.message}`;
+  }
+  if (locale === "hi") {
+    return `${categoryLabel}${orderPart} ${item.title}। ${item.message}`;
+  }
+  return `${categoryLabel}${orderPart} ${item.title}. ${item.message}`;
+}

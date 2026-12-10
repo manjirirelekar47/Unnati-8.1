@@ -93,20 +93,20 @@ export const ROLE_ACCESS_MAP: Record<CanonicalRole, RoleAccessDefinition> = {
     "leader",
     "/orders",
     ["/", "/orders", "/proposals", "/payouts", "/agents"],
-    ["/costing", "/allocation", "/approvals", "/evidence"]
+    ["/announcements", "/costing", "/allocation", "/approvals", "/evidence"]
   ),
   member: buildRoleDefinition(
     "member",
     "member",
     "/work-log",
-    ["/", "/work-log", "/payouts", "/approvals"],
+    ["/", "/work-log", "/payouts", "/approvals", "/announcements"],
     ["/agents"]
   ),
   checker: buildRoleDefinition(
     "checker",
     "quality_checker",
     "/quality",
-    ["/", "/quality", "/orders", "/agents"],
+    ["/", "/quality", "/orders", "/agents", "/announcements"],
     ["/evidence"]
   ),
 };

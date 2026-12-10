@@ -37,6 +37,7 @@ describe("Role-Based Access & Navigation", () => {
       "/agents",
     ]);
     expect(leaderNav.moreNav.map((n) => n.href)).toEqual([
+      "/announcements",
       "/costing",
       "/allocation",
       "/approvals",
@@ -51,6 +52,7 @@ describe("Role-Based Access & Navigation", () => {
       "/work-log",
       "/payouts",
       "/approvals",
+      "/announcements",
     ]);
     expect(memberNav.moreNav.map((n) => n.href)).toEqual(["/agents"]);
 
@@ -62,6 +64,7 @@ describe("Role-Based Access & Navigation", () => {
       "/quality",
       "/orders",
       "/agents",
+      "/announcements",
     ]);
     expect(checkerNav.moreNav.map((n) => n.href)).toEqual(["/evidence"]);
   });
@@ -85,10 +88,18 @@ describe("Role-Based Access & Navigation", () => {
 
     expect(canRoleAccessPath("member", "/")).toBe(true);
     expect(canRoleAccessPath("checker", "/login")).toBe(true);
+    expect(canRoleAccessPath("leader", "/announcements")).toBe(true);
+    expect(canRoleAccessPath("member", "/announcements")).toBe(true);
+    expect(canRoleAccessPath("checker", "/announcements")).toBe(true);
 
     expect(getRolesForPath("/costing")).toEqual(["leader"]);
     expect(getRolesForPath("/payouts")).toEqual(["leader", "member"]);
     expect(getRolesForPath("/quality")).toEqual(["checker"]);
+    expect(getRolesForPath("/announcements")).toEqual([
+      "leader",
+      "member",
+      "checker",
+    ]);
   });
 
   it("provides full localized copy across EN, MR, and HI", () => {
