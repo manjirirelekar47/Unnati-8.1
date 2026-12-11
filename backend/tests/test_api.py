@@ -2494,6 +2494,210 @@ def test_section_d_buyer_installments_disputes_and_payout_gate() -> None:
     assert approved.json()["quorumApproved"] is True
 
 
+def test_section_e_offline_idempotency_voice_audio_persistent_checkpoints_rag_pdf_and_sse_reconnect(
+    tmp_path,
+) -> None:
+    from pathlib import Path
+    from app.agents import resume_agent_workflow, run_agent_workflow
+    from app.core.auth import RequestContext
+
+    # 1. Persistent file-backed SQLite DB to test restart durability across DB instances
+    db_file = Path(tmp_path) / "unnati_restart.db"
+    db1 = UnnatiDatabase(db_path=str(db_file))
+    app1 = create_app()
+    app1.dependency_overrides[get_db] = lambda: db1
+    client1 = TestClient(app1)
+
+    # 2. Idempotency-Key deduplication on /orders, /materials, /proposals/{id}/decision, and cross-group guard
+    order_key = f"idem-order-{uuid.uuid4()}"
+    order_payload = {
+        "code": "ORD-SEC-E-1",
+        "title": "Section E Idempotent Scarf Lot",
+        "category": "garments",
+        "categoryLabel": "Garments & Stitching",
+        "quantity": 40,
+        "unit": "pieces",
+        "deadlineDays": 10,
+        "dueDate": "2026-12-30T10:00:00Z",
+        "quotedRatePerUnit": "120.00",
+        "buyerName": "Satara Weavers",
+        "buyerType": "boutique",
+    }
+    o1 = client1.post(
+        "/api/orders",
+        json=order_payload,
+        headers={"X-Demo-Role": "leader", "Idempotency-Key": order_key},
+    )
+    assert o1.status_code == 201
+    o2 = client1.post(
+        "/api/orders",
+        json=order_payload,
+        headers={"X-Demo-Role": "leader", "Idempotency-Key": order_key},
+    )
+    assert o2.status_code == 201
+    assert o1.json()["id"] == o2.json()["id"]
+    oid = o1.json()["id"]
+
+    # Reusing another group's Idempotency-Key is blocked with 403
+    g2_token = _make_bearer_token(
+        sub=MEMBER_G2_LEADER_ID, group_id=GROUP_2_ID, role="leader"
+    )
+    assert (
+        client1.post(
+            "/api/orders",
+            json=order_payload,
+            headers={
+                "Authorization": f"Bearer {g2_token}",
+                "Idempotency-Key": order_key,
+            },
+        ).status_code
+        == 403
+    )
+
+    mat_key = f"idem-mat-{uuid.uuid4()}"
+    m1 = client1.post(
+        f"/api/orders/{oid}/materials",
+        json={
+            "materialName": "Khadi Cotton",
+            "unit": "meters",
+            "requiredQty": 50,
+            "purchasedQty": 50,
+            "consumedQty": 10,
+            "costPerUnit": "40.00",
+        },
+        headers={"X-Demo-Role": "leader", "Idempotency-Key": mat_key},
+    )
+    m2 = client1.post(
+        f"/api/orders/{oid}/materials",
+        json={
+            "materialName": "Khadi Cotton",
+            "unit": "meters",
+            "requiredQty": 50,
+            "purchasedQty": 50,
+            "consumedQty": 10,
+            "costPerUnit": "40.00",
+        },
+        headers={"X-Demo-Role": "leader", "Idempotency-Key": mat_key},
+    )
+    assert m1.status_code == 201
+    assert m2.status_code == 201
+    assert m1.json()["id"] == m2.json()["id"]
+    assert len(client1.get(f"/api/orders/{oid}/materials").json()) == 1
+
+    # 3. Audio upload STT endpoint (/api/voice/intake-audio) handles recorded binary audio cleanly
+    audio_res = client1.post(
+        "/api/voice/intake-audio",
+        files={"file": ("clip.webm", b"WEBM_FAKE_AUDIO_BYTES_123456", "audio/webm")},
+        data={"locale": "mr-IN", "mimeType": "audio/webm"},
+        headers={"X-Demo-Role": "member"},
+    )
+    assert audio_res.status_code == 200
+    a_body = audio_res.json()
+    assert a_body["locale"] == "mr"
+    assert a_body["extracted"]["sourceType"] == "audio"
+    assert a_body["extracted"]["audioBytes"] == len(b"WEBM_FAKE_AUDIO_BYTES_123456")
+    assert a_body["extracted"]["quantityDone"] is not None
+
+    # 4. Persistent SQLite LangGraph checkpoints & persistent RAG PDF upload across DB restart
+    ctx1 = RequestContext(
+        user_id="22222222-2222-4222-8222-000000000001",
+        group_id=GROUP_1_ID,
+        role="leader",
+        is_mock_mode=True,
+    )
+    paused = run_agent_workflow(
+        trigger_event="order_created",
+        ctx=ctx1,
+        order_id=oid,
+        language="en",
+        thread_id="thread-sec-e-restart",
+        db=db1,
+    )
+    assert paused["status"] == "waiting_human"
+
+    minimal_pdf = (
+        b"%PDF-1.4\n"
+        b"1 0 obj << /Type /Catalog >> endobj\n"
+        b"2 0 obj << /Length 96 >> stream\n"
+        b"BT /F1 12 Tf 72 720 Td (Solar Dryer Packaging Spec requires food grade foil bags and 400g net fill.) Tj ET\n"
+        b"endstream endobj\n%%EOF"
+    )
+    ingest_res = client1.post(
+        "/api/rag/ingest-pdf",
+        files={"file": ("dryer-spec.pdf", minimal_pdf, "application/pdf")},
+        data={
+            "title": "Solar Dryer Packaging Manual",
+            "docType": "buyer_spec",
+            "language": "en",
+        },
+        headers={"X-Demo-Role": "leader"},
+    )
+    assert ingest_res.status_code == 201
+    assert ingest_res.json()["chunksCreated"] >= 1
+
+    # Simulate full process restart by opening a fresh UnnatiDatabase & FastAPI app on the same SQLite file
+    db2 = UnnatiDatabase(db_path=str(db_file))
+    app2 = create_app()
+    app2.dependency_overrides[get_db] = lambda: db2
+    client2 = TestClient(app2)
+
+    resumed = resume_agent_workflow(
+        thread_id="thread-sec-e-restart",
+        decision="approved",
+        ctx=ctx1,
+        channel="app",
+        comment="Approved after server restart",
+        db=db2,
+    )
+    assert resumed["status"] == "completed"
+
+    rag_res = client2.post(
+        "/api/rag/query",
+        json={
+            "query": "What does Solar Dryer Packaging Spec require?",
+            "topK": 3,
+            "docType": "buyer_spec",
+            "language": "en",
+        },
+        headers={"X-Demo-Role": "member"},
+    )
+    assert rag_res.status_code == 200
+    assert rag_res.json()["found"] is True
+    assert "foil" in rag_res.json()["answer"].lower()
+    assert any(
+        d["docId"] == ingest_res.json()["docId"]
+        for d in client2.get("/api/rag/documents").json()
+    )
+
+    # 5. SSE Last-Event-ID reconnect skips previously received timeline events
+    first_stream = client2.get(
+        "/api/agents/stream",
+        params={"orderId": oid, "once": "true"},
+        headers={"X-Demo-Role": "leader"},
+    )
+    assert first_stream.status_code == 200
+    id_lines = [
+        line.split("id: ", 1)[1].strip()
+        for line in first_stream.text.splitlines()
+        if line.startswith("id: ")
+    ]
+    assert len(id_lines) >= 2
+    resumed_stream = client2.get(
+        "/api/agents/stream",
+        params={"orderId": oid, "once": "true"},
+        headers={"X-Demo-Role": "leader", "Last-Event-ID": id_lines[0]},
+    )
+    assert resumed_stream.status_code == 200
+    resumed_ids = [
+        line.split("id: ", 1)[1].strip()
+        for line in resumed_stream.text.splitlines()
+        if line.startswith("id: ")
+    ]
+    assert id_lines[0] not in resumed_ids
+    assert resumed_ids == id_lines[1:]
+
+
+
 
 
 

@@ -362,6 +362,42 @@ export type RagQueryResponse = {
   matches: RagQueryMatch[];
 };
 
+export type RagIngestResponse = {
+  docId: string;
+  title: string;
+  docType: string;
+  chunksCreated: number;
+  totalDocuments: number;
+};
+
+export type RagDocumentSummary = {
+  docId: string;
+  title: string;
+  docType: string;
+  language: string;
+  source: "seeded" | "uploaded";
+  createdAt?: string | null;
+};
+
+export type VoiceAudioIntakeResponse = {
+  transcript: string;
+  locale: string;
+  intent: string;
+  extracted: {
+    rawLength?: number;
+    audioBytes?: number;
+    mimeType?: string;
+    taskName?: string;
+    quantityDone?: number | null;
+    unit?: string;
+    needsClarification?: boolean;
+    injectionDetected?: boolean;
+    readback?: string;
+    source?: string;
+    sourceType?: string;
+  };
+};
+
 export type AuthSessionResponse = {
   accessToken: string;
   tokenType: "bearer";

@@ -5,7 +5,6 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
 from app.core.auth import RequestContext
@@ -21,8 +20,7 @@ from .nodes import (
     specialist_node,
     supervisor_node,
 )
-
-_DEFAULT_CHECKPOINTER = MemorySaver()
+from .sqlite_checkpointer import SqliteCheckpointSaver
 
 
 def _route_after_critic(state: AgentGraphState) -> str:
@@ -39,7 +37,9 @@ def _route_after_persist(state: AgentGraphState) -> str:
     return END
 
 
-def build_unnati_graph(*, checkpointer: Any | None = None) -> Any:
+def build_unnati_graph(
+    *, checkpointer: Any | None = None, db: UnnatiDatabase | None = None
+) -> Any:
     """Build and compile the UNNATI Supervisor -> Specialist -> Critic -> Gate LangGraph."""
     builder = StateGraph(AgentGraphState)
     builder.add_node("supervisor", supervisor_node)
@@ -72,8 +72,11 @@ def build_unnati_graph(*, checkpointer: Any | None = None) -> Any:
     )
     builder.add_edge("human_approval_gate", END)
 
+    resolved_checkpointer = (
+        checkpointer if checkpointer is not None else SqliteCheckpointSaver(db=db)
+    )
     return builder.compile(
-        checkpointer=checkpointer or _DEFAULT_CHECKPOINTER,
+        checkpointer=resolved_checkpointer,
         interrupt_before=["human_approval_gate"],
     )
 
@@ -103,7 +106,7 @@ def run_agent_workflow(
         if order is None:
             raise ValueError(f"Order '{order_id}' not found in group '{ctx.group_id}'.")
 
-    graph = build_unnati_graph(checkpointer=checkpointer)
+    graph = build_unnati_graph(checkpointer=checkpointer, db=database)
     initial_state: AgentGraphState = {
         "run_id": resolved_run,
         "thread_id": resolved_thread,
@@ -141,7 +144,7 @@ def resume_agent_workflow(
     """Resume a paused human-gate checkpoint after verifying group ownership."""
     database = db or get_db()
     llm_gateway = gateway or get_llm_gateway()
-    graph = build_unnati_graph(checkpointer=checkpointer)
+    graph = build_unnati_graph(checkpointer=checkpointer, db=database)
     config = {
         "configurable": {
             "thread_id": thread_id,

@@ -509,12 +509,70 @@ export default function WorkLogPage() {
         const fallbackOption =
           QUICK_TASK_OPTIONS.find((opt) => opt.taskName === keypadTaskName) ??
           QUICK_TASK_OPTIONS[0];
-        const sample = fallbackOption.samplePhrase[locale];
         const sizeKb = Math.max(1, Math.round(blob.size / 1024));
-        setTranscript(sample);
-        setVoiceFeedback(
-          `Captured audio clip (${sizeKb} KB, ${mimeType}). Review the transcript below or edit if needed.`
-        );
+
+        if (blob.size <= 0 || effectiveOffline) {
+          const sample = fallbackOption.samplePhrase[locale];
+          setTranscript(sample);
+          setVoiceFeedback(
+            `Captured offline audio (${sizeKb} KB, ${mimeType}). Review the transcript below or edit if needed.`
+          );
+          return;
+        }
+
+        setExtracting(true);
+        void apiClient
+          .transcribeVoiceAudio(
+            {
+              blob,
+              mimeType,
+              locale: VOICE_LOCALE_MAP[locale],
+            },
+            { role, locale }
+          )
+          .then((sttRes) => {
+            const spoken = sttRes.transcript?.trim();
+            if (spoken) {
+              setTranscript(spoken);
+            }
+            const ext = sttRes.extracted;
+            if (ext?.taskName && typeof ext.quantityDone === "number" && ext.quantityDone > 0) {
+              setExtracted({
+                task_name: ext.taskName,
+                quantity_done: ext.quantityDone,
+                unit: ext.unit || "units",
+                needs_clarification: Boolean(ext.needsClarification),
+                transcript: spoken || fallbackOption.samplePhrase[locale],
+                language: locale,
+                readback:
+                  ext.readback ||
+                  buildWorkLogReadback(
+                    {
+                      task_name: ext.taskName,
+                      quantity_done: ext.quantityDone,
+                      unit: ext.unit || "units",
+                      needs_clarification: Boolean(ext.needsClarification),
+                    },
+                    locale
+                  ),
+                injection_detected: Boolean(ext.injectionDetected),
+                source: "backend_api",
+              });
+            }
+            setVoiceFeedback(
+              `Transcribed ${sizeKb} KB audio (${mimeType}). Review or submit below.`
+            );
+          })
+          .catch(() => {
+            const sample = fallbackOption.samplePhrase[locale];
+            setTranscript(sample);
+            setVoiceFeedback(
+              `Captured audio clip (${sizeKb} KB, ${mimeType}); switched to quick-phrase fallback.`
+            );
+          })
+          .finally(() => {
+            setExtracting(false);
+          });
       };
 
       mediaRecorderRef.current = recorder;
@@ -527,7 +585,7 @@ export default function WorkLogPage() {
         "Microphone permission was not granted. Use a quick 1-tap phrase or the 1-Tap Keypad instead."
       );
     }
-  }, [keypadTaskName, locale]);
+  }, [effectiveOffline, keypadTaskName, locale, role]);
 
   const handleMicToggle = async () => {
     setSubmitFeedback(null);

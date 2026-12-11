@@ -13,6 +13,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
+from typing import Any
 
 from app.approvals import (
     ApprovalDecision,
@@ -448,6 +449,8 @@ class UnnatiDatabase:
     def reset_demo_data(self, *, group_id: str = GROUP_1_ID) -> DemoResetResponse:
         """Idempotently reset one SHG group's tables and re-seed clean demo state."""
         group_scoped_tables = (
+            "http_idempotency_records",
+            "rag_documents",
             "announcements",
             "evidence_proofs",
             "allocation_approvals",
@@ -9563,6 +9566,144 @@ class UnnatiDatabase:
             exact_stage=True,
             caller_role=ctx.role,
         )
+
+    def execute_idempotent(
+        self,
+        idempotency_key: str | None,
+        *,
+        group_id: str,
+        method: str,
+        path: str,
+        status_code: int,
+        model_cls: type[Any],
+        fn: Any,
+    ) -> Any:
+        """Execute `fn()` at most once per `Idempotency-Key` + endpoint across retries."""
+        cleaned_key = (idempotency_key or "").strip()
+        if not cleaned_key:
+            return fn()
+
+        norm_method = method.upper().strip()
+        norm_path = path.strip()
+        with self._lock:
+            existing = self._conn.execute(
+                """
+                SELECT group_id, method, path, response_json
+                FROM http_idempotency_records
+                WHERE idempotency_key = ?
+                """,
+                (cleaned_key,),
+            ).fetchone()
+            if existing is not None:
+                if str(existing["group_id"]) != group_id:
+                    raise CrossGroupAccessError(
+                        "Idempotency-Key belongs to another SHG group."
+                    )
+                if str(existing["method"]) != norm_method or str(existing["path"]) != norm_path:
+                    raise DomainValidationError(
+                        "Idempotency-Key was already used for a different action."
+                    )
+                return model_cls.model_validate_json(str(existing["response_json"]))
+
+            result = fn()
+            if result is None:
+                return None
+            payload_json = (
+                result.model_dump_json()
+                if hasattr(result, "model_dump_json")
+                else json.dumps(result)
+            )
+            self._conn.execute(
+                """
+                INSERT INTO http_idempotency_records (
+                    idempotency_key, group_id, method, path, status_code, response_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    cleaned_key,
+                    group_id,
+                    norm_method,
+                    norm_path,
+                    status_code,
+                    payload_json,
+                    _utc_now(),
+                ),
+            )
+            self._conn.commit()
+            return result
+
+    def save_rag_document(
+        self,
+        *,
+        doc_id: str,
+        group_id: str | None,
+        title: str,
+        doc_type: str,
+        language: str,
+        content: str,
+        metadata: dict[str, Any] | None = None,
+    ) -> str:
+        created_at = _utc_now()
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT OR REPLACE INTO rag_documents (
+                    doc_id, group_id, title, doc_type, language, content, metadata_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    doc_id,
+                    group_id,
+                    title,
+                    doc_type,
+                    language,
+                    content,
+                    json.dumps(metadata or {}),
+                    created_at,
+                ),
+            )
+            self._conn.commit()
+        return created_at
+
+    def list_rag_documents(self, *, group_id: str | None = None) -> list[dict[str, Any]]:
+        with self._lock:
+            if group_id:
+                rows = self._conn.execute(
+                    """
+                    SELECT doc_id, group_id, title, doc_type, language, content, metadata_json, created_at
+                    FROM rag_documents
+                    WHERE group_id IS NULL OR group_id = ?
+                    ORDER BY created_at DESC
+                    """,
+                    (group_id,),
+                ).fetchall()
+            else:
+                rows = self._conn.execute(
+                    """
+                    SELECT doc_id, group_id, title, doc_type, language, content, metadata_json, created_at
+                    FROM rag_documents
+                    ORDER BY created_at DESC
+                    """
+                ).fetchall()
+        out: list[dict[str, Any]] = []
+        for row in rows:
+            try:
+                meta = json.loads(str(row["metadata_json"] or "{}"))
+            except Exception:
+                meta = {}
+            out.append(
+                {
+                    "docId": str(row["doc_id"]),
+                    "groupId": str(row["group_id"]) if row["group_id"] else None,
+                    "title": str(row["title"]),
+                    "docType": str(row["doc_type"]),
+                    "language": str(row["language"]),
+                    "content": str(row["content"]),
+                    "metadata": meta,
+                    "createdAt": str(row["created_at"]),
+                }
+            )
+        return out
 
 
 _DB_INSTANCE: UnnatiDatabase | None = None

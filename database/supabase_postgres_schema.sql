@@ -629,6 +629,75 @@ CREATE POLICY evidence_proofs_group_isolation ON evidence_proofs
     FOR ALL USING (group_id = (auth.jwt() ->> 'group_id')::uuid)
     WITH CHECK (group_id = (auth.jwt() ->> 'group_id')::uuid);
 
+CREATE TABLE IF NOT EXISTS http_idempotency_records (
+    idempotency_key TEXT PRIMARY KEY,
+    group_id UUID NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+    method TEXT NOT NULL,
+    path TEXT NOT NULL,
+    status_code INTEGER NOT NULL,
+    response_json JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS rag_documents (
+    doc_id TEXT PRIMARY KEY,
+    group_id UUID REFERENCES groups (id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    doc_type TEXT NOT NULL,
+    language TEXT NOT NULL DEFAULT 'en',
+    content TEXT NOT NULL,
+    metadata_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS agent_checkpoints (
+    thread_id TEXT NOT NULL,
+    checkpoint_ns TEXT NOT NULL DEFAULT '',
+    checkpoint_id TEXT NOT NULL,
+    parent_checkpoint_id TEXT,
+    checkpoint_type TEXT NOT NULL,
+    checkpoint_data BYTEA NOT NULL,
+    metadata_type TEXT NOT NULL,
+    metadata_data BYTEA NOT NULL,
+    metadata_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (thread_id, checkpoint_ns, checkpoint_id)
+);
+
+CREATE TABLE IF NOT EXISTS agent_checkpoint_blobs (
+    thread_id TEXT NOT NULL,
+    checkpoint_ns TEXT NOT NULL DEFAULT '',
+    channel TEXT NOT NULL,
+    version TEXT NOT NULL,
+    value_type TEXT NOT NULL,
+    value_data BYTEA,
+    PRIMARY KEY (thread_id, checkpoint_ns, channel, version)
+);
+
+CREATE TABLE IF NOT EXISTS agent_checkpoint_writes (
+    thread_id TEXT NOT NULL,
+    checkpoint_ns TEXT NOT NULL DEFAULT '',
+    checkpoint_id TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    idx INTEGER NOT NULL,
+    channel TEXT NOT NULL,
+    value_type TEXT NOT NULL,
+    value_data BYTEA,
+    task_path TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (thread_id, checkpoint_ns, checkpoint_id, task_id, idx)
+);
+
+ALTER TABLE http_idempotency_records ENABLE ROW LEVEL SECURITY;
+ALTER TABLE rag_documents ENABLE ROW LEVEL SECURITY;
+
 CREATE POLICY otp_challenges_group_isolation ON otp_challenges
     FOR ALL USING (group_id IS NULL OR group_id = (auth.jwt() ->> 'group_id')::uuid)
     WITH CHECK (group_id IS NULL OR group_id = (auth.jwt() ->> 'group_id')::uuid);
+
+CREATE POLICY http_idempotency_group_isolation ON http_idempotency_records
+    FOR ALL USING (group_id = (auth.jwt() ->> 'group_id')::uuid)
+    WITH CHECK (group_id = (auth.jwt() ->> 'group_id')::uuid);
+
+CREATE POLICY rag_documents_group_isolation ON rag_documents
+    FOR ALL USING (group_id IS NULL OR group_id = (auth.jwt() ->> 'group_id')::uuid)
+    WITH CHECK (group_id = (auth.jwt() ->> 'group_id')::uuid);

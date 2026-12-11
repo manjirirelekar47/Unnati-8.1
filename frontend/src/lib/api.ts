@@ -9,7 +9,14 @@ import {
   resetStoredMaterialStock,
   updateLocalMaterialLot,
 } from "./material-capacity";
-import { clearOfflineQueue } from "./offline-queue";
+import {
+  buildIdempotencyKey,
+  clearOfflineQueue,
+  enqueueOfflineItem,
+  flushOfflineQueue,
+  type FlushQueueResult,
+  type OfflineQueueItem,
+} from "./offline-queue";
 import {
   appendMockAnnouncement,
   appendMockCreatedProposal,
@@ -54,7 +61,12 @@ import {
   type StoredCostSnapshot,
   type StoredEvidenceProof,
 } from "./mock-store";
-import { queryMockRag } from "./rag-mock";
+import {
+  clearMockCustomRagDocs,
+  ingestMockRagDocument,
+  listMockRagDocuments,
+  queryMockRag,
+} from "./rag-mock";
 import type {
   AgentEvent,
   Announcement,
@@ -99,12 +111,15 @@ import type {
   Proposal,
   QualityCheck,
   QualityChecksListResponse,
+  RagDocumentSummary,
+  RagIngestResponse,
   RagQueryResponse,
   RolePayoutOverviewResponse,
   SimpleCostingPayload,
   SimpleCostingResult,
   SkillProficiencyItem,
   UpdateMemberPayload,
+  VoiceAudioIntakeResponse,
   WorkLogInput,
 } from "../types/api";
 
@@ -462,6 +477,7 @@ function writeStoredMockList<T>(key: string, rows: T[]): void {
 
 async function clearClientMockDemoState(): Promise<void> {
   clearAllMockStoreData();
+  clearMockCustomRagDocs();
   resetStoredMaterialStock();
   memoryMockGroupInvitesMap = null;
   memoryMockProfilesMap = null;
@@ -726,13 +742,16 @@ export const apiClient = {
 
   createOrder: async (
     input: CreateOrderInput,
-    opts?: { role?: string; locale?: string }
+    opts?: { idempotencyKey?: string; role?: string; locale?: string }
   ): Promise<Order> => {
-    if (isMockModeEnabled()) {
+    const idempotencyKey =
+      opts?.idempotencyKey ?? buildIdempotencyKey("order_create", "/api/orders", input);
+    const runMock = (): Order => {
+      const existing = readMockCreatedOrders().find((o) => o.id === idempotencyKey);
+      if (existing) return existing;
       const now = new Date().toISOString();
-      const id = createIdempotencyKey();
       const created: Order = {
-        id,
+        id: idempotencyKey,
         code: `ORD-2026-${Math.floor(100 + Math.random() * 899)}`,
         buyerName: input.buyerName,
         title: input.title,
@@ -752,10 +771,24 @@ export const apiClient = {
       };
       writeMockCreatedOrders([created, ...readMockCreatedOrders()]);
       return created;
+    };
+    if (isMockModeEnabled()) {
+      return runMock();
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      await enqueueOfflineItem({
+        actionType: "order_create",
+        endpoint: "/api/orders",
+        method: "POST",
+        payload: input as unknown as Record<string, unknown>,
+        idempotencyKey,
+      });
+      return runMock();
     }
     const created = await apiRequest<Order>("/api/orders", {
       method: "POST",
       body: input,
+      idempotencyKey,
       ...opts,
     });
     return adaptLiveOrder(created);
@@ -846,14 +879,29 @@ export const apiClient = {
     proposalId: string,
     decision: "approved" | "rejected",
     note?: string,
-    opts?: { role?: string; locale?: string }
+    opts?: { idempotencyKey?: string; role?: string; locale?: string }
   ): Promise<Proposal> => {
+    const body = { decision, note };
+    const idempotencyKey =
+      opts?.idempotencyKey ??
+      buildIdempotencyKey("proposal_decision", proposalId, body);
     if (isMockModeEnabled()) {
+      return applyMockProposalDecision(proposalId, decision);
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      await enqueueOfflineItem({
+        actionType: "proposal_decision",
+        endpoint: `/api/proposals/${proposalId}/decision`,
+        method: "POST",
+        payload: body,
+        idempotencyKey,
+      });
       return applyMockProposalDecision(proposalId, decision);
     }
     return apiRequest<Proposal>(`/api/proposals/${proposalId}/decision`, {
       method: "POST",
-      body: { decision, note },
+      body,
+      idempotencyKey,
       ...opts,
     });
   },
@@ -1384,8 +1432,10 @@ export const apiClient = {
 
   approvePayoutRelease: async (
     orderId: string,
-    opts?: { role?: string; locale?: string }
+    opts?: { idempotencyKey?: string; role?: string; locale?: string }
   ): Promise<OrderPayoutSummary> => {
+    const idempotencyKey =
+      opts?.idempotencyKey ?? buildIdempotencyKey("payout_approval", orderId, {});
     const runMock = () => {
       const openDisputes = (readMockDisputesMap()[orderId] ?? []).filter(
         (d) => d.status === "open"
@@ -1404,13 +1454,30 @@ export const apiClient = {
     if (isMockModeEnabled()) {
       return runMock();
     }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      await enqueueOfflineItem({
+        actionType: "payout_approval",
+        endpoint: `/api/orders/${orderId}/payouts/approve`,
+        method: "POST",
+        payload: { orderId },
+        idempotencyKey,
+      });
+      return runMock();
+    }
     try {
       return await apiRequest<OrderPayoutSummary>(
         `/api/orders/${orderId}/payouts/approve`,
-        { method: "POST", ...opts }
+        { method: "POST", idempotencyKey, ...opts }
       );
     } catch (err) {
       if (isOfflineOrTransientError(err)) {
+        await enqueueOfflineItem({
+          actionType: "payout_approval",
+          endpoint: `/api/orders/${orderId}/payouts/approve`,
+          method: "POST",
+          payload: { orderId },
+          idempotencyKey,
+        });
         return runMock();
       }
       throw err;
@@ -1629,65 +1696,100 @@ export const apiClient = {
     const params = new URLSearchParams();
     if (orderId) params.set("order_id", orderId);
     const qs = params.toString();
-    const streamUrl = `${getApiBaseUrl()}/agents/stream${qs ? `?${qs}` : ""}`;
+    const baseStreamUrl = `${getApiBaseUrl()}/agents/stream${qs ? `?${qs}` : ""}`;
     const controller = new AbortController();
 
-    const headers = new Headers({ Accept: "text/event-stream" });
-    const token = getAuthToken();
-    if (token) {
-      headers.set("Authorization", `Bearer ${token}`);
-    } else if (opts?.role) {
-      headers.set("X-Demo-Role", opts.role);
-    }
-    if (opts?.locale) {
-      headers.set("Accept-Language", opts.locale);
-    }
+    let lastEventId: string | null = null;
+    const seenEventIds = new Set<string>();
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let backoffMs = 1000;
 
-    void (async () => {
-      try {
-        const res = await fetch(streamUrl, {
-          method: "GET",
-          headers,
-          signal: controller.signal,
-        });
-        if (!res.ok || !res.body) {
-          throw new ApiError(
-            `Event stream failed with status ${res.status}`,
-            res.status
-          );
-        }
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const frames = buffer.split("\n\n");
-          buffer = frames.pop() ?? "";
-          for (const frame of frames) {
-            const dataLines = frame
-              .split("\n")
-              .filter((line) => line.startsWith("data:"))
-              .map((line) => line.slice(5).trim());
-            if (dataLines.length === 0) continue;
-            try {
-              const parsed = JSON.parse(dataLines.join("\n")) as AgentEvent;
-              onEvent(parsed);
-            } catch {
-              // Ignore malformed heartbeat frames
+    const buildHeaders = (): Headers => {
+      const headers = new Headers({ Accept: "text/event-stream" });
+      const token = getAuthToken();
+      if (token) {
+        headers.set("Authorization", `Bearer ${token}`);
+      } else if (opts?.role) {
+        headers.set("X-Demo-Role", opts.role);
+      }
+      if (opts?.locale) {
+        headers.set("Accept-Language", opts.locale);
+      }
+      if (lastEventId) {
+        headers.set("Last-Event-ID", lastEventId);
+      }
+      return headers;
+    };
+
+    const connectLoop = async (): Promise<void> => {
+      while (!controller.signal.aborted) {
+        try {
+          const res = await fetch(baseStreamUrl, {
+            method: "GET",
+            headers: buildHeaders(),
+            signal: controller.signal,
+          });
+          if (!res.ok || !res.body) {
+            throw new ApiError(
+              `Event stream failed with status ${res.status}`,
+              res.status
+            );
+          }
+          backoffMs = 1000;
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          while (!controller.signal.aborted) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const frames = buffer.split("\n\n");
+            buffer = frames.pop() ?? "";
+            for (const frame of frames) {
+              let frameId: string | null = null;
+              const dataLines: string[] = [];
+              for (const line of frame.split("\n")) {
+                if (line.startsWith("id:")) {
+                  frameId = line.slice(3).trim() || null;
+                } else if (line.startsWith("data:")) {
+                  dataLines.push(line.slice(5).trim());
+                }
+              }
+              if (dataLines.length === 0) continue;
+              try {
+                const parsed = JSON.parse(dataLines.join("\n")) as AgentEvent;
+                const effectiveId = frameId || parsed.id;
+                if (effectiveId) {
+                  lastEventId = effectiveId;
+                  if (seenEventIds.has(effectiveId)) continue;
+                  seenEventIds.add(effectiveId);
+                }
+                onEvent(parsed);
+              } catch {
+                // Ignore malformed heartbeat frames
+              }
             }
           }
+        } catch (err) {
+          if (controller.signal.aborted) return;
+          if (onError) onError(err);
         }
-      } catch (err) {
-        if (!controller.signal.aborted && onError) {
-          onError(err);
-        }
+
+        if (controller.signal.aborted) return;
+        await new Promise<void>((resolve) => {
+          reconnectTimer = setTimeout(resolve, backoffMs);
+        });
+        backoffMs = Math.min(8000, backoffMs * 2);
       }
-    })();
+    };
+
+    void connectLoop();
 
     return () => {
       controller.abort();
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+      }
     };
   },
 
@@ -1795,6 +1897,137 @@ export const apiClient = {
         language: params.language,
       },
       ...opts,
+    });
+  },
+
+  listRagDocuments: async (opts?: {
+    role?: string;
+    locale?: string;
+  }): Promise<RagDocumentSummary[]> => {
+    if (isMockModeEnabled()) {
+      return listMockRagDocuments();
+    }
+    return apiRequest<RagDocumentSummary[]>("/api/rag/documents", {
+      method: "GET",
+      ...opts,
+    });
+  },
+
+  ingestRagDocument: async (
+    input: {
+      docId?: string;
+      title: string;
+      docType: string;
+      language?: "en" | "mr" | "hi";
+      content: string;
+    },
+    opts?: { role?: string; locale?: string }
+  ): Promise<RagIngestResponse> => {
+    if (isMockModeEnabled()) {
+      return ingestMockRagDocument(input);
+    }
+    return apiRequest<RagIngestResponse>("/api/rag/ingest", {
+      method: "POST",
+      body: input,
+      ...opts,
+    });
+  },
+
+  ingestRagPdf: async (
+    input: {
+      file: File | Blob;
+      fileName: string;
+      title?: string;
+      docType: string;
+      language?: "en" | "mr" | "hi";
+    },
+    opts?: { role?: string; locale?: string }
+  ): Promise<RagIngestResponse> => {
+    if (isMockModeEnabled()) {
+      const fallbackText =
+        typeof input.file.text === "function"
+          ? await input.file.text().catch(() => "")
+          : "";
+      const safeContent =
+        fallbackText.trim().length >= 10 && !fallbackText.startsWith("%PDF-")
+          ? fallbackText.trim()
+          : `${input.title || input.fileName}: Official SHG policy & buyer specification uploaded from ${input.fileName}.`;
+      return ingestMockRagDocument({
+        title: input.title || input.fileName,
+        docType: input.docType,
+        language: input.language,
+        content: safeContent,
+      });
+    }
+    const formData = new FormData();
+    formData.append("file", input.file, input.fileName);
+    if (input.title?.trim()) formData.append("title", input.title.trim());
+    formData.append("docType", input.docType || "buyer_spec");
+    formData.append("language", input.language || "en");
+    return apiRequest<RagIngestResponse>("/api/rag/ingest-pdf", {
+      method: "POST",
+      body: formData,
+      ...opts,
+    });
+  },
+
+  transcribeVoiceAudio: async (
+    input: {
+      blob: Blob;
+      mimeType: string;
+      locale: string;
+    },
+    opts?: { role?: string; locale?: string }
+  ): Promise<VoiceAudioIntakeResponse> => {
+    const langCode = input.locale.split("-")[0]?.trim().toLowerCase() || "en";
+    if (isMockModeEnabled()) {
+      const phrases: Record<string, Array<{ text: string; taskName: string; qty: number; unit: string }>> = {
+        mr: [
+          { text: "आज मी 15 कापडी पिशव्या शिवल्या", taskName: "cotton_bag_stitching", qty: 15, unit: "bags" },
+          { text: "आज 40 पापड लाटले", taskName: "papad_rolling", qty: 40, unit: "pieces" },
+          { text: "आज 12 लोणच्याच्या बरण्या भरल्या", taskName: "pickle_packaging", qty: 12, unit: "jars" },
+        ],
+        hi: [
+          { text: "आज मैंने 15 कपड़े के थैले सिले", taskName: "cotton_bag_stitching", qty: 15, unit: "bags" },
+          { text: "आज 40 पापड़ बेले", taskName: "papad_rolling", qty: 40, unit: "pieces" },
+          { text: "आज 12 अचार के डिब्बे पैक किए", taskName: "pickle_packaging", qty: 12, unit: "jars" },
+        ],
+        en: [
+          { text: "Completed 15 cotton bags today", taskName: "cotton_bag_stitching", qty: 15, unit: "bags" },
+          { text: "Rolled 40 papads today", taskName: "papad_rolling", qty: 40, unit: "pieces" },
+          { text: "Packed 12 pickle jars today", taskName: "pickle_packaging", qty: 12, unit: "jars" },
+        ],
+      };
+      const bucket = phrases[langCode] ?? phrases.en;
+      const pick = bucket[input.blob.size % bucket.length];
+      return {
+        transcript: pick.text,
+        locale: langCode,
+        intent: "work_log",
+        extracted: {
+          audioBytes: input.blob.size,
+          mimeType: input.mimeType,
+          taskName: pick.taskName,
+          quantityDone: pick.qty,
+          unit: pick.unit,
+          needsClarification: false,
+          injectionDetected: false,
+          source: "audio_mock",
+          sourceType: "audio",
+        },
+      };
+    }
+
+    const formData = new FormData();
+    formData.append("file", input.blob, "worklog-audio.webm");
+    formData.append("mimeType", input.mimeType || "audio/webm");
+    formData.append("locale", input.locale || "en-IN");
+    return apiRequest<VoiceAudioIntakeResponse>("/api/voice/intake-audio", {
+      method: "POST",
+      body: formData,
+      role: opts?.role,
+      locale: opts?.locale ?? input.locale,
+      timeoutMs: 25000,
     });
   },
 
@@ -2104,9 +2337,15 @@ export const apiClient = {
   confirmBuyerPayment: async (
     orderId: string,
     input: BuyerPaymentConfirmInput,
-    opts?: { locale?: string; token?: string }
+    opts?: { idempotencyKey?: string; locale?: string; token?: string }
   ): Promise<BuyerMilestoneResponse> => {
     const cleanRef = (input.paymentRef ?? "").trim();
+    const idempotencyKey =
+      opts?.idempotencyKey ??
+      buildIdempotencyKey("buyer_payment", orderId, {
+        paymentRef: cleanRef,
+        paidAmount: input.paidAmount ?? "",
+      });
     const mockTarget = isMockModeEnabled()
       ? getAllMockOrdersHydrated().find((o) => o.id === orderId)
       : undefined;
@@ -2204,11 +2443,25 @@ export const apiClient = {
     }
     const buyerToken = opts?.token || input.paymentToken;
     const query = buyerToken ? `?token=${encodeURIComponent(buyerToken)}` : "";
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      await enqueueOfflineItem({
+        actionType: "buyer_payment",
+        endpoint: `/api/buyer/orders/${orderId}/confirm-payment${query}`,
+        method: "POST",
+        payload: { orderId, ...input, paymentToken: buyerToken },
+        idempotencyKey,
+      });
+      throw new ApiError(
+        "Saved offline. Buyer payment confirmation will sync automatically when back online.",
+        0
+      );
+    }
     return apiRequest<BuyerMilestoneResponse>(
       `/api/buyer/orders/${orderId}/confirm-payment${query}`,
       {
         method: "POST",
         body: { ...input, paymentToken: buyerToken },
+        idempotencyKey,
         locale: opts?.locale,
       }
     );
@@ -2231,14 +2484,27 @@ export const apiClient = {
   addOrderMaterial: async (
     orderId: string,
     input: MaterialStockInput,
-    opts?: { role?: string; locale?: string }
+    opts?: { idempotencyKey?: string; role?: string; locale?: string }
   ): Promise<MaterialStockItem> => {
+    const idempotencyKey =
+      opts?.idempotencyKey ?? buildIdempotencyKey("material_stock", orderId, input);
     if (isMockModeEnabled()) {
+      return addLocalMaterialLot(orderId, input);
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      await enqueueOfflineItem({
+        actionType: "material_stock",
+        endpoint: `/api/orders/${orderId}/materials`,
+        method: "POST",
+        payload: { orderId, ...input },
+        idempotencyKey,
+      });
       return addLocalMaterialLot(orderId, input);
     }
     return apiRequest<MaterialStockItem>(`/api/orders/${orderId}/materials`, {
       method: "POST",
       body: input,
+      idempotencyKey,
       ...opts,
     });
   },
@@ -2247,14 +2513,28 @@ export const apiClient = {
     orderId: string,
     materialId: string,
     patch: { purchasedQty?: number; consumedQty?: number },
-    opts?: { role?: string; locale?: string }
+    opts?: { idempotencyKey?: string; role?: string; locale?: string }
   ): Promise<MaterialStockItem | null> => {
+    const idempotencyKey =
+      opts?.idempotencyKey ??
+      buildIdempotencyKey("material_stock", `${orderId}:${materialId}`, patch);
     if (isMockModeEnabled()) {
+      return updateLocalMaterialLot(orderId, materialId, patch);
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      await enqueueOfflineItem({
+        actionType: "material_stock",
+        endpoint: `/api/materials/${materialId}`,
+        method: "PATCH",
+        payload: { orderId, materialId, ...patch },
+        idempotencyKey,
+      });
       return updateLocalMaterialLot(orderId, materialId, patch);
     }
     return apiRequest<MaterialStockItem>(`/api/materials/${materialId}`, {
       method: "PATCH",
       body: patch,
+      idempotencyKey,
       ...opts,
     });
   },
@@ -3164,3 +3444,165 @@ export const apiClient = {
     }
   },
 };
+
+export async function replayOfflineQueueItem(
+  item: OfflineQueueItem,
+  opts?: { role?: string; locale?: string }
+): Promise<void> {
+  if (!isMockModeEnabled()) {
+    await apiRequest(item.endpoint, {
+      method: item.method,
+      body: item.payload,
+      role: opts?.role,
+      locale: opts?.locale,
+      headers: {
+        "Idempotency-Key": item.idempotencyKey,
+      },
+    });
+    return;
+  }
+
+  const payload = (item.payload ?? {}) as Record<string, unknown>;
+  const endpoint = item.endpoint;
+
+  if (item.actionType === "evidence_proof" || endpoint === "/api/evidence") {
+    const existing = readMockEvidenceProofs().some((e) => e.id === item.idempotencyKey);
+    if (!existing) {
+      appendMockEvidenceProof({
+        id: item.idempotencyKey,
+        orderId: String(payload.orderId || MOCK_ORDERS[0].id),
+        orderTitle: String(payload.orderTitle || "SHG Order"),
+        proofType: String(payload.proofType || "batch_completion"),
+        caption: String(payload.caption || ""),
+        fileName: String(payload.fileName || "proof.jpg"),
+        mimeType: String(payload.mimeType || "image/jpeg"),
+        originalBytes: Number(payload.originalBytes || 0),
+        compressedBytes: Number(payload.compressedBytes || 0),
+        imageDataUrl: String(payload.imageDataUrl || ""),
+        uploadedByRole: opts?.role,
+        timestamp: new Date().toLocaleTimeString(),
+      });
+    }
+    return;
+  }
+
+  if (item.actionType === "work_log" || endpoint === "/api/work-logs") {
+    appendMockWorkLog(payload as unknown as WorkLogInput, item.idempotencyKey);
+    return;
+  }
+
+  if (item.actionType === "cost_snapshot" || endpoint === "/api/costing/snapshots") {
+    saveMockCostingSnapshot(
+      payload as unknown as StoredCostSnapshot,
+      String(payload.orderId || "default")
+    );
+    return;
+  }
+
+  if (endpoint === "/api/approvals/sms") {
+    applyMockSmsApproval({
+      proposalId: String(payload.proposalId || ""),
+      memberId: String(payload.memberId || ""),
+      smsText: String(payload.smsText || ""),
+    });
+    return;
+  }
+
+  if (
+    item.actionType === "allocation_approval" ||
+    endpoint === "/api/allocation/approve"
+  ) {
+    const existing = Object.values(readMockAllocationPlans()).some(
+      (p) => p.id === item.idempotencyKey
+    );
+    if (!existing) {
+      saveMockAllocationPlan({
+        id: item.idempotencyKey,
+        orderId: payload.orderId ? String(payload.orderId) : undefined,
+        requiredSkill: String(payload.requiredSkill || "stitching"),
+        quantityRequired: Number(payload.quantityRequired || 0),
+        dueDate: String(payload.dueDate || ""),
+        allocatedTotal: Number(payload.allocatedTotal || 0),
+        shortfallQuantity: Number(payload.shortfallQuantity || 0),
+        assignments: Array.isArray(payload.assignments)
+          ? (payload.assignments as Array<{
+              memberId: string;
+              memberName: string;
+              assignedQuantity: number;
+              dueDate: string;
+              status: string;
+            }>)
+          : [],
+        approvedAt: new Date().toISOString(),
+      });
+    }
+    return;
+  }
+
+  if (item.actionType === "order_create" || endpoint === "/api/orders") {
+    await apiClient.createOrder(payload as unknown as CreateOrderInput, {
+      idempotencyKey: item.idempotencyKey,
+      role: opts?.role,
+      locale: opts?.locale,
+    });
+    return;
+  }
+
+  if (item.actionType === "proposal_decision" || /\/proposals\/[^/]+\/decision/.test(endpoint)) {
+    const proposalId = endpoint.split("/proposals/")[1]?.split("/")[0] || "";
+    const decision = payload.decision === "rejected" ? "rejected" : "approved";
+    if (proposalId) {
+      applyMockProposalDecision(proposalId, decision);
+    }
+    return;
+  }
+
+  if (item.actionType === "payout_approval" || /\/payouts\/approve$/.test(endpoint)) {
+    const orderId =
+      String(payload.orderId || "") ||
+      endpoint.split("/orders/")[1]?.split("/")[0] ||
+      "";
+    if (orderId) {
+      await apiClient.approvePayoutRelease(orderId, opts);
+    }
+    return;
+  }
+
+  if (item.actionType === "buyer_payment" || /\/confirm-payment$/.test(endpoint)) {
+    const orderId =
+      String(payload.orderId || "") ||
+      endpoint.split("/orders/")[1]?.split("/")[0] ||
+      "";
+    if (orderId) {
+      await apiClient.confirmBuyerPayment(
+        orderId,
+        payload as unknown as BuyerPaymentConfirmInput,
+        opts
+      );
+    }
+    return;
+  }
+
+  if (item.actionType === "material_stock") {
+    const orderId = String(payload.orderId || "");
+    if (item.method === "PATCH") {
+      const materialId =
+        String(payload.materialId || "") || endpoint.split("/materials/")[1] || "";
+      updateLocalMaterialLot(orderId, materialId, {
+        purchasedQty:
+          payload.purchasedQty !== undefined ? Number(payload.purchasedQty) : undefined,
+        consumedQty:
+          payload.consumedQty !== undefined ? Number(payload.consumedQty) : undefined,
+      });
+    } else if (orderId) {
+      addLocalMaterialLot(orderId, payload as unknown as MaterialStockInput);
+    }
+  }
+}
+
+export async function flushOfflineQueueWithReplay(opts?: {
+  role?: string;
+  locale?: string;
+}): Promise<FlushQueueResult> {
+  return flushOfflineQueue((item) => replayOfflineQueueItem(item, opts));
+}
