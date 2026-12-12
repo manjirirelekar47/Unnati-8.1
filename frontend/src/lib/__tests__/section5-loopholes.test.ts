@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { apiClient, flushOfflineQueueWithReplay } from "../api";
-import { readStoredMaterialStock } from "../material-capacity";
+import fs from "node:fs";
+import path from "node:path";
+import { ApiError, apiClient, flushOfflineQueueWithReplay, isOfflineOrTransientError } from "../api";
+import { SEEDED_MATERIAL_STOCK, readStoredMaterialStock } from "../material-capacity";
+import { filterActiveWorkOfferOrders, WORK_OFFERS_COPY } from "../work-offers";
 import { enqueueOfflineItem, clearOfflineQueue } from "../offline-queue";
 import { ingestMockRagDocument, queryMockRag } from "../rag-mock";
 import { validateEvidencePhotoBudget } from "../evidence-scorecard";
@@ -489,6 +492,95 @@ describe("Section A & B Feature Loophole Fixes", () => {
       expect(seenHeaders[1]).toBe("evt-101");
     } finally {
       await clearOfflineQueue();
+      if (prevMockMode === undefined) {
+        delete process.env.NEXT_PUBLIC_MOCK_MODE;
+      } else {
+        process.env.NEXT_PUBLIC_MOCK_MODE = prevMockMode;
+      }
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("never masks HTTP 500 as offline, caps mock material stock deductions, and syncs live evidence & active work offers", async () => {
+    const prevMockMode = process.env.NEXT_PUBLIC_MOCK_MODE;
+    try {
+      // 1. 500 is treated as a real server bug, while 503 remains transient/offline
+      expect(isOfflineOrTransientError(new ApiError("Internal Error", 500))).toBe(false);
+      expect(isOfflineOrTransientError(new ApiError("Service Unavailable", 503))).toBe(true);
+
+      // 2. Seeded stock has no negative remainingQty & appendMockWorkLog caps consumedQty <= purchasedQty
+      for (const lots of Object.values(SEEDED_MATERIAL_STOCK)) {
+        for (const lot of lots) {
+          expect(lot.remainingQty).toBeGreaterThanOrEqual(0);
+        }
+      }
+      const order = MOCK_ORDERS[0];
+      appendMockWorkLog(
+        {
+          orderId: order.id,
+          memberId: "22222222-2222-4222-8222-000000000002",
+          taskName: "Stitching",
+          quantity: 500,
+          unitLabel: "pieces",
+        },
+        "wl-cap-test-1"
+      );
+      const afterStock = readStoredMaterialStock()[order.id] ?? [];
+      expect(afterStock.length).toBeGreaterThan(0);
+      for (const lot of afterStock) {
+        expect(lot.consumedQty).toBeLessThanOrEqual(lot.purchasedQty);
+        expect(lot.remainingQty).toBeGreaterThanOrEqual(0);
+      }
+
+      // 3. filterActiveWorkOfferOrders does not resurrect completed/quality-passed orders
+      const onlyFinished = filterActiveWorkOfferOrders([
+        { ...MOCK_ORDERS[0], status: "completed", qualityPassed: true },
+      ]);
+      expect(onlyFinished).toHaveLength(0);
+      expect(WORK_OFFERS_COPY.mr.retryButton).not.toBe("Retry");
+      expect(WORK_OFFERS_COPY.hi.retryButton).not.toBe("Retry");
+
+      // 4. listEvidenceProofs queries GET /api/evidence in live mode
+      process.env.NEXT_PUBLIC_MOCK_MODE = "false";
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () =>
+          new Response(
+            JSON.stringify({
+              generatedAt: "2026-12-12T10:00:00Z",
+              proofs: [
+                {
+                  id: "ev-live-1",
+                  orderId: order.id,
+                  proofType: "packaging",
+                  caption: "Live server proof",
+                  fileName: "proof.jpg",
+                  mimeType: "image/jpeg",
+                  originalBytes: 20000,
+                  compressedBytes: 5000,
+                  imageDataUrl: "data:image/jpeg;base64,LIVE",
+                  uploadedBy: "checker-1",
+                  createdAt: "2026-12-12T10:00:00Z",
+                },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        )
+      );
+      const liveProofs = await apiClient.listEvidenceProofs();
+      expect(liveProofs).toHaveLength(1);
+      expect(liveProofs[0].imageDataUrl).toBe("data:image/jpeg;base64,LIVE");
+
+      // 5. Orders roster labels and work-offers Retry button are localized in EN/MR/HI
+      const ordersSrc = fs.readFileSync(
+        path.resolve(__dirname, "../../app/orders/page.tsx"),
+        "utf-8"
+      );
+      expect(ordersSrc).toContain("कामावर उपलब्ध");
+      expect(ordersSrc).toContain("ड्यूटी पर");
+      expect(ordersSrc).toContain("फोन नाही");
+    } finally {
       if (prevMockMode === undefined) {
         delete process.env.NEXT_PUBLIC_MOCK_MODE;
       } else {

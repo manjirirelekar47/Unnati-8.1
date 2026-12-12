@@ -436,13 +436,15 @@ export default function EvidencePage() {
     [orders, selectedOrderId]
   );
 
+  const showSeededGallery = isMockModeEnabled();
+
   const dynamicEvidenceTexts = useMemo(
     () => [
       ...orders.map((o) => o.title),
       ...savedProofs.map((p) => p.orderTitle),
-      ...SEEDED_PROOF_GALLERY.map((s) => s.orderTitle),
+      ...(showSeededGallery ? SEEDED_PROOF_GALLERY.map((s) => s.orderTitle) : []),
     ],
-    [orders, savedProofs]
+    [orders, savedProofs, showSeededGallery]
   );
   const tx = useTranslatedTextLookup(dynamicEvidenceTexts, locale);
 
@@ -469,7 +471,7 @@ export default function EvidencePage() {
     };
   }, [readinessByOrder, selectedOrder]);
 
-  const totalProofCount = SEEDED_PROOF_GALLERY.length + savedProofs.length;
+  const totalProofCount = (showSeededGallery ? SEEDED_PROOF_GALLERY.length : 0) + savedProofs.length;
 
   const readbackSentence = useMemo(
     () =>
@@ -1106,7 +1108,12 @@ export default function EvidencePage() {
                       </div>
                       <div className="min-w-0 space-y-0.5">
                         <p className="truncate font-bold text-ink-plum">
-                          {copy.proofTypes[item.proofType]} • {tx(item.orderTitle)}
+                          {copy.proofTypes[item.proofType]} •{" "}
+                          {tx(
+                            item.orderTitle ||
+                              orders.find((o) => o.id === item.orderId)?.title ||
+                              item.orderId
+                          )}
                         </p>
                         <p className="truncate text-ink-body">{item.caption}</p>
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
@@ -1147,7 +1154,18 @@ export default function EvidencePage() {
                 );
               })}
 
-              {SEEDED_PROOF_GALLERY.map((seed) => {
+              {!showSeededGallery && savedProofs.length === 0 && (
+                <p className="rounded-xl border border-dashed border-border-warm bg-canvas-peach/20 p-4 text-center text-xs text-muted-foreground">
+                  {locale === "mr"
+                    ? "अद्याप कोणताही फोटो पुरावा अपलोड केलेला नाही. डावीकडून फोटो जोडा."
+                    : locale === "hi"
+                    ? "अभी तक कोई फ़ोटो प्रमाण अपलोड नहीं हुआ है। बाईं ओर से फ़ोटो जोड़ें।"
+                    : "No saved photo proofs yet. Upload a proof photo from the panel on the left."}
+                </p>
+              )}
+
+              {showSeededGallery &&
+                SEEDED_PROOF_GALLERY.map((seed) => {
                 const seedRoleKey = resolveProofUploaderRole(seed.proofType);
                 const seedRoleLabel = copy.uploaderRoles[seedRoleKey];
                 return (

@@ -573,7 +573,24 @@ CREATE TABLE IF NOT EXISTS agent_checkpoint_writes (
     PRIMARY KEY (thread_id, checkpoint_ns, checkpoint_id, task_id, idx)
 );
 
+CREATE TABLE IF NOT EXISTS work_offers (
+    id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+    order_id TEXT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+    order_code TEXT NOT NULL,
+    member_id TEXT NOT NULL REFERENCES members (id) ON DELETE CASCADE,
+    member_name TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL CHECK (status IN ('accepted', 'declined')),
+    committed_units INTEGER NOT NULL DEFAULT 0,
+    unit_label TEXT NOT NULL DEFAULT 'units',
+    idempotency_key TEXT UNIQUE,
+    responded_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (group_id, order_id, member_id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_orders_group_id ON orders (group_id);
+CREATE INDEX IF NOT EXISTS idx_work_offers_group_order ON work_offers (group_id, order_id);
 CREATE INDEX IF NOT EXISTS idx_group_invite_codes_group_id ON group_invite_codes (group_id);
 CREATE INDEX IF NOT EXISTS idx_keypad_members_group_id ON keypad_members (group_id);
 CREATE INDEX IF NOT EXISTS idx_announcements_group_id ON announcements (group_id, created_at);

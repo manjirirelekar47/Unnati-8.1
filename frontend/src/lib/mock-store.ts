@@ -1,3 +1,4 @@
+import { applyLocalWorkLogMaterialDeduction } from "./material-capacity";
 import {
   calculateMemberQualityPayoutPaise,
   fromPaise,
@@ -487,6 +488,12 @@ export function appendMockWorkLog(
     timestamp: new Date().toISOString(),
   };
   writeJson(WORK_LOGS_STORAGE_KEY, [entry, ...logs]);
+  const allMockOrders = [...MOCK_ORDERS, ...readMockCreatedOrders()];
+  const targetOrder = allMockOrders.find((o) => o.id === payload.orderId);
+  const totalOrderUnits = targetOrder
+    ? targetOrder.items.reduce((s, it) => s + (Number(it.quantity) || 0), 0)
+    : Math.max(1, entry.quantity);
+  applyLocalWorkLogMaterialDeduction(payload.orderId, entry.quantity, totalOrderUnits);
   appendMockAgentEvent({
     id: `evt-wl-${Date.now()}`,
     orderId: payload.orderId,

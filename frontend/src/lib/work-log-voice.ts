@@ -11,6 +11,7 @@ export interface ExtractedWorkLog {
   readback: string;
   injection_detected: boolean;
   source: "backend_api" | "local_fallback";
+  intent?: string;
 }
 
 export interface QuickTaskOption {
@@ -735,6 +736,7 @@ export async function extractWorkLogWithFallback(params: {
       readback,
       injection_detected: Boolean(ex.injectionDetected),
       source: "backend_api",
+      intent: response.intent,
     };
   } catch {
     return extractWorkLogLocally(trimmed, locale);

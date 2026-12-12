@@ -31,6 +31,7 @@ from app.core.sms import (
     send_otp_sms,
     verify_twilio_service_otp,
 )
+from app.db.pg_adapter import PostgresConnectionAdapter
 from app.engines.allocation_engine import (
     MemberCapacityProfile,
     TaskAllocationRequest,
@@ -154,9 +155,14 @@ from app.schemas.api import (
     UpdateMemberInput,
     WorkLogInput,
     WorkLogResponse,
+    WorkOfferRecord,
+    WorkOfferRespondInput,
 )
 
 SCHEMA_PATH = Path(__file__).resolve().parents[3] / "database" / "schema.sql"
+POSTGRES_SCHEMA_PATH = (
+    Path(__file__).resolve().parents[3] / "database" / "supabase_postgres_schema.sql"
+)
 
 
 class CrossGroupAccessError(PermissionError):
@@ -190,27 +196,56 @@ def _future_utc(days: int) -> str:
 class UnnatiDatabase:
     """Zero-config SQLite repository supporting all UNNATI tables and audit guarantees."""
 
-    def __init__(self, db_path: str | None = None) -> None:
+    def __init__(
+        self,
+        db_path: str | None = None,
+        *,
+        database_url: str | None = None,
+        pg_connector: Any | None = None,
+    ) -> None:
         settings = get_settings()
-        self.db_path = db_path or settings.database_path
-        if self.db_path != ":memory:":
-            Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+        explicit_pg = (
+            database_url.strip()
+            if database_url is not None
+            else ("" if db_path == ":memory:" else settings.database_url)
+        )
+        self.database_url = explicit_pg
+        self._is_postgres = explicit_pg.startswith(("postgres://", "postgresql://"))
+        self.db_path = explicit_pg if self._is_postgres else (db_path or settings.database_path)
         self._lock = threading.RLock()
         self._subscribers: list[
             tuple[asyncio.AbstractEventLoop, asyncio.Queue[AgentEvent], str, str | None]
         ] = []
-        self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
-        self._conn.row_factory = sqlite3.Row
-        self._conn.execute("PRAGMA foreign_keys = ON;")
+
+        if self._is_postgres:
+            self._conn = PostgresConnectionAdapter(
+                explicit_pg, connector=pg_connector
+            )
+        else:
+            if self.db_path != ":memory:":
+                Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+            self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
+            self._conn.row_factory = sqlite3.Row
+            self._conn.execute("PRAGMA foreign_keys = ON;")
+
         self._init_schema()
         self._seed_if_empty()
 
     @property
     def db_mode(self) -> str:
+        if self._is_postgres:
+            return "postgres"
         return "memory" if self.db_path == ":memory:" else "sqlite"
 
     def _init_schema(self) -> None:
-        if SCHEMA_PATH.exists():
+        if self._is_postgres:
+            row = self._conn.execute(
+                "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'groups' LIMIT 1"
+            ).fetchone()
+            if row is None and POSTGRES_SCHEMA_PATH.exists():
+                pg_sql = POSTGRES_SCHEMA_PATH.read_text(encoding="utf-8")
+                self._conn.executescript(pg_sql)
+        elif SCHEMA_PATH.exists():
             sql = SCHEMA_PATH.read_text(encoding="utf-8")
             self._conn.executescript(sql)
         # Forward-compatible column migrations for existing local SQLite databases.
@@ -240,6 +275,24 @@ class UnnatiDatabase:
                 self._conn.execute(f"ALTER TABLE {tbl} ADD COLUMN {col} {ddl}")
         self._conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_members_mobile_e164 ON members (mobile_e164)"
+        )
+        self._conn.execute(
+            """
+            UPDATE members
+            SET mobile_e164 = phone
+            WHERE (mobile_e164 IS NULL OR TRIM(mobile_e164) = '')
+              AND phone IS NOT NULL
+              AND TRIM(phone) != ''
+            """
+        )
+        self._conn.execute(
+            """
+            UPDATE members
+            SET phone = mobile_e164
+            WHERE (phone IS NULL OR TRIM(phone) = '')
+              AND mobile_e164 IS NOT NULL
+              AND TRIM(mobile_e164) != ''
+            """
         )
         self._conn.commit()
         self._ensure_invite_schema_migrations()
@@ -330,7 +383,8 @@ class UnnatiDatabase:
                     seed_order.id,
                 ),
             )
-        existing_mq_cnt = cur.execute("SELECT COUNT(*) FROM member_quality_inspections").fetchone()[0]
+        mq_row = cur.execute("SELECT COUNT(*) AS cnt FROM member_quality_inspections").fetchone()
+        existing_mq_cnt = int(mq_row["cnt"] or 0) if mq_row else 0
         if existing_mq_cnt == 0:
             has_seed_garments = cur.execute(
                 "SELECT 1 FROM orders WHERE id = ?", (ORDER_G1_GARMENTS_ID,)
@@ -432,6 +486,25 @@ class UnnatiDatabase:
             )
             """
         )
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS work_offers (
+                id TEXT PRIMARY KEY,
+                group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+                order_id TEXT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+                order_code TEXT NOT NULL,
+                member_id TEXT NOT NULL REFERENCES members (id) ON DELETE CASCADE,
+                member_name TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL CHECK (status IN ('accepted', 'declined')),
+                committed_units INTEGER NOT NULL DEFAULT 0,
+                unit_label TEXT NOT NULL DEFAULT 'units',
+                idempotency_key TEXT UNIQUE,
+                responded_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE (group_id, order_id, member_id)
+            )
+            """
+        )
         cols = {str(row["name"]) for row in cur.execute("PRAGMA table_info(members)").fetchall()}
         if "phone" not in cols:
             cur.execute("ALTER TABLE members ADD COLUMN phone TEXT")
@@ -442,7 +515,8 @@ class UnnatiDatabase:
         self._conn.commit()
 
     def _seed_if_empty(self) -> None:
-        count = self._conn.execute("SELECT COUNT(*) FROM groups").fetchone()[0]
+        row = self._conn.execute("SELECT COUNT(*) AS cnt FROM groups").fetchone()
+        count = int(row["cnt"] or 0) if row else 0
         if count == 0:
             self._insert_seed_data()
 
@@ -471,6 +545,7 @@ class UnnatiDatabase:
             "defects",
             "member_quality_inspections",
             "quality_checks",
+            "work_offers",
             "work_logs",
             "assignments",
             "tasks",
@@ -489,15 +564,30 @@ class UnnatiDatabase:
             cur.execute("DELETE FROM groups WHERE id = ?", (group_id,))
             self._conn.commit()
             self._insert_seed_data(only_group_id=group_id)
-            orders_cnt = cur.execute(
-                "SELECT COUNT(*) FROM orders WHERE group_id = ?", (group_id,)
-            ).fetchone()[0]
-            proposals_cnt = cur.execute(
-                "SELECT COUNT(*) FROM proposals WHERE group_id = ?", (group_id,)
-            ).fetchone()[0]
-            members_cnt = cur.execute(
-                "SELECT COUNT(*) FROM members WHERE group_id = ?", (group_id,)
-            ).fetchone()[0]
+            orders_cnt = int(
+                (
+                    cur.execute(
+                        "SELECT COUNT(*) AS cnt FROM orders WHERE group_id = ?", (group_id,)
+                    ).fetchone()
+                    or {"cnt": 0}
+                )["cnt"]
+            )
+            proposals_cnt = int(
+                (
+                    cur.execute(
+                        "SELECT COUNT(*) AS cnt FROM proposals WHERE group_id = ?", (group_id,)
+                    ).fetchone()
+                    or {"cnt": 0}
+                )["cnt"]
+            )
+            members_cnt = int(
+                (
+                    cur.execute(
+                        "SELECT COUNT(*) AS cnt FROM members WHERE group_id = ?", (group_id,)
+                    ).fetchone()
+                    or {"cnt": 0}
+                )["cnt"]
+            )
         return DemoResetResponse(
             status="reset",
             groupId=group_id,
@@ -3819,10 +3909,11 @@ class UnnatiDatabase:
                 )
 
             now = _utc_now()
-            existing_items = self._conn.execute(
-                "SELECT COUNT(*) FROM payout_items WHERE order_id = ? AND group_id = ?",
+            existing_items_row = self._conn.execute(
+                "SELECT COUNT(*) AS cnt FROM payout_items WHERE order_id = ? AND group_id = ?",
                 (order_id, ctx.group_id),
-            ).fetchone()[0]
+            ).fetchone()
+            existing_items = int(existing_items_row["cnt"] or 0) if existing_items_row else 0
             if int(existing_items) == 0:
                 computed = self._compute_order_payout_members_from_logs(
                     order, group_id=ctx.group_id, language="en"
@@ -4025,21 +4116,14 @@ class UnnatiDatabase:
                     now,
                 ),
             )
-            # Proportionally auto-deduct material stock lots tied to this order.
-            stock_rows = self._conn.execute(
-                "SELECT id, purchased_qty, consumed_qty FROM material_stock WHERE order_id = ? AND group_id = ?",
-                (payload.orderId, ctx.group_id),
-            ).fetchall()
-            for sr in stock_rows:
-                purchased = float(sr["purchased_qty"])
-                consumed = float(sr["consumed_qty"])
-                delta = round(purchased * (units / max(1, order.quantity)), 2)
-                if delta > 0:
-                    new_consumed = round(consumed + delta, 2)
-                    self._conn.execute(
-                        "UPDATE material_stock SET consumed_qty = ?, updated_at = ? WHERE id = ? AND group_id = ?",
-                        (str(new_consumed), now, sr["id"], ctx.group_id),
-                    )
+            # Proportionally auto-deduct material stock lots tied to this order, capped at purchased_qty.
+            self._deduct_order_material_stock_locked(
+                order_id=payload.orderId,
+                group_id=ctx.group_id,
+                units_delta=units,
+                total_order_qty=order.quantity,
+                now=now,
+            )
             self._write_audit_event(
                 group_id=ctx.group_id,
                 entity_type="work_log",
@@ -4443,6 +4527,33 @@ class UnnatiDatabase:
 
             now = _utc_now()
             expires_at = _future_utc(expires_days)
+
+            if proposal_type in ("rescue_plan", "capacity_rebalance", "dispatch_readiness"):
+                existing_pending = self._conn.execute(
+                    """
+                    SELECT * FROM proposals
+                    WHERE group_id = ?
+                      AND order_id = ?
+                      AND proposal_type = ?
+                      AND status = 'pending'
+                      AND expires_at > ?
+                    ORDER BY created_at DESC
+                    LIMIT 1
+                    """,
+                    (group_id, order_id, proposal_type, now),
+                ).fetchone()
+                if existing_pending:
+                    self._conn.execute(
+                        "UPDATE proposals SET summary = ?, updated_at = ? WHERE id = ? AND group_id = ?",
+                        (summary, now, existing_pending["id"], group_id),
+                    )
+                    self._conn.commit()
+                    refreshed = self._conn.execute(
+                        "SELECT * FROM proposals WHERE id = ?",
+                        (existing_pending["id"],),
+                    ).fetchone()
+                    return self._row_to_proposal(refreshed)
+
             proposal_id = str(uuid.uuid4())
 
             rate_str = format_inr(
@@ -5294,6 +5405,19 @@ class UnnatiDatabase:
         phone_e164, phone_10 = normalize_indian_mobile(payload.phone)
 
         with self._lock:
+            existing_mobile = self._conn.execute(
+                """
+                SELECT id FROM members
+                WHERE (mobile_e164 = ? OR phone = ?) AND COALESCE(is_active, 1) = 1
+                LIMIT 1
+                """,
+                (phone_e164, phone_e164),
+            ).fetchone()
+            if existing_mobile:
+                raise DomainValidationError(
+                    "This mobile number is already registered with an active SHG account. Sign in via SMS OTP instead."
+                )
+
             gid = str(uuid.uuid4())
             leader_id = str(uuid.uuid4())
             now = _utc_now()
@@ -5318,8 +5442,8 @@ class UnnatiDatabase:
                     available_capacity, current_assigned_load, daily_hours,
                     is_available, available_for_orders, does_production,
                     inspection_specialties_json, profile_completed,
-                    language, phone, consent_recorded, consent_recorded_at, created_at
-                ) VALUES (?, ?, ?, 'leader', ?, '[]', 45, 0, 4.5, 1, 1, 0, '[]', 0, ?, ?, 1, ?, ?)
+                    language, phone, mobile_e164, consent_recorded, consent_recorded_at, created_at
+                ) VALUES (?, ?, ?, 'leader', ?, '[]', 45, 0, 4.5, 1, 1, 0, '[]', 0, ?, ?, ?, 1, ?, ?)
                 """,
                 (
                     leader_id,
@@ -5327,6 +5451,7 @@ class UnnatiDatabase:
                     clean_leader,
                     json.dumps(["coordination"]),
                     payload.preferred_language,
+                    phone_e164,
                     phone_e164,
                     now,
                     now,
@@ -5541,8 +5666,12 @@ class UnnatiDatabase:
             now = _utc_now()
 
             existing = self._conn.execute(
-                "SELECT id, profile_completed FROM members WHERE group_id = ? AND phone = ? LIMIT 1",
-                (group_id, phone_e164),
+                """
+                SELECT id, profile_completed FROM members
+                WHERE group_id = ? AND (mobile_e164 = ? OR phone = ?)
+                LIMIT 1
+                """,
+                (group_id, phone_e164, phone_e164),
             ).fetchone()
 
             if existing:
@@ -5551,11 +5680,12 @@ class UnnatiDatabase:
                 self._conn.execute(
                     """
                     UPDATE members
-                    SET name = ?, role = ?, language = ?, is_available = 1,
+                    SET name = ?, role = ?, language = ?, phone = ?, mobile_e164 = ?,
+                        is_available = 1, is_active = 1,
                         consent_recorded = 1, consent_recorded_at = ?
                     WHERE id = ?
                     """,
-                    (clean_name, canonical_role, preferred_language, now, member_id),
+                    (clean_name, canonical_role, preferred_language, phone_e164, phone_e164, now, member_id),
                 )
             else:
                 member_id = str(uuid.uuid4())
@@ -5567,8 +5697,8 @@ class UnnatiDatabase:
                         available_capacity, current_assigned_load, daily_hours,
                         is_available, available_for_orders, does_production,
                         inspection_specialties_json, profile_completed,
-                        language, phone, consent_recorded, consent_recorded_at, created_at
-                    ) VALUES (?, ?, ?, ?, '[]', '[]', 45, 0, 4.5, 1, 1, ?, '[]', 0, ?, ?, 1, ?, ?)
+                        language, phone, mobile_e164, consent_recorded, consent_recorded_at, created_at
+                    ) VALUES (?, ?, ?, ?, '[]', '[]', 45, 0, 4.5, 1, 1, ?, '[]', 0, ?, ?, ?, 1, ?, ?)
                     """,
                     (
                         member_id,
@@ -5577,6 +5707,7 @@ class UnnatiDatabase:
                         canonical_role,
                         1 if canonical_role == "member" else 0,
                         preferred_language,
+                        phone_e164,
                         phone_e164,
                         now,
                         now,
@@ -7010,6 +7141,15 @@ class UnnatiDatabase:
                         resolvedAt=None,
                     )
 
+            if payload.rejectedQuantity > 0:
+                self._deduct_order_material_stock_locked(
+                    order_id=order_id,
+                    group_id=ctx.group_id,
+                    units_delta=payload.rejectedQuantity,
+                    total_order_qty=order.quantity,
+                    now=now,
+                )
+
             readiness = self.get_order_readiness(order_id, group_id=ctx.group_id)
             all_passed = bool(
                 readiness
@@ -7244,6 +7384,15 @@ class UnnatiDatabase:
                     ctx.group_id,
                 ),
             )
+            if payload.rejectedQuantity > 0:
+                self._deduct_order_material_stock_locked(
+                    order_id=order_id,
+                    group_id=ctx.group_id,
+                    units_delta=payload.rejectedQuantity,
+                    total_order_qty=order.quantity,
+                    now=now,
+                )
+
             readiness = self.get_order_readiness(order_id, group_id=ctx.group_id)
             all_passed = bool(
                 readiness
@@ -7474,7 +7623,7 @@ class UnnatiDatabase:
             eligible = payload.totalEligibleMembers
             if eligible is None:
                 cnt_row = self._conn.execute(
-                    "SELECT COUNT(*) AS cnt FROM members WHERE group_id = ?",
+                    "SELECT COUNT(*) AS cnt FROM members WHERE group_id = ? AND COALESCE(is_active, 1) = 1",
                     (ctx.group_id,),
                 ).fetchone()
                 eligible = max(1, int(cnt_row["cnt"] or 3))
@@ -8090,7 +8239,15 @@ class UnnatiDatabase:
 
             ann_id = f"ann-{uuid.uuid4().hex[:12]}"
             now = _utc_now()
-            created_by = ctx.display_name or "Group Leader"
+            actor_row = self._conn.execute(
+                "SELECT name FROM members WHERE id = ? AND group_id = ? LIMIT 1",
+                (ctx.user_id, ctx.group_id),
+            ).fetchone()
+            created_by = (
+                str(actor_row["name"]).strip()
+                if actor_row and str(actor_row["name"] or "").strip()
+                else "Group Leader"
+            )
             self._conn.execute(
                 """
                 INSERT INTO announcements (
@@ -8848,10 +9005,10 @@ class UnnatiDatabase:
             matched_member = self._conn.execute(
                 """
                 SELECT id, group_id, role FROM members
-                WHERE mobile_e164 = ? AND COALESCE(is_active, 1) = 1
+                WHERE (mobile_e164 = ? OR phone = ?) AND COALESCE(is_active, 1) = 1
                 ORDER BY created_at ASC LIMIT 1
                 """,
-                (mobile_e164,),
+                (mobile_e164, mobile_e164),
             ).fetchone()
             if not settings.mock_mode:
                 if not matched_member:
@@ -9401,6 +9558,15 @@ class UnnatiDatabase:
             )
 
             now = _utc_now()
+            prev_row = self._conn.execute(
+                """
+                SELECT rejected_qty
+                FROM member_quality_inspections
+                WHERE group_id = ? AND order_id = ? AND member_id = ? AND stage = ?
+                """,
+                (ctx.group_id, order_id, member_id, payload.stage),
+            ).fetchone()
+            prev_rejected = int(prev_row["rejected_qty"] or 0) if prev_row else 0
             insp_id = str(uuid.uuid4())
             self._conn.execute(
                 """
@@ -9441,6 +9607,15 @@ class UnnatiDatabase:
                     now,
                 ),
             )
+            delta_rejected = max(0, calc.rejected_qty - prev_rejected)
+            if delta_rejected > 0:
+                self._deduct_order_material_stock_locked(
+                    order_id=order_id,
+                    group_id=ctx.group_id,
+                    units_delta=delta_rejected,
+                    total_order_qty=order.quantity,
+                    now=now,
+                )
 
             # Sync summary quality_checks / orders.quality_passed across all linked members
             agg_rows = self._conn.execute(
@@ -9640,6 +9815,226 @@ class UnnatiDatabase:
                 }
             )
         return out
+
+    def _deduct_order_material_stock_locked(
+        self,
+        *,
+        order_id: str,
+        group_id: str,
+        units_delta: int,
+        total_order_qty: int,
+        now: str,
+    ) -> None:
+        if units_delta <= 0:
+            return
+        stock_rows = self._conn.execute(
+            "SELECT id, purchased_qty, consumed_qty FROM material_stock WHERE order_id = ? AND group_id = ?",
+            (order_id, group_id),
+        ).fetchall()
+        for sr in stock_rows:
+            purchased = max(0.0, float(sr["purchased_qty"] or 0.0))
+            consumed = max(0.0, float(sr["consumed_qty"] or 0.0))
+            if consumed >= purchased:
+                continue
+            delta = round(purchased * (units_delta / max(1, total_order_qty)), 2)
+            if delta > 0:
+                new_consumed = min(purchased, round(consumed + delta, 2))
+                self._conn.execute(
+                    "UPDATE material_stock SET consumed_qty = ?, updated_at = ? WHERE id = ? AND group_id = ?",
+                    (str(new_consumed), now, sr["id"], group_id),
+                )
+
+    def _row_to_work_offer(self, r: sqlite3.Row) -> WorkOfferRecord:
+        return WorkOfferRecord(
+            id=str(r["id"]),
+            groupId=str(r["group_id"]),
+            orderId=str(r["order_id"]),
+            orderCode=str(r["order_code"]),
+            memberId=str(r["member_id"]),
+            memberName=str(r["member_name"] or ""),
+            status=str(r["status"]),  # type: ignore[arg-type]
+            committedUnits=int(r["committed_units"] or 0),
+            unitLabel=str(r["unit_label"] or "units"),
+            respondedAt=str(r["responded_at"]),
+            updatedAt=str(r["updated_at"]),
+        )
+
+    def list_work_offers(
+        self,
+        *,
+        group_id: str,
+        order_id: str | None = None,
+        ctx: RequestContext,
+    ) -> list[WorkOfferRecord]:
+        with self._lock:
+            clauses = ["group_id = ?"]
+            params: list[Any] = [group_id]
+            if order_id:
+                clauses.append("order_id = ?")
+                params.append(order_id)
+            if ctx.role == "member":
+                clauses.append("member_id = ?")
+                params.append(ctx.user_id)
+            where_sql = " AND ".join(clauses)
+            rows = self._conn.execute(
+                f"""
+                SELECT * FROM work_offers
+                WHERE {where_sql}
+                ORDER BY updated_at DESC
+                """,
+                tuple(params),
+            ).fetchall()
+        return [self._row_to_work_offer(r) for r in rows]
+
+    def respond_to_work_offer(
+        self,
+        order_id: str,
+        payload: WorkOfferRespondInput,
+        *,
+        ctx: RequestContext,
+        idempotency_key: str | None = None,
+    ) -> WorkOfferRecord | None:
+        with self._lock:
+            order = self.get_order(order_id, group_id=ctx.group_id)
+            if not order:
+                return None
+            if order.status == "completed":
+                raise DomainValidationError(
+                    "Cannot respond to work offers for a completed order."
+                )
+
+            target_member_id = payload.memberId or ctx.user_id
+            if target_member_id != ctx.user_id and ctx.role != "leader":
+                raise RolePermissionError(
+                    "Only the SHG leader may submit a work-offer commitment on behalf of another member."
+                )
+            mem_row = self._conn.execute(
+                "SELECT id, name FROM members WHERE id = ? AND group_id = ?",
+                (target_member_id, ctx.group_id),
+            ).fetchone()
+            if not mem_row:
+                raise DomainValidationError(
+                    "Member does not belong to this SHG group."
+                )
+            if payload.status == "accepted" and payload.committedUnits > order.quantity:
+                raise DomainValidationError(
+                    f"Committed units ({payload.committedUnits}) cannot exceed order quantity ({order.quantity})."
+                )
+
+            now = _utc_now()
+            offer_id = str(uuid.uuid4())
+            committed = payload.committedUnits if payload.status == "accepted" else 0
+            member_name = str(mem_row["name"] or "SHG Member")
+            self._conn.execute(
+                """
+                INSERT INTO work_offers (
+                    id, group_id, order_id, order_code, member_id, member_name,
+                    status, committed_units, unit_label, idempotency_key, responded_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(group_id, order_id, member_id) DO UPDATE SET
+                    member_name = excluded.member_name,
+                    status = excluded.status,
+                    committed_units = excluded.committed_units,
+                    unit_label = excluded.unit_label,
+                    idempotency_key = COALESCE(excluded.idempotency_key, work_offers.idempotency_key),
+                    responded_at = excluded.responded_at,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    offer_id,
+                    ctx.group_id,
+                    order_id,
+                    order.code,
+                    target_member_id,
+                    member_name,
+                    payload.status,
+                    committed,
+                    payload.unitLabel,
+                    idempotency_key,
+                    now,
+                    now,
+                ),
+            )
+            saved = self._conn.execute(
+                """
+                SELECT * FROM work_offers
+                WHERE group_id = ? AND order_id = ? AND member_id = ?
+                """,
+                (ctx.group_id, order_id, target_member_id),
+            ).fetchone()
+            self._write_audit_event(
+                group_id=ctx.group_id,
+                entity_type="work_offer",
+                entity_id=str(saved["id"]) if saved else offer_id,
+                action="work_offer_responded",
+                actor_id=ctx.user_id,
+                actor_role=ctx.role,
+                details={
+                    "orderId": order_id,
+                    "memberId": target_member_id,
+                    "status": payload.status,
+                    "committedUnits": committed,
+                },
+                timestamp=now,
+            )
+            self._conn.commit()
+        assert saved is not None
+        return self._row_to_work_offer(saved)
+
+    def acquire_scheduler_lease(
+        self,
+        *,
+        group_id: str,
+        lease_key: str,
+        owner_id: str,
+        ttl_seconds: int = 120,
+    ) -> bool:
+        """Acquire or renew an expiring distributed lease stored in agent_memory."""
+        with self._lock:
+            now_dt = datetime.now(timezone.utc)
+            now = now_dt.isoformat().replace("+00:00", "Z")
+            expires_dt = now_dt + timedelta(seconds=max(5, int(ttl_seconds)))
+            expires_at = expires_dt.isoformat().replace("+00:00", "Z")
+            row = self._conn.execute(
+                """
+                SELECT memory_value_json
+                FROM agent_memory
+                WHERE group_id = ? AND memory_key = ?
+                """,
+                (group_id, lease_key),
+            ).fetchone()
+            if row and row["memory_value_json"]:
+                try:
+                    data = json.loads(str(row["memory_value_json"]))
+                except Exception:
+                    data = {}
+                existing_owner = str(data.get("owner") or "")
+                existing_exp = str(data.get("expiresAt") or "")
+                if existing_exp and existing_owner and existing_owner != owner_id:
+                    try:
+                        exp_dt = datetime.fromisoformat(existing_exp.replace("Z", "+00:00"))
+                        if exp_dt > now_dt:
+                            return False
+                    except ValueError:
+                        pass
+            self._conn.execute(
+                """
+                INSERT INTO agent_memory (id, group_id, memory_key, memory_value_json, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(group_id, memory_key) DO UPDATE SET
+                    memory_value_json = excluded.memory_value_json,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    str(uuid.uuid4()),
+                    group_id,
+                    lease_key,
+                    json.dumps({"owner": owner_id, "expiresAt": expires_at, "acquiredAt": now}),
+                    now,
+                ),
+            )
+            self._conn.commit()
+            return True
 
 
 _DB_INSTANCE: UnnatiDatabase | None = None

@@ -1316,6 +1316,31 @@ export default function WorkLogPage() {
                 </div>
               </div>
 
+              {extracted.intent === "create_order" && (
+                <div
+                  data-testid="voice-create-order-redirect"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2C98A] bg-[#FBF2DB] px-3.5 py-2.5 text-xs text-[#7D510D]"
+                >
+                  <span className="font-medium">
+                    {locale === "mr"
+                      ? "ही नवीन ऑर्डर नोंदणीची विनंती वाटते. थेट ऑर्डर्स पृष्ठावर ऑर्डर तयार करा."
+                      : locale === "hi"
+                      ? "यह नया बल्क ऑर्डर दर्ज करने जैसा लगता है। सीधे ऑर्डर पेज पर ऑर्डर बनाएं।"
+                      : "This sounds like a new bulk order request. Create the order on the Orders page."}
+                  </span>
+                  <Link
+                    href="/orders"
+                    className="inline-flex h-8 items-center rounded-full border border-[#D6B46A] bg-white px-3 font-semibold text-[#5C3A06] hover:bg-[#FAF6F1]"
+                  >
+                    {locale === "mr"
+                      ? "ऑर्डर्स उघडा →"
+                      : locale === "hi"
+                      ? "ऑर्डर खोलें →"
+                      : "Open Orders →"}
+                  </Link>
+                </div>
+              )}
+
               <Separator className="bg-border-warm" />
 
               {/* Browser SpeechSynthesis Read-Back */}

@@ -2697,6 +2697,354 @@ def test_section_e_offline_idempotency_voice_audio_persistent_checkpoints_rag_pd
     assert resumed_ids == id_lines[1:]
 
 
+def test_announcements_live_author_resolution_and_otp_phone_parity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("MOCK_MODE", "false")
+    monkeypatch.setenv("AUTH_SECRET", "test-secret-for-live-mode-part-a")
+    db = UnnatiDatabase(db_path=":memory:")
+    app = create_app()
+    app.dependency_overrides[get_db] = lambda: db
+    client = TestClient(app)
+
+    leader_token = _make_bearer_token(
+        sub="22222222-2222-4222-8222-000000000001",
+        group_id=GROUP_1_ID,
+        role="leader",
+    )
+    ann_res = client.post(
+        "/api/announcements",
+        json={
+            "category": "general",
+            "title": "Urgent Thread Restock",
+            "message": "Collect dye cones by 4 PM.",
+        },
+        headers={"Authorization": f"Bearer {leader_token}"},
+    )
+    assert ann_res.status_code == 201
+    assert ann_res.json()["createdBy"] == "Demo Leader (Group A)"
+
+    # Group creation with invites populates both phone and mobile_e164 for OTP login
+    grp_res = client.post(
+        "/api/groups/create",
+        json={
+            "group_name": "Kaveri Bachat Gat",
+            "leader_name": "Kavita Shinde",
+            "phone": "9822001122",
+            "preferred_language": "mr",
+        },
+    )
+    assert grp_res.status_code == 201
+    grp_body = grp_res.json()
+    mem_code = (grp_body.get("inviteCodes") or grp_body.get("invites") or {})["member"]
+
+    join_res = client.post(
+        "/api/auth/join-invite",
+        json={
+            "invite_code": mem_code,
+            "member_name": "Meena More",
+            "phone": "9822001133",
+            "preferred_language": "mr",
+        },
+    )
+    assert join_res.status_code == 200
+
+    # Duplicate active-mobile group registration is rejected
+    dup_grp = client.post(
+        "/api/groups/create",
+        json={
+            "group_name": "Duplicate Mobile Gat",
+            "leader_name": "Someone Else",
+            "phone": "9822001122",
+            "preferred_language": "mr",
+        },
+    )
+    assert dup_grp.status_code == 400
+
+    otp_leader = client.post(
+        "/api/auth/otp/send",
+        json={"mobileNumber": "9822001122"},
+    )
+    assert otp_leader.status_code == 200
+    otp_member = client.post(
+        "/api/auth/otp/send",
+        json={"mobileNumber": "9822001133"},
+    )
+    assert otp_member.status_code == 200
+
+
+def test_postgres_adapter_translation_and_connection_wiring() -> None:
+    from app.db.pg_adapter import _rewrite_sqlite_sql_to_postgres
+
+    pg_sql = _rewrite_sqlite_sql_to_postgres(
+        "INSERT OR REPLACE INTO agent_memory (id, group_id, memory_key, memory_value_json, updated_at) "
+        "VALUES (?, ?, ?, ?, ?)"
+    )
+    assert "%s" in pg_sql
+    assert "ON CONFLICT (group_id, memory_key) DO UPDATE SET" in pg_sql
+
+    pragma_sql = _rewrite_sqlite_sql_to_postgres("PRAGMA table_info(members)")
+    assert "information_schema.columns" in pragma_sql
+
+    class FakeCursor:
+        def __init__(self, conn: "FakePgConn") -> None:
+            self._conn = conn
+            self._rows: list[dict[str, object]] = []
+            self.rowcount = 1
+
+        def execute(self, sql_str: str, params: tuple[object, ...] = ()) -> None:
+            self._conn.executed.append((sql_str, params))
+            if "COUNT(*)" in sql_str:
+                self._rows = [{"cnt": 1}]
+            elif "FROM groups" in sql_str:
+                self._rows = [{"id": GROUP_1_ID}]
+            elif "information_schema.columns" in sql_str:
+                if "table_name = 'orders'" in sql_str:
+                    self._rows = [
+                        {"name": "id"},
+                        {"name": "piece_rate"},
+                        {"name": "material_cost_per_unit"},
+                        {"name": "total_cost"},
+                        {"name": "fair_quote"},
+                        {"name": "projected_group_profit"},
+                    ]
+                else:
+                    self._rows = [
+                        {"name": "id"},
+                        {"name": "phone"},
+                        {"name": "mobile_e164"},
+                        {"name": "daily_hours"},
+                        {"name": "is_active"},
+                        {"name": "available_for_orders"},
+                        {"name": "upi_id"},
+                        {"name": "does_production"},
+                        {"name": "inspection_specialties_json"},
+                        {"name": "profile_completed"},
+                        {"name": "skills_profile_json"},
+                    ]
+            else:
+                self._rows = []
+
+        def fetchall(self) -> list[dict[str, object]]:
+            return list(self._rows)
+
+        def fetchone(self) -> dict[str, object] | None:
+            return self._rows[0] if self._rows else None
+
+        def close(self) -> None:
+            return None
+
+    class FakePgConn:
+        def __init__(self) -> None:
+            self.executed: list[tuple[str, tuple[object, ...]]] = []
+            self.committed = 0
+
+        def cursor(self) -> FakeCursor:
+            return FakeCursor(self)
+
+        def commit(self) -> None:
+            self.committed += 1
+
+        def rollback(self) -> None:
+            return None
+
+        def close(self) -> None:
+            return None
+
+    fake_conn = FakePgConn()
+    pg_db = UnnatiDatabase(
+        database_url="postgresql://user:pass@localhost:5432/unnati",
+        pg_connector=lambda _url: fake_conn,
+    )
+    assert pg_db.db_mode == "postgres"
+    assert len(fake_conn.executed) > 0
+
+
+def test_capped_material_stock_deductions_and_work_offers() -> None:
+    client, _ = _make_client()
+
+    # 1. Capped proportional stock deduction on work logs + QC rejections never yields negative remainingQty
+    new_ord = client.post(
+        "/api/orders",
+        json={
+            "title": "Handloom Cotton Napkins",
+            "buyerName": "Sahyadri Co-op",
+            "category": "garments",
+            "categoryLabel": "Garments",
+            "quantity": 100,
+            "unit": "pieces",
+            "deadlineDays": 12,
+            "quotedRatePerUnit": "120.00",
+        },
+        headers={"X-Demo-Role": "leader"},
+    )
+    assert new_ord.status_code == 201
+    oid = new_ord.json()["id"]
+
+    mat_add = client.post(
+        f"/api/orders/{oid}/materials",
+        json={
+            "materialName": "Limited Canvas Roll",
+            "unit": "meters",
+            "purchasedQty": 100,
+            "consumedQty": 98,
+            "unitCost": "50.00",
+        },
+        headers={"X-Demo-Role": "leader"},
+    )
+    assert mat_add.status_code == 201
+    mat_id = mat_add.json()["id"]
+
+    wl = client.post(
+        "/api/work-logs",
+        json={
+            "orderId": oid,
+            "taskName": "Stitching",
+            "unitsCompleted": 40,
+            "unit": "pieces",
+        },
+        headers={"X-Demo-Role": "member"},
+    )
+    assert wl.status_code == 201
+    wl_id = wl.json()["id"]
+
+    qc = client.post(
+        f"/api/orders/{oid}/quality-checks",
+        json={
+            "checkpointStage": "before_dispatch",
+            "label": "Batch check",
+            "workLogId": wl_id,
+            "acceptedQuantity": 30,
+            "reworkQuantity": 0,
+            "rejectedQuantity": 10,
+        },
+        headers={"X-Demo-Role": "checker"},
+    )
+    assert qc.status_code == 201
+    lots = client.get(f"/api/orders/{oid}/materials").json()
+    target_lot = next(x for x in lots if x["id"] == mat_id)
+    assert target_lot["consumedQty"] == 100.0
+    assert target_lot["remainingQty"] == 0.0
+
+    # 2. Work offer acceptance persists and enforces Idempotency-Key + role isolation
+    offer_res = client.post(
+        f"/api/work-offers/{ORDER_G1_CRAFTS_ID}/respond",
+        json={"status": "accepted", "committedUnits": 25, "unitLabel": "pieces"},
+        headers={"X-Demo-Role": "member", "Idempotency-Key": "wo-idem-1"},
+    )
+    assert offer_res.status_code == 200
+    assert offer_res.json()["committedUnits"] == 25
+    assert offer_res.json()["status"] == "accepted"
+
+    replay_res = client.post(
+        f"/api/work-offers/{ORDER_G1_CRAFTS_ID}/respond",
+        json={"status": "accepted", "committedUnits": 10, "unitLabel": "pieces"},
+        headers={"X-Demo-Role": "member", "Idempotency-Key": "wo-idem-1"},
+    )
+    assert replay_res.status_code == 200
+    assert replay_res.json()["committedUnits"] == 25
+
+    leader_offers = client.get(
+        f"/api/work-offers?order_id={ORDER_G1_CRAFTS_ID}",
+        headers={"X-Demo-Role": "leader"},
+    )
+    assert leader_offers.status_code == 200
+    assert any(o["committedUnits"] == 25 for o in leader_offers.json())
+
+
+def test_quorum_active_members_agent_rag_scheduler_lease_and_voice_intent() -> None:
+    from app.agents.tools import ToolExecutionContext, search_documents
+    from app.main import run_scheduled_monitor_pass
+
+    client, db = _make_client()
+
+    # 1. Quorum excludes inactive members
+    members = client.get("/api/members", headers={"X-Demo-Role": "leader"}).json()
+    active_non_leaders = [m for m in members if m["role"] != "leader"][:4]
+    for m in active_non_leaders:
+        assert (
+            client.delete(
+                f"/api/members/{m['id']}",
+                headers={"X-Demo-Role": "leader"},
+            ).status_code
+            == 200
+        )
+    req_res = client.post(
+        "/api/approvals/requests",
+        json={
+            "orderId": ORDER_G1_GARMENTS_ID,
+            "requestType": "payout_release",
+            "title": "Release Group Payout",
+            "quorumPercentage": 60,
+        },
+        headers={"X-Demo-Role": "leader"},
+    )
+    assert req_res.status_code == 201
+    assert req_res.json()["totalEligibleMembers"] == len(members) - len(active_non_leaders)
+
+    # 2. Agent search_documents sees persisted group RAG doc
+    db.save_rag_document(
+        doc_id="custom-bamboo-spec",
+        group_id=GROUP_1_ID,
+        title="Bamboo Basket Moisture Spec",
+        doc_type="buyer_spec",
+        language="en",
+        content="All woven bamboo baskets require silica-free neem curing and < 8% moisture content.",
+    )
+    rag_out = search_documents(
+        query="neem curing moisture content bamboo baskets",
+        context=ToolExecutionContext(group_id=GROUP_1_ID, user_id="agent", role="leader"),
+        db=db,
+    )
+    assert rag_out["found"] is True
+    assert any(c["doc_id"] == "custom-bamboo-spec" for c in rag_out["citations"])
+
+    # 3. Scheduler lease blocks duplicate concurrent worker & rescue proposals dedupe per order
+    p1 = db.create_pending_proposal(
+        group_id=GROUP_1_ID,
+        order_id=ORDER_G1_CRAFTS_ID,
+        proposal_type="rescue_plan",
+        title="Rescue 1",
+        summary="Initial summary",
+        proposed_rate_per_unit="120.00",
+        fair_wage_floor_per_unit="100.00",
+    )
+    p2 = db.create_pending_proposal(
+        group_id=GROUP_1_ID,
+        order_id=ORDER_G1_CRAFTS_ID,
+        proposal_type="rescue_plan",
+        title="Rescue 2",
+        summary="Refreshed summary",
+        proposed_rate_per_unit="120.00",
+        fair_wage_floor_per_unit="100.00",
+    )
+    assert p1.id == p2.id
+    assert p2.summary == "Refreshed summary"
+
+    assert run_scheduled_monitor_pass(db=db, lease_owner="worker-a") == 2
+    assert run_scheduled_monitor_pass(db=db, lease_owner="worker-b") == 0
+
+    # 4. Voice intent separates completed work logs from create_order
+    wl_voice = client.post(
+        "/api/voice/intake",
+        json={"transcript": "Completed 15 cotton bags today", "locale": "en-IN"},
+    )
+    assert wl_voice.status_code == 200
+    assert wl_voice.json()["intent"] == "work_log"
+
+    order_voice = client.post(
+        "/api/voice/intake",
+        json={
+            "transcript": "Need 300 cotton bags in 10 days from Janseva Store",
+            "locale": "en-IN",
+        },
+    )
+    assert order_voice.status_code == 200
+    assert order_voice.json()["intent"] == "create_order"
+    assert order_voice.json()["extracted"]["quantity"] == 300
+    assert order_voice.json()["extracted"]["buyerName"] == "Janseva Store"
+
+
 
 
 

@@ -697,3 +697,56 @@ def process_voice_intake(
         injection_detected=injection_detected,
         gateway=live_gateway,
     )
+
+
+_WORK_LOG_DONE_RE = re.compile(
+    r"\b(?:completed|finished|stitched|sewed|packed|rolled|filled|sealed|painted|logged|done|made)\b"
+    r"|शिवल्या|लाटले|भरल्या|पॅक\s*केले|सिले|बेले|किए|बनाए|पूर्ण",
+    re.I,
+)
+_ORDER_INTENT_RE = re.compile(
+    r"\b(?:new\s+order|create\s+order|buyer\s+order|order\s+from|order\s+of|need\s+\d+|want\s+\d+|required\s+\d+|in\s+\d+\s+days|deadline|delivery\s+by)\b"
+    r"|नवीन\s*ऑर्डर|नया\s*ऑर्डर|ऑर्डर|हवे|पाहिजे|चाहिए",
+    re.I,
+)
+
+
+def classify_voice_intent(
+    transcript: str,
+    quantity_done: int | float | None,
+) -> str:
+    """Classify voice utterance without misrouting completed work logs to create_order."""
+    cleaned = (transcript or "").strip()
+    has_order_cue = bool(_ORDER_INTENT_RE.search(cleaned))
+    has_work_done_cue = bool(_WORK_LOG_DONE_RE.search(cleaned))
+    if has_order_cue and not has_work_done_cue:
+        return "create_order"
+    if quantity_done is not None:
+        return "work_log"
+    return "general_query"
+
+
+def extract_order_draft_from_voice(
+    transcript: str,
+    parsed: WorkLogIntakeResult,
+) -> dict[str, Any]:
+    """Return structured order draft hints when classify_voice_intent returns create_order."""
+    cleaned = _WHITESPACE_RE.sub(" ", (transcript or "")).strip()
+    buyer_match = re.search(
+        r"(?:from|for|buyer)\s+([A-Za-z0-9 &.,'-]{2,60}?)(?:\s+(?:need|want|in|by|due|\d)|$)",
+        cleaned,
+        re.I,
+    )
+    buyer_name = buyer_match.group(1).strip() if buyer_match else None
+    readable_task = parsed.task_name.replace("_", " ").strip()
+    order_title = (
+        readable_task.title()
+        if parsed.task_name != "unknown"
+        else (cleaned[:80] if cleaned else "SHG Bulk Order")
+    )
+    return {
+        "orderTitle": order_title,
+        "quantity": parsed.quantity_done,
+        "unit": parsed.unit,
+        "buyerName": buyer_name,
+    }

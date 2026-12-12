@@ -17,13 +17,15 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { apiClient } from "@/lib/api";
+import { apiClient, isMockModeEnabled } from "@/lib/api";
 import type { ShgMemberProfile } from "@/lib/engines";
 import type { Locale } from "@/lib/i18n";
 import { useI18n } from "@/lib/i18n";
 import {
   analyzeMultiOrderCapacity,
+  resolveSkillForOrder,
   SEEDED_CONCURRENT_COMMITMENTS,
+  type ConcurrentOrderCommitment,
 } from "@/lib/material-capacity";
 import { useRole } from "@/lib/role-context";
 import type { MaterialStockItem, Order } from "@/types/api";
@@ -241,6 +243,9 @@ export function MaterialAndCapacitySection({
 
   const [showConflictsOnly, setShowConflictsOnly] = useState<boolean>(false);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [concurrentCommitments, setConcurrentCommitments] = useState<
+    ConcurrentOrderCommitment[]
+  >([]);
   const [selectedOrderId, setSelectedOrderId] = useState<string>("");
   const [materials, setMaterials] = useState<MaterialStockItem[]>([]);
   const [loadingMaterials, setLoadingMaterials] = useState<boolean>(true);
@@ -254,6 +259,47 @@ export function MaterialAndCapacitySection({
   const [unitCost, setUnitCost] = useState<string>("85.00");
   const [supplier, setSupplier] = useState<string>("");
 
+  useEffect(() => {
+    let active = true;
+    const openOrders = orders.filter(
+      (o) => o.status !== "completed" && o.id !== activeOrderId
+    );
+    Promise.all(
+      openOrders.map(async (ord) => {
+        const assigns = await apiClient
+          .listOrderAssignments(ord.id, { role, locale })
+          .catch(() => []);
+        if (!Array.isArray(assigns) || assigns.length === 0) return null;
+        const item: ConcurrentOrderCommitment = {
+          orderId: ord.id,
+          orderCode: ord.code,
+          orderTitle: ord.title,
+          startDate: (ord.createdAt || "").slice(0, 10) || ord.dueDate.slice(0, 10),
+          dueDate: ord.dueDate.slice(0, 10),
+          skill: resolveSkillForOrder(ord),
+          memberAllocations: assigns.map((a) => ({
+            memberId: a.memberId,
+            units: a.assignedQuantity,
+          })),
+        };
+        return item;
+      })
+    ).then((rows) => {
+      if (!active) return;
+      setConcurrentCommitments(
+        rows.filter((r): r is ConcurrentOrderCommitment => r !== null)
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, [activeOrderId, locale, orders, role]);
+
+  const effectiveCommitments = useMemo(() => {
+    if (concurrentCommitments.length > 0) return concurrentCommitments;
+    return isMockModeEnabled() ? SEEDED_CONCURRENT_COMMITMENTS : [];
+  }, [concurrentCommitments]);
+
   const capacitySummary = useMemo(
     () =>
       analyzeMultiOrderCapacity({
@@ -262,9 +308,10 @@ export function MaterialAndCapacitySection({
         targetDueDate: dueDate,
         requiredSkill,
         excludeOrderId: activeOrderId,
+        commitments: effectiveCommitments,
         locale,
       }),
-    [activeOrderId, draftAssignments, dueDate, locale, members, requiredSkill]
+    [activeOrderId, draftAssignments, dueDate, effectiveCommitments, locale, members, requiredSkill]
   );
 
   const visibleMemberRows = useMemo(() => {
@@ -401,7 +448,7 @@ export function MaterialAndCapacitySection({
         <CardContent className="space-y-5">
           {/* Active Overlapping Order Timeline Chips */}
           <div className="grid gap-3 md:grid-cols-3">
-            {SEEDED_CONCURRENT_COMMITMENTS.filter(
+            {effectiveCommitments.filter(
               (ord) => ord.orderId !== activeOrderId
             ).map((ord) => {
               const totalCommitted = ord.memberAllocations.reduce(
