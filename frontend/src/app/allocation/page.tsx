@@ -25,7 +25,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { apiClient } from "@/lib/api";
+import { apiClient, isMockModeEnabled } from "@/lib/api";
 import {
   COSTING_ALLOCATION_COPY,
   COSTING_EXTRA_COPY,
@@ -61,7 +61,7 @@ import {
   PROFILE_SKILL_IDS,
   type ProfileSkillId,
 } from "@/lib/profile-i18n";
-import type { Order } from "@/types/api";
+import type { Order, WorkOfferRecord } from "@/types/api";
 
 interface AuditEditEntry {
   id: string;
@@ -117,6 +117,9 @@ export default function AllocationPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState<number>(0);
   const [approving, setApproving] = useState<boolean>(false);
+  const [workOffersByMember, setWorkOffersByMember] = useState<
+    Record<string, WorkOfferRecord>
+  >({});
   const initializedOrderRef = useRef<boolean>(false);
 
   useEffect(() => {
@@ -205,6 +208,26 @@ export default function AllocationPage() {
     };
   }, [extra.allocationLoadError, locale, reloadNonce, role]);
 
+  useEffect(() => {
+    let active = true;
+    apiClient
+      .listWorkOffers(selectedOrderId || undefined, { role, locale })
+      .then((offers) => {
+        if (!active) return;
+        const map: Record<string, WorkOfferRecord> = {};
+        for (const item of offers) {
+          map[item.memberId] = item;
+        }
+        setWorkOffersByMember(map);
+      })
+      .catch(() => {
+        if (active) setWorkOffersByMember({});
+      });
+    return () => {
+      active = false;
+    };
+  }, [locale, reloadNonce, role, selectedOrderId]);
+
   const skillOptions = useMemo(() => {
     const merged = new Set<string>(AVAILABLE_SKILLS);
     for (const m of members) {
@@ -223,6 +246,7 @@ export default function AllocationPage() {
       targetDueDate: dueDate,
       requiredSkill,
       excludeOrderId: selectedOrderId || undefined,
+      commitments: isMockModeEnabled() ? undefined : [],
     });
     const concurrentByMember = new Map(
       concurrentSummary.memberRows.map((row) => [row.memberId, row.concurrentUnits])
@@ -739,6 +763,35 @@ export default function AllocationPage() {
                     )}
 
                     <p className="text-xs leading-relaxed text-muted-foreground">{card.reason}</p>
+
+                    {workOffersByMember[card.memberId] && (
+                      <div className="flex items-center gap-1.5">
+                        <Badge
+                          variant={
+                            workOffersByMember[card.memberId].status === "accepted"
+                              ? "default"
+                              : "outline"
+                          }
+                          className={
+                            workOffersByMember[card.memberId].status === "accepted"
+                              ? "bg-[#244D32]/15 text-[#244D32] hover:bg-[#244D32]/15 text-[11px]"
+                              : "border-[#E6D7CF] text-muted-foreground text-[11px]"
+                          }
+                        >
+                          {workOffersByMember[card.memberId].status === "accepted"
+                            ? locale === "mr"
+                              ? `सदस्य होकार: ${workOffersByMember[card.memberId].committedUnits} नग`
+                              : locale === "hi"
+                              ? `सदस्य सहमति: ${workOffersByMember[card.memberId].committedUnits} इकाइयां`
+                              : `Member offered: ${workOffersByMember[card.memberId].committedUnits} units`
+                            : locale === "mr"
+                            ? "सदस्याने नकार दिला"
+                            : locale === "hi"
+                            ? "सदस्य ने अस्वीकार किया"
+                            : "Member declined offer"}
+                        </Badge>
+                      </div>
+                    )}
 
                     <div className="pt-1">
                       <Button

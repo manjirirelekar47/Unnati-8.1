@@ -67,6 +67,11 @@ import {
   listMockRagDocuments,
   queryMockRag,
 } from "./rag-mock";
+import {
+  declineWorkOffer,
+  readWorkOfferResponses,
+  saveWorkOfferCommitment,
+} from "./work-offers";
 import type {
   AgentEvent,
   Announcement,
@@ -120,7 +125,10 @@ import type {
   SkillProficiencyItem,
   UpdateMemberPayload,
   VoiceAudioIntakeResponse,
+  VoiceIntakeResponse,
   WorkLogInput,
+  WorkOfferRecord,
+  WorkOfferRespondInput,
 } from "../types/api";
 
 export interface ApiClientConfig {
@@ -143,7 +151,7 @@ export class ApiError extends Error {
 
 export function isOfflineOrTransientError(err: unknown): boolean {
   if (err instanceof ApiError) {
-    return err.status >= 500 || err.status === 0;
+    return err.status === 0 || err.status === 502 || err.status === 503 || err.status === 504;
   }
   return true;
 }
@@ -1284,11 +1292,51 @@ export const apiClient = {
     }
   },
 
-  listEvidenceProofs: async (): Promise<StoredEvidenceProof[]> => {
+  listEvidenceProofs: async (opts?: {
+    role?: string;
+    locale?: string;
+    orderId?: string;
+  }): Promise<StoredEvidenceProof[]> => {
     if (isMockModeEnabled()) {
-      return readMockEvidenceProofs();
+      const local = readMockEvidenceProofs();
+      return opts?.orderId
+        ? local.filter((p) => p.orderId === opts.orderId)
+        : local;
     }
-    return [];
+    try {
+      const res = await apiRequest<{
+        proofs?: Array<Record<string, unknown>>;
+      }>("/api/evidence", {
+        method: "GET",
+        ...opts,
+      });
+      const rawProofs = Array.isArray(res?.proofs) ? res.proofs : [];
+      const mapped: StoredEvidenceProof[] = rawProofs.map((p) => ({
+        id: String(p.id ?? createIdempotencyKey()),
+        orderId: String(p.orderId ?? ""),
+        orderTitle: String(p.orderTitle ?? ""),
+        proofType: String(p.proofType ?? "batch_completion"),
+        caption: String(p.caption ?? ""),
+        fileName: String(p.fileName ?? "proof.jpg"),
+        mimeType: String(p.mimeType ?? "image/jpeg"),
+        originalBytes: Number(p.originalBytes ?? 0),
+        compressedBytes: Number(p.compressedBytes ?? 0),
+        imageDataUrl: String(p.imageDataUrl ?? ""),
+        uploadedByRole: p.uploadedBy ? String(p.uploadedBy) : undefined,
+        timestamp: String(p.createdAt ?? p.timestamp ?? ""),
+      }));
+      return opts?.orderId
+        ? mapped.filter((p) => p.orderId === opts.orderId)
+        : mapped;
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        const local = readMockEvidenceProofs();
+        return opts?.orderId
+          ? local.filter((p) => p.orderId === opts.orderId)
+          : local;
+      }
+      throw err;
+    }
   },
 
   submitEvidenceProof: async (
@@ -1968,6 +2016,62 @@ export const apiClient = {
       method: "POST",
       body: formData,
       ...opts,
+    });
+  },
+
+  parseVoiceIntake: async (
+    input: {
+      transcript: string;
+      locale: string;
+    },
+    opts?: { role?: string; locale?: string }
+  ): Promise<VoiceIntakeResponse> => {
+    const langCode = input.locale.split("-")[0]?.trim().toLowerCase() || "en";
+    if (isMockModeEnabled()) {
+      const cleaned = input.transcript.trim();
+      const numMatch = cleaned.match(/\b(\d+)\b/);
+      const qty = numMatch ? Number(numMatch[1]) : null;
+      const lower = cleaned.toLowerCase();
+      const unit = /jar|बरण|डिब्ब/.test(lower)
+        ? "jars"
+        : /kg|किलो/.test(lower)
+        ? "kg"
+        : /bag|थैल|पिशव/.test(lower)
+        ? "bags"
+        : /packet|पाकीट/.test(lower)
+        ? "packets"
+        : "pieces";
+      const hasDoneCue = /\b(completed|finished|stitched|packed|rolled)\b|शिवल्या|लाटले|भरल्या|सिले/.test(lower);
+      const hasOrderCue = /\b(new order|create order|order|need \d+|want \d+|in \d+ days)\b|ऑर्डर|हवे|पाहिजे|चाहिए/.test(lower);
+      const intent = hasOrderCue && !hasDoneCue ? "create_order" : qty !== null ? "work_log" : "general_query";
+      return {
+        transcript: cleaned,
+        locale: langCode,
+        intent,
+        extracted: {
+          rawLength: cleaned.length,
+          taskName: unit === "bags" ? "cotton_bag_stitching" : unit === "jars" ? "pickle_packaging" : "custom_order",
+          quantityDone: qty,
+          unit,
+          needsClarification: qty === null,
+          injectionDetected: false,
+          source: "mock",
+          sourceType: "text",
+          ...(intent === "create_order"
+            ? {
+                orderTitle: cleaned.slice(0, 80) || "SHG Bulk Order",
+                quantity: qty,
+                buyerName: null,
+              }
+            : {}),
+        },
+      };
+    }
+    return apiRequest<VoiceIntakeResponse>("/api/voice/intake", {
+      method: "POST",
+      body: input,
+      role: opts?.role,
+      locale: opts?.locale ?? input.locale,
     });
   },
 
@@ -3443,6 +3547,132 @@ export const apiClient = {
       throw err;
     }
   },
+
+  listWorkOffers: async (
+    orderId?: string,
+    opts?: { role?: string; locale?: string; memberName?: string }
+  ): Promise<WorkOfferRecord[]> => {
+    if (isMockModeEnabled()) {
+      const localMap = readWorkOfferResponses(opts?.memberName);
+      return Object.values(localMap)
+        .filter((r) => !orderId || r.orderId === orderId)
+        .map((r) => ({
+          id: `mock-wo-${r.orderId}-${r.memberKey}`,
+          groupId: "11111111-1111-4111-8111-111111111111",
+          orderId: r.orderId,
+          orderCode: r.orderCode,
+          memberId: "22222222-2222-4222-8222-000000000002",
+          memberName: opts?.memberName || "SHG Member",
+          status: r.status,
+          committedUnits: r.committedUnits,
+          unitLabel: r.unitLabel,
+          respondedAt: r.respondedAt,
+          updatedAt: r.respondedAt,
+        }));
+    }
+    const qs = orderId ? `?order_id=${encodeURIComponent(orderId)}` : "";
+    return apiRequest<WorkOfferRecord[]>(`/api/work-offers${qs}`, {
+      method: "GET",
+      ...opts,
+    });
+  },
+
+  respondToWorkOffer: async (
+    orderId: string,
+    input: WorkOfferRespondInput,
+    opts?: {
+      idempotencyKey?: string;
+      role?: string;
+      locale?: string;
+      memberName?: string;
+      orderCode?: string;
+      maxUnits?: number;
+    }
+  ): Promise<WorkOfferRecord> => {
+    const idempotencyKey =
+      opts?.idempotencyKey ?? buildIdempotencyKey("work_offer", orderId, input);
+    const saveLocal = (): WorkOfferRecord => {
+      const orderCode = opts?.orderCode || orderId;
+      const unitLabel = input.unitLabel || "units";
+      const stored =
+        input.status === "accepted"
+          ? saveWorkOfferCommitment({
+              orderId,
+              orderCode,
+              units: Number(input.committedUnits || 1),
+              maxUnits: Math.max(1, opts?.maxUnits ?? Number(input.committedUnits || 1)),
+              unitLabel,
+              memberName: opts?.memberName,
+            })
+          : declineWorkOffer({
+              orderId,
+              orderCode,
+              unitLabel,
+              memberName: opts?.memberName,
+            });
+      return {
+        id: `mock-wo-${orderId}-${stored.memberKey}`,
+        groupId: "11111111-1111-4111-8111-111111111111",
+        orderId,
+        orderCode,
+        memberId: input.memberId || "22222222-2222-4222-8222-000000000002",
+        memberName: opts?.memberName || "SHG Member",
+        status: stored.status,
+        committedUnits: stored.committedUnits,
+        unitLabel: stored.unitLabel,
+        respondedAt: stored.respondedAt,
+        updatedAt: stored.respondedAt,
+      };
+    };
+
+    if (isMockModeEnabled()) {
+      return saveLocal();
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      await enqueueOfflineItem({
+        actionType: "work_offer",
+        endpoint: `/api/work-offers/${orderId}/respond`,
+        method: "POST",
+        payload: { orderId, ...input },
+        idempotencyKey,
+      });
+      return saveLocal();
+    }
+    const saved = await apiRequest<WorkOfferRecord>(
+      `/api/work-offers/${orderId}/respond`,
+      {
+        method: "POST",
+        body: {
+          status: input.status,
+          committedUnits: input.status === "accepted" ? Number(input.committedUnits || 1) : 0,
+          unitLabel: input.unitLabel || "units",
+          ...(input.memberId ? { memberId: input.memberId } : {}),
+        },
+        idempotencyKey,
+        ...opts,
+      }
+    );
+    if (saved.status === "accepted") {
+      saveWorkOfferCommitment({
+        orderId: saved.orderId,
+        orderCode: saved.orderCode,
+        units: saved.committedUnits,
+        maxUnits: Math.max(1, opts?.maxUnits ?? saved.committedUnits),
+        unitLabel: saved.unitLabel,
+        memberName: opts?.memberName ?? saved.memberName,
+        respondedAt: saved.respondedAt,
+      });
+    } else {
+      declineWorkOffer({
+        orderId: saved.orderId,
+        orderCode: saved.orderCode,
+        unitLabel: saved.unitLabel,
+        memberName: opts?.memberName ?? saved.memberName,
+        respondedAt: saved.respondedAt,
+      });
+    }
+    return saved;
+  },
 };
 
 export async function replayOfflineQueueItem(
@@ -3596,6 +3826,32 @@ export async function replayOfflineQueueItem(
       });
     } else if (orderId) {
       addLocalMaterialLot(orderId, payload as unknown as MaterialStockInput);
+    }
+    return;
+  }
+
+  if (item.actionType === "work_offer" || /\/work-offers\/[^/]+\/respond$/.test(endpoint)) {
+    const orderId =
+      String(payload.orderId || "") ||
+      endpoint.split("/work-offers/")[1]?.split("/")[0] ||
+      "";
+    const status = payload.status === "declined" ? "declined" : "accepted";
+    if (orderId) {
+      if (status === "accepted") {
+        saveWorkOfferCommitment({
+          orderId,
+          orderCode: orderId,
+          units: Math.max(1, Number(payload.committedUnits || 1)),
+          maxUnits: Math.max(1, Number(payload.committedUnits || 1)),
+          unitLabel: String(payload.unitLabel || "units"),
+        });
+      } else {
+        declineWorkOffer({
+          orderId,
+          orderCode: orderId,
+          unitLabel: String(payload.unitLabel || "units"),
+        });
+      }
     }
   }
 }

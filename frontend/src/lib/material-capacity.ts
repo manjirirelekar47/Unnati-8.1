@@ -142,8 +142,8 @@ export const SEEDED_MATERIAL_STOCK: Record<string, MaterialStockItem[]> = {
       materialName: "Tamper-Proof Shrink Neck Bands & Batch Stickers",
       unit: "sets",
       purchasedQty: 120,
-      consumedQty: 126,
-      remainingQty: -6,
+      consumedQty: 120,
+      remainingQty: 0,
       unitCost: "4.50",
       supplier: "Local Print Hub",
       updatedAt: "2026-12-02T09:20:00Z",
@@ -274,6 +274,34 @@ export function updateLocalMaterialLot(
   });
   writeStoredMaterialStock(all);
   return updated;
+}
+
+export function applyLocalWorkLogMaterialDeduction(
+  orderId: string,
+  unitsLogged: number,
+  orderTotalUnits: number
+): void {
+  if (unitsLogged <= 0) return;
+  const all = readStoredMaterialStock();
+  const list = all[orderId];
+  if (!Array.isArray(list) || list.length === 0) return;
+  const now = new Date().toISOString();
+  const denom = Math.max(1, orderTotalUnits);
+  all[orderId] = list.map((item) => {
+    const purchased = Math.max(0, Number(item.purchasedQty) || 0);
+    const consumed = Math.max(0, Number(item.consumedQty) || 0);
+    if (consumed >= purchased) return item;
+    const delta = Number((purchased * (unitsLogged / denom)).toFixed(2));
+    if (delta <= 0) return item;
+    const nextConsumed = Math.min(purchased, Number((consumed + delta).toFixed(2)));
+    return {
+      ...item,
+      consumedQty: nextConsumed,
+      remainingQty: Number((purchased - nextConsumed).toFixed(2)),
+      updatedAt: now,
+    };
+  });
+  writeStoredMaterialStock(all);
 }
 
 function datesOverlapWindow(

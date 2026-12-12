@@ -31,7 +31,10 @@ from app.engines.readiness_engine import (
 )
 from app.engines.wage_floor import check_wage_floor as engine_check_wage_floor
 from app.llm import LLMGateway
+from app.rag.chunker import DocumentInput
 from app.rag.retriever import build_quality_checklist_from_spec, retrieve_documents
+from app.rag.seed_docs import build_seeded_rag_store
+from app.rag.store import InMemoryVectorStore
 from app.voice.intake import process_voice_intake as engine_process_voice_intake
 from app.voice.intake import sanitize_transcript_data
 from app.voice.readback import generate_readback
@@ -457,6 +460,29 @@ def calculate_payout(
     }
 
 
+def _build_group_rag_store(
+    *,
+    db: UnnatiDatabase | None = None,
+    group_id: str | None = None,
+) -> InMemoryVectorStore | None:
+    if db is None:
+        return None
+    store = build_seeded_rag_store()
+    rows = db.list_rag_documents(group_id=group_id if group_id and group_id != "global" else None)
+    for row in rows:
+        store.ingest_document(
+            DocumentInput(
+                doc_id=row["docId"],
+                title=row["title"],
+                doc_type=row["docType"],
+                language=row["language"],
+                content=row["content"],
+                metadata=row.get("metadata") or {},
+            )
+        )
+    return store
+
+
 def search_documents(
     *,
     query: str,
@@ -465,10 +491,18 @@ def search_documents(
     doc_type: str | None = None,
     language: str = "en",
     include_checklist: bool = True,
+    context: ToolExecutionContext | None = None,
+    db: UnnatiDatabase | None = None,
 ) -> dict[str, Any]:
     """Query buyer specs and group policies via app.rag.retriever."""
+    active_db = db or (get_db() if context is not None else None)
+    group_store = _build_group_rag_store(
+        db=active_db,
+        group_id=context.group_id if context else None,
+    )
     retrieval = retrieve_documents(
         query,
+        store=group_store,
         top_k=max(1, min(10, int(top_k))),
         min_score=float(min_score),
         doc_type=doc_type,
@@ -484,10 +518,13 @@ def search_documents(
         "checklist_message": "",
     }
     if include_checklist:
-        checklist = build_quality_checklist_from_spec(query, min_score=float(min_score))
+        checklist = build_quality_checklist_from_spec(
+            query, store=group_store, min_score=float(min_score)
+        )
         if not checklist.found:
             checklist = build_quality_checklist_from_spec(
                 f"{query} quality checkpoint packaging rework",
+                store=group_store,
                 min_score=0.05,
             )
         payload["checklist_found"] = checklist.found
@@ -833,7 +870,7 @@ class ToolExecutor:
         return calculate_payout(context=self.context, db=self.db, **kwargs)
 
     def _run_search_documents(self, **kwargs: Any) -> dict[str, Any]:
-        return search_documents(**kwargs)
+        return search_documents(context=self.context, db=self.db, **kwargs)
 
     def _run_parse_voice_intake(self, **kwargs: Any) -> dict[str, Any]:
         return parse_voice_intake(gateway=self.gateway, **kwargs)

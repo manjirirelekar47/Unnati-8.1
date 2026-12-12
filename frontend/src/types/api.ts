@@ -395,8 +395,13 @@ export type VoiceAudioIntakeResponse = {
     readback?: string;
     source?: string;
     sourceType?: string;
+    orderTitle?: string | null;
+    quantity?: number | null;
+    buyerName?: string | null;
   };
 };
+
+export type VoiceIntakeResponse = VoiceAudioIntakeResponse;
 
 export type AuthSessionResponse = {
   accessToken: string;
@@ -919,4 +924,27 @@ export type CreateAnnouncementInput = {
   message: string;
   orderId?: UUID | null;
   orderCode?: string | null;
+};
+
+export type WorkOfferStatus = "accepted" | "declined";
+
+export type WorkOfferRespondInput = {
+  status: WorkOfferStatus;
+  committedUnits?: number;
+  unitLabel?: string;
+  memberId?: string | null;
+};
+
+export type WorkOfferRecord = {
+  id: string;
+  groupId: UUID;
+  orderId: UUID;
+  orderCode: string;
+  memberId: string;
+  memberName: string;
+  status: WorkOfferStatus;
+  committedUnits: number;
+  unitLabel: string;
+  respondedAt: string;
+  updatedAt: string;
 };

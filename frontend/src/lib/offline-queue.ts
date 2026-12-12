@@ -9,7 +9,8 @@ export type OfflineActionType =
   | "proposal_decision"
   | "payout_approval"
   | "buyer_payment"
-  | "material_stock";
+  | "material_stock"
+  | "work_offer";
 export type OfflineItemStatus = "saved_offline" | "syncing" | "synced" | "failed";
 
 export interface OfflineQueueItem<TPayload = Record<string, unknown>> {

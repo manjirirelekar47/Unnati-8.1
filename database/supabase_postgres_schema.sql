@@ -701,3 +701,25 @@ CREATE POLICY http_idempotency_group_isolation ON http_idempotency_records
 CREATE POLICY rag_documents_group_isolation ON rag_documents
     FOR ALL USING (group_id IS NULL OR group_id = (auth.jwt() ->> 'group_id')::uuid)
     WITH CHECK (group_id = (auth.jwt() ->> 'group_id')::uuid);
+
+CREATE TABLE IF NOT EXISTS work_offers (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    group_id UUID NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+    order_id UUID NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+    order_code TEXT NOT NULL,
+    member_id UUID NOT NULL REFERENCES members (id) ON DELETE CASCADE,
+    member_name TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL CHECK (status IN ('accepted', 'declined')),
+    committed_units INTEGER NOT NULL DEFAULT 0,
+    unit_label TEXT NOT NULL DEFAULT 'units',
+    idempotency_key TEXT UNIQUE,
+    responded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (group_id, order_id, member_id)
+);
+
+ALTER TABLE work_offers ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY work_offers_group_isolation ON work_offers
+    FOR ALL USING (group_id = (auth.jwt() ->> 'group_id')::uuid)
+    WITH CHECK (group_id = (auth.jwt() ->> 'group_id')::uuid);

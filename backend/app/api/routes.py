@@ -153,8 +153,12 @@ from app.schemas.api import (
     VoiceIntakeResponse,
     WorkLogInput,
     WorkLogResponse,
+    WorkOfferRecord,
+    WorkOfferRespondInput,
 )
 from app.voice import (
+    classify_voice_intent,
+    extract_order_draft_from_voice,
     generate_readback,
     normalize_language,
     process_voice_intake,
@@ -379,7 +383,7 @@ def _issue_auth_session(
         role=role_norm,
         displayName=display_name,
         profileCompleted=db.is_member_profile_completed(
-            member_id=member_id, group_id=DEMO_GROUP_ID
+            member_id=member_id, group_id=resolved_group_id
         ),
     )
 
@@ -1675,12 +1679,11 @@ def voice_intake(
     lang = normalize_language(payload.locale.split("-")[0])
     parsed = process_voice_intake(transcript=payload.transcript, language=lang)
     readback = generate_readback(parsed, language=lang)
-    intent = (
-        "create_order"
-        if any(w in cleaned.lower() for w in ("order", "bag", "kg", "turmeric", "jars", "baskets"))
-        else "work_log"
-        if parsed.quantity_done is not None
-        else "general_query"
+    intent = classify_voice_intent(cleaned, parsed.quantity_done)
+    order_draft = (
+        extract_order_draft_from_voice(cleaned, parsed)
+        if intent == "create_order"
+        else {}
     )
     return VoiceIntakeResponse(
         transcript=cleaned,
@@ -1696,6 +1699,7 @@ def voice_intake(
             "readback": readback,
             "source": parsed.source,
             "sourceType": parsed.source_type,
+            **order_draft,
         },
     )
 
@@ -1765,10 +1769,11 @@ async def voice_intake_audio(
     )
     cleaned, injection_detected = sanitize_transcript_data(parsed.transcript)
     readback = generate_readback(parsed, language=lang)
-    intent = (
-        "work_log"
-        if parsed.quantity_done is not None
-        else "general_query"
+    intent = classify_voice_intent(cleaned, parsed.quantity_done)
+    order_draft = (
+        extract_order_draft_from_voice(cleaned, parsed)
+        if intent == "create_order"
+        else {}
     )
     return VoiceIntakeResponse(
         transcript=cleaned,
@@ -1786,6 +1791,7 @@ async def voice_intake_audio(
             "readback": readback,
             "source": parsed.source,
             "sourceType": parsed.source_type,
+            **order_draft,
         },
     )
 
@@ -2357,3 +2363,50 @@ def create_announcement(
         return db.create_announcement(payload, ctx=ctx)
     except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
         raise _handle_domain_error(exc) from exc
+
+
+@router.get(
+    "/work-offers",
+    response_model=list[WorkOfferRecord],
+    tags=["work-offers"],
+)
+def list_work_offers(
+    order_id: str | None = Query(default=None),
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> list[WorkOfferRecord]:
+    return db.list_work_offers(group_id=ctx.group_id, order_id=order_id, ctx=ctx)
+
+
+@router.post(
+    "/work-offers/{order_id}/respond",
+    response_model=WorkOfferRecord,
+    tags=["work-offers"],
+)
+def respond_to_work_offer(
+    order_id: str,
+    payload: WorkOfferRespondInput,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> WorkOfferRecord:
+    try:
+        rec = db.execute_idempotent(
+            idempotency_key,
+            group_id=ctx.group_id,
+            method="POST",
+            path=f"/work-offers/{order_id}/respond",
+            status_code=status.HTTP_200_OK,
+            model_cls=WorkOfferRecord,
+            fn=lambda: db.respond_to_work_offer(
+                order_id,
+                payload,
+                ctx=ctx,
+                idempotency_key=idempotency_key,
+            ),
+        )
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
+        raise _handle_domain_error(exc) from exc
+    if not rec:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return rec
