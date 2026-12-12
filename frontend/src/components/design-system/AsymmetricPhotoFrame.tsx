@@ -23,7 +23,7 @@ export function AsymmetricPhotoFrame(props: AsymmetricPhotoFrameProps) {
   if ("panels" in props && props.panels) {
     const [left, center, right] = props.panels;
     return (
-      <div className="relative isolate mx-auto w-full max-w-xl py-6">
+      <div className="relative isolate mx-auto w-full max-w-xl overflow-hidden py-6">
         {/* Single generous blush-pink organic petal/arch backdrop anchoring all 3 photos */}
         <div
           aria-hidden="true"

@@ -471,6 +471,22 @@ export function appendMockWorkLog(
   id: string
 ): StoredWorkLogEntry {
   const logs = readMockWorkLogs();
+  const baseOrder = getAllMockOrdersHydrated().find((o) => o.id === payload.orderId);
+  const orderedQty =
+    baseOrder?.items.reduce((sum, it) => sum + (it.quantity || 0), 0) ||
+    MOCK_READINESS[payload.orderId]?.ordered_quantity ||
+    0;
+  const qty = Math.max(1, Math.round(payload.quantity));
+  if (orderedQty > 0) {
+    const existingAdded = logs
+      .filter((w) => w.orderId === payload.orderId)
+      .reduce((sum, w) => sum + Math.max(0, w.quantity), 0);
+    if (existingAdded + qty > orderedQty) {
+      throw new Error(
+        `Logged production (${existingAdded + qty}) cannot exceed order quantity (${orderedQty}).`
+      );
+    }
+  }
   const entry: StoredWorkLogEntry = {
     id,
     orderId: payload.orderId,
@@ -482,7 +498,7 @@ export function appendMockWorkLog(
       ? "Group Coordinator (Demo)"
       : "SHG Member",
     taskName: payload.taskName,
-    quantity: Math.max(1, Math.round(payload.quantity)),
+    quantity: qty,
     unitLabel: payload.unitLabel || "units",
     notes: payload.notes,
     timestamp: new Date().toISOString(),
@@ -1042,17 +1058,35 @@ function resolveMockLinkedMembers(orderId: string): Array<{
     }
   }
 
+  const loggedByMember = new Map<
+    string,
+    { memberName: string; taskName: string; loggedTotal: number }
+  >();
   for (const log of readMockWorkLogs()) {
     if (log.orderId !== orderId) continue;
-    const prev = byId.get(log.memberId);
-    if (prev) {
-      prev.assignedQty = prev.assignedQty + Math.max(0, log.quantity);
+    const prevLog = loggedByMember.get(log.memberId);
+    const qty = Math.max(0, Math.round(log.quantity || 0));
+    if (prevLog) {
+      prevLog.loggedTotal += qty;
     } else {
-      byId.set(log.memberId, {
-        memberId: log.memberId,
+      loggedByMember.set(log.memberId, {
         memberName: log.memberName,
         taskName: log.taskName || "Production task",
-        assignedQty: Math.max(0, log.quantity),
+        loggedTotal: qty,
+      });
+    }
+  }
+
+  for (const [mid, loggedMeta] of loggedByMember.entries()) {
+    const prev = byId.get(mid);
+    if (prev) {
+      prev.assignedQty = Math.max(prev.assignedQty, loggedMeta.loggedTotal);
+    } else {
+      byId.set(mid, {
+        memberId: mid,
+        memberName: loggedMeta.memberName,
+        taskName: loggedMeta.taskName,
+        assignedQty: loggedMeta.loggedTotal,
         defaultGradeA: 0,
         defaultRework: 0,
         defaultRejected: 0,
@@ -1095,7 +1129,27 @@ export function getMockOrderMemberQuality(
 
   for (const m of linked) {
     const key = `${orderId}::${stage}::${m.memberId}`;
-    const saved = store[key];
+    let saved: StoredMemberQualityRecord | undefined = store[key];
+    if (!saved) {
+      const stagePriority = [
+        "before_dispatch",
+        "during_production",
+        "before_production",
+        "Final Quality Check",
+      ];
+      for (const candidateStage of stagePriority) {
+        const candidate = store[`${orderId}::${candidateStage}::${m.memberId}`];
+        if (candidate) {
+          saved = candidate;
+          break;
+        }
+      }
+      if (!saved) {
+        saved = Object.values(store).find(
+          (rec) => rec.orderId === orderId && rec.memberId === m.memberId
+        );
+      }
+    }
     const legacyPassed = Boolean(!saved && legacyInsp?.gatePassed);
     const gradeA = saved
       ? Math.min(saved.gradeAQty, m.assignedQty)
@@ -1194,7 +1248,7 @@ export function getMockOrderMemberQuality(
       member_name: m.memberName,
       phone: m.phone ?? null,
       task_name: resolvedTaskName,
-      stage,
+      stage: saved?.stage ?? stage,
       assigned_qty: payout.assignedQty,
       grade_a_qty: payout.gradeAQty,
       rework_qty: payout.reworkQty,
@@ -2299,6 +2353,44 @@ export function resolveMockRework(
     gatePassed,
     notes: input.notes,
   });
+
+  // Also sync member-level quality storage so /payouts unlocks Grade A pay immediately
+  const memberStore = readMockMemberQualityStore();
+  const mqSnapshot = getMockOrderMemberQuality(orderId);
+  let remAcc = resolvedAccept;
+  let remRej = resolvedReject;
+  for (const mi of mqSnapshot.member_inspections) {
+    if (remAcc <= 0 && remRej <= 0) break;
+    if (mi.rework_qty <= 0) continue;
+    const takeAcc = Math.min(mi.rework_qty, remAcc);
+    const takeRej = Math.min(mi.rework_qty - takeAcc, remRej);
+    if (takeAcc === 0 && takeRej === 0) continue;
+    remAcc -= takeAcc;
+    remRej -= takeRej;
+    const targetStage = mi.stage || "before_dispatch";
+    const mKey = `${orderId}::${targetStage}::${mi.member_id}`;
+    const prevRec = memberStore[mKey];
+    memberStore[mKey] = {
+      orderId,
+      stage: targetStage,
+      memberId: mi.member_id,
+      memberName: mi.member_name,
+      phone: mi.phone,
+      taskName: mi.task_name,
+      assignedQty: mi.assigned_qty,
+      gradeAQty: mi.grade_a_qty + takeAcc,
+      reworkQty: Math.max(0, mi.rework_qty - takeAcc - takeRej),
+      rejectedQty: mi.rejected_qty + takeRej,
+      checklistResults: prevRec?.checklistResults ?? mi.checklist_results,
+      defectTags: prevRec?.defectTags ?? mi.defect_tags,
+      severity: prevRec?.severity ?? mi.severity,
+      notes: input.notes || prevRec?.notes || mi.notes || "",
+      inspectorName: prevRec?.inspectorName ?? mi.inspector_name ?? "Quality Checker",
+      updatedAt: new Date().toISOString(),
+    };
+  }
+  writeJson(MEMBER_QUALITY_STORAGE_KEY, memberStore);
+
   const resolvedMap = readJson<Record<string, boolean>>(
     MOCK_REWORK_RESOLVED_STORAGE_KEY,
     {}

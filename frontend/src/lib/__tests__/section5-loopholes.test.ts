@@ -520,7 +520,7 @@ describe("Section A & B Feature Loophole Fixes", () => {
           orderId: order.id,
           memberId: "22222222-2222-4222-8222-000000000002",
           taskName: "Stitching",
-          quantity: 500,
+          quantity: 50,
           unitLabel: "pieces",
         },
         "wl-cap-test-1"

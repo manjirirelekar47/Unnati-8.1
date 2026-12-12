@@ -24,7 +24,7 @@ export function HeaderReadAloudButton() {
       aria-pressed={isActive}
       aria-label={isActive ? copy.ariaStop : copy.ariaIdle}
       className={cn(
-        "inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:h-10 sm:px-3.5 sm:text-xs",
+        "inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:h-10 sm:min-h-0 sm:px-3.5 sm:text-xs",
         isSpeaking
           ? "animate-pulse border-[#C25233] bg-[#C25233] text-white ring-2 ring-[#C25233]/25 hover:bg-[#a94326]"
           : isLoading

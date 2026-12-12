@@ -546,3 +546,162 @@ def test_costing_fees_leader_production_dedupe_and_hybrid_settlements() -> None:
     ldr_overview = client.get("/api/payouts", headers=ldr_headers).json()
     assert float(ldr_overview["upiPaidTotal"]) >= 2000.0
     assert float(ldr_overview["cashPaidTotal"]) >= 250.0
+
+
+def test_end_to_end_golden_path_costing_rework_resolution_payouts() -> None:
+    """Golden-path chain: Costing (w/ Leader+QC fees) -> Allocation -> Work Log cap -> Quality -> Rework Resolve -> Payouts."""
+    from app.mocks.seed_data import MEMBER_G1_MEMBER_ID
+
+    client, _ = _make_client()
+    ldr_sess = client.post("/api/auth/session", json={"role": "leader"}).json()
+    mem_sess = client.post("/api/auth/session", json={"role": "member"}).json()
+    qc_sess = client.post("/api/auth/session", json={"role": "quality_checker"}).json()
+    ldr_headers = {"Authorization": f"Bearer {ldr_sess['accessToken']}"}
+    mem_headers = {"Authorization": f"Bearer {mem_sess['accessToken']}"}
+    qc_headers = {"Authorization": f"Bearer {qc_sess['accessToken']}"}
+
+    # 1. Create 50-unit order
+    ord_res = client.post(
+        "/api/orders",
+        headers=ldr_headers,
+        json={
+            "title": "Golden Audit Shawls",
+            "category": "garments",
+            "quantity": 50,
+            "unit": "pieces",
+            "buyerName": "Audit Craft Store",
+        },
+    )
+    assert ord_res.status_code == 201
+    oid = ord_res.json()["id"]
+
+    # 2. Costing with explicit Leader (300) + QC (200) fees:
+    #    Mat 4000 (80/pc) + Labour 3500 (56*62.50 => 70/pc!) + Overhead 500 + Leader 300 + QC 200 = 8500 Total Cost
+    #    Markup 20% = 1700 => Fair Quote 10200, Projected Profit 1700
+    cost_res = client.post(
+        "/api/costing",
+        headers=ldr_headers,
+        json={
+            "order_id": oid,
+            "order_quantity": 50,
+            "material_cost": "4000",
+            "labour_hours": "56",
+            "hourly_rate": "62.50",
+            "overhead_cost": "500",
+            "leader_coordination_fee": "300",
+            "qc_inspection_fee": "200",
+            "markup_percent": "20",
+        },
+    )
+    assert cost_res.status_code == 200
+    c_body = cost_res.json()
+    assert c_body["total_cost"] == "8500.00"
+    assert c_body["fair_quote"] == "10200.00"
+    assert c_body["projected_group_profit"] == "1700.00"
+    assert c_body["piece_rate"] == "70.00"  # Operational fees MUST NOT inflate piece_rate!
+    assert c_body["leader_coordination_fee"] == "300.00"
+    assert c_body["qc_inspection_fee"] == "200.00"
+
+    # 3. Allocate 50 units to Member A & verify work log cannot exceed order qty 50
+    alloc_res = client.post(
+        f"/api/orders/{oid}/allocate",
+        headers=ldr_headers,
+        json={
+            "requiredSkill": "stitching",
+            "quantityRequired": 50,
+            "overrides": [{"memberId": MEMBER_G1_MEMBER_ID, "assignedQuantity": 50}],
+            "createProposal": False,
+        },
+    )
+    assert alloc_res.status_code == 200
+
+    wl_ok = client.post(
+        "/api/work-logs",
+        headers=mem_headers,
+        json={
+            "orderId": oid,
+            "memberId": MEMBER_G1_MEMBER_ID,
+            "memberName": "Member A (Demo)",
+            "unitsCompleted": 50,
+            "unit": "pieces",
+        },
+    )
+    assert wl_ok.status_code == 201
+
+    wl_over = client.post(
+        "/api/work-logs",
+        headers=mem_headers,
+        json={
+            "orderId": oid,
+            "memberId": MEMBER_G1_MEMBER_ID,
+            "memberName": "Member A (Demo)",
+            "unitsCompleted": 1,
+            "unit": "pieces",
+        },
+    )
+    assert wl_over.status_code == 400
+
+    # 4. QC inspection cannot exceed logged units (50), then record 42 Grade A / 5 Rework / 3 Rejected
+    qc_over = client.post(
+        f"/api/orders/{oid}/quality-checks",
+        headers=qc_headers,
+        json={
+            "checkpointStage": "before_dispatch",
+            "label": "Batch Audit",
+            "memberId": MEMBER_G1_MEMBER_ID,
+            "acceptedQuantity": 45,
+            "reworkQuantity": 5,
+            "rejectedQuantity": 1,
+        },
+    )
+    assert qc_over.status_code == 400
+
+    qc_rec = client.post(
+        f"/api/orders/{oid}/quality-checks",
+        headers=qc_headers,
+        json={
+            "checkpointStage": "before_dispatch",
+            "label": "Batch Audit",
+            "memberId": MEMBER_G1_MEMBER_ID,
+            "acceptedQuantity": 42,
+            "reworkQuantity": 5,
+            "rejectedQuantity": 3,
+        },
+    )
+    assert qc_rec.status_code == 201
+    rework_id = qc_rec.json()["rework"]["id"]
+
+    # Keep member_quality_inspections synced at (42, 5, 3) before rework resolve
+    assert (
+        client.put(
+            f"/api/quality/{oid}/member/{MEMBER_G1_MEMBER_ID}",
+            headers=qc_headers,
+            json={"grade_a_qty": 42, "rework_qty": 5, "rejected_qty": 3},
+        ).status_code
+        == 200
+    )
+
+    p1 = client.get(f"/api/orders/{oid}/payouts", headers=ldr_headers).json()
+    assert p1["totalNetPayout"] == "2954.00"
+    assert p1["totalOrderPayout"] == "3454.00"
+    assert p1["profit_protection"]["revised_group_profit"] == "1446.00"
+
+    # 5. Resolve all 5 rework units -> Grade A (47 / 0 / 3)
+    rw_res = client.post(
+        f"/api/orders/{oid}/rework/{rework_id}/resolve",
+        headers=qc_headers,
+        json={"acceptedQuantity": 5, "rejectedQuantity": 0, "notes": "Fixed and accepted"},
+    )
+    assert rw_res.status_code == 200
+    assert rw_res.json()["readiness"]["acceptedQuantity"] == 47
+    assert rw_res.json()["readiness"]["reworkQuantity"] == 0
+
+    mq_after = client.get(f"/api/quality/{oid}", headers=ldr_headers).json()
+    assert mq_after["member_inspections"][0]["grade_a_qty"] == 47
+    assert mq_after["member_inspections"][0]["rework_qty"] == 0
+    assert mq_after["overall_summary"]["total_member_payout_now"] == "3304.00"
+
+    p2 = client.get(f"/api/orders/{oid}/payouts", headers=ldr_headers).json()
+    assert p2["totalNetPayout"] == "3304.00"
+    assert p2["totalOrderPayout"] == "3804.00"  # 3304 + 200 + 300
+    assert p2["profit_protection"]["revised_group_profit"] == "1446.00"

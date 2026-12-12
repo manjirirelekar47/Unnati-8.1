@@ -223,12 +223,12 @@ export function GroupInviteRosterCard() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
           <button
             type="button"
             onClick={() => void handleCopyCode(targetRole, code)}
             data-testid={`copy-invite-${targetRole}`}
-            className="inline-flex min-h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border-warm bg-white px-3 text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
+            className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border-warm bg-white px-3 text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:min-h-9"
           >
             {isCopied ? (
               <Check className="size-3.5 text-[#244D32]" aria-hidden="true" />
@@ -243,7 +243,7 @@ export function GroupInviteRosterCard() {
             target="_blank"
             rel="noopener noreferrer"
             data-testid={`wa-invite-${targetRole}`}
-            className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-full bg-[#244D32] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#1C3D27] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
+            className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-[#244D32] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#1C3D27] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:min-h-9"
           >
             <Share2 className="size-3.5" aria-hidden="true" />
             <span>{copy.leaderCard.whatsappBtn}</span>
@@ -253,7 +253,7 @@ export function GroupInviteRosterCard() {
             type="button"
             onClick={() => void handleShareSms(targetRole, code)}
             data-testid={`sms-invite-${targetRole}`}
-            className="inline-flex min-h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-accent-terracotta px-3 text-xs font-semibold text-white transition-colors hover:bg-[#B8615B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
+            className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-accent-terracotta px-3 text-xs font-semibold text-white transition-colors hover:bg-[#B8615B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:min-h-9"
           >
             <MessageSquare className="size-3.5" aria-hidden="true" />
             <span>{copy.leaderCard.smsBtn}</span>
@@ -266,13 +266,13 @@ export function GroupInviteRosterCard() {
   return (
     <section
       aria-labelledby="group-invite-roster-heading"
-      className="bg-surface-ivory pt-8 pb-2"
+      className="bg-[#FFFDFB] py-10 sm:py-12"
       data-testid="leader-invite-roster-card"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="rounded-3xl border border-border-warm/80 bg-canvas-peach/45 p-5 sm:p-8">
+        <div className="rounded-3xl border border-[#E6CFC3] bg-[#FAF3EE]/80 p-4 shadow-sm sm:p-8">
           <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="max-w-2xl space-y-1.5">
+            <div className="min-w-0 max-w-2xl space-y-1.5">
               <div className="inline-flex items-center gap-2 rounded-full border border-border-warm bg-surface-ivory px-3 py-1 text-xs font-semibold text-ink-plum">
                 <Users className="size-3.5 text-accent-terracotta" aria-hidden="true" />
                 <span>{groupName}</span>
@@ -288,13 +288,13 @@ export function GroupInviteRosterCard() {
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
               <button
                 type="button"
                 onClick={() => void handleRotateCodes()}
                 disabled={isRotating}
                 data-testid="rotate-invite-codes-btn"
-                className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-border-warm bg-surface-ivory px-4 text-xs font-semibold text-ink-plum shadow-xs transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum disabled:cursor-wait disabled:opacity-65 sm:text-sm"
+                className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border-warm bg-surface-ivory px-4 text-xs font-semibold text-ink-plum shadow-xs transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum disabled:cursor-wait disabled:opacity-65 sm:min-h-10 sm:w-auto sm:text-sm"
               >
                 <RefreshCw
                   className={cn(
@@ -317,7 +317,7 @@ export function GroupInviteRosterCard() {
                   setKeypadFeedback(null);
                 }}
                 data-testid="toggle-keypad-member-btn"
-                className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-border-warm bg-surface-ivory px-4 text-xs font-semibold text-ink-plum shadow-xs transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:text-sm"
+                className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border-warm bg-surface-ivory px-4 text-xs font-semibold text-ink-plum shadow-xs transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:min-h-10 sm:w-auto sm:text-sm"
               >
                 <Plus className="size-4 text-accent-terracotta" aria-hidden="true" />
                 <span>{copy.leaderCard.addKeypadToggle}</span>
@@ -342,7 +342,7 @@ export function GroupInviteRosterCard() {
                   setLoading(true);
                   setReloadNonce((n) => n + 1);
                 }}
-                className="cursor-pointer rounded-full border border-[#8E1E1B]/30 bg-white px-3 py-1 text-[11px] font-semibold text-[#8E1E1B] hover:bg-[#FFF5F5]"
+                className="min-h-11 cursor-pointer rounded-full border border-[#8E1E1B]/30 bg-white px-3 py-1 text-[11px] font-semibold text-[#8E1E1B] hover:bg-[#FFF5F5] sm:min-h-8"
               >
                 {copy.leaderCard.retryBtn}
               </button>
@@ -405,7 +405,7 @@ export function GroupInviteRosterCard() {
               <p className="text-sm font-bold text-ink-plum">
                 {copy.leaderCard.addKeypadTitle}
               </p>
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-4">
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
                   <label
                     htmlFor="keypad-member-name"
@@ -419,7 +419,7 @@ export function GroupInviteRosterCard() {
                     value={keypadName}
                     onChange={(e) => setKeypadName(e.target.value)}
                     placeholder={copy.leaderCard.namePlaceholder}
-                    className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum focus:border-accent-terracotta focus:outline-none"
+                    className="h-11 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum focus:border-accent-terracotta focus:outline-none sm:h-10"
                   />
                 </div>
 
@@ -437,7 +437,7 @@ export function GroupInviteRosterCard() {
                     value={keypadPhone}
                     onChange={(e) => setKeypadPhone(e.target.value)}
                     placeholder={copy.leaderCard.phonePlaceholder}
-                    className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum focus:border-accent-terracotta focus:outline-none"
+                    className="h-11 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum focus:border-accent-terracotta focus:outline-none sm:h-10"
                   />
                 </div>
 
@@ -452,7 +452,7 @@ export function GroupInviteRosterCard() {
                     id="keypad-member-lang"
                     value={keypadLang}
                     onChange={(e) => setKeypadLang(e.target.value as Locale)}
-                    className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum focus:border-accent-terracotta focus:outline-none"
+                    className="h-11 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum focus:border-accent-terracotta focus:outline-none sm:h-10"
                   >
                     <option value="mr">मराठी</option>
                     <option value="hi">हिंदी</option>
@@ -465,7 +465,7 @@ export function GroupInviteRosterCard() {
                     type="submit"
                     disabled={submittingKeypad}
                     data-testid="submit-keypad-member-btn"
-                    className="inline-flex h-10 w-full cursor-pointer items-center justify-center rounded-full bg-ink-plum px-4 text-xs font-semibold text-white transition-colors hover:bg-ink-plum/90 disabled:opacity-60"
+                    className="inline-flex h-11 w-full cursor-pointer items-center justify-center rounded-full bg-ink-plum px-4 text-xs font-semibold text-white transition-colors hover:bg-ink-plum/90 disabled:opacity-60 sm:h-10"
                   >
                     {submittingKeypad
                       ? copy.leaderCard.addingKeypadSubmit
@@ -513,9 +513,9 @@ export function GroupInviteRosterCard() {
                 {data?.members.map((m) => (
                   <span
                     key={m.id}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-border-warm bg-white px-3 py-1 text-xs text-ink-plum"
+                    className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-full border border-border-warm bg-white px-3 py-1 text-xs text-ink-plum"
                   >
-                    <span className="font-semibold">{m.name}</span>
+                    <span className="min-w-0 font-semibold break-words">{m.name}</span>
                     <span className="text-muted-foreground">
                       · {copy.leaderCard.roleNames[m.role] ?? m.role}
                     </span>
@@ -524,10 +524,10 @@ export function GroupInviteRosterCard() {
                 {data?.keypadMembers.map((km) => (
                   <span
                     key={km.id}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#D4B38A] bg-[#FDF7ED] px-3 py-1 text-xs text-ink-plum"
+                    className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-full border border-[#D4B38A] bg-[#FDF7ED] px-3 py-1 text-xs text-ink-plum"
                   >
-                    <Phone className="size-3 text-accent-terracotta" aria-hidden="true" />
-                    <span className="font-semibold">{km.memberName}</span>
+                    <Phone className="size-3 shrink-0 text-accent-terracotta" aria-hidden="true" />
+                    <span className="min-w-0 font-semibold break-words">{km.memberName}</span>
                     <span className="text-muted-foreground">· {km.phone}</span>
                   </span>
                 ))}

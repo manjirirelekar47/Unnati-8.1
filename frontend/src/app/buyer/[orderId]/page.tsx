@@ -341,7 +341,7 @@ function BuyerOrderMilestoneContent() {
             </p>
             <Button
               variant="outline"
-              className="rounded-full border-border-warm"
+              className="min-h-11 rounded-full border-border-warm sm:min-h-9"
               nativeButton={false}
               render={<Link href="/" />}
             >
@@ -382,7 +382,7 @@ function BuyerOrderMilestoneContent() {
       <Card className="border-border-warm bg-surface-ivory shadow-none">
         <CardHeader>
           <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="space-y-1">
+            <div className="min-w-0 flex-1 space-y-1">
               <p className="text-xs font-semibold tracking-wider text-accent-terracotta uppercase">
                 {copy.portalTitle}
               </p>
@@ -398,7 +398,7 @@ function BuyerOrderMilestoneContent() {
                   : `Due ${formatShortDate(order.dueDate, locale)}`}
               </CardDescription>
             </div>
-            <div className="rounded-2xl bg-canvas-peach/70 px-5 py-3 text-right">
+            <div className="w-full rounded-2xl bg-canvas-peach/70 px-5 py-3 text-left sm:w-auto sm:text-right">
               <p className="text-xs text-muted-foreground">{copy.orderValue}</p>
               <p className="mt-0.5 font-sans text-2xl font-bold text-ink-plum tabular-nums">
                 {formatInrAmount(order.totalAmount)}
@@ -454,7 +454,7 @@ function BuyerOrderMilestoneContent() {
 
       {/* Live Progress & Checklist */}
       <div className="grid gap-6 lg:grid-cols-12">
-        <Card className="border-border-warm bg-surface-ivory shadow-none lg:col-span-6">
+        <Card className="min-w-0 border-border-warm bg-surface-ivory shadow-none lg:col-span-6">
           <CardHeader>
             <CardTitle className="font-sans text-lg font-semibold text-ink-plum">
               {copy.progressTitle}
@@ -502,7 +502,7 @@ function BuyerOrderMilestoneContent() {
         </Card>
 
         {/* Payment Confirmation Card */}
-        <Card className="border-border-warm bg-surface-ivory shadow-none lg:col-span-6">
+        <Card className="min-w-0 border-border-warm bg-surface-ivory shadow-none lg:col-span-6">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 font-sans text-lg font-semibold text-ink-plum">
               <CreditCard className="size-5 text-accent-terracotta" />
@@ -530,7 +530,7 @@ function BuyerOrderMilestoneContent() {
                     </p>
                   )}
                   {data.paymentRef && (
-                    <p className="font-mono">
+                    <p className="font-mono break-all">
                       <span className="font-sans font-semibold">
                         {copy.refPrefix}:
                       </span>{" "}
@@ -554,7 +554,7 @@ function BuyerOrderMilestoneContent() {
                     <Button
                       variant="outline"
                       size="sm"
-                      className="rounded-full border-[#244D32]/30 bg-white text-[#244D32]"
+                      className="min-h-11 w-full rounded-full border-[#244D32]/30 bg-white text-[#244D32] sm:min-h-8 sm:w-auto"
                       nativeButton={false}
                       render={<Link href="/payouts" />}
                     >
@@ -580,7 +580,7 @@ function BuyerOrderMilestoneContent() {
                     </p>
                     <ul className="space-y-1 text-[11px]">
                       {data.payments.map((inst) => (
-                        <li key={inst.id} className="font-mono">
+                        <li key={inst.id} className="font-mono break-all">
                           • {inst.paymentRef} — {formatInrAmount(inst.paidAmount)}
                         </li>
                       ))}
@@ -683,7 +683,7 @@ function BuyerOrderMilestoneContent() {
                   type="submit"
                   disabled={submitting}
                   data-testid="confirm-buyer-payment-btn"
-                  className="min-h-12 w-full rounded-full bg-accent-terracotta px-6 text-sm font-semibold text-white hover:opacity-95"
+                  className="min-h-12 h-auto w-full rounded-full bg-accent-terracotta px-6 py-2.5 whitespace-normal text-center text-sm font-semibold text-white hover:opacity-95"
                 >
                   {submitting ? copy.confirmingBtn : copy.confirmBtn}
                 </Button>

@@ -462,7 +462,7 @@ export function RoleProfileView() {
                 aria-pressed={active}
                 onClick={() => setSkillCategory(catId)}
                 className={cn(
-                  "min-h-8 cursor-pointer rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
+                  "min-h-11 cursor-pointer rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:min-h-9",
                   active
                     ? "border-accent-terracotta bg-accent-terracotta text-white shadow-xs"
                     : "border-[#EEDBD0] bg-[#FFFDFB] text-ink-plum hover:bg-[#FCECE4]/60"
@@ -475,7 +475,7 @@ export function RoleProfileView() {
         </div>
 
         {/* 12 Visual Skill Cards */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {visibleCatalogSkills.map(({ id: skillId }) => {
             const Icon = SKILL_ICONS[skillId];
             const selectedItem = skills.find(
@@ -514,7 +514,7 @@ export function RoleProfileView() {
                       e.stopPropagation();
                       speakText(label, `skill-${skillId}`);
                     }}
-                    className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-[#EEDBD0] bg-[#FFFDFB] text-ink-body transition-colors hover:border-accent-terracotta hover:text-accent-terracotta"
+                    className="inline-flex size-11 cursor-pointer items-center justify-center rounded-full border border-[#EEDBD0] bg-[#FFFDFB] text-ink-body transition-colors hover:border-accent-terracotta hover:text-accent-terracotta sm:size-7"
                   >
                     <Volume2 className="size-3.5" aria-hidden="true" />
                   </button>
@@ -563,7 +563,7 @@ export function RoleProfileView() {
                             setSkillLevel(skillId, opt.level, opt.score)
                           }
                           className={cn(
-                            "min-h-7 cursor-pointer rounded-full px-1 text-[10px] font-bold transition-colors",
+                            "min-h-11 cursor-pointer rounded-full px-1.5 text-[10px] font-bold transition-colors sm:min-h-7 sm:px-1",
                             activeLevel
                               ? "bg-accent-terracotta text-white shadow-xs"
                               : "border border-[#EEDBD0] bg-[#FFFDFB] text-ink-plum hover:bg-[#FCECE4]/70"
@@ -607,7 +607,7 @@ export function RoleProfileView() {
                         type="button"
                         aria-label={`${copy.member.hearSkillLabel}: ${displayLabel}`}
                         onClick={() => speakText(displayLabel, `skill-${customItem.name}`)}
-                        className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-[#EEDBD0] bg-[#FFFDFB] text-ink-body hover:text-accent-terracotta"
+                        className="inline-flex size-11 cursor-pointer items-center justify-center rounded-full border border-[#EEDBD0] bg-[#FFFDFB] text-ink-body hover:text-accent-terracotta sm:size-7"
                       >
                         <Volume2 className="size-3.5" aria-hidden="true" />
                       </button>
@@ -615,7 +615,7 @@ export function RoleProfileView() {
                         type="button"
                         aria-label={`${copy.member.removeSkillAria}: ${displayLabel}`}
                         onClick={() => toggleSkill(customItem.name)}
-                        className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-[#EEDBD0] bg-[#FFFDFB] text-ink-plum hover:border-destructive hover:text-destructive"
+                        className="inline-flex size-11 cursor-pointer items-center justify-center rounded-full border border-[#EEDBD0] bg-[#FFFDFB] text-ink-plum hover:border-destructive hover:text-destructive sm:size-7"
                       >
                         <X className="size-3.5" aria-hidden="true" />
                       </button>
@@ -632,7 +632,7 @@ export function RoleProfileView() {
                             setSkillLevel(customItem.name, opt.level, opt.score)
                           }
                           className={cn(
-                            "min-h-7 cursor-pointer rounded-full px-1 text-[10px] font-bold transition-colors",
+                            "min-h-11 cursor-pointer rounded-full px-1.5 text-[10px] font-bold transition-colors sm:min-h-7 sm:px-1",
                             activeLevel
                               ? "bg-accent-terracotta text-white"
                               : "border border-[#EEDBD0] bg-[#FFFDFB] text-ink-plum hover:bg-[#FCECE4]/70"
@@ -671,14 +671,14 @@ export function RoleProfileView() {
                 }
               }}
               placeholder={copy.member.otherSkillPlaceholder}
-              className="h-10 flex-1 rounded-xl border border-[#EEDBD0] bg-[#FFF9F5] px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:bg-[#FFFDFB] focus:outline-none focus:ring-2 focus:ring-accent-terracotta/20"
+              className="h-11 flex-1 rounded-xl border border-[#EEDBD0] bg-[#FFF9F5] px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:bg-[#FFFDFB] focus:outline-none focus:ring-2 focus:ring-accent-terracotta/20 sm:h-10"
             />
             <button
               type="button"
               data-testid="add-custom-skill-btn"
               onClick={handleAddCustomSkill}
               disabled={!customSkillInput.trim()}
-              className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-accent-terracotta px-4 text-xs font-bold text-white transition-colors hover:bg-[#B8615B] disabled:cursor-not-allowed disabled:opacity-55"
+              className="inline-flex h-11 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-accent-terracotta px-4 text-xs font-bold text-white transition-colors hover:bg-[#B8615B] disabled:cursor-not-allowed disabled:opacity-55 sm:h-10"
             >
               {copy.member.addSkillBtn}
             </button>
@@ -744,16 +744,16 @@ export function RoleProfileView() {
       <div className="pt-3">
         <div className="relative rounded-3xl border border-[#EEDBD0] bg-[#FFFDFB] shadow-[0_14px_36px_-10px_rgba(130,58,38,0.12)]">
           {/* Floating Overlapping Role Pill Badge */}
-          <div className="relative z-20 -mt-5 mx-auto flex w-fit items-center gap-2 rounded-full bg-accent-terracotta px-5 py-2 text-xs font-bold tracking-wide text-white shadow-sm">
+          <div className="relative z-20 -mt-5 mx-auto flex w-fit max-w-[calc(100%-2rem)] items-center gap-2 rounded-full bg-accent-terracotta px-5 py-2 text-center text-xs font-bold tracking-wide text-white shadow-sm">
             <RolePillIcon className="size-4 shrink-0" aria-hidden="true" />
             <span>{bannerConfig.title}</span>
           </div>
 
           {/* Richer Hero Banner Inside Card Top */}
           <div className="relative -mt-5 overflow-hidden rounded-t-3xl border-b border-[#F2E3DA] bg-gradient-to-br from-[#FFF4EC] via-[#FDECE1] to-[#FFF9F5] pt-8 sm:pt-9">
-            <div className="relative z-10 max-w-[64%] space-y-2 px-5 pb-6 sm:max-w-[58%] sm:px-7 sm:pb-7">
+            <div className="relative z-10 max-w-[70%] space-y-2 px-5 pb-6 sm:max-w-[58%] sm:px-7 sm:pb-7">
               {(profile?.display_name || demoAccountName) && (
-                <span className="inline-flex items-center rounded-full border border-[#EEDBD0] bg-[#FFFDFB] px-3 py-1 text-xs font-bold text-ink-plum shadow-2xs">
+                <span className="inline-flex max-w-full items-center truncate rounded-full border border-[#EEDBD0] bg-[#FFFDFB] px-3 py-1 text-xs font-bold text-ink-plum shadow-2xs">
                   {profile?.display_name || demoAccountName}
                 </span>
               )}
@@ -767,7 +767,7 @@ export function RoleProfileView() {
 
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 right-0 w-44 sm:w-64 md:w-72"
+              className="pointer-events-none absolute inset-y-0 right-0 w-28 opacity-45 sm:w-64 sm:opacity-100 md:w-72"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -1071,13 +1071,13 @@ export function RoleProfileView() {
                               .map((item) => (
                                 <div
                                   key={item.key}
-                                  className="flex items-center justify-between gap-2 rounded-2xl border border-dashed border-accent-terracotta/50 bg-[#FFF7F2] px-3.5 py-3"
+                                  className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-dashed border-accent-terracotta/50 bg-[#FFF7F2] px-3.5 py-3"
                                 >
                                   <div className="min-w-0">
                                     <p className="text-[11px] font-semibold text-ink-body">
                                       {item.label}
                                     </p>
-                                    <span className="mt-1 inline-block truncate rounded-full border border-[#EEDBD0] bg-[#FFFDFB] px-2.5 py-0.5 font-mono text-xs font-bold text-ink-plum">
+                                    <span className="mt-1 inline-block max-w-full truncate rounded-full border border-[#EEDBD0] bg-[#FFFDFB] px-2.5 py-0.5 font-mono text-xs font-bold text-ink-plum">
                                       {item.code}
                                     </span>
                                   </div>
@@ -1086,7 +1086,7 @@ export function RoleProfileView() {
                                     onClick={() =>
                                       void handleCopyInviteCode(item.key, item.code)
                                     }
-                                    className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[#EEDBD0] bg-[#FFFDFB] px-3 text-xs font-bold text-ink-plum hover:bg-[#FCECE4]"
+                                    className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[#EEDBD0] bg-[#FFFDFB] px-3 text-xs font-bold text-ink-plum hover:bg-[#FCECE4] sm:min-h-9"
                                   >
                                     {copiedKey === item.key ? (
                                       <Check className="size-3.5 text-[#244D32]" />
@@ -1238,14 +1238,14 @@ export function RoleProfileView() {
                                   }
                                 }}
                                 placeholder={copy.checker.otherSpecialtyPlaceholder}
-                                className="h-10 flex-1 rounded-xl border border-[#EEDBD0] bg-[#FFF9F5] px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:bg-[#FFFDFB] focus:outline-none focus:ring-2 focus:ring-accent-terracotta/20"
+                                className="h-11 flex-1 rounded-xl border border-[#EEDBD0] bg-[#FFF9F5] px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:bg-[#FFFDFB] focus:outline-none focus:ring-2 focus:ring-accent-terracotta/20 sm:h-10"
                               />
                               <button
                                 type="button"
                                 data-testid="add-custom-specialty-btn"
                                 onClick={handleAddCustomSpecialty}
                                 disabled={!customSpecialtyInput.trim()}
-                                className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-accent-terracotta px-4 text-xs font-bold text-white transition-colors hover:bg-[#B8615B] disabled:cursor-not-allowed disabled:opacity-55"
+                                className="inline-flex h-11 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-accent-terracotta px-4 text-xs font-bold text-white transition-colors hover:bg-[#B8615B] disabled:cursor-not-allowed disabled:opacity-55 sm:h-10"
                               >
                                 {copy.checker.addSpecialtyBtn}
                               </button>
@@ -1268,7 +1268,7 @@ export function RoleProfileView() {
                                     type="button"
                                     aria-label={`${copy.member.removeSkillAria}: ${spec}`}
                                     onClick={() => toggleSpecialty(spec)}
-                                    className="inline-flex size-4 cursor-pointer items-center justify-center rounded-full text-ink-plum hover:text-destructive"
+                                    className="inline-flex min-h-11 min-w-11 -my-2 -mr-1 cursor-pointer items-center justify-center rounded-full text-ink-plum hover:text-destructive sm:m-0 sm:size-5 sm:min-h-0 sm:min-w-0"
                                   >
                                     <X className="size-3" aria-hidden="true" />
                                   </button>

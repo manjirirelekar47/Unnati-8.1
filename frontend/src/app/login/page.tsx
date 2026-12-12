@@ -578,7 +578,7 @@ export default function DemoLoginPage() {
 
         <div className="relative z-10 mx-auto grid w-full max-w-7xl flex-1 items-start gap-6 px-4 pt-3 pb-4 sm:px-6 lg:grid-cols-[1.15fr_0.85fr] lg:gap-8 lg:px-8 lg:pt-5 lg:pb-0">
           {/* LEFT EDITORIAL COLUMN */}
-          <div className="flex flex-col justify-between lg:sticky lg:top-6 lg:h-[calc(100vh-3rem)] lg:self-start lg:pt-2">
+          <div className="flex min-w-0 flex-col justify-between lg:sticky lg:top-6 lg:h-[calc(100vh-3rem)] lg:self-start lg:pt-2">
             <div className="relative z-20 max-w-[540px]">
               <motion.div {...fadeUp(0)} className="space-y-3">
                 <h1 className="font-serif text-[2.1rem] leading-[1.06] font-bold tracking-tight text-ink-plum sm:text-5xl lg:text-[3.3rem]">
@@ -713,9 +713,9 @@ export default function DemoLoginPage() {
           {/* RIGHT LOGIN CARD */}
           <motion.div
             {...fadeUp(0.1)}
-            className="mx-auto w-full max-w-[445px] lg:my-auto lg:pb-4"
+            className="mx-auto w-full min-w-0 max-w-[445px] lg:my-auto lg:pb-4"
           >
-            <div className="rounded-[24px] border border-border-warm/80 bg-surface-ivory p-5 shadow-[0_20px_50px_-18px_rgba(78,26,43,0.16)] sm:px-7 sm:py-5">
+            <div className="rounded-[24px] border border-border-warm/80 bg-surface-ivory p-4 shadow-[0_20px_50px_-18px_rgba(78,26,43,0.16)] sm:px-7 sm:py-5">
               {/* Centered Welcome Lockup */}
               <div className="text-center">
                 <div className="flex items-center justify-center gap-2.5 text-xs font-medium tracking-wide text-ink-body sm:text-sm">
@@ -760,14 +760,14 @@ export default function DemoLoginPage() {
               <div className="mt-3.5 space-y-3.5">
                 {/* 1. Role Selection Radio Group (always visible) */}
                 <div>
-                  <div className="mb-2 flex items-center justify-between gap-2">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <span
                       id="login-role-group-label"
                       className="text-sm font-bold text-ink-plum"
                     >
                       {copy.selectRoleLabel}
                     </span>
-                    <span className="rounded-full border border-border-warm/70 bg-canvas-peach/60 px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-ink-body">
+                    <span className="max-w-full rounded-full border border-border-warm/70 bg-canvas-peach/60 px-2.5 py-0.5 text-[11px] font-medium whitespace-normal text-ink-body sm:whitespace-nowrap">
                       {copy.activeBadge}: {copy.roleCards[selectedRole].title}
                     </span>
                   </div>
@@ -790,7 +790,7 @@ export default function DemoLoginPage() {
                           aria-checked={isSelected}
                           onClick={() => handleSelectRole(roleKey)}
                           className={cn(
-                            "group flex w-full cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum motion-reduce:transition-none",
+                            "group flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum motion-reduce:transition-none",
                             isSelected
                               ? "border-accent-terracotta bg-[#FDF0EA] shadow-[0_2px_10px_-4px_rgba(201,115,109,0.35)]"
                               : "border-border-warm/80 bg-white/80 hover:border-accent-terracotta/55 hover:bg-canvas-peach/40"
@@ -843,7 +843,7 @@ export default function DemoLoginPage() {
                 <div
                   role="tablist"
                   aria-label={copy.selectRoleLabel}
-                  className="grid grid-cols-2 gap-1 rounded-full border border-border-warm bg-canvas-peach/70 p-1"
+                  className="grid grid-cols-1 gap-1 rounded-2xl border border-border-warm bg-canvas-peach/70 p-1 sm:grid-cols-2 sm:rounded-full"
                 >
                   <button
                     type="button"
@@ -856,7 +856,7 @@ export default function DemoLoginPage() {
                       setCreateShgError(null);
                     }}
                     className={cn(
-                      "min-h-9 cursor-pointer rounded-full px-3 text-xs font-semibold transition-colors sm:text-[13px]",
+                      "min-h-11 cursor-pointer rounded-xl px-3 text-xs font-semibold transition-colors sm:min-h-9 sm:rounded-full sm:text-[13px]",
                       effectiveSubMode === "direct"
                         ? "bg-surface-ivory text-ink-plum shadow-xs"
                         : "text-ink-body hover:text-ink-plum"
@@ -878,7 +878,7 @@ export default function DemoLoginPage() {
                         setLoginError(null);
                       }}
                       className={cn(
-                        "inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors sm:text-[13px]",
+                        "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors sm:min-h-9 sm:rounded-full sm:text-[13px]",
                         effectiveSubMode === "create_shg"
                           ? "bg-surface-ivory text-ink-plum shadow-xs"
                           : "text-ink-body hover:text-ink-plum"
@@ -901,7 +901,7 @@ export default function DemoLoginPage() {
                         setLoginError(null);
                       }}
                       className={cn(
-                        "inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors sm:text-[13px]",
+                        "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors sm:min-h-9 sm:rounded-full sm:text-[13px]",
                         effectiveSubMode === "invite"
                           ? "bg-surface-ivory text-ink-plum shadow-xs"
                           : "text-ink-body hover:text-ink-plum"
@@ -948,7 +948,7 @@ export default function DemoLoginPage() {
                           if (createShgError) setCreateShgError(null);
                         }}
                         placeholder={inviteCopy.createShgForm.groupNamePlaceholder}
-                        className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
+                        className="h-11 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none sm:h-10"
                       />
                     </div>
 
@@ -969,7 +969,7 @@ export default function DemoLoginPage() {
                             if (createShgError) setCreateShgError(null);
                           }}
                           placeholder={inviteCopy.createShgForm.leaderNamePlaceholder}
-                          className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
+                          className="h-11 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none sm:h-10"
                         />
                       </div>
 
@@ -990,7 +990,7 @@ export default function DemoLoginPage() {
                             if (createShgError) setCreateShgError(null);
                           }}
                           placeholder={inviteCopy.createShgForm.phonePlaceholder}
-                          className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
+                          className="h-11 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none sm:h-10"
                         />
                       </div>
                     </div>
@@ -1055,7 +1055,7 @@ export default function DemoLoginPage() {
                             if (inviteError) setInviteError(null);
                           }}
                           placeholder={inviteCopy.inviteForm.namePlaceholder}
-                          className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
+                          className="h-11 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none sm:h-10"
                         />
                       </div>
 
@@ -1076,7 +1076,7 @@ export default function DemoLoginPage() {
                             if (inviteError) setInviteError(null);
                           }}
                           placeholder={inviteCopy.inviteForm.phonePlaceholder}
-                          className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
+                          className="h-11 w-full rounded-xl border border-border-warm bg-white px-3 text-sm text-ink-plum placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none sm:h-10"
                         />
                       </div>
                     </div>
@@ -1098,7 +1098,7 @@ export default function DemoLoginPage() {
                             if (inviteError) setInviteError(null);
                           }}
                           placeholder={roleSampleInviteCode}
-                          className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 font-mono text-sm font-semibold tracking-wide text-ink-plum uppercase placeholder:font-sans placeholder:font-normal placeholder:normal-case placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none"
+                          className="h-11 w-full rounded-xl border border-border-warm bg-white px-3 font-mono text-sm font-semibold tracking-wide text-ink-plum uppercase placeholder:font-sans placeholder:font-normal placeholder:normal-case placeholder:text-muted-foreground focus:border-accent-terracotta focus:outline-none sm:h-10"
                         />
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -1112,7 +1112,7 @@ export default function DemoLoginPage() {
                             setInviteCode(roleSampleInviteCode);
                             if (inviteError) setInviteError(null);
                           }}
-                          className="cursor-pointer rounded-full border border-border-warm bg-canvas-peach/70 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-ink-plum hover:bg-canvas-peach"
+                          className="min-h-11 max-w-full cursor-pointer rounded-full border border-border-warm bg-canvas-peach/70 px-3 py-1.5 text-left font-mono text-[11px] font-semibold text-ink-plum hover:bg-canvas-peach sm:min-h-7 sm:px-2.5 sm:py-0.5"
                         >
                           {selectedRole === "checker"
                             ? inviteCopy.inviteForm.sampleQcLabel
@@ -1169,7 +1169,7 @@ export default function DemoLoginPage() {
 
                       <div
                         className={cn(
-                          "flex h-10.5 items-center gap-2.5 rounded-xl border bg-white px-3.5 transition-all focus-within:ring-2",
+                          "flex min-h-11 items-center gap-2.5 rounded-xl border bg-white px-3.5 transition-all focus-within:ring-2",
                           loginError
                             ? "border-destructive focus-within:border-destructive focus-within:ring-destructive/25"
                             : "border-border-warm focus-within:border-accent-terracotta focus-within:ring-accent-terracotta/25"
@@ -1204,7 +1204,7 @@ export default function DemoLoginPage() {
 
                       {otpChallengeId && (
                         <div className="space-y-2 rounded-xl border border-border-warm bg-canvas-peach/45 p-3">
-                          <div className="flex items-center justify-between gap-2 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                             <span className="font-medium text-ink-plum">
                               {copy.otpSentNote(otpMaskedMobile)}
                             </span>
@@ -1216,7 +1216,7 @@ export default function DemoLoginPage() {
                                 setOtpDevHint(null);
                                 setLoginError(null);
                               }}
-                              className="cursor-pointer font-semibold text-accent-terracotta underline underline-offset-2"
+                              className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-accent-terracotta underline underline-offset-2 sm:min-h-0"
                             >
                               {copy.changeNumberCta}
                             </button>
@@ -1252,13 +1252,13 @@ export default function DemoLoginPage() {
                                   if (loginError) setLoginError(null);
                                 }}
                                 placeholder={copy.otpPlaceholder}
-                                className="h-10 w-full rounded-xl border border-border-warm bg-white px-3 font-mono text-sm tracking-widest text-ink-plum placeholder:tracking-normal focus:border-accent-terracotta focus:outline-none sm:flex-1"
+                                className="h-11 w-full rounded-xl border border-border-warm bg-white px-3 font-mono text-sm tracking-widest text-ink-plum placeholder:tracking-normal focus:border-accent-terracotta focus:outline-none sm:h-10 sm:flex-1"
                               />
                               <button
                                 type="button"
                                 disabled={otpCooldown > 0 || isSendingOtp}
                                 onClick={() => void handleSendOtp()}
-                                className="h-10 w-full shrink-0 cursor-pointer rounded-xl border border-border-warm bg-white px-3 text-xs font-semibold text-ink-plum hover:bg-canvas-peach disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+                                className="h-11 w-full shrink-0 cursor-pointer rounded-xl border border-border-warm bg-white px-3 text-xs font-semibold text-ink-plum hover:bg-canvas-peach disabled:cursor-not-allowed disabled:opacity-60 sm:h-10 sm:w-auto"
                               >
                                 {otpCooldown > 0
                                   ? `${copy.resendOtpCta} (${otpCooldown}s)`
@@ -1330,7 +1330,7 @@ export default function DemoLoginPage() {
                       type="button"
                       onClick={() => setShowLeaderHelp((prev) => !prev)}
                       aria-expanded={showLeaderHelp}
-                      className="cursor-pointer font-semibold text-accent-terracotta underline underline-offset-4 transition-colors hover:text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
+                      className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-accent-terracotta underline underline-offset-4 transition-colors hover:text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:min-h-0"
                     >
                       {copy.footerAction}
                     </button>
@@ -1348,7 +1348,7 @@ export default function DemoLoginPage() {
                         onClick={() => void handleResetDemo()}
                         disabled={isResetting || isRedirecting}
                         data-testid="login-reset-demo-btn"
-                        className="inline-flex cursor-pointer items-center gap-1 font-medium text-ink-body underline decoration-border-warm underline-offset-4 transition-colors hover:text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum disabled:cursor-wait disabled:opacity-65"
+                        className="inline-flex min-h-11 cursor-pointer items-center gap-1 font-medium text-ink-body underline decoration-border-warm underline-offset-4 transition-colors hover:text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum disabled:cursor-wait disabled:opacity-65 sm:min-h-0"
                       >
                         <RotateCcw
                           className={cn(
@@ -1398,7 +1398,7 @@ export default function DemoLoginPage() {
                     data-testid="toggle-register-group-btn"
                     onClick={() => setShowRegisterGroup((prev) => !prev)}
                     aria-expanded={showRegisterGroup}
-                    className="cursor-pointer text-xs font-semibold text-accent-terracotta underline underline-offset-4 hover:text-ink-plum"
+                    className="inline-flex min-h-11 cursor-pointer items-center text-xs font-semibold text-accent-terracotta underline underline-offset-4 hover:text-ink-plum sm:min-h-0"
                   >
                     {copy.registerGroupToggle}
                   </button>
@@ -1420,7 +1420,7 @@ export default function DemoLoginPage() {
                       onChange={(e) => setRegGroupName(e.target.value)}
                       placeholder={copy.registerGroupNameLabel}
                       aria-label={copy.registerGroupNameLabel}
-                      className="h-9 w-full rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum"
+                      className="h-11 w-full rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum sm:h-9"
                     />
                     <input
                       type="text"
@@ -1429,7 +1429,7 @@ export default function DemoLoginPage() {
                       onChange={(e) => setRegLeaderName(e.target.value)}
                       placeholder={copy.registerLeaderNameLabel}
                       aria-label={copy.registerLeaderNameLabel}
-                      className="h-9 w-full rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum"
+                      className="h-11 w-full rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum sm:h-9"
                     />
                     <input
                       type="tel"
@@ -1439,7 +1439,7 @@ export default function DemoLoginPage() {
                       onChange={(e) => setRegLeaderMobile(e.target.value)}
                       placeholder={copy.registerLeaderMobileLabel}
                       aria-label={copy.registerLeaderMobileLabel}
-                      className="h-9 w-full rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum"
+                      className="h-11 w-full rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum sm:h-9"
                     />
                     {regError && (
                       <p className="text-xs font-medium text-[#8E1E1B]">
@@ -1450,7 +1450,7 @@ export default function DemoLoginPage() {
                       type="submit"
                       disabled={isRegisteringGroup}
                       data-testid="register-group-submit-btn"
-                      className="inline-flex h-9 w-full cursor-pointer items-center justify-center rounded-full bg-ink-plum px-4 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-70"
+                      className="inline-flex h-11 w-full cursor-pointer items-center justify-center rounded-full bg-ink-plum px-4 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-70 sm:h-9"
                     >
                       {isRegisteringGroup
                         ? copy.registeringGroupCta

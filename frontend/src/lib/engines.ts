@@ -271,16 +271,20 @@ export function calculateCostEstimate(input: CostCalculatorInput): CostCalculati
 
   let buyerOfferAnalysis: BuyerOfferAssessment | null = null;
   if (input.buyerOffer !== null && Number.isFinite(input.buyerOffer) && input.buyerOffer >= 0) {
-    const offer = round2(input.buyerOffer);
-    const offerPerUnit = round2(offer / qty);
-    const offerProfit = round2(offer - totalCost);
-    const actualMarkupPct = totalCost > 0 ? round2(((offer - totalCost) / totalCost) * 100) : 0;
-    const actualMarginPct = offer > 0 ? round2(((offer - totalCost) / offer) * 100) : -100;
-    const gapToRecommended = round2(recommendedPrice - offer);
+    const offerPaise = toPaise(input.buyerOffer);
+    const offer = fromPaise(offerPaise);
+    const offerPerUnit = fromPaise(Math.round(offerPaise / qty + 1e-9));
+    const offerProfitPaise = offerPaise - totalCostPaise;
+    const offerProfit = fromPaise(offerProfitPaise);
+    const actualMarkupPct =
+      totalCostPaise > 0 ? round2((offerProfitPaise / totalCostPaise) * 100) : 0;
+    const actualMarginPct =
+      offerPaise > 0 ? round2((offerProfitPaise / offerPaise) * 100) : -100;
+    const gapToRecommended = fromPaise(recommendedPricePaise - offerPaise);
     const status =
-      offer < totalCost
+      offerPaise < totalCostPaise
         ? "below_cost"
-        : offer < recommendedPrice
+        : offerPaise < recommendedPricePaise
         ? "below_target"
         : "above_target";
 

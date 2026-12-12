@@ -511,7 +511,7 @@ export default function OrdersPage() {
             size="sm"
             nativeButton={false}
             render={<Link href="/profile" />}
-            className="h-9 rounded-full border-[#D6B46A] bg-white px-4 text-xs font-semibold text-[#5C3A06] hover:bg-[#FAF6F1]"
+            className="min-h-11 h-auto rounded-full border-[#D6B46A] bg-white px-4 py-2 whitespace-normal text-center text-xs font-semibold text-[#5C3A06] hover:bg-[#FAF6F1] sm:h-9 sm:min-h-0 sm:py-0"
           >
             {profileCopy.ordersIntegration.updateProfileCta}
           </Button>
@@ -524,7 +524,7 @@ export default function OrdersPage() {
             type="button"
             data-testid="orders-tab-matching"
             onClick={() => setMemberOrderFilter("matching")}
-            className={`h-10 rounded-full px-4 text-xs font-semibold transition-colors ${
+            className={`min-h-11 h-auto rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
               memberOrderFilter === "matching"
                 ? "bg-accent-terracotta text-white"
                 : "border border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
@@ -536,7 +536,7 @@ export default function OrdersPage() {
             type="button"
             data-testid="orders-tab-all"
             onClick={() => setMemberOrderFilter("all")}
-            className={`h-10 rounded-full px-4 text-xs font-semibold transition-colors ${
+            className={`min-h-11 h-auto rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
               memberOrderFilter === "all"
                 ? "bg-accent-terracotta text-white"
                 : "border border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
@@ -818,14 +818,14 @@ export default function OrdersPage() {
                       key={chk.id}
                       className="flex items-center justify-between gap-2 rounded-xl bg-surface-ivory px-3 py-2 text-sm"
                     >
-                      <span className="text-ink-body">{tx(chk.label)}</span>
+                      <span className="min-w-0 flex-1 break-words text-ink-body">{tx(chk.label)}</span>
                       <button
                         type="button"
                         aria-label={`${copy.form.removeCheckPrefix} ${chk.label}`}
                         onClick={() =>
                           setChecklist((prev) => prev.filter((item) => item.id !== chk.id))
                         }
-                        className="rounded-lg p-1.5 text-muted-foreground hover:bg-canvas-peach hover:text-destructive"
+                        className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg p-1.5 text-muted-foreground hover:bg-canvas-peach hover:text-destructive sm:min-h-0 sm:min-w-0"
                       >
                         <Trash2 className="size-4" />
                       </button>
@@ -850,7 +850,7 @@ export default function OrdersPage() {
                 </div>
               </div>
 
-              <div className="flex justify-end gap-3">
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:gap-3">
                 <Button
                   type="button"
                   variant="outline"
@@ -934,7 +934,7 @@ export default function OrdersPage() {
       ) : (
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Orders List */}
-          <div className="space-y-4 lg:col-span-5">
+          <div className="min-w-0 space-y-4 lg:col-span-5">
             {displayedOrders.map((order) => {
               const active = selectedOrder?.id === order.id;
               const matchesMemberSkill =
@@ -946,14 +946,14 @@ export default function OrdersPage() {
                   key={order.id}
                   type="button"
                   onClick={() => setSelectedOrderId(order.id)}
-                  className={`w-full rounded-2xl border p-6 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum ${
+                  className={`w-full rounded-2xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:p-6 ${
                     active
                       ? "border-accent-terracotta bg-surface-ivory"
                       : "border-border-warm bg-surface-ivory/85 hover:bg-surface-ivory"
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
+                  <div className="flex flex-wrap items-start justify-between gap-2.5 sm:gap-3">
+                    <div className="min-w-0 flex-1">
                       <p className="font-sans text-xs font-medium text-muted-foreground">
                         {order.code} · {localizeCategoryLabel(order.categoryLabel, locale)}
                       </p>
@@ -964,9 +964,9 @@ export default function OrdersPage() {
                       {matchesMemberSkill && (
                         <Badge
                           variant="outline"
-                          className="mt-2 border-[#C2DEC8] bg-[#EEF6F0] text-[11px] font-semibold text-[#244D32]"
+                          className="mt-2 h-auto border-[#C2DEC8] bg-[#EEF6F0] py-0.5 text-left text-[11px] font-semibold whitespace-normal text-[#244D32]"
                         >
-                          <Sparkles className="mr-1 size-3" />
+                          <Sparkles className="mr-1 size-3 shrink-0" />
                           {profileCopy.ordersIntegration.matchesSkillBadge}
                         </Badge>
                       )}
@@ -975,8 +975,8 @@ export default function OrdersPage() {
                       variant="outline"
                       className={
                         active
-                          ? "border-accent-terracotta bg-accent-terracotta text-white"
-                          : "border-border-warm bg-canvas-peach text-ink-plum"
+                          ? "h-auto max-w-full border-accent-terracotta bg-accent-terracotta py-0.5 text-left whitespace-normal text-white"
+                          : "h-auto max-w-full border-border-warm bg-canvas-peach py-0.5 text-left whitespace-normal text-ink-plum"
                       }
                     >
                       {copy.statusLabels[order.status]}
@@ -999,10 +999,10 @@ export default function OrdersPage() {
 
           {/* Selected Order Detail */}
           {selectedOrder && (
-            <Card className="bg-surface-ivory shadow-none lg:col-span-7">
+            <Card className="min-w-0 bg-surface-ivory shadow-none lg:col-span-7">
               <CardHeader className="pb-1">
                 <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="space-y-1">
+                  <div className="min-w-0 flex-1 space-y-1">
                     <p className="font-sans text-xs font-medium text-muted-foreground">
                       {selectedOrder.code} · {copy.details.duePrefix}{" "}
                       {formatShortDate(selectedOrder.dueDate, locale)}
@@ -1015,9 +1015,9 @@ export default function OrdersPage() {
                       doesOrderMatchMemberSkills(selectedOrder, memberSkills) && (
                         <Badge
                           variant="outline"
-                          className="border-[#C2DEC8] bg-[#EEF6F0] text-xs font-semibold text-[#244D32]"
+                          className="h-auto border-[#C2DEC8] bg-[#EEF6F0] py-0.5 text-left text-xs font-semibold whitespace-normal text-[#244D32]"
                         >
-                          <Sparkles className="mr-1 size-3" />
+                          <Sparkles className="mr-1 size-3 shrink-0" />
                           {profileCopy.ordersIntegration.matchesSkillBadge}
                         </Badge>
                       )}
@@ -1026,7 +1026,7 @@ export default function OrdersPage() {
                       {localizeCategoryLabel(selectedOrder.categoryLabel, locale)}
                     </CardDescription>
                   </div>
-                  <div className="rounded-2xl bg-[#F7EAE1]/60 px-4 py-3 text-right">
+                  <div className="w-full rounded-2xl bg-[#F7EAE1]/60 px-4 py-3 text-left sm:w-auto sm:text-right">
                     <p className="text-xs text-muted-foreground">{copy.details.orderValue}</p>
                     <p className="mt-0.5 font-sans text-xl font-bold text-ink-plum tabular-nums sm:text-2xl">
                       {formatInrAmount(selectedOrder.totalAmount)}
@@ -1134,7 +1134,7 @@ export default function OrdersPage() {
                   {isChecker ? (
                     <Button
                       data-testid="open-quality-inspection-btn"
-                      className="h-11 w-full rounded-full bg-accent-terracotta px-5 text-white hover:opacity-95"
+                      className="min-h-11 h-auto w-full rounded-full bg-accent-terracotta px-5 py-2 whitespace-normal text-center text-white hover:opacity-95"
                       nativeButton={false}
                       render={<Link href="/quality" />}
                     >
@@ -1146,7 +1146,7 @@ export default function OrdersPage() {
                       {canManageOrders && (
                         <Button
                           variant="outline"
-                          className="h-11 w-full rounded-full border-border-warm px-5 text-ink-plum hover:bg-canvas-peach"
+                          className="min-h-11 h-auto w-full rounded-full border-border-warm px-5 py-2 whitespace-normal text-center text-ink-plum hover:bg-canvas-peach"
                           nativeButton={false}
                           render={<Link href="/costing" />}
                         >
@@ -1156,7 +1156,7 @@ export default function OrdersPage() {
                       {isMember && (
                         <Button
                           variant="outline"
-                          className="h-11 w-full rounded-full border-border-warm px-5 text-ink-plum hover:bg-canvas-peach"
+                          className="min-h-11 h-auto w-full rounded-full border-border-warm px-5 py-2 whitespace-normal text-center text-ink-plum hover:bg-canvas-peach"
                           nativeButton={false}
                           render={<Link href="/work-log" />}
                         >
@@ -1168,7 +1168,7 @@ export default function OrdersPage() {
                         </Button>
                       )}
                       <Button
-                        className="h-11 w-full rounded-full bg-accent-terracotta px-5 text-white hover:opacity-95"
+                        className="min-h-11 h-auto w-full rounded-full bg-accent-terracotta px-5 py-2 whitespace-normal text-center text-white hover:opacity-95"
                         nativeButton={false}
                         render={<Link href="/payouts" />}
                       >
@@ -1199,7 +1199,7 @@ export default function OrdersPage() {
                             footerNote: `${copy.details.statusPrefix}: ${copy.statusLabels[selectedOrder.status]}.`,
                           })
                         }
-                        className="h-11 w-full rounded-full border-border-warm px-5 text-ink-plum hover:bg-canvas-peach"
+                        className="min-h-11 h-auto w-full rounded-full border-border-warm px-5 py-2 whitespace-normal text-center text-ink-plum hover:bg-canvas-peach"
                       >
                         <Share2 className="size-4 shrink-0" />
                         {copy.details.shareQuote}
@@ -1230,14 +1230,14 @@ export default function OrdersPage() {
                       <div
                         role="menu"
                         data-testid="buyer-milestone-popover"
-                        className="absolute right-0 bottom-full z-20 mb-2 w-full min-w-[230px] space-y-1 rounded-2xl border border-border-warm bg-surface-ivory p-1.5 shadow-lg sm:w-auto"
+                        className="absolute right-0 bottom-full z-20 mb-2 w-full min-w-0 max-w-[calc(100vw-2rem)] space-y-1 rounded-2xl border border-border-warm bg-surface-ivory p-1.5 shadow-lg sm:w-auto sm:min-w-[230px]"
                       >
                         <Link
                           href={selectedOrderBuyerPath}
                           role="menuitem"
                           data-testid="buyer-menu-open-portal"
                           onClick={() => setBuyerMenuOpen(false)}
-                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach"
+                          className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach"
                         >
                           <ExternalLink className="size-4 shrink-0 text-accent-terracotta" />
                           <span>{copy.details.openBuyerPortal}</span>
@@ -1264,7 +1264,7 @@ export default function OrdersPage() {
                             await triggerSmsShare({ body: smsBody });
                             showActionFeedback(smsCopy.smsReadyToast);
                           }}
-                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-ink-plum transition-colors hover:bg-[#FBF2DB]"
+                          className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-ink-plum transition-colors hover:bg-[#FBF2DB]"
                         >
                           <MessageSquare className="size-4 shrink-0 text-accent-terracotta" />
                           <span>{copy.details.sendLinkViaSms}</span>
@@ -1282,7 +1282,7 @@ export default function OrdersPage() {
                             await copyTextToClipboard(fullUrl);
                             showActionFeedback(copy.details.linkCopiedToast);
                           }}
-                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach"
+                          className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach"
                         >
                           <Copy className="size-4 shrink-0 text-muted-foreground" />
                           <span>{copy.details.copyBuyerLink}</span>
@@ -1315,7 +1315,7 @@ export default function OrdersPage() {
           className="rounded-3xl border-border-warm bg-surface-ivory shadow-none"
         >
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
-            <div>
+            <div className="min-w-0 flex-1">
               <CardTitle className="font-serif text-lg text-ink-plum">
                 {locale === "mr"
                   ? "बचत गट सदस्य व मोबाईल नोंदणी"
@@ -1337,7 +1337,7 @@ export default function OrdersPage() {
               size="sm"
               data-testid="toggle-add-member-btn"
               onClick={() => setShowMemberForm((prev) => !prev)}
-              className="h-9 rounded-full border-border-warm px-4 text-xs font-semibold text-ink-plum"
+              className="min-h-11 rounded-full border-border-warm px-4 text-xs font-semibold text-ink-plum sm:h-9 sm:min-h-0"
             >
               <Plus className="size-3.5" />
               <span>
@@ -1398,7 +1398,7 @@ export default function OrdersPage() {
                     setMemberSaving(false);
                   }
                 }}
-                className="grid gap-3 rounded-2xl border border-border-warm bg-canvas-peach/45 p-4 sm:grid-cols-5"
+                className="grid gap-3 rounded-2xl border border-border-warm bg-canvas-peach/45 p-4 sm:grid-cols-2 lg:grid-cols-5"
               >
                 <input
                   type="text"
@@ -1412,7 +1412,7 @@ export default function OrdersPage() {
                       ? "सदस्य का नाम"
                       : "Member name"
                   }
-                  className="h-9 rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum"
+                  className="h-11 rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum sm:h-9"
                 />
                 <input
                   type="tel"
@@ -1426,14 +1426,14 @@ export default function OrdersPage() {
                       ? "10 अंकों का मोबाइल नंबर"
                       : "10-digit mobile"
                   }
-                  className="h-9 rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum"
+                  className="h-11 rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum sm:h-9"
                 />
                 <select
                   value={newMemberRole}
                   onChange={(e) =>
                     setNewMemberRole(e.target.value as "member" | "checker" | "leader")
                   }
-                  className="h-9 rounded-xl border border-border-warm bg-white px-2.5 text-xs text-ink-plum"
+                  className="h-11 w-full rounded-xl border border-border-warm bg-white px-2.5 text-xs text-ink-plum sm:h-9"
                 >
                   <option value="member">
                     {locale === "mr" ? "सदस्य" : locale === "hi" ? "सदस्य" : "Member"}
@@ -1460,9 +1460,9 @@ export default function OrdersPage() {
                       ? "कौशल (कॉमा से अलग)"
                       : "Skills (comma separated)"
                   }
-                  className="h-9 rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum"
+                  className="h-11 rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum sm:h-9"
                 />
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-1">
                   <input
                     type="number"
                     min={0}
@@ -1475,13 +1475,13 @@ export default function OrdersPage() {
                         ? "दैनिक क्षमता"
                         : "Daily capacity"
                     }
-                    className="h-9 w-20 rounded-xl border border-border-warm bg-white px-2.5 text-xs text-ink-plum"
+                    className="h-11 w-20 rounded-xl border border-border-warm bg-white px-2.5 text-xs text-ink-plum sm:h-9"
                   />
                   <Button
                     type="submit"
                     size="sm"
                     disabled={memberSaving}
-                    className="h-9 flex-1 rounded-full bg-accent-terracotta text-xs text-white"
+                    className="h-11 flex-1 rounded-full bg-accent-terracotta text-xs text-white sm:h-9"
                   >
                     {locale === "mr" ? "जतन करा" : locale === "hi" ? "सहेजें" : "Save"}
                   </Button>
@@ -1497,9 +1497,9 @@ export default function OrdersPage() {
               {members.map((m) => (
                 <div
                   key={m.id}
-                  className="flex items-center justify-between gap-2 rounded-2xl border border-border-warm bg-white p-3 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border-warm bg-white p-3 text-xs"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold text-ink-plum">{m.name}</p>
                     <p className="text-[11px] text-ink-body">
                       {m.role === "leader"
@@ -1540,6 +1540,7 @@ export default function OrdersPage() {
                       type="button"
                       variant="outline"
                       size="xs"
+                      className="min-h-11 px-3 sm:min-h-6 sm:px-2"
                       onClick={async () => {
                         const updated = await apiClient
                           .updateMember(
@@ -1572,6 +1573,7 @@ export default function OrdersPage() {
                         type="button"
                         variant="ghost"
                         size="xs"
+                        className="min-h-11 min-w-11 sm:min-h-6 sm:min-w-6"
                         aria-label={
                           locale === "mr"
                             ? `${m.name} निष्क्रिय करा`

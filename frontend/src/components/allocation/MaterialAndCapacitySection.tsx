@@ -437,7 +437,7 @@ export function MaterialAndCapacitySection({
                 variant="outline"
                 size="sm"
                 onClick={() => setShowConflictsOnly((p) => !p)}
-                className="rounded-full"
+                className="min-h-11 rounded-full sm:min-h-8"
               >
                 {showConflictsOnly ? copy.showAllMembers : copy.filterConflicts}
               </Button>
@@ -502,7 +502,7 @@ export function MaterialAndCapacitySection({
                     <span className="font-semibold text-foreground">
                       {row.memberName}
                     </span>
-                    <Badge variant="outline" className={badgeClass}>
+                    <Badge variant="outline" className={`h-auto whitespace-normal text-left ${badgeClass}`}>
                       {row.totalCommittedUnits} / {row.availableCapacity} {copy.unitsWord} (
                       {row.utilizationPct}%)
                     </Badge>
@@ -562,13 +562,13 @@ export function MaterialAndCapacitySection({
               </CardTitle>
               <CardDescription>{copy.stockSubtitle}</CardDescription>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
               {orders.length > 0 && (
                 <select
                   aria-label={copy.selectOrderAria}
                   value={selectedOrderId}
                   onChange={(e) => void handleSelectOrder(e.target.value)}
-                  className="h-10 rounded-xl border border-input bg-background px-3 text-xs font-medium text-foreground"
+                  className="h-11 w-full max-w-full min-w-0 rounded-xl border border-input bg-background px-3 text-xs font-medium text-foreground sm:h-10 sm:w-auto sm:max-w-xs"
                 >
                   {orders.map((ord) => (
                     <option key={ord.id} value={ord.id}>
@@ -583,7 +583,7 @@ export function MaterialAndCapacitySection({
                 size="sm"
                 data-testid="toggle-add-material-btn"
                 onClick={() => setShowAddForm((p) => !p)}
-                className="h-10 rounded-xl"
+                className="min-h-11 w-full rounded-xl sm:h-10 sm:min-h-0 sm:w-auto"
               >
                 <Plus className="size-4" />
                 {copy.addMaterialBtn}
@@ -618,7 +618,7 @@ export function MaterialAndCapacitySection({
                   value={materialName}
                   onChange={(e) => setMaterialName(e.target.value)}
                   placeholder={copy.materialNamePlaceholder}
-                  className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-xs"
+                  className="mt-1 h-11 w-full rounded-lg border border-input bg-background px-3 text-xs sm:h-10"
                 />
               </div>
               <div>
@@ -633,7 +633,7 @@ export function MaterialAndCapacitySection({
                   required
                   value={unit}
                   onChange={(e) => setUnit(e.target.value)}
-                  className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-xs"
+                  className="mt-1 h-11 w-full rounded-lg border border-input bg-background px-3 text-xs sm:h-10"
                 />
               </div>
               <div>
@@ -651,7 +651,7 @@ export function MaterialAndCapacitySection({
                   required
                   value={purchasedQty}
                   onChange={(e) => setPurchasedQty(e.target.value)}
-                  className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-xs"
+                  className="mt-1 h-11 w-full rounded-lg border border-input bg-background px-3 font-mono text-xs sm:h-10"
                 />
               </div>
               <div>
@@ -668,7 +668,7 @@ export function MaterialAndCapacitySection({
                   step="0.5"
                   value={consumedQty}
                   onChange={(e) => setConsumedQty(e.target.value)}
-                  className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-xs"
+                  className="mt-1 h-11 w-full rounded-lg border border-input bg-background px-3 font-mono text-xs sm:h-10"
                 />
               </div>
               <div>
@@ -686,7 +686,7 @@ export function MaterialAndCapacitySection({
                   required
                   value={unitCost}
                   onChange={(e) => setUnitCost(e.target.value)}
-                  className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-xs"
+                  className="mt-1 h-11 w-full rounded-lg border border-input bg-background px-3 font-mono text-xs sm:h-10"
                 />
               </div>
               <div>
@@ -702,11 +702,11 @@ export function MaterialAndCapacitySection({
                   value={supplier}
                   onChange={(e) => setSupplier(e.target.value)}
                   placeholder={copy.supplierPlaceholder}
-                  className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-xs"
+                  className="mt-1 h-11 w-full rounded-lg border border-input bg-background px-3 text-xs sm:h-10"
                 />
               </div>
               <div className="flex items-end sm:col-span-2 lg:col-span-7 lg:justify-end">
-                <Button type="submit" className="h-10 w-full rounded-lg px-5 text-xs lg:w-auto">
+                <Button type="submit" className="h-11 w-full rounded-lg px-5 text-xs sm:h-10 lg:w-auto">
                   {copy.saveLotBtn}
                 </Button>
               </div>
@@ -778,6 +778,7 @@ export function MaterialAndCapacitySection({
                         type="button"
                         variant="outline"
                         size="xs"
+                        className="min-h-11 px-3 sm:min-h-6 sm:px-2"
                         onClick={() =>
                           void handleAdjustMaterial(item, {
                             consumedQty: item.consumedQty + 5,
@@ -790,6 +791,7 @@ export function MaterialAndCapacitySection({
                         type="button"
                         variant="outline"
                         size="xs"
+                        className="min-h-11 px-3 sm:min-h-6 sm:px-2"
                         onClick={() =>
                           void handleAdjustMaterial(item, {
                             purchasedQty: item.purchasedQty + 10,

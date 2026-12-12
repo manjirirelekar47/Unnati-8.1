@@ -730,7 +730,7 @@ export default function EvidencePage() {
               setReloadNonce((n) => n + 1);
             }}
             disabled={loading}
-            className="rounded-full"
+            className="min-h-11 rounded-full sm:min-h-8"
           >
             {locale === "mr"
               ? "पुन्हा प्रयत्न करा"
@@ -744,10 +744,10 @@ export default function EvidencePage() {
       {/* Showcase Strip with Manjiri's AsymmetricPhotoFrame */}
       <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
         <CardContent className="grid items-center gap-6 pt-2 lg:grid-cols-12">
-          <div className="space-y-3 lg:col-span-5">
+          <div className="min-w-0 space-y-3 lg:col-span-5">
             <Badge
               variant="outline"
-              className="border-border-warm bg-canvas-peach/70 text-xs font-semibold text-ink-plum"
+              className="h-auto border-border-warm bg-canvas-peach/70 py-1 text-left text-xs font-semibold whitespace-normal text-ink-plum"
             >
               <Sparkles className="mr-1.5 size-3.5 text-accent-terracotta" />
               {locale === "mr"
@@ -807,7 +807,7 @@ export default function EvidencePage() {
             </div>
           </div>
 
-          <div className="lg:col-span-7">
+          <div className="min-w-0 lg:col-span-7">
             <AsymmetricPhotoFrame
               panels={[
                 {
@@ -831,7 +831,7 @@ export default function EvidencePage() {
       {/* Main Two-Column Grid: Left Photo Uploader, Right Saved Proofs */}
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Left: Client-Compressed Photo Evidence Uploader */}
-        <div className="space-y-5 lg:col-span-6">
+        <div className="min-w-0 space-y-5 lg:col-span-6">
           <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-lg font-bold text-ink-plum">
@@ -970,7 +970,7 @@ export default function EvidencePage() {
                     </div>
                   )}
                   <div className="grid grid-cols-2 gap-2 text-center text-xs sm:grid-cols-3">
-                    <div className="rounded-lg border border-border-warm bg-surface-ivory p-2">
+                    <div className="min-w-0 rounded-lg border border-border-warm bg-surface-ivory p-2">
                       <p className="text-[11px] text-muted-foreground">
                         {copy.originalSizeLabel}
                       </p>
@@ -978,7 +978,7 @@ export default function EvidencePage() {
                         {compressedPhoto.originalKb} KB
                       </p>
                     </div>
-                    <div className="rounded-lg border border-[#BDD3B9] bg-[#E6EFE4] p-2">
+                    <div className="min-w-0 rounded-lg border border-[#BDD3B9] bg-[#E6EFE4] p-2">
                       <p className="text-[11px] text-[#244D32]">
                         {compressedPhoto.keptOriginal
                           ? copy.keptOriginalSizeLabel
@@ -988,7 +988,7 @@ export default function EvidencePage() {
                         {compressedPhoto.compressedKb} KB
                       </p>
                     </div>
-                    <div className="col-span-2 rounded-lg border border-border-warm bg-surface-ivory p-2 sm:col-span-1">
+                    <div className="col-span-2 min-w-0 rounded-lg border border-border-warm bg-surface-ivory p-2 sm:col-span-1">
                       <p className="text-[11px] text-muted-foreground">
                         {copy.savingsLabel}
                       </p>
@@ -1070,7 +1070,7 @@ export default function EvidencePage() {
         </div>
 
         {/* Right: Saved Batch & Dispatch Proofs List */}
-        <div className="space-y-5 lg:col-span-6">
+        <div className="min-w-0 space-y-5 lg:col-span-6">
           <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
             <CardHeader>
               <CardTitle className="text-base font-bold text-ink-plum">
@@ -1144,7 +1144,7 @@ export default function EvidencePage() {
                       <Badge
                         variant="outline"
                         data-testid="compression-metric-badge"
-                        className="border-border-warm bg-surface-ivory font-mono text-[11px] text-ink-plum"
+                        className="h-auto max-w-full border-border-warm bg-surface-ivory text-left font-mono text-[11px] whitespace-normal text-ink-plum"
                       >
                         {item.photo.originalKb} KB → {item.photo.compressedKb} KB (
                         {formatBandwidthSaved(item.photo.savingsPercent)})

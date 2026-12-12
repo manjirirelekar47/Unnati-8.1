@@ -1790,7 +1790,8 @@ class UnnatiDatabase:
         )
         qc_latest_ts = str(qc_row["latest_ts"] or "") if qc_row else ""
         qc_inspected_val = int(qc_row["inspected"] or 0) if qc_row else 0
-        if mqc_rows and (qc_inspected_val == 0 or mqc_latest_ts >= qc_latest_ts):
+        using_mqc = bool(mqc_rows and (qc_inspected_val == 0 or mqc_latest_ts >= qc_latest_ts))
+        if using_mqc:
             seen_mqc: dict[str, sqlite3.Row] = {}
             for mr in mqc_rows:
                 mk = str(mr["member_id"])
@@ -1800,19 +1801,22 @@ class UnnatiDatabase:
             raw_rework = sum(int(r["rework_qty"] or 0) for r in seen_mqc.values())
             raw_rejected = sum(int(r["rejected_qty"] or 0) for r in seen_mqc.values())
             inspected_qty = raw_accepted + raw_rework + raw_rejected
+            accepted_qty = raw_accepted
+            rework_qty = raw_rework
+            rejected_qty = raw_rejected
         else:
             inspected_qty = qc_inspected_val
             raw_accepted = int(qc_row["accepted"] or 0) if qc_row else 0
             raw_rework = int(qc_row["rework"] or 0) if qc_row else 0
             raw_rejected = int(qc_row["rejected"] or 0) if qc_row else 0
-        rw_resolved = int(rw_row["resolved"] or 0) if rw_row else 0
-        rw_rejected_raw = int(rw_row["rew_rejected"] or 0) if rw_row else 0
-        rw_applied = min(raw_rework, rw_resolved)
-        rw_rejected = min(rw_applied, rw_rejected_raw)
-        rw_accepted = max(0, rw_applied - rw_rejected)
-        accepted_qty = raw_accepted + rw_accepted
-        rework_qty = max(0, raw_rework - rw_applied)
-        rejected_qty = raw_rejected + rw_rejected
+            rw_resolved = int(rw_row["resolved"] or 0) if rw_row else 0
+            rw_rejected_raw = int(rw_row["rew_rejected"] or 0) if rw_row else 0
+            rw_applied = min(raw_rework, rw_resolved)
+            rw_rejected = min(rw_applied, rw_rejected_raw)
+            rw_accepted = max(0, rw_applied - rw_rejected)
+            accepted_qty = raw_accepted + rw_accepted
+            rework_qty = max(0, raw_rework - rw_applied)
+            rejected_qty = raw_rejected + rw_rejected
 
         pending_prod = max(0, order.quantity - logged_qty)
         pending_insp = max(0, logged_qty - inspected_qty)
@@ -7391,6 +7395,66 @@ class UnnatiDatabase:
                     units_delta=payload.rejectedQuantity,
                     total_order_qty=order.quantity,
                     now=now,
+                )
+
+            # Sync resolved rework units into member_quality_inspections so Grade A unlocks immediately on /quality and /payouts
+            assigned_mid = (
+                str(rw["assigned_member_id"])
+                if "assigned_member_id" in rw.keys() and rw["assigned_member_id"]
+                else None
+            )
+            if assigned_mid:
+                mq_targets = self._conn.execute(
+                    """
+                    SELECT * FROM member_quality_inspections
+                    WHERE order_id = ? AND group_id = ? AND member_id = ? AND rework_qty > 0
+                    ORDER BY CASE WHEN stage = 'before_dispatch' THEN 0 ELSE 1 END, updated_at DESC
+                    """,
+                    (order_id, ctx.group_id, assigned_mid),
+                ).fetchall()
+            else:
+                mq_targets = self._conn.execute(
+                    """
+                    SELECT * FROM member_quality_inspections
+                    WHERE order_id = ? AND group_id = ? AND rework_qty > 0
+                    ORDER BY CASE WHEN stage = 'before_dispatch' THEN 0 ELSE 1 END, updated_at DESC
+                    """,
+                    (order_id, ctx.group_id),
+                ).fetchall()
+
+            rem_acc = int(payload.acceptedQuantity)
+            rem_rej = int(payload.rejectedQuantity)
+            for mq_row in mq_targets:
+                if rem_acc <= 0 and rem_rej <= 0:
+                    break
+                cur_ga = int(mq_row["grade_a_qty"] or 0)
+                cur_rw = int(mq_row["rework_qty"] or 0)
+                cur_rj = int(mq_row["rejected_qty"] or 0)
+                take_acc = min(cur_rw, rem_acc)
+                take_rej = min(cur_rw - take_acc, rem_rej)
+                if take_acc == 0 and take_rej == 0:
+                    continue
+                rem_acc -= take_acc
+                rem_rej -= take_rej
+                self._conn.execute(
+                    """
+                    UPDATE member_quality_inspections
+                    SET grade_a_qty = ?,
+                        rework_qty = ?,
+                        rejected_qty = ?,
+                        notes = COALESCE(?, notes),
+                        updated_by = ?
+                    WHERE id = ? AND group_id = ?
+                    """,
+                    (
+                        cur_ga + take_acc,
+                        max(0, cur_rw - take_acc - take_rej),
+                        cur_rj + take_rej,
+                        notes_val,
+                        ctx.user_id,
+                        mq_row["id"],
+                        ctx.group_id,
+                    ),
                 )
 
             readiness = self.get_order_readiness(order_id, group_id=ctx.group_id)

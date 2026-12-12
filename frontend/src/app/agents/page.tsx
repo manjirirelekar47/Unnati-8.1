@@ -235,7 +235,7 @@ export default function AgentsActivityPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Badge
             variant="outline"
-            className="h-9 border-border-warm bg-surface-ivory px-3 text-ink-plum"
+            className="h-auto min-h-9 border-border-warm bg-surface-ivory px-3 py-1.5 text-left whitespace-normal text-ink-plum"
           >
             <span
               className={`size-2 rounded-full ${
@@ -272,7 +272,7 @@ export default function AgentsActivityPage() {
             disabled={scanning}
             onClick={() => void handleRunMonitorScan()}
             data-testid="run-monitor-scan-btn"
-            className="h-11 rounded-full bg-accent-terracotta px-4 text-white hover:opacity-95 disabled:opacity-70"
+            className="min-h-11 h-auto rounded-full bg-accent-terracotta px-4 py-2 whitespace-normal text-center text-white hover:opacity-95 disabled:opacity-70"
           >
             <Radar className={`size-4 ${scanning ? "animate-spin" : ""}`} />
             {scanning ? copy.runningMonitorScan : copy.runMonitorScan}
@@ -310,7 +310,7 @@ export default function AgentsActivityPage() {
 
       {!loading && events.length > 0 && (
         <div
-          className="inline-flex flex-wrap items-center gap-1 rounded-full border border-border-warm bg-surface-ivory p-1"
+          className="flex w-full items-center gap-1 overflow-x-auto rounded-full border border-border-warm bg-surface-ivory p-1 sm:inline-flex sm:w-auto sm:flex-wrap sm:overflow-visible"
           role="tablist"
           aria-label={copy.pageTitle}
         >
@@ -323,7 +323,7 @@ export default function AgentsActivityPage() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setFilter(key)}
-                className={`min-h-9 rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum ${
+                className={`min-h-11 shrink-0 rounded-full px-4 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:min-h-9 ${
                   active
                     ? "bg-accent-terracotta text-white"
                     : "text-ink-body hover:bg-canvas-peach/60 hover:text-ink-plum"
@@ -349,7 +349,7 @@ export default function AgentsActivityPage() {
             variant="outline"
             size="sm"
             onClick={() => void loadInitialEvents()}
-            className="rounded-full"
+            className="min-h-11 rounded-full sm:min-h-8"
           >
             {copy.tryAgain}
           </Button>
@@ -419,7 +419,7 @@ export default function AgentsActivityPage() {
                         aria-expanded={isTechOpen}
                         onClick={() => toggleTechnicalDetails(event.id)}
                         data-testid="toggle-technical-details"
-                        className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-md font-medium text-ink-body hover:text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
+                        className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-md font-medium text-ink-body hover:text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:min-h-8"
                       >
                         <ChevronDown
                           className={`size-3.5 transition-transform ${
@@ -435,7 +435,7 @@ export default function AgentsActivityPage() {
                       {isTechOpen && (
                         <div
                           data-testid="technical-details-panel"
-                          className="mt-2 flex flex-wrap gap-x-4 gap-y-1 rounded-xl bg-canvas-peach/50 px-3 py-2 font-mono text-[11px] text-ink-body"
+                          className="mt-2 flex flex-wrap gap-x-4 gap-y-1 rounded-xl bg-canvas-peach/50 px-3 py-2 font-mono text-[11px] break-all text-ink-body"
                         >
                           <span>agent: {presented.rawAgent}</span>
                           <span>event: {presented.rawEventType}</span>
@@ -453,17 +453,17 @@ export default function AgentsActivityPage() {
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end">
-                    <Badge variant="outline" className={badgeClass}>
+                  <div className="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto sm:flex-col sm:items-end">
+                    <Badge variant="outline" className={`h-auto whitespace-normal ${badgeClass}`}>
                       {event.status === "completed" && (
-                        <CheckCircle2 className="size-3.5" />
+                        <CheckCircle2 className="size-3.5 shrink-0" />
                       )}
                       {statusLabel}
                     </Badge>
                     {event.requiresApproval && (
                       <Button
                         size="sm"
-                        className="h-9 rounded-full bg-accent-terracotta px-4 text-white"
+                        className="min-h-11 w-full rounded-full bg-accent-terracotta px-4 text-white sm:h-9 sm:min-h-0 sm:w-auto"
                         nativeButton={false}
                         render={<Link href="/proposals" />}
                       >

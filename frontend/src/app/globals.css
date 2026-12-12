@@ -99,9 +99,13 @@
   }
   html {
     @apply font-sans scroll-smooth;
+    overflow-x: clip;
+    max-width: 100%;
   }
   body {
     @apply bg-canvas-peach text-ink-body antialiased;
+    overflow-x: clip;
+    max-width: 100%;
   }
   h1, h2, h3, h4 {
     @apply font-sans text-ink-plum;

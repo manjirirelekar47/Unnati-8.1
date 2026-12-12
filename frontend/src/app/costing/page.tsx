@@ -430,12 +430,12 @@ export default function CostingPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
           <Button
             type="button"
             variant="outline"
             size="lg"
-            className="h-11 rounded-xl"
+            className="min-h-11 h-auto w-full rounded-xl py-2 whitespace-normal text-center sm:w-auto"
             onClick={() => {
               setForm(GOLDEN_COST_PRESET);
               const preferredId = findPreferredGoldenOrderId(orders);
@@ -449,7 +449,7 @@ export default function CostingPage() {
             type="button"
             variant="ghost"
             size="lg"
-            className="h-11 rounded-xl"
+            className="min-h-11 h-auto w-full rounded-xl py-2 whitespace-normal text-center sm:w-auto"
             onClick={() => {
               setForm(EMPTY_PRESET);
               const preferredId = findPreferredGoldenOrderId(orders);
@@ -486,7 +486,7 @@ export default function CostingPage() {
                 setLoadError(null);
                 setReloadNonce((n) => n + 1);
               }}
-              className="rounded-full"
+              className="min-h-11 rounded-full sm:min-h-8"
             >
               {extra.retryLabel}
             </Button>
@@ -506,15 +506,15 @@ export default function CostingPage() {
 
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Left: Cost Inputs */}
-        <div className="space-y-5 lg:col-span-7">
+        <div className="min-w-0 space-y-5 lg:col-span-7">
           {/* Order Details */}
           <Card className="border-border bg-card shadow-xs">
             <CardHeader>
               <CardTitle>{copy.orderDetails}</CardTitle>
             </CardHeader>
-            <CardContent className="grid gap-4 sm:grid-cols-3">
+            <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {orders.length > 0 && (
-                <div className="sm:col-span-3">
+                <div className="sm:col-span-2 lg:col-span-3">
                   <label className="text-xs font-semibold text-muted-foreground" htmlFor="costing-order-select">
                     {extra.linkedOrderLabel}
                   </label>
@@ -583,7 +583,7 @@ export default function CostingPage() {
                   {extra.materialTotalPrefix}: ₹{formatInr(result.totalMaterialCost)}
                 </CardDescription>
               </div>
-              <Button type="button" variant="outline" size="sm" className="h-9 rounded-xl" onClick={addMaterial}>
+              <Button type="button" variant="outline" size="sm" className="min-h-11 rounded-xl sm:h-9 sm:min-h-0" onClick={addMaterial}>
                 <Plus className="size-4" />
                 {copy.addMaterial}
               </Button>
@@ -602,7 +602,7 @@ export default function CostingPage() {
                       type="text"
                       value={item.name}
                       onChange={(e) => updateMaterial(item.id, { name: e.target.value })}
-                      className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-2.5 text-sm"
+                      className="mt-1 h-11 w-full rounded-lg border border-input bg-background px-2.5 text-sm sm:h-10"
                     />
                   </div>
                   <div className="sm:col-span-2">
@@ -617,7 +617,7 @@ export default function CostingPage() {
                       onChange={(e) =>
                         updateMaterial(item.id, { quantity: Number(e.target.value) || 0 })
                       }
-                      className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-2.5 text-sm font-mono"
+                      className="mt-1 h-11 w-full rounded-lg border border-input bg-background px-2.5 text-sm font-mono sm:h-10"
                     />
                   </div>
                   <div className="sm:col-span-2">
@@ -628,7 +628,7 @@ export default function CostingPage() {
                       type="text"
                       value={item.unit}
                       onChange={(e) => updateMaterial(item.id, { unit: e.target.value })}
-                      className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-2.5 text-sm"
+                      className="mt-1 h-11 w-full rounded-lg border border-input bg-background px-2.5 text-sm sm:h-10"
                     />
                   </div>
                   <div className="sm:col-span-2">
@@ -643,7 +643,7 @@ export default function CostingPage() {
                       onChange={(e) =>
                         updateMaterial(item.id, { rate: Number(e.target.value) || 0 })
                       }
-                      className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-2.5 text-sm font-mono"
+                      className="mt-1 h-11 w-full rounded-lg border border-input bg-background px-2.5 text-sm font-mono sm:h-10"
                     />
                   </div>
                   <div className="flex justify-end sm:col-span-1">
@@ -651,6 +651,7 @@ export default function CostingPage() {
                       type="button"
                       variant="ghost"
                       size="icon"
+                      className="size-11 sm:size-8"
                       aria-label={`${extra.removeAriaPrefix} ${item.name}`}
                       onClick={() => removeMaterial(item.id)}
                       disabled={form.materials.length <= 1}
@@ -682,7 +683,7 @@ export default function CostingPage() {
                     type="button"
                     variant={form.labourMode === mode ? "default" : "outline"}
                     size="sm"
-                    className="h-9 rounded-xl"
+                    className="min-h-11 h-auto rounded-xl whitespace-normal sm:h-9 sm:min-h-0"
                     onClick={() => setForm((p) => ({ ...p, labourMode: mode }))}
                   >
                     {mode === "fixed"
@@ -694,7 +695,7 @@ export default function CostingPage() {
                 ))}
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {form.labourMode === "fixed" && (
                   <div>
                     <label className="text-xs font-semibold text-muted-foreground" htmlFor="labour-total">
@@ -812,7 +813,7 @@ export default function CostingPage() {
             <CardHeader>
               <CardTitle>{copy.expensesTitle}</CardTitle>
             </CardHeader>
-            <CardContent className="grid gap-4 sm:grid-cols-3">
+            <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <div>
                 <label className="text-xs font-semibold text-muted-foreground" htmlFor="packaging-cost">
                   {copy.packaging}
@@ -927,7 +928,7 @@ export default function CostingPage() {
                   className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
                 />
               </div>
-              <p className="sm:col-span-3 text-[11px] text-muted-foreground">
+              <p className="text-[11px] text-muted-foreground sm:col-span-2 lg:col-span-3">
                 {extra.operationalFeesHint}
               </p>
             </CardContent>
@@ -946,7 +947,7 @@ export default function CostingPage() {
                     type="button"
                     variant={form.pricingMode === mode ? "default" : "outline"}
                     size="sm"
-                    className="h-9 rounded-xl"
+                    className="min-h-11 h-auto rounded-xl whitespace-normal sm:h-9 sm:min-h-0"
                     onClick={() => setForm((p) => ({ ...p, pricingMode: mode }))}
                   >
                     {mode === "markup" ? copy.markupLabel : copy.marginLabel}
@@ -995,19 +996,19 @@ export default function CostingPage() {
         </div>
 
         {/* Right: Deterministic Outputs, Warnings & Snapshots */}
-        <div className="space-y-5 lg:col-span-5">
+        <div className="min-w-0 space-y-5 lg:col-span-5">
           <Card className="border-border bg-gradient-to-br from-[#FFFDF9] to-[#F7ECDD] shadow-xs">
             <CardHeader>
               <CardTitle>{copy.summaryTitle}</CardTitle>
               <CardDescription>{extra.summarySubtitle}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-border bg-card p-3.5">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="min-w-0 rounded-xl border border-border bg-card p-3.5">
                   <p className="text-xs text-muted-foreground">{copy.totalCost}</p>
                   <p
                     data-testid="total-cost-value"
-                    className="mt-1 font-mono text-xl font-bold text-foreground"
+                    className="mt-1 font-mono text-xl font-bold break-words text-foreground"
                   >
                     ₹{formatInr(result.totalCost)}
                   </p>
@@ -1016,11 +1017,11 @@ export default function CostingPage() {
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-border bg-card p-3.5">
+                <div className="min-w-0 rounded-xl border border-border bg-card p-3.5">
                   <p className="text-xs text-muted-foreground">{copy.recommendedPrice}</p>
                   <p
                     data-testid="recommended-price-value"
-                    className="mt-1 font-mono text-xl font-bold text-primary"
+                    className="mt-1 font-mono text-xl font-bold break-words text-primary"
                   >
                     ₹{formatInr(result.recommendedPrice)}
                   </p>
@@ -1031,29 +1032,29 @@ export default function CostingPage() {
               </div>
 
               <div className="space-y-2 rounded-xl border border-border bg-card p-3.5 text-sm">
-                <div className="flex justify-between">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="text-muted-foreground">{extra.materialsRow}</span>
-                  <span className="font-mono font-medium">₹{formatInr(result.totalMaterialCost)}</span>
+                  <span className="shrink-0 font-mono font-medium tabular-nums">₹{formatInr(result.totalMaterialCost)}</span>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="text-muted-foreground">{extra.labourRow}</span>
-                  <span className="font-mono font-medium">₹{formatInr(result.totalLabourCost)}</span>
+                  <span className="shrink-0 font-mono font-medium tabular-nums">₹{formatInr(result.totalLabourCost)}</span>
                 </div>
-                <div className="flex justify-between text-xs">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
                   <span className="text-muted-foreground">{extra.pieceRateRow}</span>
-                  <span data-testid="derived-piece-rate-value" className="font-mono font-semibold text-primary">
+                  <span data-testid="derived-piece-rate-value" className="shrink-0 font-mono font-semibold text-primary tabular-nums">
                     ₹{formatInr(result.pieceRate)} {extra.perUnitSuffix}
                   </span>
                 </div>
-                <div className="flex justify-between text-xs">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
                   <span className="text-muted-foreground">{extra.materialPerUnitRow}</span>
-                  <span data-testid="derived-material-per-unit-value" className="font-mono font-medium">
+                  <span data-testid="derived-material-per-unit-value" className="shrink-0 font-mono font-medium tabular-nums">
                     ₹{formatInr(result.materialCostPerUnit)} {extra.perUnitSuffix}
                   </span>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="text-muted-foreground">{extra.expensesRow}</span>
-                  <span className="font-mono font-medium">
+                  <span className="shrink-0 font-mono font-medium tabular-nums">
                     ₹
                     {formatInr(
                       Math.max(
@@ -1065,34 +1066,34 @@ export default function CostingPage() {
                     )}
                   </span>
                 </div>
-                <div className="flex justify-between text-xs">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
                   <span className="text-muted-foreground">{extra.leaderFeeLabel}</span>
-                  <span data-testid="leader-fee-summary-value" className="font-mono font-medium">
+                  <span data-testid="leader-fee-summary-value" className="shrink-0 font-mono font-medium tabular-nums">
                     ₹{formatInr(result.leaderCoordinationFee)}
                   </span>
                 </div>
-                <div className="flex justify-between text-xs">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
                   <span className="text-muted-foreground">{extra.qcFeeLabel}</span>
-                  <span data-testid="qc-fee-summary-value" className="font-mono font-medium">
+                  <span data-testid="qc-fee-summary-value" className="shrink-0 font-mono font-medium tabular-nums">
                     ₹{formatInr(result.qcInspectionFee)}
                   </span>
                 </div>
                 {result.wastageBufferCost > 0 && (
-                  <div className="flex justify-between">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <span className="text-muted-foreground">{extra.wastageRow}</span>
-                    <span className="font-mono font-medium">₹{formatInr(result.wastageBufferCost)}</span>
+                    <span className="shrink-0 font-mono font-medium tabular-nums">₹{formatInr(result.wastageBufferCost)}</span>
                   </div>
                 )}
                 <Separator />
-                <div className="flex justify-between font-semibold">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 font-semibold">
                   <span>{copy.expectedProfit}</span>
-                  <span data-testid="expected-profit-value" className="font-mono text-[#244D32]">
+                  <span data-testid="expected-profit-value" className="shrink-0 font-mono text-[#244D32] tabular-nums">
                     ₹{formatInr(result.expectedProfit)}
                   </span>
                 </div>
-                <div className="flex justify-between text-xs text-muted-foreground">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs text-muted-foreground">
                   <span>{extra.markupVsMarginLabel}</span>
-                  <span className="font-mono">
+                  <span className="shrink-0 font-mono tabular-nums">
                     {result.recommendedMarkupPct.toFixed(2)}% {extra.markupSuffix} ·{" "}
                     {result.recommendedMarginPct.toFixed(2)}% {extra.marginSuffix}
                   </span>
@@ -1185,22 +1186,22 @@ export default function CostingPage() {
                   variant="outline"
                   size="lg"
                   disabled={savingSnapshot || creatingProposal}
-                  className="h-11 rounded-xl"
+                  className="min-h-11 h-auto rounded-xl py-2 whitespace-normal text-center"
                   onClick={() => void handleSaveSnapshot()}
                   data-testid="save-snapshot-btn"
                 >
-                  <Save className="size-4" />
+                  <Save className="size-4 shrink-0" />
                   {savingSnapshot ? extra.savingLabel : copy.saveSnapshot}
                 </Button>
                 <Button
                   type="button"
                   size="lg"
                   disabled={savingSnapshot || creatingProposal}
-                  className="h-11 rounded-xl"
+                  className="min-h-11 h-auto rounded-xl py-2 whitespace-normal text-center"
                   onClick={() => void handleCreateProposal()}
                   data-testid="send-pricing-proposal-btn"
                 >
-                  <Send className="size-4" />
+                  <Send className="size-4 shrink-0" />
                   {creatingProposal ? extra.sendingLabel : copy.sendProposal}
                 </Button>
               </div>
@@ -1209,7 +1210,7 @@ export default function CostingPage() {
                 type="button"
                 variant="outline"
                 size="lg"
-                className="h-11 w-full rounded-xl border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
+                className="min-h-11 h-auto w-full rounded-xl border-border-warm bg-surface-ivory py-2 whitespace-normal text-center text-ink-plum hover:bg-canvas-peach"
                 data-testid="share-quote-btn"
                 onClick={() =>
                   setActiveSlip({
@@ -1290,6 +1291,74 @@ export default function CostingPage() {
             </CardContent>
           </Card>
 
+          {/* How This Costing & Piece Rate Is Calculated */}
+          <Card
+            data-testid="costing-formula-card"
+            className="border-border-warm bg-[#FFFDFB] shadow-xs"
+          >
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2 text-base text-ink-plum">
+                <Calculator className="size-4 shrink-0 text-accent-terracotta" />
+                {extra.formulaCard.title}
+              </CardTitle>
+              <CardDescription className="text-xs text-ink-body">
+                {extra.formulaCard.subtitle}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3 text-xs">
+              <div className="rounded-xl border border-border-warm/80 bg-canvas-peach/30 p-3">
+                <p className="font-semibold text-ink-plum">{extra.formulaCard.step1Title}</p>
+                <p className="mt-1 font-mono text-xs leading-relaxed break-words text-ink-body sm:text-[11px]">
+                  {extra.formulaCard.step1Line({
+                    materials: formatInr(result.totalMaterialCost),
+                    labour: formatInr(result.totalLabourCost),
+                    overhead: formatInr(
+                      Math.max(
+                        0,
+                        result.otherOrderExpenses -
+                          result.leaderCoordinationFee -
+                          result.qcInspectionFee +
+                          result.wastageBufferCost
+                      )
+                    ),
+                    leaderFee: formatInr(result.leaderCoordinationFee),
+                    qcFee: formatInr(result.qcInspectionFee),
+                    totalCost: formatInr(result.totalCost),
+                  })}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-border-warm/80 bg-canvas-peach/30 p-3">
+                <p className="font-semibold text-ink-plum">{extra.formulaCard.step2Title}</p>
+                <p className="mt-1 font-mono text-xs leading-relaxed break-words text-ink-body sm:text-[11px]">
+                  {extra.formulaCard.step2Line({
+                    totalCost: formatInr(result.totalCost),
+                    margin: formatInr(result.expectedProfit),
+                    quote: formatInr(result.recommendedPrice),
+                    perUnit: formatInr(result.pricePerUnit),
+                  })}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-[#BDD3B9]/70 bg-[#E6EFE4]/45 p-3">
+                <p className="font-semibold text-[#244D32]">{extra.formulaCard.step3Title}</p>
+                <p
+                  data-testid="formula-piece-rate-line"
+                  className="mt-1 font-mono text-xs font-semibold leading-relaxed break-words text-[#244D32] sm:text-[11px]"
+                >
+                  {extra.formulaCard.step3Line({
+                    labour: formatInr(result.totalLabourCost),
+                    qty: Math.max(1, Math.round(form.orderQuantity || 1)),
+                    pieceRate: formatInr(result.pieceRate),
+                  })}
+                </p>
+                <p className="mt-1 text-[11px] text-ink-body">
+                  {extra.formulaCard.step3Note}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+
           {/* Versioned Snapshots */}
           <Card className="border-border bg-card shadow-xs">
             <CardHeader className="pb-3">
@@ -1302,9 +1371,9 @@ export default function CostingPage() {
               {snapshots.map((snap) => (
                 <div
                   key={snap.version}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-border bg-muted/30 px-3 py-2.5 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/30 px-3 py-2.5 text-xs"
                 >
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <p className="font-semibold text-foreground">
                       v{snap.version} · {snap.orderName}
                     </p>
@@ -1312,7 +1381,7 @@ export default function CostingPage() {
                       {snap.createdAt} · {snap.orderQuantity} {extra.slipUnitsSuffix}
                     </p>
                   </div>
-                  <div className="text-right font-mono">
+                  <div className="shrink-0 text-right font-mono">
                     <p className="font-semibold text-foreground">₹{formatInr(snap.recommendedPrice)}</p>
                     <p className="text-[11px] text-muted-foreground">
                       {extra.snapshotCostPrefix} ₹{formatInr(snap.totalCost)}
