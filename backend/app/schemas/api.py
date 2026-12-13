@@ -865,6 +865,12 @@ class VoiceIntakeRequest(BaseModel):
     locale: str = Field(default="hi-IN")
 
 
+class VoiceAudioIntakeRequest(BaseModel):
+    audioBase64: str = Field(..., min_length=4)
+    mimeType: str = Field(default="audio/webm", min_length=3, max_length=80)
+    locale: str = Field(default="hi-IN")
+
+
 class VoiceIntakeResponse(BaseModel):
     transcript: str
     locale: str
@@ -910,6 +916,15 @@ class RagIngestResponse(BaseModel):
     docType: str
     chunksCreated: int
     totalDocuments: int
+
+
+class RagDocumentSummary(BaseModel):
+    docId: str
+    title: str
+    docType: str
+    language: str
+    source: Literal["seeded", "uploaded"] = "uploaded"
+    createdAt: str | None = None
 
 
 class SmsApprovalRequest(BaseModel):
@@ -2200,3 +2215,35 @@ class AnnouncementSchema(BaseModel):
     createdBy: str
     createdByRole: str
     createdAt: str
+
+
+WorkOfferStatus = Literal["accepted", "declined"]
+
+
+class WorkOfferRespondInput(BaseModel):
+    status: WorkOfferStatus
+    committedUnits: int = Field(default=0, ge=0)
+    unitLabel: str = Field(default="units", min_length=1, max_length=60)
+    memberId: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_units(self) -> WorkOfferRespondInput:
+        if self.status == "accepted" and self.committedUnits < 1:
+            raise ValueError("committedUnits must be at least 1 when accepting a work offer.")
+        if self.status == "declined":
+            self.committedUnits = 0
+        return self
+
+
+class WorkOfferRecord(BaseModel):
+    id: str
+    groupId: str
+    orderId: str
+    orderCode: str
+    memberId: str
+    memberName: str
+    status: WorkOfferStatus
+    committedUnits: int
+    unitLabel: str
+    respondedAt: str
+    updatedAt: str

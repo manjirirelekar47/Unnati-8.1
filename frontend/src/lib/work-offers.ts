@@ -184,9 +184,7 @@ export function filterActiveWorkOfferOrders(
     return true;
   });
 
-  if (openOrders.length > 0) return openOrders;
-  const nonCompleted = orders.filter((o) => o.status !== "completed");
-  return nonCompleted.length > 0 ? nonCompleted : orders;
+  return openOrders;
 }
 
 export function getRequiredSkillsForOrder(order: Order, locale: Locale): string[] {
@@ -254,6 +252,7 @@ export interface WorkOffersCopy {
   title: string;
   subtitle: string;
   refreshButton: string;
+  retryButton: string;
   defaultLeaderName: string;
   assignedByLabel: string;
   buyerLabel: string;
@@ -284,6 +283,7 @@ export const WORK_OFFERS_COPY: Record<Locale, WorkOffersCopy> = {
     subtitle:
       "Review new bulk orders shared by your group leader, check quality requirements and deadlines, and commit the units you can comfortably complete.",
     refreshButton: "Refresh",
+    retryButton: "Retry",
     defaultLeaderName: "Manglatai (Group Leader)",
     assignedByLabel: "Assigned By",
     buyerLabel: "Buyer / Company",
@@ -315,6 +315,7 @@ export const WORK_OFFERS_COPY: Record<Locale, WorkOffersCopy> = {
     subtitle:
       "गट प्रमुखांनी दिलेली नवीन ऑर्डर पहा, गुणवत्ता अटी व अंतिम तारीख तपासा आणि तुम्ही पूर्ण करू शकता तेवढ्या नगांची खात्री नोंदवा.",
     refreshButton: "ताजे करा",
+    retryButton: "पुन्हा प्रयत्न करा",
     defaultLeaderName: "मंगलाताई (गट प्रमुख)",
     assignedByLabel: "कोणी दिले",
     buyerLabel: "खरेदीदार / कंपनी",
@@ -346,6 +347,7 @@ export const WORK_OFFERS_COPY: Record<Locale, WorkOffersCopy> = {
     subtitle:
       "समूह प्रमुख द्वारा साझा किए गए नए ऑर्डर देखें, गुणवत्ता नियम और अंतिम तारीख जांचें, और जितनी इकाइयां आप पूरी कर सकती हैं उनकी पुष्टि करें।",
     refreshButton: "रीफ़्रेश",
+    retryButton: "पुनः प्रयास करें",
     defaultLeaderName: "मंगलाताई (समूह प्रमुख)",
     assignedByLabel: "द्वारा आवंटित",
     buyerLabel: "खरीदार / कंपनी",

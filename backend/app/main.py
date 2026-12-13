@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import os
+import threading
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import AsyncIterator
@@ -22,10 +24,16 @@ from app.schemas.api import HealthResponse
 logger = logging.getLogger(__name__)
 
 
-def run_scheduled_monitor_pass(db: UnnatiDatabase | None = None) -> int:
-    """Execute one periodic Monitor agent scan across active SHG groups without duplicate low-risk spam."""
+def run_scheduled_monitor_pass(
+    db: UnnatiDatabase | None = None,
+    *,
+    lease_owner: str | None = None,
+    enforce_lease: bool = True,
+) -> int:
+    """Execute one periodic Monitor agent scan across active SHG groups without duplicate spam."""
     database = db or get_db()
     settings = get_settings()
+    owner_id = lease_owner or f"pid-{os.getpid()}-tid-{threading.get_ident()}"
     with database._lock:
         group_rows = database._conn.execute(
             "SELECT id FROM groups ORDER BY created_at ASC"
@@ -34,6 +42,13 @@ def run_scheduled_monitor_pass(db: UnnatiDatabase | None = None) -> int:
     scanned_groups = 0
     for row in group_rows:
         group_id = str(row["id"])
+        if enforce_lease and not database.acquire_scheduler_lease(
+            group_id=group_id,
+            lease_key="scheduler_monitor_lease",
+            owner_id=owner_id,
+            ttl_seconds=120,
+        ):
+            continue
         ctx = RequestContext(
             user_id="unnati-monitor-scheduler",
             group_id=group_id,
@@ -51,18 +66,31 @@ def run_scheduled_monitor_pass(db: UnnatiDatabase | None = None) -> int:
             highest = risk_bundle.get("highest_risk") or {}
             risk_level = str(highest.get("risk_level") or "low")
             risk_score = int(highest.get("risk_score", 0))
+            highest_order_id = str(highest.get("order_id") or "")
+            scanned_count = int(risk_bundle.get("scanned_count", 0))
             signature = {
-                "scanned_count": int(risk_bundle.get("scanned_count", 0)),
+                "scanned_count": scanned_count,
                 "risk_level": risk_level,
                 "risk_score": risk_score,
-                "highest_order_id": str(highest.get("order_id") or ""),
+                "highest_order_id": highest_order_id,
             }
             prev_signature = database.get_agent_memory(
                 group_id=group_id, memory_key="last_monitor_scan_signature"
             )
-            if prev_signature == signature:
-                scanned_groups += 1
-                continue
+            if isinstance(prev_signature, dict):
+                prev_count = int(prev_signature.get("scanned_count", -1))
+                prev_level = str(prev_signature.get("risk_level") or "")
+                prev_order = str(prev_signature.get("highest_order_id") or "")
+                prev_score = int(prev_signature.get("risk_score", 0))
+                same_tier = (
+                    prev_count == scanned_count
+                    and prev_level == risk_level
+                    and prev_order == highest_order_id
+                    and abs(prev_score - risk_score) < 10
+                )
+                if prev_signature == signature or same_tier:
+                    scanned_groups += 1
+                    continue
 
             run_agent_workflow(
                 trigger_event="monitor_scan",

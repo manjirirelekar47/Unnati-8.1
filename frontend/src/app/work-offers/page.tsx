@@ -33,23 +33,23 @@ import { playTtsReadback, stopTtsPlayback } from "@/lib/tts";
 import {
   buildWorkOfferReadbackSentence,
   clampCommittedUnits,
-  declineWorkOffer,
   filterActiveWorkOfferOrders,
   formatOfferDeadline,
   getQualityParametersForOrder,
   getRemainingOrderUnits,
   getRequiredSkillsForOrder,
   getTotalOrderUnits,
+  getWorkOfferMemberKey,
   readWorkOfferResponses,
-  saveWorkOfferCommitment,
   WORK_OFFERS_COPY,
+  type StoredWorkOfferResponse,
 } from "@/lib/work-offers";
 import {
   localizeBuyerName,
   localizeOrderTitle,
   localizeUnitLabel,
 } from "@/lib/workspace-pages-i18n";
-import type { Order, OrderReadiness } from "@/types/api";
+import type { Order, OrderReadiness, WorkOfferRecord } from "@/types/api";
 
 export default function WorkOffersPage() {
   const { locale } = useI18n();
@@ -71,7 +71,11 @@ export default function WorkOffersPage() {
   const [draftUnitsByOrder, setDraftUnitsByOrder] = useState<Record<string, number>>(
     {}
   );
+  const [serverResponsesByOrder, setServerResponsesByOrder] = useState<
+    Record<string, StoredWorkOfferResponse>
+  >({});
   const [responseSyncNonce, setResponseSyncNonce] = useState<number>(0);
+  const [submittingOrderId, setSubmittingOrderId] = useState<string | null>(null);
   const [feedbackByOrder, setFeedbackByOrder] = useState<Record<string, string>>(
     {}
   );
@@ -85,8 +89,10 @@ export default function WorkOffersPage() {
     Promise.all([
       apiClient.listOrders({ role, locale }),
       apiClient.getDemoAccounts().catch(() => null),
+      apiClient.listMembers({ role, locale }).catch(() => []),
+      apiClient.listWorkOffers(undefined, { role, locale, memberName: demoAccountName }).catch(() => [] as WorkOfferRecord[]),
     ])
-      .then(async ([fetchedOrders, demoPayload]) => {
+      .then(async ([fetchedOrders, demoPayload, fetchedMembers, fetchedOffers]) => {
         if (!active) return;
         setLoadError(null);
         const effectiveOrders =
@@ -95,9 +101,30 @@ export default function WorkOffersPage() {
             : getAllMockOrdersHydrated();
         setOrders(effectiveOrders);
 
+        const liveLeader = fetchedMembers.find((m) => m.role === "leader");
         const leaderAcc = demoPayload?.accounts?.find((a) => a.role === "leader");
-        if (leaderAcc?.displayName && !leaderAcc.displayName.includes("(Demo)")) {
+        if (liveLeader?.name) {
+          setLeaderName(liveLeader.name);
+        } else if (leaderAcc?.displayName && !leaderAcc.displayName.includes("(Demo)")) {
           setLeaderName(leaderAcc.displayName);
+        }
+
+        if (Array.isArray(fetchedOffers) && fetchedOffers.length > 0) {
+          const mapped: Record<string, StoredWorkOfferResponse> = {};
+          for (const wo of fetchedOffers) {
+            mapped[wo.orderId] = {
+              orderId: wo.orderId,
+              orderCode: wo.orderCode,
+              status: wo.status,
+              committedUnits: wo.committedUnits,
+              unitLabel: wo.unitLabel,
+              memberKey: getWorkOfferMemberKey(wo.memberName || demoAccountName),
+              respondedAt: wo.respondedAt,
+            };
+          }
+          setServerResponsesByOrder(mapped);
+        } else if (!isMockModeEnabled()) {
+          setServerResponsesByOrder({});
         }
 
         const readinessEntries = await Promise.all(
@@ -119,7 +146,7 @@ export default function WorkOffersPage() {
         setLoadError(
           err instanceof Error && err.message
             ? err.message
-            : "Could not refresh work offers from backend."
+            : copy.emptyOffers
         );
       })
       .finally(() => {
@@ -129,7 +156,7 @@ export default function WorkOffersPage() {
     return () => {
       active = false;
     };
-  }, [locale, reloadNonce, role]);
+  }, [copy.emptyOffers, demoAccountName, locale, reloadNonce, role]);
 
   useEffect(() => {
     return () => {
@@ -145,8 +172,11 @@ export default function WorkOffersPage() {
   const responsesByOrder = useMemo(() => {
     void responseSyncNonce;
     if (!hydrated) return {};
-    return readWorkOfferResponses(demoAccountName);
-  }, [demoAccountName, hydrated, responseSyncNonce]);
+    const localMap = readWorkOfferResponses(demoAccountName);
+    return isMockModeEnabled()
+      ? localMap
+      : { ...localMap, ...serverResponsesByOrder };
+  }, [demoAccountName, hydrated, responseSyncNonce, serverResponsesByOrder]);
 
   const dynamicStrings = useMemo(() => {
     const strings: string[] = [];
@@ -197,46 +227,105 @@ export default function WorkOffersPage() {
     }));
   };
 
-  const handleConfirmCommitment = (order: Order, maxUnits: number) => {
+  const handleConfirmCommitment = async (order: Order, maxUnits: number) => {
+    if (submittingOrderId) return;
     const rawUnit = order.items[0]?.unit.label ?? "units";
     const unitLabel = localizeUnitLabel(rawUnit, locale);
     const chosenUnits = clampCommittedUnits(
       draftUnitsByOrder[order.id] ?? 1,
       maxUnits
     );
-    saveWorkOfferCommitment({
-      orderId: order.id,
-      orderCode: order.code,
-      units: chosenUnits,
-      maxUnits,
-      unitLabel,
-      memberName: demoAccountName,
-    });
-    setResponseSyncNonce((n) => n + 1);
-    setExpandedOrderId(null);
-    setFeedbackByOrder((prev) => ({
-      ...prev,
-      [order.id]: copy.updateNotice,
-    }));
+    setSubmittingOrderId(order.id);
+    try {
+      const saved = await apiClient.respondToWorkOffer(
+        order.id,
+        {
+          status: "accepted",
+          committedUnits: chosenUnits,
+          unitLabel: rawUnit,
+        },
+        {
+          role,
+          locale,
+          memberName: demoAccountName,
+          orderCode: order.code,
+          maxUnits,
+        }
+      );
+      setServerResponsesByOrder((prev) => ({
+        ...prev,
+        [order.id]: {
+          orderId: saved.orderId,
+          orderCode: saved.orderCode,
+          status: saved.status,
+          committedUnits: saved.committedUnits,
+          unitLabel,
+          memberKey: getWorkOfferMemberKey(saved.memberName || demoAccountName),
+          respondedAt: saved.respondedAt,
+        },
+      }));
+      setResponseSyncNonce((n) => n + 1);
+      setExpandedOrderId(null);
+      setFeedbackByOrder((prev) => ({
+        ...prev,
+        [order.id]: copy.updateNotice,
+      }));
+    } catch (err) {
+      setLoadError(
+        err instanceof Error && err.message ? err.message : copy.emptyOffers
+      );
+    } finally {
+      setSubmittingOrderId(null);
+    }
   };
 
-  const handleDeclineOffer = (order: Order) => {
+  const handleDeclineOffer = async (order: Order) => {
+    if (submittingOrderId) return;
     const rawUnit = order.items[0]?.unit.label ?? "units";
     const unitLabel = localizeUnitLabel(rawUnit, locale);
-    declineWorkOffer({
-      orderId: order.id,
-      orderCode: order.code,
-      unitLabel,
-      memberName: demoAccountName,
-    });
-    setResponseSyncNonce((n) => n + 1);
-    if (expandedOrderId === order.id) {
-      setExpandedOrderId(null);
+    setSubmittingOrderId(order.id);
+    try {
+      const saved = await apiClient.respondToWorkOffer(
+        order.id,
+        {
+          status: "declined",
+          committedUnits: 0,
+          unitLabel: rawUnit,
+        },
+        {
+          role,
+          locale,
+          memberName: demoAccountName,
+          orderCode: order.code,
+        }
+      );
+      setServerResponsesByOrder((prev) => ({
+        ...prev,
+        [order.id]: {
+          orderId: saved.orderId,
+          orderCode: saved.orderCode,
+          status: saved.status,
+          committedUnits: 0,
+          unitLabel,
+          memberKey: getWorkOfferMemberKey(saved.memberName || demoAccountName),
+          respondedAt: saved.respondedAt,
+        },
+      }));
+      setResponseSyncNonce((n) => n + 1);
+      if (expandedOrderId === order.id) {
+        setExpandedOrderId(null);
+      }
+      setFeedbackByOrder((prev) => ({
+        ...prev,
+        [order.id]: copy.updateNotice,
+      }));
+    } catch (err) {
+      setLoadError(
+        err instanceof Error && err.message ? err.message : copy.emptyOffers
+      );
+    } finally {
+      setSubmittingOrderId(null);
     }
-    setFeedbackByOrder((prev) => ({
-      ...prev,
-      [order.id]: copy.updateNotice,
-    }));
   };
 
   const handleSpeakOffer = (params: {
@@ -327,7 +416,7 @@ export default function WorkOffersPage() {
             onClick={handleRefresh}
             className="min-h-11 rounded-full sm:min-h-8"
           >
-            Retry
+            {copy.retryButton}
           </Button>
         </div>
       )}

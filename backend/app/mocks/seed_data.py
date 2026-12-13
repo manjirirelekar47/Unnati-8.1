@@ -829,7 +829,7 @@ SEED_MATERIAL_STOCK: list[dict[str, str]] = [
         "material_name": "Tamper-Proof Shrink Neck Bands & Batch Stickers",
         "unit": "sets",
         "purchased_qty": "120.0",
-        "consumed_qty": "126.0",
+        "consumed_qty": "120.0",
         "unit_cost": "4.50",
         "supplier": "Local Print Hub",
         "updated_at": "2026-12-02T09:20:00Z",

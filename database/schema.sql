@@ -515,7 +515,82 @@ CREATE TABLE IF NOT EXISTS announcements (
     created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS http_idempotency_records (
+    idempotency_key TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL,
+    method TEXT NOT NULL,
+    path TEXT NOT NULL,
+    status_code INTEGER NOT NULL,
+    response_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS rag_documents (
+    doc_id TEXT PRIMARY KEY,
+    group_id TEXT,
+    title TEXT NOT NULL,
+    doc_type TEXT NOT NULL,
+    language TEXT NOT NULL DEFAULT 'en',
+    content TEXT NOT NULL,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS agent_checkpoints (
+    thread_id TEXT NOT NULL,
+    checkpoint_ns TEXT NOT NULL DEFAULT '',
+    checkpoint_id TEXT NOT NULL,
+    parent_checkpoint_id TEXT,
+    checkpoint_type TEXT NOT NULL,
+    checkpoint_data BLOB NOT NULL,
+    metadata_type TEXT NOT NULL,
+    metadata_data BLOB NOT NULL,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (thread_id, checkpoint_ns, checkpoint_id)
+);
+
+CREATE TABLE IF NOT EXISTS agent_checkpoint_blobs (
+    thread_id TEXT NOT NULL,
+    checkpoint_ns TEXT NOT NULL DEFAULT '',
+    channel TEXT NOT NULL,
+    version TEXT NOT NULL,
+    value_type TEXT NOT NULL,
+    value_data BLOB,
+    PRIMARY KEY (thread_id, checkpoint_ns, channel, version)
+);
+
+CREATE TABLE IF NOT EXISTS agent_checkpoint_writes (
+    thread_id TEXT NOT NULL,
+    checkpoint_ns TEXT NOT NULL DEFAULT '',
+    checkpoint_id TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    idx INTEGER NOT NULL,
+    channel TEXT NOT NULL,
+    value_type TEXT NOT NULL,
+    value_data BLOB,
+    task_path TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (thread_id, checkpoint_ns, checkpoint_id, task_id, idx)
+);
+
+CREATE TABLE IF NOT EXISTS work_offers (
+    id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+    order_id TEXT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+    order_code TEXT NOT NULL,
+    member_id TEXT NOT NULL REFERENCES members (id) ON DELETE CASCADE,
+    member_name TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL CHECK (status IN ('accepted', 'declined')),
+    committed_units INTEGER NOT NULL DEFAULT 0,
+    unit_label TEXT NOT NULL DEFAULT 'units',
+    idempotency_key TEXT UNIQUE,
+    responded_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (group_id, order_id, member_id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_orders_group_id ON orders (group_id);
+CREATE INDEX IF NOT EXISTS idx_work_offers_group_order ON work_offers (group_id, order_id);
 CREATE INDEX IF NOT EXISTS idx_group_invite_codes_group_id ON group_invite_codes (group_id);
 CREATE INDEX IF NOT EXISTS idx_keypad_members_group_id ON keypad_members (group_id);
 CREATE INDEX IF NOT EXISTS idx_announcements_group_id ON announcements (group_id, created_at);

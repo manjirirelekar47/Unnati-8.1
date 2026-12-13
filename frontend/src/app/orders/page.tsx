@@ -9,6 +9,7 @@ import {
   Copy,
   ExternalLink,
   MessageSquare,
+  Mic,
   Plus,
   RefreshCw,
   Share2,
@@ -143,6 +144,9 @@ export default function OrdersPage() {
 
   // Create order form state
   const [showForm, setShowForm] = useState<boolean>(false);
+  const [voiceOrderText, setVoiceOrderText] = useState<string>("");
+  const [voiceOrderParsing, setVoiceOrderParsing] = useState<boolean>(false);
+  const [voiceOrderHint, setVoiceOrderHint] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [buyerName, setBuyerName] = useState<string>("");
   const [orderTitle, setOrderTitle] = useState<string>("");
@@ -555,6 +559,99 @@ export default function OrdersPage() {
           </CardHeader>
           <CardContent>
             <form onSubmit={handleCreateOrder} className="space-y-6">
+              <div
+                data-testid="voice-order-intake-bar"
+                className="rounded-2xl border border-border-warm bg-canvas-peach/45 p-3.5 space-y-2"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-ink-plum">
+                    <Mic className="size-3.5 text-accent-terracotta" />
+                    {locale === "mr"
+                      ? "आवाज किंवा मजकुराद्वारे ऑर्डर भरा"
+                      : locale === "hi"
+                      ? "आवाज़ या टेक्स्ट से ऑर्डर भरें"
+                      : "Voice / Quick Text Order Intake"}
+                  </span>
+                  {voiceOrderHint && (
+                    <span className="text-[11px] font-medium text-[#244D32]">
+                      {voiceOrderHint}
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    value={voiceOrderText}
+                    onChange={(e) => setVoiceOrderText(e.target.value)}
+                    placeholder={
+                      locale === "mr"
+                        ? "उदा. Need 300 cotton bags in 10 days किंवा ३०० कापडी पिशव्या ऑर्डर"
+                        : locale === "hi"
+                        ? "जैसे Need 300 cotton bags in 10 days या 300 कपड़े के बैग ऑर्डर"
+                        : "e.g. Need 300 cotton bags in 10 days from Janseva Store"
+                    }
+                    className="h-10 min-w-[220px] flex-1 rounded-xl border border-input bg-white px-3 text-xs text-ink-body"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={voiceOrderParsing || !voiceOrderText.trim()}
+                    onClick={async () => {
+                      if (!voiceOrderText.trim() || voiceOrderParsing) return;
+                      setVoiceOrderParsing(true);
+                      setVoiceOrderHint(null);
+                      try {
+                        const parsed = await apiClient.parseVoiceIntake(
+                          {
+                            transcript: voiceOrderText.trim(),
+                            locale: locale === "mr" ? "mr-IN" : locale === "hi" ? "hi-IN" : "en-IN",
+                          },
+                          { role, locale }
+                        );
+                        const ex = parsed.extracted ?? {};
+                        const nextTitle = String(ex.orderTitle || ex.taskName || "").replace(/_/g, " ").trim();
+                        if (nextTitle && nextTitle !== "unknown") {
+                          setOrderTitle(nextTitle);
+                          if (!productName.trim()) setProductName(nextTitle);
+                        }
+                        const nextQty = ex.quantity ?? ex.quantityDone;
+                        if (typeof nextQty === "number" && Number.isFinite(nextQty) && nextQty > 0) {
+                          setQuantity(String(Math.round(nextQty)));
+                        }
+                        if (ex.buyerName) {
+                          setBuyerName(String(ex.buyerName));
+                        }
+                        const unitLower = String(ex.unit || "").toLowerCase();
+                        const matchedUnit = STANDARD_UNIT_OPTIONS.find(
+                          (u) => u.id === unitLower || u.label.toLowerCase() === unitLower
+                        );
+                        if (matchedUnit) {
+                          setUnitId(matchedUnit.id);
+                        } else if (unitLower && unitLower !== "units") {
+                          setUnitId("custom");
+                          setCustomUnitLabel(unitLower);
+                        }
+                        setVoiceOrderHint(
+                          locale === "mr"
+                            ? "फॉर्म मसुदा भरला — कृपया तपशील तपासा."
+                            : locale === "hi"
+                            ? "फ़ॉर्म भर दिया गया — कृपया विवरण जांचें।"
+                            : "Draft filled from intake — please review fields below."
+                        );
+                      } finally {
+                        setVoiceOrderParsing(false);
+                      }
+                    }}
+                    className="h-10 rounded-full border-border-warm bg-white px-4 text-xs font-semibold text-ink-plum hover:bg-canvas-peach"
+                  >
+                    {locale === "mr"
+                      ? "ऑर्डर मसुदा भरा"
+                      : locale === "hi"
+                      ? "ऑर्डर ड्राफ्ट भरें"
+                      : "Fill Order Draft"}
+                  </Button>
+                </div>
+              </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="space-y-1.5 text-sm font-medium text-ink-plum">
                   <span>{copy.form.buyerLabel}</span>
@@ -1280,10 +1377,22 @@ export default function OrdersPage() {
                     setNewMemberName("");
                     setNewMemberMobile("");
                     setShowMemberForm(false);
-                    setMemberFeedback(`Added ${created.name} to SHG roster.`);
+                    setMemberFeedback(
+                      locale === "mr"
+                        ? `${created.name} यांची बचत गट यादीत नोंद झाली.`
+                        : locale === "hi"
+                        ? `${created.name} को समूह सूची में जोड़ा गया।`
+                        : `Added ${created.name} to SHG roster.`
+                    );
                   } catch (err) {
                     setMemberFeedback(
-                      err instanceof Error ? err.message : "Could not add member."
+                      err instanceof Error
+                        ? err.message
+                        : locale === "mr"
+                        ? "सदस्य जोडता आला नाही."
+                        : locale === "hi"
+                        ? "सदस्य जोड़ा नहीं जा सका।"
+                        : "Could not add member."
                     );
                   } finally {
                     setMemberSaving(false);
@@ -1296,7 +1405,13 @@ export default function OrdersPage() {
                   required
                   value={newMemberName}
                   onChange={(e) => setNewMemberName(e.target.value)}
-                  placeholder="Member name"
+                  placeholder={
+                    locale === "mr"
+                      ? "सदस्याचे नाव"
+                      : locale === "hi"
+                      ? "सदस्य का नाम"
+                      : "Member name"
+                  }
                   className="h-11 rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum sm:h-9"
                 />
                 <input
@@ -1304,7 +1419,13 @@ export default function OrdersPage() {
                   inputMode="tel"
                   value={newMemberMobile}
                   onChange={(e) => setNewMemberMobile(e.target.value)}
-                  placeholder="10-digit mobile"
+                  placeholder={
+                    locale === "mr"
+                      ? "१०-अंकी मोबाईल नंबर"
+                      : locale === "hi"
+                      ? "10 अंकों का मोबाइल नंबर"
+                      : "10-digit mobile"
+                  }
                   className="h-11 rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum sm:h-9"
                 />
                 <select
@@ -1314,15 +1435,31 @@ export default function OrdersPage() {
                   }
                   className="h-11 w-full rounded-xl border border-border-warm bg-white px-2.5 text-xs text-ink-plum sm:h-9"
                 >
-                  <option value="member">Member</option>
-                  <option value="checker">Quality Checker</option>
-                  <option value="leader">Leader</option>
+                  <option value="member">
+                    {locale === "mr" ? "सदस्य" : locale === "hi" ? "सदस्य" : "Member"}
+                  </option>
+                  <option value="checker">
+                    {locale === "mr"
+                      ? "गुणवत्ता तपासनीस"
+                      : locale === "hi"
+                      ? "गुणवत्ता जांचकर्ता"
+                      : "Quality Checker"}
+                  </option>
+                  <option value="leader">
+                    {locale === "mr" ? "गट प्रमुख" : locale === "hi" ? "समूह प्रमुख" : "Leader"}
+                  </option>
                 </select>
                 <input
                   type="text"
                   value={newMemberSkills}
                   onChange={(e) => setNewMemberSkills(e.target.value)}
-                  placeholder="Skills (comma separated)"
+                  placeholder={
+                    locale === "mr"
+                      ? "कौशल्ये (स्वल्पविरामाने विभक्त)"
+                      : locale === "hi"
+                      ? "कौशल (कॉमा से अलग)"
+                      : "Skills (comma separated)"
+                  }
                   className="h-11 rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum sm:h-9"
                 />
                 <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-1">
@@ -1331,7 +1468,13 @@ export default function OrdersPage() {
                     min={0}
                     value={newMemberCapacity}
                     onChange={(e) => setNewMemberCapacity(e.target.value)}
-                    aria-label="Daily capacity"
+                    aria-label={
+                      locale === "mr"
+                        ? "दैनिक क्षमता"
+                        : locale === "hi"
+                        ? "दैनिक क्षमता"
+                        : "Daily capacity"
+                    }
                     className="h-11 w-20 rounded-xl border border-border-warm bg-white px-2.5 text-xs text-ink-plum sm:h-9"
                   />
                   <Button
@@ -1340,7 +1483,7 @@ export default function OrdersPage() {
                     disabled={memberSaving}
                     className="h-11 flex-1 rounded-full bg-accent-terracotta text-xs text-white sm:h-9"
                   >
-                    Save
+                    {locale === "mr" ? "जतन करा" : locale === "hi" ? "सहेजें" : "Save"}
                   </Button>
                 </div>
               </form>
@@ -1359,7 +1502,37 @@ export default function OrdersPage() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold text-ink-plum">{m.name}</p>
                     <p className="text-[11px] text-ink-body">
-                      {m.role} · {m.mobileNumber ?? "No phone"} · Cap {m.remainingCapacity}/{m.availableCapacity}
+                      {m.role === "leader"
+                        ? locale === "mr"
+                          ? "गट प्रमुख"
+                          : locale === "hi"
+                          ? "समूह प्रमुख"
+                          : "Leader"
+                        : m.role === "checker"
+                        ? locale === "mr"
+                          ? "गुणवत्ता तपासनीस"
+                          : locale === "hi"
+                          ? "गुणवत्ता जांचकर्ता"
+                          : "Quality Checker"
+                        : locale === "mr"
+                        ? "सदस्य"
+                        : locale === "hi"
+                        ? "सदस्य"
+                        : "Member"}{" "}
+                      ·{" "}
+                      {m.mobileNumber ??
+                        (locale === "mr"
+                          ? "फोन नाही"
+                          : locale === "hi"
+                          ? "फ़ोन नहीं"
+                          : "No phone")}{" "}
+                      ·{" "}
+                      {locale === "mr"
+                        ? "क्षमता"
+                        : locale === "hi"
+                        ? "क्षमता"
+                        : "Cap"}{" "}
+                      {m.remainingCapacity}/{m.availableCapacity}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
@@ -1383,7 +1556,17 @@ export default function OrdersPage() {
                         }
                       }}
                     >
-                      {m.isAvailable ? "On Duty" : "On Leave"}
+                      {m.isAvailable
+                        ? locale === "mr"
+                          ? "कामावर उपलब्ध"
+                          : locale === "hi"
+                          ? "ड्यूटी पर"
+                          : "On Duty"
+                        : locale === "mr"
+                        ? "रजेवर"
+                        : locale === "hi"
+                        ? "छुट्टी पर"
+                        : "On Leave"}
                     </Button>
                     {m.role !== "leader" && (
                       <Button
@@ -1391,7 +1574,13 @@ export default function OrdersPage() {
                         variant="ghost"
                         size="xs"
                         className="min-h-11 min-w-11 sm:min-h-6 sm:min-w-6"
-                        aria-label={`Deactivate ${m.name}`}
+                        aria-label={
+                          locale === "mr"
+                            ? `${m.name} निष्क्रिय करा`
+                            : locale === "hi"
+                            ? `${m.name} को निष्क्रिय करें`
+                            : `Deactivate ${m.name}`
+                        }
                         onClick={async () => {
                           const removed = await apiClient
                             .deactivateMember(m.id, { role, locale })

@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import {
   BookOpen,
+  FileUp,
   HelpCircle,
   Send,
   Sparkles,
@@ -190,6 +191,13 @@ const DRAWER_COPY: Record<
     emptyBody: string;
     suggestedPrefix: string;
     networkError: string;
+    uploadToggle: string;
+    uploadTitlePlaceholder: string;
+    uploadTextPlaceholder: string;
+    uploadSubmit: string;
+    uploadingLabel: string;
+    uploadSuccess: (title: string) => string;
+    uploadError: string;
   }
 > = {
   en: {
@@ -208,6 +216,13 @@ const DRAWER_COPY: Record<
       "Tap a suggested question for this topic or type your own in English, मराठी, or हिंदी.",
     suggestedPrefix: "Suggested",
     networkError: "Could not reach the SHG knowledge base right now.",
+    uploadToggle: "Upload Policy PDF / Doc",
+    uploadTitlePlaceholder: "Document title (e.g. Buyer Stitching Spec)",
+    uploadTextPlaceholder: "Or paste policy notes / buyer spec rules here...",
+    uploadSubmit: "Add to Knowledge Base",
+    uploadingLabel: "Indexing document…",
+    uploadSuccess: (title) => `Added "${title}" to SHG policy search.`,
+    uploadError: "Please choose a PDF/TXT file or enter policy text (min 10 chars).",
   },
   mr: {
     triggerLabel: "नियम मदत",
@@ -224,6 +239,13 @@ const DRAWER_COPY: Record<
     emptyBody: "या विषयातील प्रश्न निवडा किंवा तुमचा प्रश्न टाइप करा.",
     suggestedPrefix: "सुचवलेले प्रश्न",
     networkError: "सध्या बचत गट नियम माहितीकोशाशी संपर्क होऊ शकला नाही.",
+    uploadToggle: "धोरण PDF / दस्तऐवज अपलोड करा",
+    uploadTitlePlaceholder: "दस्तऐवजाचे नाव (उदा. खरेदीदार गुणवत्ता नियम)",
+    uploadTextPlaceholder: "किंवा नियम / तपशील येथे पेस्ट करा...",
+    uploadSubmit: "माहितीकोशात जोडा",
+    uploadingLabel: "दस्तऐवज जोडत आहे…",
+    uploadSuccess: (title) => `"${title}" धोरण माहितीकोशात यशस्वीरित्या जोडले.`,
+    uploadError: "कृपया PDF/TXT फाईल निवडा किंवा किमान १० अक्षरांचा मजकूर लिहा.",
   },
   hi: {
     triggerLabel: "नियम सहायता",
@@ -240,6 +262,13 @@ const DRAWER_COPY: Record<
     emptyBody: "इस विषय का प्रश्न चुनें या अपना प्रश्न लिखें।",
     suggestedPrefix: "सुझाए गए प्रश्न",
     networkError: "अभी स्वयं सहायता समूह ज्ञान आधार से संपर्क नहीं हो पा रहा है।",
+    uploadToggle: "नीति PDF / दस्तावेज़ अपलोड करें",
+    uploadTitlePlaceholder: "दस्तावेज़ का नाम (उदा. खरीदार गुणवत्ता मानक)",
+    uploadTextPlaceholder: "या नीति / गुणवत्ता नियम यहाँ पेस्ट करें...",
+    uploadSubmit: "ज्ञान आधार में जोड़ें",
+    uploadingLabel: "दस्तावेज़ जोड़ा जा रहा है…",
+    uploadSuccess: (title) => `"${title}" नीति खोज में सफलतापूर्वक जोड़ा गया।`,
+    uploadError: "कृपया PDF/TXT फ़ाइल चुनें या कम से कम 10 अक्षरों का पाठ लिखें।",
   },
 };
 
@@ -253,6 +282,12 @@ export function PolicyAssistantDrawer() {
   const [queryInput, setQueryInput] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
   const [turns, setTurns] = useState<ChatTurn[]>([]);
+  const [showUpload, setShowUpload] = useState<boolean>(false);
+  const [uploadTitle, setUploadTitle] = useState<string>("");
+  const [uploadText, setUploadText] = useState<string>("");
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadingDoc, setUploadingDoc] = useState<boolean>(false);
+  const [uploadFeedback, setUploadFeedback] = useState<string | null>(null);
 
   const activeTopic = TOPIC_FILTERS.find((topic) => topic.id === docType) ?? TOPIC_FILTERS[0];
   const activeSuggestions = CATEGORY_SUGGESTIONS[docType][locale];
@@ -327,6 +362,54 @@ export function PolicyAssistantDrawer() {
   const handleFormSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     void submitQuestion(queryInput);
+  };
+
+  const handleUploadPolicy = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (uploadingDoc) return;
+    setUploadFeedback(null);
+    const cleanTitle = uploadTitle.trim();
+    const cleanText = uploadText.trim();
+    const targetDocType = docType === "all" ? "buyer_spec" : docType;
+
+    if (!uploadFile && cleanText.length < 10) {
+      setUploadFeedback(copy.uploadError);
+      return;
+    }
+
+    setUploadingDoc(true);
+    try {
+      const res = uploadFile
+        ? await apiClient.ingestRagPdf(
+            {
+              file: uploadFile,
+              fileName: uploadFile.name,
+              title: cleanTitle || uploadFile.name.replace(/\.[^.]+$/, ""),
+              docType: targetDocType,
+              language: locale,
+            },
+            { role, locale }
+          )
+        : await apiClient.ingestRagDocument(
+            {
+              title: cleanTitle || "SHG Custom Policy",
+              docType: targetDocType,
+              language: locale,
+              content: cleanText,
+            },
+            { role, locale }
+          );
+
+      setUploadTitle("");
+      setUploadText("");
+      setUploadFile(null);
+      setShowUpload(false);
+      setUploadFeedback(copy.uploadSuccess(res.title));
+    } catch (err) {
+      setUploadFeedback(err instanceof Error ? err.message : copy.uploadError);
+    } finally {
+      setUploadingDoc(false);
+    }
   };
 
   return (
@@ -524,6 +607,78 @@ export function PolicyAssistantDrawer() {
             </p>
           )}
         </div>
+
+        {/* Leader Policy Document / PDF Upload Panel */}
+        {role === "leader" && (
+          <div className="border-t border-border-warm bg-canvas-peach/25 px-4 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="rag-upload-toggle"
+                onClick={() => setShowUpload((v) => !v)}
+                className="h-8 rounded-full border-border-warm bg-white px-3 text-[11px] font-semibold text-ink-plum"
+              >
+                <FileUp className="size-3.5 text-accent-terracotta" />
+                <span>{copy.uploadToggle}</span>
+              </Button>
+              {uploadFeedback && (
+                <p
+                  data-testid="rag-upload-feedback"
+                  className="text-[11px] font-medium text-[#244D32]"
+                >
+                  {uploadFeedback}
+                </p>
+              )}
+            </div>
+
+            {showUpload && (
+              <form
+                onSubmit={(e) => void handleUploadPolicy(e)}
+                data-testid="rag-upload-form"
+                className="mt-2.5 space-y-2 rounded-xl border border-border-warm bg-white p-3 text-xs"
+              >
+                <input
+                  type="text"
+                  value={uploadTitle}
+                  onChange={(e) => setUploadTitle(e.target.value)}
+                  placeholder={copy.uploadTitlePlaceholder}
+                  data-testid="rag-upload-title"
+                  className="h-8 w-full rounded-lg border border-border-warm px-2.5 text-xs text-ink-plum"
+                />
+                <input
+                  type="file"
+                  accept=".pdf,.txt,.md,application/pdf,text/plain"
+                  data-testid="rag-upload-file"
+                  onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)}
+                  className="block w-full text-[11px] text-ink-body"
+                />
+                {!uploadFile && (
+                  <textarea
+                    rows={2}
+                    value={uploadText}
+                    onChange={(e) => setUploadText(e.target.value)}
+                    placeholder={copy.uploadTextPlaceholder}
+                    data-testid="rag-upload-content"
+                    className="w-full rounded-lg border border-border-warm p-2 text-xs text-ink-plum"
+                  />
+                )}
+                <div className="flex justify-end">
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={uploadingDoc}
+                    data-testid="rag-upload-submit"
+                    className="h-8 rounded-full bg-ink-plum px-3.5 text-xs text-white"
+                  >
+                    {uploadingDoc ? copy.uploadingLabel : copy.uploadSubmit}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
 
         {/* Question Form */}
         <form
