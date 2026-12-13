@@ -10,6 +10,7 @@ import type { Order, OrderReadiness } from "../types/api";
 export const WORK_OFFERS_STORAGE_KEY = "unnati_member_work_offers_v1";
 
 export type MemberWorkOfferDecision = "accepted" | "declined";
+export type WorkOfferDisplayStatus = "pending" | "accepted" | "declined";
 
 export interface StoredWorkOfferResponse {
   orderId: string;
@@ -147,6 +148,19 @@ export function clearWorkOfferResponses(): void {
   }
 }
 
+export function getWorkOfferStatus(
+  response?: StoredWorkOfferResponse | null
+): WorkOfferDisplayStatus {
+  if (!response) return "pending";
+  return response.status;
+}
+
+export function shouldShowWorkOfferActions(
+  response?: StoredWorkOfferResponse | null
+): boolean {
+  return getWorkOfferStatus(response) === "accepted";
+}
+
 export function getTotalOrderUnits(order: Order): number {
   const sum = order.items.reduce((acc, item) => acc + (item.quantity || 0), 0);
   return Math.max(1, sum);
@@ -165,26 +179,26 @@ export function getRemainingOrderUnits(
   return remaining > 0 ? remaining : total;
 }
 
+/**
+ * Single source of truth: Member /work-offers displays the exact canonical orders
+ * shown to Leader and Quality Checker on /orders with zero mismatch across roles.
+ */
+export function getCanonicalWorkOfferOrders(orders: Order[]): Order[] {
+  return [...orders];
+}
+
 export function filterActiveWorkOfferOrders(
   orders: Order[],
-  readinessByOrder?: Record<string, OrderReadiness>
+  readinessMap?: Record<string, OrderReadiness>
 ): Order[] {
-  const openOrders = orders.filter((order) => {
-    if (order.status === "completed" || order.status === "ready_for_dispatch") {
-      return false;
-    }
-    if (order.qualityPassed) return false;
-    const readiness = readinessByOrder?.[order.id];
-    if (readiness) {
-      const pending =
-        readiness.pending_production_quantity ??
-        Math.max(0, readiness.ordered_quantity - readiness.logged_quantity);
-      return pending > 0;
-    }
-    return true;
+  return orders.filter((order) => {
+    const isCompleted =
+      order.status === "completed" || order.status === "ready_for_dispatch";
+    if (isCompleted) return false;
+    const readiness = readinessMap?.[order.id];
+    const readyNow = readiness?.dispatch_ready ?? order.qualityPassed;
+    return !readyNow;
   });
-
-  return openOrders;
 }
 
 export function getRequiredSkillsForOrder(order: Order, locale: Locale): string[] {
@@ -256,19 +270,29 @@ export interface WorkOffersCopy {
   defaultLeaderName: string;
   assignedByLabel: string;
   buyerLabel: string;
-  totalUnitsLabel: string;
-  remainingUnitsLabel: string;
-  deadlineLabel: string;
+  duePrefix: string;
+  orderValueLabel: string;
   qualityParamsLabel: string;
   skillsLabel: string;
+  pendingBadge: string;
+  acceptedBadge: string;
+  declinedBadge: string;
+  unitsToCommitLabel: string;
   acceptButton: string;
   declineButton: string;
-  commitmentPrompt: (deadline: string) => string;
-  commitmentHelper: (maxUnits: number, unitLabel: string) => string;
-  confirmCommitmentButton: string;
+  adjustUnitsButton: string;
+  saveUpdatedUnitsButton: string;
   cancelButton: string;
-  committedBadge: (units: number, unitLabel: string) => string;
-  declinedBadge: string;
+  committedSummary: (units: number, unitLabel: string) => string;
+  logCompletedWorkButton: string;
+  viewPayoutStatusButton: string;
+  shareQuoteButton: string;
+  buyerMilestoneLinkButton: string;
+  openBuyerPortal: string;
+  sendLinkViaSms: string;
+  copyBuyerLink: string;
+  linkCopiedToast: string;
+  smsReadyToast: string;
   updateNotice: string;
   listenButton: string;
   stopListeningButton: string;
@@ -281,97 +305,121 @@ export const WORK_OFFERS_COPY: Record<Locale, WorkOffersCopy> = {
     eyebrow: "Member Work Opportunities",
     title: "Work Offers",
     subtitle:
-      "Review new bulk orders shared by your group leader, check quality requirements and deadlines, and commit the units you can comfortably complete.",
+      "Review active group orders, commit the units you can complete before the deadline, and open your daily work log, payouts, or buyer links once accepted.",
     refreshButton: "Refresh",
     retryButton: "Retry",
     defaultLeaderName: "Manglatai (Group Leader)",
     assignedByLabel: "Assigned By",
-    buyerLabel: "Buyer / Company",
-    totalUnitsLabel: "Total Order Units",
-    remainingUnitsLabel: "Available to Commit",
-    deadlineLabel: "Expected Completion Deadline",
+    buyerLabel: "Buyer",
+    duePrefix: "Due",
+    orderValueLabel: "Order Value",
     qualityParamsLabel: "Quality Parameters",
     skillsLabel: "Required Skills",
-    acceptButton: "I Want to Work for This",
-    declineButton: "I Don't Want to Work for This",
-    commitmentPrompt: (deadline) =>
-      `How many units can you commit to complete before ${deadline}?`,
-    commitmentHelper: (maxUnits, unitLabel) =>
-      `Choose between 1 and ${maxUnits} remaining ${unitLabel}.`,
-    confirmCommitmentButton: "Confirm Commitment",
-    cancelButton: "Cancel",
-    committedBadge: (units, unitLabel) => `Committed: ${units} ${unitLabel}`,
+    pendingBadge: "Pending",
+    acceptedBadge: "Accepted",
     declinedBadge: "Declined",
-    updateNotice: "Your response is saved locally for this order.",
+    unitsToCommitLabel: "Units to commit",
+    acceptButton: "Accept Offer",
+    declineButton: "Decline",
+    adjustUnitsButton: "Adjust units",
+    saveUpdatedUnitsButton: "Update Commitment",
+    cancelButton: "Cancel",
+    committedSummary: (units, unitLabel) => `Committed: ${units} ${unitLabel}`,
+    logCompletedWorkButton: "Log Completed Work",
+    viewPayoutStatusButton: "View Payout Status",
+    shareQuoteButton: "Share Quote",
+    buyerMilestoneLinkButton: "Buyer Milestone Link",
+    openBuyerPortal: "Open Buyer Portal",
+    sendLinkViaSms: "Send Link via SMS",
+    copyBuyerLink: "Copy Buyer Link",
+    linkCopiedToast: "Buyer milestone link copied to clipboard.",
+    smsReadyToast: "SMS message ready — check your messaging app or clipboard.",
+    updateNotice: "Your response is saved for this order.",
     listenButton: "Read Aloud",
     stopListeningButton: "Stop Reading",
     ttsUnavailable:
       "Speech read-aloud is unavailable here — please review the details above.",
-    emptyOffers: "No open work offers right now. Check back after the leader records a new order.",
+    emptyOffers: "No group orders are available yet.",
   },
   mr: {
     eyebrow: "सदस्य कामाच्या संधी",
     title: "कामाच्या संधी",
     subtitle:
-      "गट प्रमुखांनी दिलेली नवीन ऑर्डर पहा, गुणवत्ता अटी व अंतिम तारीख तपासा आणि तुम्ही पूर्ण करू शकता तेवढ्या नगांची खात्री नोंदवा.",
+      "गटाच्या सर्व ऑर्डर्स पहा, अंतिम तारखेपूर्वी तुम्ही पूर्ण करू शकता तेवढ्या नगांची खात्री नोंदवा आणि स्वीकारलेल्या ऑर्डरसाठी काम नोंद, पेमेंट किंवा खरेदीदार लिंक पहा.",
     refreshButton: "ताजे करा",
     retryButton: "पुन्हा प्रयत्न करा",
     defaultLeaderName: "मंगलाताई (गट प्रमुख)",
     assignedByLabel: "कोणी दिले",
-    buyerLabel: "खरेदीदार / कंपनी",
-    totalUnitsLabel: "एकूण ऑर्डर नग",
-    remainingUnitsLabel: "शिल्लक नग",
-    deadlineLabel: "पूर्ण करण्याची अंतिम तारीख",
+    buyerLabel: "खरेदीदार",
+    duePrefix: "अंतिम तारीख",
+    orderValueLabel: "ऑर्डर रक्कम",
     qualityParamsLabel: "गुणवत्तेचे निकष",
     skillsLabel: "आवश्यक कौशल्ये",
-    acceptButton: "मला हे काम करायचे आहे",
-    declineButton: "मला हे काम करायचे नाही",
-    commitmentPrompt: (deadline) =>
-      `${deadline} पूर्वी तुम्ही किती नग पूर्ण करण्याची जबाबदारी घेऊ शकता?`,
-    commitmentHelper: (maxUnits, unitLabel) =>
-      `१ ते ${maxUnits} ${unitLabel} या दरम्यान संख्या निवडा.`,
-    confirmCommitmentButton: "माझी संख्या पक्की करा",
+    pendingBadge: "प्रलंबित",
+    acceptedBadge: "स्वीकारले",
+    declinedBadge: "नाकारले",
+    unitsToCommitLabel: "पूर्ण करण्याची संख्या",
+    acceptButton: "काम स्वीकारा",
+    declineButton: "नकार द्या",
+    adjustUnitsButton: "संख्या बदला",
+    saveUpdatedUnitsButton: "संख्या अद्ययावत करा",
     cancelButton: "रद्द करा",
-    committedBadge: (units, unitLabel) => `नोंदवले: ${units} ${unitLabel}`,
-    declinedBadge: "नकार दिला",
-    updateNotice: "तुमचा निर्णय या ऑर्डरसाठी सुरक्षित जतन केला आहे.",
+    committedSummary: (units, unitLabel) => `जबाबदारी: ${units} ${unitLabel}`,
+    logCompletedWorkButton: "काम नोंदवा",
+    viewPayoutStatusButton: "पेमेंट स्थिती पहा",
+    shareQuoteButton: "दरपत्रक शेअर करा",
+    buyerMilestoneLinkButton: "खरेदीदार टप्पा लिंक",
+    openBuyerPortal: "खरेदीदार पोर्टल उघडा",
+    sendLinkViaSms: "SMS ने लिंक पाठवा",
+    copyBuyerLink: "खरेदीदार लिंक कॉपी करा",
+    linkCopiedToast: "खरेदीदार लिंक क्लिपबोर्डवर कॉपी झाली.",
+    smsReadyToast: "SMS संदेश तयार आहे.",
+    updateNotice: "तुमचा निर्णय या ऑर्डरसाठी जतन केला आहे.",
     listenButton: "मोठ्याने ऐका",
     stopListeningButton: "वाचणे थांबवा",
     ttsUnavailable:
       "या ब्राउझरमध्ये आवाज वाचन उपलब्ध नाही — कृपया वरील माहिती वाचा.",
-    emptyOffers: "सध्या कोणतीही नवीन कामाची संधी उपलब्ध नाही.",
+    emptyOffers: "सध्या कोणतीही ऑर्डर उपलब्ध नाही.",
   },
   hi: {
     eyebrow: "सदस्य कार्य अवसर",
     title: "काम के प्रस्ताव",
     subtitle:
-      "समूह प्रमुख द्वारा साझा किए गए नए ऑर्डर देखें, गुणवत्ता नियम और अंतिम तारीख जांचें, और जितनी इकाइयां आप पूरी कर सकती हैं उनकी पुष्टि करें।",
+      "समूह के सक्रिय ऑर्डर देखें, अंतिम तारीख से पहले पूरी की जाने वाली इकाइयों की पुष्टि करें और स्वीकार करने के बाद काम दर्ज करें, भुगतान स्थिति या खरीदार लिंक खोलें।",
     refreshButton: "रीफ़्रेश",
     retryButton: "पुनः प्रयास करें",
     defaultLeaderName: "मंगलाताई (समूह प्रमुख)",
     assignedByLabel: "द्वारा आवंटित",
-    buyerLabel: "खरीदार / कंपनी",
-    totalUnitsLabel: "कुल ऑर्डर इकाइयां",
-    remainingUnitsLabel: "उपलब्ध इकाइयां",
-    deadlineLabel: "अपेक्षित अंतिम तारीख",
+    buyerLabel: "खरीदार",
+    duePrefix: "अंतिम तारीख",
+    orderValueLabel: "ऑर्डर मूल्य",
     qualityParamsLabel: "गुणवत्ता मापदंड",
     skillsLabel: "आवश्यक कौशल",
-    acceptButton: "मैं यह काम करना चाहती हूँ",
-    declineButton: "मैं यह काम नहीं करना चाहती",
-    commitmentPrompt: (deadline) =>
-      `${deadline} से पहले आप कितनी इकाइयां पूरी करने की ज़िम्मेदारी ले सकती हैं?`,
-    commitmentHelper: (maxUnits, unitLabel) =>
-      `1 से ${maxUnits} ${unitLabel} के बीच संख्या चुनें।`,
-    confirmCommitmentButton: "कमिटमेंट पक्का करें",
-    cancelButton: "रद्द करें",
-    committedBadge: (units, unitLabel) => `स्वीकृत: ${units} ${unitLabel}`,
+    pendingBadge: "लंबित",
+    acceptedBadge: "स्वीकृत",
     declinedBadge: "अस्वीकृत",
+    unitsToCommitLabel: "कितनी इकाइयां पूरी करेंगी",
+    acceptButton: "प्रस्ताव स्वीकार करें",
+    declineButton: "अस्वीकार करें",
+    adjustUnitsButton: "मात्रा बदलें",
+    saveUpdatedUnitsButton: "कमिटमेंट अपडेट करें",
+    cancelButton: "रद्द करें",
+    committedSummary: (units, unitLabel) => `स्वीकृत: ${units} ${unitLabel}`,
+    logCompletedWorkButton: "काम दर्ज करें",
+    viewPayoutStatusButton: "भुगतान स्थिति देखें",
+    shareQuoteButton: "कोटेशन साझा करें",
+    buyerMilestoneLinkButton: "खरीदार चरण लिंक",
+    openBuyerPortal: "खरीदार पोर्टल खोलें",
+    sendLinkViaSms: "SMS से लिंक भेजें",
+    copyBuyerLink: "खरीदार लिंक कॉपी करें",
+    linkCopiedToast: "खरीदार लिंक क्लिपबोर्ड पर कॉपी हो गई।",
+    smsReadyToast: "SMS संदेश तैयार है।",
     updateNotice: "आपका उत्तर इस ऑर्डर के लिए सहेज लिया गया है।",
     listenButton: "ज़ोर से सुनें",
     stopListeningButton: "पढ़ना रोकें",
     ttsUnavailable:
       "इस ब्राउज़र में स्पीच सिंथेसिस उपलब्ध नहीं है — कृपया ऊपर लिखा विवरण पढ़ें।",
-    emptyOffers: "अभी कोई नया काम उपलब्ध नहीं है।",
+    emptyOffers: "अभी कोई समूह ऑर्डर उपलब्ध नहीं है।",
   },
 };
 
