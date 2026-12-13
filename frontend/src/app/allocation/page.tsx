@@ -4,10 +4,12 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
+  CalendarClock,
   CheckCircle2,
   ClipboardCheck,
   History,
   MessageSquare,
+  Package,
   SlidersHorizontal,
   UserCheck,
   UserX,
@@ -72,6 +74,67 @@ interface AuditEditEntry {
   reason: string;
 }
 
+type WorkspaceTab = "work_split" | "capacity" | "stock";
+type TeamAuditSubTab = "availability" | "excluded" | "audit";
+
+const ALLOCATION_TABS_COPY = {
+  en: {
+    workSplitTab: "Work Split & Tasks",
+    capacityTab: "Capacity & Conflicts",
+    stockTab: "Material Stock",
+    unitsBadge: (alloc: number, req: number) => `${alloc}/${req} units`,
+    conflictsBadge: (n: number) =>
+      n > 0 ? `${n} conflict${n === 1 ? "" : "s"}` : "All Clear",
+    lowStockBadge: (n: number) => `${n} low`,
+    teamAuditTitle: "Team & Audit",
+    teamAuditSubtitle: "Manage availability, blocked rules, and manual edits.",
+    availabilitySubTab: "Availability",
+    excludedSubTab: "Excluded",
+    auditSubTab: "Audit Log",
+    availabilityHint:
+      "Toggle leave or availability status to recompute the fair split immediately.",
+    availableBadge: "Available",
+    onLeaveBadge: "On Leave",
+    unitsRemaining: "units left",
+  },
+  mr: {
+    workSplitTab: "काम वाटप व कार्ये",
+    capacityTab: "क्षमता व ताण",
+    stockTab: "कच्चा माल साठा",
+    unitsBadge: (alloc: number, req: number) => `${alloc}/${req} नग`,
+    conflictsBadge: (n: number) => (n > 0 ? `${n} ताण` : "सर्व ठीक"),
+    lowStockBadge: (n: number) => `${n} कमी`,
+    teamAuditTitle: "संघ व नोंदी",
+    teamAuditSubtitle: "उपलब्धता, नियम आणि हाताने केलेले बदल तपासा.",
+    availabilitySubTab: "उपलब्धता",
+    excludedSubTab: "वगळलेले",
+    auditSubTab: "बदल नोंद",
+    availabilityHint:
+      "रजा किंवा उपलब्धता बदलल्यास काम वाटप लगेच अद्ययावत होते.",
+    availableBadge: "उपलब्ध",
+    onLeaveBadge: "रजेवर",
+    unitsRemaining: "नग शिल्लक",
+  },
+  hi: {
+    workSplitTab: "काम बंटवारा और कार्य",
+    capacityTab: "क्षमता और टकराव",
+    stockTab: "कच्चा माल स्टॉक",
+    unitsBadge: (alloc: number, req: number) => `${alloc}/${req} इकाई`,
+    conflictsBadge: (n: number) => (n > 0 ? `${n} टकराव` : "सब ठीक"),
+    lowStockBadge: (n: number) => `${n} कम`,
+    teamAuditTitle: "टीम और ऑडिट",
+    teamAuditSubtitle: "उपलब्धता, नियम और मैनुअल बदलाव देखें।",
+    availabilitySubTab: "उपलब्धता",
+    excludedSubTab: "बाहर रखे",
+    auditSubTab: "ऑडिट लॉग",
+    availabilityHint:
+      "छुट्टी या उपलब्धता बदलते ही सही काम बंटवारा तुरंत अपडेट हो जाता है।",
+    availableBadge: "उपलब्ध",
+    onLeaveBadge: "छुट्टी पर",
+    unitsRemaining: "इकाई शेष",
+  },
+} as const;
+
 const AVAILABLE_SKILLS = [
   "stitching",
   "cutting",
@@ -117,6 +180,12 @@ export default function AllocationPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState<number>(0);
   const [approving, setApproving] = useState<boolean>(false);
+  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>("work_split");
+  const [teamSubTabOverride, setTeamSubTabOverride] = useState<TeamAuditSubTab | null>(null);
+  const [materialCapacitySummary, setMaterialCapacitySummary] = useState<{
+    conflictCount: number;
+    lowStockCount: number;
+  }>({ conflictCount: 0, lowStockCount: 0 });
   const initializedOrderRef = useRef<boolean>(false);
 
   useEffect(() => {
@@ -268,6 +337,14 @@ export default function AllocationPage() {
 
   const totalEffectiveAllocated = effectiveCards.reduce((sum, c) => sum + c.finalQty, 0);
   const hasValidationErrors = effectiveCards.some((c) => c.exceedsCapacity || c.finalQty < 0);
+  const hasShortfall =
+    !recommendation.isFeasible || totalEffectiveAllocated < quantityRequired;
+  const activeTeamSubTab: TeamAuditSubTab =
+    teamSubTabOverride ??
+    (hasShortfall && recommendation.excludedMembers.length > 0
+      ? "excluded"
+      : "availability");
+  const tabCopy = ALLOCATION_TABS_COPY[locale];
 
   const handleQuantityEdit = (memberId: string, memberName: string, oldQty: number, nextRaw: number) => {
     const nextQty = Math.max(0, Math.floor(nextRaw || 0));
@@ -390,24 +467,26 @@ export default function AllocationPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-start gap-3">
           <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-secondary text-primary">
             <Users className="size-6" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
               {copy.title}
             </h1>
             <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{copy.subtitle}</p>
           </div>
         </div>
+        <div className="shrink-0">
+          <OfflineQueueBanner
+            compact
+            simulatedOffline={simulatedOffline}
+            onToggleSimulatedOffline={setSimulatedOffline}
+          />
+        </div>
       </div>
-
-      <OfflineQueueBanner
-        simulatedOffline={simulatedOffline}
-        onToggleSimulatedOffline={setSimulatedOffline}
-      />
 
       {(loadError || errorMessage) && (
         <div
@@ -477,6 +556,7 @@ export default function AllocationPage() {
                 onChange={(e) => {
                   const nextId = e.target.value;
                   setSelectedOrderId(nextId);
+                  setTeamSubTabOverride(null);
                   const ord = orders.find((o) => o.id === nextId);
                   if (ord) {
                     setRequiredSkill(resolveSkillForOrder(ord));
@@ -627,35 +707,126 @@ export default function AllocationPage() {
         </CardContent>
       </Card>
 
-      {/* Summary & Shortfall Alert */}
-      {(!recommendation.isFeasible || totalEffectiveAllocated < quantityRequired) && (
-        <div
-          data-testid="allocation-shortfall-alert"
-          className="rounded-2xl border border-[#E2C98A] bg-[#FBF2DB] p-4 text-sm text-[#7D510D]"
+      {/* Workspace Section Tabs */}
+      <div
+        role="tablist"
+        aria-label="Allocation workspace sections"
+        data-testid="allocation-workspace-tablist"
+        className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={workspaceTab === "work_split"}
+          data-testid="workspace-tab-work_split"
+          onClick={() => setWorkspaceTab("work_split")}
+          className={`flex min-h-11 shrink-0 items-center gap-2 rounded-2xl border px-4 py-2 text-sm font-semibold transition-colors ${
+            workspaceTab === "work_split"
+              ? "border-primary bg-primary text-primary-foreground shadow-xs"
+              : "border-border bg-card text-foreground hover:bg-muted/60"
+          }`}
         >
-          <div className="flex items-start gap-2.5">
-            <AlertTriangle className="mt-0.5 size-5 shrink-0" />
-            <div className="space-y-1">
-              <p className="font-semibold">
-                {extra.shortfallTitle(
-                  totalEffectiveAllocated,
-                  quantityRequired,
-                  Math.max(0, quantityRequired - totalEffectiveAllocated)
-                )}
-              </p>
-              <ul className="list-disc space-y-0.5 pl-4 text-xs">
-                {recommendation.rescueOptions.map((opt) => (
-                  <li key={opt}>{opt}</li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </div>
-      )}
+          <Users className="size-4" />
+          <span>{tabCopy.workSplitTab}</span>
+          <span
+            className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+              workspaceTab === "work_split"
+                ? "bg-primary-foreground/20 text-primary-foreground"
+                : hasShortfall
+                ? "bg-[#FBF2DB] text-[#7D510D]"
+                : "bg-secondary text-primary"
+            }`}
+          >
+            {tabCopy.unitsBadge(totalEffectiveAllocated, quantityRequired)}
+          </span>
+        </button>
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Recommended Member Task Cards */}
-        <div className="min-w-0 space-y-4 lg:col-span-8">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={workspaceTab === "capacity"}
+          data-testid="workspace-tab-capacity"
+          onClick={() => setWorkspaceTab("capacity")}
+          className={`flex min-h-11 shrink-0 items-center gap-2 rounded-2xl border px-4 py-2 text-sm font-semibold transition-colors ${
+            workspaceTab === "capacity"
+              ? "border-primary bg-primary text-primary-foreground shadow-xs"
+              : "border-border bg-card text-foreground hover:bg-muted/60"
+          }`}
+        >
+          <CalendarClock className="size-4" />
+          <span>{tabCopy.capacityTab}</span>
+          <span
+            className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+              workspaceTab === "capacity"
+                ? "bg-primary-foreground/20 text-primary-foreground"
+                : materialCapacitySummary.conflictCount > 0
+                ? "bg-[#FBF2DB] text-[#7D510D]"
+                : "bg-[#E7F4EC] text-[#246141]"
+            }`}
+          >
+            {tabCopy.conflictsBadge(materialCapacitySummary.conflictCount)}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={workspaceTab === "stock"}
+          data-testid="workspace-tab-stock"
+          onClick={() => setWorkspaceTab("stock")}
+          className={`flex min-h-11 shrink-0 items-center gap-2 rounded-2xl border px-4 py-2 text-sm font-semibold transition-colors ${
+            workspaceTab === "stock"
+              ? "border-primary bg-primary text-primary-foreground shadow-xs"
+              : "border-border bg-card text-foreground hover:bg-muted/60"
+          }`}
+        >
+          <Package className="size-4" />
+          <span>{tabCopy.stockTab}</span>
+          {materialCapacitySummary.lowStockCount > 0 && (
+            <span
+              className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                workspaceTab === "stock"
+                  ? "bg-primary-foreground/20 text-primary-foreground"
+                  : "bg-[#FBF2DB] text-[#7D510D]"
+              }`}
+            >
+              {tabCopy.lowStockBadge(materialCapacitySummary.lowStockCount)}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {workspaceTab === "work_split" && (
+        <>
+          {/* Summary & Shortfall Alert */}
+          {hasShortfall && (
+            <div
+              data-testid="allocation-shortfall-alert"
+              className="rounded-2xl border border-[#E2C98A] bg-[#FBF2DB] p-4 text-sm text-[#7D510D]"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 size-5 shrink-0" />
+                <div className="space-y-1">
+                  <p className="font-semibold">
+                    {extra.shortfallTitle(
+                      totalEffectiveAllocated,
+                      quantityRequired,
+                      Math.max(0, quantityRequired - totalEffectiveAllocated)
+                    )}
+                  </p>
+                  <ul className="list-disc space-y-0.5 pl-4 text-xs">
+                    {recommendation.rescueOptions.map((opt) => (
+                      <li key={opt}>{opt}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="grid gap-6 lg:grid-cols-12">
+            {/* Recommended Member Task Cards */}
+            <div className="min-w-0 space-y-4 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-bold text-foreground">
               {copy.recommendedCards} ({effectiveCards.length})
@@ -799,117 +970,217 @@ export default function AllocationPage() {
           </div>
         </div>
 
-        {/* Right: Excluded Members + Availability Toggles + Audit Log */}
-        <div className="min-w-0 space-y-5 lg:col-span-4">
-          <Card className="border-border bg-card shadow-xs">
-            <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <UserX className="size-4 text-primary" />
-                {copy.excludedMembers} ({recommendation.excludedMembers.length})
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2.5">
-              {recommendation.excludedMembers.length === 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  {extra.allMembersEligibleMsg(members.length)}
-                </p>
-              ) : (
-                recommendation.excludedMembers.map((ex) => (
-                  <div
-                    key={ex.memberId}
-                    className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-border bg-muted/30 p-2.5 text-xs"
-                  >
-                    <div>
-                      <p className="font-semibold text-foreground">{ex.memberName}</p>
-                      <p className="text-muted-foreground">{ex.reason}</p>
-                    </div>
-                    {ex.reasonCode === "unavailable" && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        className="min-h-11 px-3 sm:min-h-6 sm:px-2"
-                        onClick={() => toggleAvailability(ex.memberId)}
-                      >
-                        {extra.markAvailableBtn}
-                      </Button>
-                    )}
-                  </div>
-                ))
-              )}
-              <div className="mt-3 space-y-1.5 border-t border-border pt-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  {locale === "mr"
-                    ? "सदस्य उपलब्धता बदला"
-                    : locale === "hi"
-                    ? "सदस्य उपलब्धता बदलें"
-                    : "Quick Availability Toggle"}
-                </p>
-                {members.map((m) => (
-                  <div
-                    key={m.memberId}
-                    className="flex items-center justify-between gap-2 text-xs"
-                  >
-                    <span className="min-w-0 flex-1 truncate font-medium text-foreground">
-                      {m.name} ({Math.max(0, m.availableCapacity - m.currentAssignedLoad)})
-                    </span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      className="min-h-11 shrink-0 px-3 sm:min-h-6 sm:px-2"
-                      onClick={() => void toggleAvailability(m.memberId)}
-                    >
-                      {m.isAvailable
-                        ? locale === "mr"
-                          ? "रजा नोंदवा"
-                          : locale === "hi"
-                          ? "छुट्टी चिह्नित करें"
-                          : "Mark Leave"
-                        : locale === "mr"
-                        ? "उपलब्ध करा"
-                        : locale === "hi"
-                        ? "उपलब्ध करें"
-                        : "Mark Available"}
-                    </Button>
-                  </div>
-                ))}
+        {/* Right: Unified Team & Audit Card */}
+        <div className="min-w-0 lg:col-span-5">
+          <Card
+            data-testid="team-audit-card"
+            className="border-border bg-card shadow-xs"
+          >
+            <CardHeader className="space-y-3 pb-3">
+              <div>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <UserCheck className="size-4 text-primary" />
+                  {tabCopy.teamAuditTitle}
+                </CardTitle>
+                <CardDescription className="mt-0.5 text-xs">
+                  {tabCopy.teamAuditSubtitle}
+                </CardDescription>
               </div>
-            </CardContent>
-          </Card>
-
-          <Card className="border-border bg-card shadow-xs">
-            <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <History className="size-4 text-primary" />
-                {copy.auditLog} ({auditLog.length})
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {auditLog.length === 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  {locale === "mr"
-                    ? "अद्याप कोणतेही बदल केलेले नाहीत. नोंद ठेवण्यासाठी कोणत्याही कार्डवरील संख्या बदला."
-                    : locale === "hi"
-                    ? "अभी कोई बदलाव नहीं किया गया है। ऑडिट लॉग के लिए किसी कार्ड की संख्या बदलें।"
-                    : "No manual overrides yet. Edit any card quantity to record an audit entry."}
-                </p>
-              ) : (
-                auditLog.map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="rounded-xl border border-border bg-muted/30 px-3 py-2 text-xs"
+              <div
+                role="tablist"
+                aria-label={tabCopy.teamAuditTitle}
+                className="flex flex-wrap gap-1 rounded-xl border border-border bg-muted/40 p-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTeamSubTab === "availability"}
+                  data-testid="subtab-availability"
+                  onClick={() => setTeamSubTabOverride("availability")}
+                  className={`flex min-h-10 flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors sm:min-h-8 ${
+                    activeTeamSubTab === "availability"
+                      ? "bg-card text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <span>{tabCopy.availabilitySubTab}</span>
+                  <span className="rounded-full bg-secondary px-1.5 py-0.5 text-[10px] font-bold text-primary">
+                    {members.length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTeamSubTab === "excluded"}
+                  data-testid="subtab-excluded"
+                  onClick={() => setTeamSubTabOverride("excluded")}
+                  className={`flex min-h-10 flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors sm:min-h-8 ${
+                    activeTeamSubTab === "excluded"
+                      ? "bg-card text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <span>{tabCopy.excludedSubTab}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                      recommendation.excludedMembers.length > 0
+                        ? "bg-[#FBF2DB] text-[#7D510D]"
+                        : "bg-muted text-muted-foreground"
+                    }`}
                   >
-                    <p className="font-semibold text-foreground">{entry.memberName}</p>
-                    <p className="text-muted-foreground">{entry.reason}</p>
-                    <p className="mt-0.5 text-[10px] text-muted-foreground">{entry.timestamp}</p>
+                    {recommendation.excludedMembers.length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTeamSubTab === "audit"}
+                  data-testid="subtab-audit"
+                  onClick={() => setTeamSubTabOverride("audit")}
+                  className={`flex min-h-10 flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors sm:min-h-8 ${
+                    activeTeamSubTab === "audit"
+                      ? "bg-card text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <span>{tabCopy.auditSubTab}</span>
+                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-bold text-muted-foreground">
+                    {auditLog.length}
+                  </span>
+                </button>
+              </div>
+            </CardHeader>
+
+            <CardContent className="space-y-2.5">
+              {activeTeamSubTab === "availability" && (
+                <>
+                  <p className="text-xs text-muted-foreground">
+                    {tabCopy.availabilityHint}
+                  </p>
+                  <div className="space-y-2">
+                    {members.map((m) => (
+                      <div
+                        key={m.memberId}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/20 px-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate font-semibold text-foreground">
+                              {m.name}
+                            </span>
+                            <Badge
+                              variant="outline"
+                              className={`text-[10px] ${
+                                m.isAvailable
+                                  ? "border-[#9FD3B2] bg-[#E7F4EC] text-[#246141]"
+                                  : "border-[#E2C98A] bg-[#FBF2DB] text-[#7D510D]"
+                              }`}
+                            >
+                              {m.isAvailable ? tabCopy.availableBadge : tabCopy.onLeaveBadge}
+                            </Badge>
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">
+                            {Math.max(0, m.availableCapacity - m.currentAssignedLoad)}{" "}
+                            {tabCopy.unitsRemaining}
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          className="min-h-10 shrink-0 px-3 sm:min-h-7 sm:px-2.5"
+                          onClick={() => void toggleAvailability(m.memberId)}
+                        >
+                          {m.isAvailable
+                            ? locale === "mr"
+                              ? "रजा नोंदवा"
+                              : locale === "hi"
+                              ? "छुट्टी चिह्नित करें"
+                              : "Mark Leave"
+                            : locale === "mr"
+                            ? "उपलब्ध करा"
+                            : locale === "hi"
+                            ? "उपलब्ध करें"
+                            : "Mark Available"}
+                        </Button>
+                      </div>
+                    ))}
                   </div>
-                ))
+                </>
+              )}
+
+              {activeTeamSubTab === "excluded" && (
+                <div className="space-y-2.5">
+                  {recommendation.excludedMembers.length === 0 ? (
+                    <div className="flex items-start gap-2 rounded-xl border border-[#9FD3B2] bg-[#E7F4EC]/50 p-3 text-xs text-[#246141]">
+                      <UserCheck className="mt-0.5 size-4 shrink-0" />
+                      <p>{extra.allMembersEligibleMsg(members.length)}</p>
+                    </div>
+                  ) : (
+                    recommendation.excludedMembers.map((ex) => (
+                      <div
+                        key={ex.memberId}
+                        className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-border bg-muted/30 p-2.5 text-xs"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                            <UserX className="size-3.5 text-primary" />
+                            <span>{ex.memberName}</span>
+                          </p>
+                          <p className="mt-0.5 text-muted-foreground">{ex.reason}</p>
+                        </div>
+                        {ex.reasonCode === "unavailable" && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            className="min-h-10 px-3 sm:min-h-7 sm:px-2.5"
+                            onClick={() => void toggleAvailability(ex.memberId)}
+                          >
+                            {extra.markAvailableBtn}
+                          </Button>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+
+              {activeTeamSubTab === "audit" && (
+                <div className="space-y-2">
+                  {auditLog.length === 0 ? (
+                    <div className="flex items-start gap-2 rounded-xl border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
+                      <History className="mt-0.5 size-4 shrink-0 text-primary" />
+                      <p>
+                        {locale === "mr"
+                          ? "अद्याप कोणतेही बदल केलेले नाहीत. नोंद ठेवण्यासाठी कोणत्याही कार्डवरील संख्या बदला."
+                          : locale === "hi"
+                          ? "अभी कोई बदलाव नहीं किया गया है। ऑडिट लॉग के लिए किसी कार्ड की संख्या बदलें।"
+                          : "No manual overrides yet. Edit any card quantity to record an audit entry."}
+                      </p>
+                    </div>
+                  ) : (
+                    auditLog.map((entry) => (
+                      <div
+                        key={entry.id}
+                        className="rounded-xl border border-border bg-muted/30 px-3 py-2 text-xs"
+                      >
+                        <p className="font-semibold text-foreground">{entry.memberName}</p>
+                        <p className="text-muted-foreground">{entry.reason}</p>
+                        <p className="mt-0.5 text-[10px] text-muted-foreground">
+                          {entry.timestamp}
+                        </p>
+                      </div>
+                    ))
+                  )}
+                </div>
               )}
             </CardContent>
           </Card>
         </div>
       </div>
+        </>
+      )}
 
       <MaterialAndCapacitySection
         members={syncedMembers}
@@ -920,6 +1191,14 @@ export default function AllocationPage() {
         dueDate={dueDate}
         requiredSkill={requiredSkill}
         activeOrderId={selectedOrderId || undefined}
+        section={
+          workspaceTab === "capacity"
+            ? "capacity"
+            : workspaceTab === "stock"
+            ? "stock"
+            : "none"
+        }
+        onSummaryChange={setMaterialCapacitySummary}
       />
     </div>
   );

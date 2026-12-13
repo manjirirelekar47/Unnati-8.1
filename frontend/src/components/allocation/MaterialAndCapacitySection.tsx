@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CalendarDays,
@@ -34,6 +34,11 @@ interface MaterialAndCapacitySectionProps {
   dueDate: string;
   requiredSkill?: string;
   activeOrderId?: string;
+  section?: "all" | "capacity" | "stock" | "none";
+  onSummaryChange?: (summary: {
+    conflictCount: number;
+    lowStockCount: number;
+  }) => void;
 }
 
 const MATERIAL_UNIT_SINGULAR: Record<string, string> = {
@@ -234,6 +239,8 @@ export function MaterialAndCapacitySection({
   dueDate,
   requiredSkill,
   activeOrderId,
+  section = "all",
+  onSummaryChange,
 }: MaterialAndCapacitySectionProps) {
   const { locale } = useI18n();
   const { role } = useRole();
@@ -245,6 +252,7 @@ export function MaterialAndCapacitySection({
   const [materials, setMaterials] = useState<MaterialStockItem[]>([]);
   const [loadingMaterials, setLoadingMaterials] = useState<boolean>(true);
   const [showAddForm, setShowAddForm] = useState<boolean>(false);
+  const lastSyncedOrderRef = useRef<string | undefined>(undefined);
 
   // Add material form
   const [materialName, setMaterialName] = useState<string>("");
@@ -282,6 +290,8 @@ export function MaterialAndCapacitySection({
           locale,
         });
         setMaterials(list);
+      } catch {
+        // Ignore transient unauthenticated/offline fetch errors
       } finally {
         setLoadingMaterials(false);
       }
@@ -296,15 +306,21 @@ export function MaterialAndCapacitySection({
         const orderList = await apiClient.listOrders({ role, locale });
         if (!active) return;
         setOrders(orderList);
-        const firstId = orderList[0]?.id ?? "";
-        if (firstId) {
-          setSelectedOrderId(firstId);
-          const mats = await apiClient.listOrderMaterials(firstId, {
+        const preferredId =
+          activeOrderId && orderList.some((o) => o.id === activeOrderId)
+            ? activeOrderId
+            : orderList[0]?.id ?? "";
+        if (preferredId) {
+          lastSyncedOrderRef.current = activeOrderId || preferredId;
+          setSelectedOrderId(preferredId);
+          const mats = await apiClient.listOrderMaterials(preferredId, {
             role,
             locale,
           });
           if (active) setMaterials(mats);
         }
+      } catch {
+        // Ignore transient unauthenticated/offline fetch errors
       } finally {
         if (active) setLoadingMaterials(false);
       }
@@ -313,7 +329,33 @@ export function MaterialAndCapacitySection({
     return () => {
       active = false;
     };
-  }, [locale, role]);
+  }, [activeOrderId, locale, role]);
+
+  useEffect(() => {
+    if (!activeOrderId || activeOrderId === lastSyncedOrderRef.current) return;
+    lastSyncedOrderRef.current = activeOrderId;
+    let active = true;
+    const syncMaterials = async () => {
+      setLoadingMaterials(true);
+      try {
+        const list = await apiClient.listOrderMaterials(activeOrderId, {
+          role,
+          locale,
+        });
+        if (!active) return;
+        setSelectedOrderId(activeOrderId);
+        setMaterials(list);
+      } catch {
+        // Ignore transient unauthenticated/offline fetch errors
+      } finally {
+        if (active) setLoadingMaterials(false);
+      }
+    };
+    void syncMaterials();
+    return () => {
+      active = false;
+    };
+  }, [activeOrderId, locale, role]);
 
   const handleSelectOrder = async (orderId: string) => {
     setSelectedOrderId(orderId);
@@ -355,10 +397,30 @@ export function MaterialAndCapacitySection({
   };
 
   const stockShortfalls = materials.filter((m) => m.remainingQty < 0).length;
+  const lowStockCount = materials.filter(
+    (m) =>
+      m.remainingQty < 0 ||
+      (m.purchasedQty > 0 && m.remainingQty / m.purchasedQty < 0.15)
+  ).length;
+
+  useEffect(() => {
+    onSummaryChange?.({
+      conflictCount: capacitySummary.conflictCount,
+      lowStockCount,
+    });
+  }, [capacitySummary.conflictCount, lowStockCount, onSummaryChange]);
+
+  const showCapacity = section === "all" || section === "capacity";
+  const showStock = section === "all" || section === "stock";
+
+  if (!showCapacity && !showStock) {
+    return null;
+  }
 
   return (
-    <div className="space-y-6 pt-2">
+    <div className="space-y-6">
       {/* 1. Multi-Order Capacity Calendar & Overlap Conflict Monitor */}
+      {showCapacity && (
       <Card
         data-testid="multi-order-capacity-card"
         className="border-border bg-card shadow-xs"
@@ -500,8 +562,10 @@ export function MaterialAndCapacitySection({
           </div>
         </CardContent>
       </Card>
+      )}
 
       {/* 2. Raw Material Stock (Purchased vs Consumed per Order) */}
+      {showStock && (
       <Card
         data-testid="raw-material-stock-card"
         className="border-border bg-card shadow-xs"
@@ -761,6 +825,7 @@ export function MaterialAndCapacitySection({
           )}
         </CardContent>
       </Card>
+      )}
     </div>
   );
 }
