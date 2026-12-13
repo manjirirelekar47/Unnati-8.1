@@ -120,10 +120,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isHome = pathname === "/";
   const isLoginPage = pathname === "/login" || pathname.startsWith("/login/");
   const isBuyerPage = pathname === "/buyer" || pathname.startsWith("/buyer/");
+  const isOrdersPath = pathname === "/orders" || pathname.startsWith("/orders/");
   const hideWorkspaceChrome = isLoginPage || isBuyerPage;
   const requiresAuth = !isLoginPage && !isBuyerPage;
+  const isMemberRedirectingFromOrders =
+    readyForClientRole &&
+    isAuthenticated &&
+    effectiveRole === "member" &&
+    isOrdersPath;
   const showAuthPending =
-    requiresAuth && (!readyForClientRole || !isAuthenticated);
+    (requiresAuth && (!readyForClientRole || !isAuthenticated)) ||
+    isMemberRedirectingFromOrders;
   const isAllowedRoute =
     isLoginPage ||
     isBuyerPage ||
@@ -134,6 +141,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       router.replace("/login");
     }
   }, [isAuthenticated, readyForClientRole, requiresAuth, router]);
+
+  useEffect(() => {
+    if (isMemberRedirectingFromOrders) {
+      router.replace("/work-offers");
+    }
+  }, [isMemberRedirectingFromOrders, router]);
 
   const isSignedInSession = readyForClientRole && isAuthenticated;
   const switchCopy = getSwitchAccountCopy(locale, isSignedInSession);

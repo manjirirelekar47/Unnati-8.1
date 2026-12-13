@@ -66,6 +66,7 @@ const dictionaries = {
       heroSubtitle:
         "A shared platform for Self-Help Groups taking bulk orders — for garments, food products, handmade crafts, and more. Plan a fair price, track daily work, and share clear payouts with group approval.",
       primaryCta: "View Orders",
+      memberPrimaryCta: "View Work Offers",
       secondaryCta: "Review Proposals",
       examplesTitle: "Built for every kind of SHG work",
       examplesSubtitle:
@@ -209,6 +210,7 @@ const dictionaries = {
       heroSubtitle:
         "कपडे, खाद्यपदार्थ, हस्तकला आणि इतर स्थानिक उत्पादने बनवणाऱ्या बचत गटांसाठी एक सामायिक मंच. योग्य दर ठरवा, कामाची नोंद ठेवा आणि गटाच्या संमतीने पारदर्शक पेमेंट मिळवा.",
       primaryCta: "ऑर्डर्स पहा",
+      memberPrimaryCta: "कामाच्या संधी पहा",
       secondaryCta: "प्रस्ताव तपासा",
       examplesTitle: "प्रत्येक प्रकारच्या बचत गट कामासाठी",
       examplesSubtitle:
@@ -349,6 +351,7 @@ const dictionaries = {
       heroSubtitle:
         "कपड़े, खाद्य उत्पाद, हस्तशिल्प और अन्य स्थानीय उत्पाद बनाने वाले समूहों के लिए एक साझा मंच। सही कीमत तय करें, काम दर्ज करें और समूह की सहमति से साफ-सुथरा भुगतान पाएं।",
       primaryCta: "ऑर्डर देखें",
+      memberPrimaryCta: "काम के प्रस्ताव देखें",
       secondaryCta: "प्रस्ताव जांचें",
       examplesTitle: "हर तरह के समूह कार्य के लिए",
       examplesSubtitle:

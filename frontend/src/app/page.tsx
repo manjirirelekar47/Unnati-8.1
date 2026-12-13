@@ -241,10 +241,15 @@ export default function LandingPage() {
               className="flex flex-col gap-3 pt-2 sm:flex-row sm:flex-wrap sm:items-center"
             >
               <Link
-                href="/orders"
+                href={isClientHydrated && role === "member" ? "/work-offers" : "/orders"}
+                data-testid="home-primary-cta"
                 className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-accent-terracotta px-7 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum focus-visible:ring-offset-2 sm:text-base"
               >
-                <span>{t.landing.primaryCta}</span>
+                <span>
+                  {isClientHydrated && role === "member"
+                    ? t.landing.memberPrimaryCta
+                    : t.landing.primaryCta}
+                </span>
                 <ArrowRight className="size-4" aria-hidden="true" />
               </Link>
               <Link
