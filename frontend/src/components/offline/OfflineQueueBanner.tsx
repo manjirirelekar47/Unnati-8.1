@@ -18,11 +18,13 @@ import { useRole } from "@/lib/role-context";
 interface OfflineQueueBannerProps {
   simulatedOffline: boolean;
   onToggleSimulatedOffline: (next: boolean) => void;
+  compact?: boolean;
 }
 
 export function OfflineQueueBanner({
   simulatedOffline,
   onToggleSimulatedOffline,
+  compact = false,
 }: OfflineQueueBannerProps) {
   const { locale } = useI18n();
   const { role } = useRole();
@@ -103,9 +105,13 @@ export function OfflineQueueBanner({
   return (
     <div
       data-testid="offline-queue-banner"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-xs"
+      className={
+        compact
+          ? "flex flex-wrap items-center gap-2"
+          : "flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-xs"
+      }
     >
-      <div className="flex flex-wrap items-center gap-2.5">
+      <div className="flex flex-wrap items-center gap-2">
         <Badge
           variant="outline"
           className={
@@ -134,7 +140,7 @@ export function OfflineQueueBanner({
           </Badge>
         )}
 
-        {pendingItems.length === 0 && syncedItems.length > 0 && (
+        {!compact && pendingItems.length === 0 && syncedItems.length > 0 && (
           <span className="text-xs font-medium text-muted-foreground">
             {syncedItems.length} synced without duplicates
           </span>
@@ -146,7 +152,11 @@ export function OfflineQueueBanner({
           type="button"
           variant={simulatedOffline ? "default" : "outline"}
           size="sm"
-          className="min-h-11 h-auto rounded-xl whitespace-normal sm:h-9"
+          className={
+            compact
+              ? "min-h-11 h-auto rounded-full px-3.5 whitespace-normal sm:h-9 sm:min-h-0"
+              : "min-h-11 h-auto rounded-xl whitespace-normal sm:h-9"
+          }
           onClick={() => onToggleSimulatedOffline(!simulatedOffline)}
           data-testid="toggle-offline-btn"
         >
@@ -158,7 +168,11 @@ export function OfflineQueueBanner({
             type="button"
             variant="secondary"
             size="sm"
-            className="min-h-11 h-auto rounded-xl whitespace-normal sm:h-9"
+            className={
+              compact
+                ? "min-h-11 h-auto rounded-full px-3.5 whitespace-normal sm:h-9 sm:min-h-0"
+                : "min-h-11 h-auto rounded-xl whitespace-normal sm:h-9"
+            }
             disabled={effectiveOffline || syncing}
             onClick={() => void handleSync()}
             data-testid="sync-queue-btn"
