@@ -27,6 +27,7 @@ const dictionaries = {
     roleLabel: "Demo Role",
     menuButtonLabel: "Menu",
     moreLabel: "More",
+    tourLabel: "Tour",
     closeLabel: "Close",
     buyerViewBadge: "Buyer Milestone View",
     roles: {
@@ -57,6 +58,7 @@ const dictionaries = {
       approvals: "Approvals",
       evidence: "Proofs",
       profile: "Profile",
+      tour: "Guided Tour",
       announcements: "Announcements",
       workOffers: "Work Offers",
     },
@@ -171,6 +173,7 @@ const dictionaries = {
     roleLabel: "डेमो भूमिका",
     menuButtonLabel: "मेनू",
     moreLabel: "इतर",
+    tourLabel: "सहल",
     closeLabel: "बंद करा",
     buyerViewBadge: "खरेदीदार टप्पा दृश्य",
     roles: {
@@ -201,6 +204,7 @@ const dictionaries = {
       approvals: "मंजुरी",
       evidence: "पुरावे",
       profile: "प्रोफाइल",
+      tour: "मार्गदर्शक सहल",
       announcements: "घोषणा",
       workOffers: "कामाच्या संधी",
     },
@@ -312,6 +316,7 @@ const dictionaries = {
     roleLabel: "डेमो भूमिका",
     menuButtonLabel: "मेनू",
     moreLabel: "अन्य",
+    tourLabel: "गाइड",
     closeLabel: "बंद करें",
     buyerViewBadge: "खरीदार चरण दृश्य",
     roles: {
@@ -342,6 +347,7 @@ const dictionaries = {
       approvals: "स्वीकृति",
       evidence: "प्रमाण",
       profile: "प्रोफ़ाइल",
+      tour: "गाइडेड टूर",
       announcements: "घोषणाएं",
       workOffers: "काम के प्रस्ताव",
     },
