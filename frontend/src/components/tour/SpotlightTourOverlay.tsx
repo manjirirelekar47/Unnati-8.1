@@ -85,71 +85,114 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+function getHeaderBottom(isDesktop: boolean): number {
+  if (typeof document === "undefined") return isDesktop ? 108 : 116;
+  const header = document.querySelector("header");
+  if (!header) return isDesktop ? 108 : 116;
+  return Math.max(0, Math.round(header.getBoundingClientRect().bottom));
+}
+
+function measureClampedTargetRect(
+  el: HTMLElement,
+  vw: number,
+  vh: number
+): TargetRect | null {
+  const rect = el.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0 || rect.bottom <= 0 || rect.top >= vh) {
+    return null;
+  }
+  const pad = 6;
+  const top = Math.max(8, rect.top - pad);
+  const left = Math.max(8, rect.left - pad);
+  const width = Math.min(vw - left - 8, rect.width + pad * 2);
+  const height = Math.min(vh - top - 8, rect.height + pad * 2);
+  if (width <= 0 || height <= 0) return null;
+  return { top, left, width, height };
+}
+
 function computeNonOverlappingCardStyle(
   targetRect: TargetRect | null,
-  viewport: { width: number; height: number }
+  viewport: { width: number; height: number },
+  headerHeight: number,
+  measuredCardHeight: number
 ): React.CSSProperties {
   const cardWidth = Math.min(360, viewport.width - 32);
-  const approxCardHeight = 325;
-  const margin = 16;
-  const maxTop = Math.max(margin, viewport.height - approxCardHeight - margin);
-  const maxLeft = Math.max(margin, viewport.width - cardWidth - margin);
+  const cardHeight = clamp(Math.round(measuredCardHeight || 320), 250, 410);
+  const minGap = 16;
+  const minTop = Math.max(minGap, Math.round(headerHeight) + minGap);
+  const maxTop = Math.max(minTop, viewport.height - cardHeight - minGap);
+  const maxLeft = Math.max(minGap, viewport.width - cardWidth - minGap);
 
-  if (!targetRect) {
-    return {
-      top: clamp(Math.round((viewport.height - approxCardHeight) / 2), margin, maxTop),
-      left: clamp(Math.round((viewport.width - cardWidth) / 2), margin, maxLeft),
-      width: cardWidth,
-    };
-  }
-
-  const spaceBelow = viewport.height - (targetRect.top + targetRect.height) - margin;
-  const spaceAbove = targetRect.top - margin;
-  const spaceRight = viewport.width - (targetRect.left + targetRect.width) - margin;
-  const spaceLeft = targetRect.left - margin;
-
-  // 1. Try cleanly below the highlighted element (clamped inside viewport)
-  if (spaceBelow >= approxCardHeight + 12) {
-    return {
-      top: clamp(targetRect.top + targetRect.height + 12, margin, maxTop),
-      left: clamp(targetRect.left, margin, maxLeft),
-      width: cardWidth,
-    };
-  }
-
-  // 2. Try cleanly above the highlighted element (clamped inside viewport)
-  if (spaceAbove >= approxCardHeight + 12) {
-    return {
-      top: clamp(targetRect.top - approxCardHeight - 12, margin, maxTop),
-      left: clamp(targetRect.left, margin, maxLeft),
-      width: cardWidth,
-    };
-  }
-
-  // 3. Try cleanly to the right of the highlighted element (clamped inside viewport)
-  if (spaceRight >= cardWidth + 14) {
-    return {
-      top: clamp(targetRect.top, margin, maxTop),
-      left: clamp(targetRect.left + targetRect.width + 14, margin, maxLeft),
-      width: cardWidth,
-    };
-  }
-
-  // 4. Try cleanly to the left of the highlighted element (clamped inside viewport)
-  if (spaceLeft >= cardWidth + 14) {
-    return {
-      top: clamp(targetRect.top, margin, maxTop),
-      left: clamp(targetRect.left - cardWidth - 14, margin, maxLeft),
-      width: cardWidth,
-    };
-  }
-
-  // 5. Large section fallback: dock calmly at bottom-right inside visible viewport
-  return {
-    bottom: margin,
-    right: margin,
+  const bottomRightDock: React.CSSProperties = {
+    top: clamp(viewport.height - cardHeight - 20, minTop, maxTop),
+    left: clamp(viewport.width - cardWidth - 20, minGap, maxLeft),
     width: cardWidth,
   };
+
+  // While transitioning routes or settling without a target rect, anchor calmly in bottom-right.
+  if (!targetRect) {
+    return bottomRightDock;
+  }
+
+  // Very large sections (full /profile, /costing, /proposals cards): dock cleanly at bottom-right
+  // so inputs remain visible and unobstructed.
+  const usableHeight = Math.max(200, viewport.height - minTop);
+  const isLargeTarget =
+    targetRect.width >= viewport.width * 0.55 &&
+    targetRect.height >= usableHeight * 0.45;
+  if (isLargeTarget) {
+    return bottomRightDock;
+  }
+
+  const spaceBelow = viewport.height - (targetRect.top + targetRect.height) - minGap;
+  const spaceAbove = targetRect.top - minTop - minGap;
+  const spaceRight = viewport.width - (targetRect.left + targetRect.width) - minGap;
+  const spaceLeft = targetRect.left - minGap;
+
+  // 1. Cleanly below the highlighted element (>= 16px below target AND >= headerHeight + 16px)
+  if (spaceBelow >= cardHeight) {
+    const candidateTop = Math.max(minTop, targetRect.top + targetRect.height + minGap);
+    if (candidateTop <= maxTop) {
+      return {
+        top: candidateTop,
+        left: clamp(targetRect.left, minGap, maxLeft),
+        width: cardWidth,
+      };
+    }
+  }
+
+  // 2. Cleanly to the right (>= 16px gap, clamped strictly below sticky header)
+  if (spaceRight >= cardWidth) {
+    return {
+      top: clamp(targetRect.top, minTop, maxTop),
+      left: clamp(targetRect.left + targetRect.width + minGap, minGap, maxLeft),
+      width: cardWidth,
+    };
+  }
+
+  // 3. Cleanly to the left (>= 16px gap, clamped strictly below sticky header)
+  if (spaceLeft >= cardWidth) {
+    return {
+      top: clamp(targetRect.top, minTop, maxTop),
+      left: clamp(targetRect.left - cardWidth - minGap, minGap, maxLeft),
+      width: cardWidth,
+    };
+  }
+
+  // 4. Cleanly above (>= 16px above target AND strictly below sticky header)
+  if (spaceAbove >= cardHeight) {
+    const candidateTop = targetRect.top - cardHeight - minGap;
+    if (candidateTop >= minTop) {
+      return {
+        top: candidateTop,
+        left: clamp(targetRect.left, minGap, maxLeft),
+        width: cardWidth,
+      };
+    }
+  }
+
+  // 5. Fallback: bottom-right corner dock
+  return bottomRightDock;
 }
 
 export function SpotlightTourOverlay() {
@@ -167,41 +210,124 @@ export function SpotlightTourOverlay() {
     finishTour,
   } = useTour();
 
-  const [rectState, setRectState] = useState<{
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [viewport, setViewport] = useState<{ width: number; height: number }>(() =>
+    typeof window !== "undefined"
+      ? { width: window.innerWidth, height: window.innerHeight }
+      : { width: 1280, height: 800 }
+  );
+  const [settledState, setSettledState] = useState<{
     stepId: string;
     rect: TargetRect;
+    headerHeight: number;
+    cardHeight: number;
   } | null>(null);
-  const [viewport, setViewport] = useState<{ width: number; height: number }>({
-    width: 1280,
-    height: 800,
-  });
-  const cardRef = useRef<HTMLDivElement>(null);
 
   const isRouteSynced =
     Boolean(currentStep) &&
     normalizePathname(pathname) === normalizePathname(currentStep?.route ?? "");
 
-  const measureTarget = useCallback(
-    (shouldScroll: boolean) => {
-      if (typeof window === "undefined") return;
+  const updateCurrentMeasurement = useCallback(() => {
+    if (typeof window === "undefined" || !isTourActive || !currentStep || !isRouteSynced) {
+      return;
+    }
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    setViewport({ width: vw, height: vh });
+
+    const el = findFirstVisibleTarget(currentStep.targetSelectors);
+    if (!el) return;
+    const rect = measureClampedTargetRect(el, vw, vh);
+    if (!rect) return;
+    const headerHeight = getHeaderBottom(vw >= 768);
+    const cardHeight = cardRef.current?.getBoundingClientRect().height ?? 320;
+    setSettledState({
+      stepId: currentStep.id,
+      rect,
+      headerHeight,
+      cardHeight,
+    });
+  }, [currentStep, isRouteSynced, isTourActive]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !isTourActive || !currentStep || !isRouteSynced) {
+      return;
+    }
+
+    let cancelled = false;
+    let rafId = 0;
+    let resizeObserver: ResizeObserver | null = null;
+    let observedTarget: HTMLElement | null = null;
+    const startMs = performance.now();
+
+    const waitFrames = (count: number) =>
+      new Promise<void>((resolve) => {
+        let remaining = count;
+        const tick = () => {
+          if (cancelled) {
+            resolve();
+            return;
+          }
+          remaining -= 1;
+          if (remaining <= 0) {
+            resolve();
+          } else {
+            rafId = window.requestAnimationFrame(tick);
+          }
+        };
+        rafId = window.requestAnimationFrame(tick);
+      });
+
+    const waitForScrollSettle = () =>
+      new Promise<void>((resolve) => {
+        const scrollStart = performance.now();
+        let lastY = window.scrollY;
+        let stableFrames = 0;
+
+        const stepTick = () => {
+          if (cancelled) {
+            resolve();
+            return;
+          }
+          const currentY = window.scrollY;
+          if (Math.abs(currentY - lastY) < 0.75) {
+            stableFrames += 1;
+          } else {
+            stableFrames = 0;
+            lastY = currentY;
+          }
+          if (stableFrames >= 3 || performance.now() - scrollStart >= 520) {
+            resolve();
+            return;
+          }
+          rafId = window.requestAnimationFrame(stepTick);
+        };
+        rafId = window.requestAnimationFrame(stepTick);
+      });
+
+    const runLocateAndSettle = async () => {
+      // Wait for target element to mount (handles Next.js App Router paint/hydration frames).
+      let targetEl: HTMLElement | null = null;
+      while (!cancelled && performance.now() - startMs < 1500) {
+        targetEl = findFirstVisibleTarget(currentStep.targetSelectors);
+        if (targetEl) break;
+        await waitFrames(2);
+      }
+
+      if (cancelled || !targetEl) return;
+
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       setViewport({ width: vw, height: vh });
 
-      if (!isTourActive || !currentStep || !isRouteSynced) {
-        return;
-      }
+      const headerBottom = getHeaderBottom(vw >= 768);
+      const headerEl = document.querySelector("header");
+      const isInHeader = Boolean(headerEl && headerEl.contains(targetEl));
+      const initialRect = targetEl.getBoundingClientRect();
 
-      const el = findFirstVisibleTarget(currentStep.targetSelectors);
-      if (!el) {
-        return;
-      }
-
-      if (shouldScroll) {
-        const initialRect = el.getBoundingClientRect();
+      let didScroll = false;
+      if (!isInHeader) {
         if (vw < 768) {
-          const headerBottom =
-            document.querySelector("header")?.getBoundingClientRect().bottom ?? 116;
           const cardTop = cardRef.current?.getBoundingClientRect().top ?? 0;
           const sheetTop = cardTop > 140 ? cardTop : vh - 360;
           const safeTop = headerBottom + 12;
@@ -216,52 +342,90 @@ export function SpotlightTourOverlay() {
               top: initialRect.top - desiredTop,
               behavior: "smooth",
             });
+            didScroll = true;
           }
-        } else if (initialRect.top < 96 || initialRect.bottom > vh - 160) {
-          el.scrollIntoView({ behavior: "smooth", block: "center" });
+        } else {
+          const safeTop = headerBottom + 16;
+          const safeBottom = vh - 32;
+          if (initialRect.top < safeTop || initialRect.bottom > safeBottom) {
+            const availHeight = Math.max(160, safeBottom - safeTop);
+            const desiredTop =
+              initialRect.height <= availHeight
+                ? safeTop + Math.min(48, Math.max(16, (availHeight - initialRect.height) / 2))
+                : safeTop;
+            window.scrollBy({
+              top: initialRect.top - desiredTop,
+              behavior: "smooth",
+            });
+            didScroll = true;
+          }
         }
       }
 
-      const rect = el.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0 || rect.bottom <= 0 || rect.top >= vh) {
-        return;
+      if (didScroll) {
+        await waitForScrollSettle();
+      } else {
+        await waitFrames(2);
       }
-      const pad = 6;
-      const top = Math.max(8, rect.top - pad);
-      const left = Math.max(8, rect.left - pad);
-      const width = Math.min(vw - 16, rect.width + pad * 2);
-      const height = Math.min(vh - top - 8, rect.height + pad * 2);
-      setRectState({ stepId: currentStep.id, rect: { top, left, width, height } });
-    },
-    [currentStep, isRouteSynced, isTourActive]
-  );
 
-  useEffect(() => {
-    if (typeof window === "undefined" || !isTourActive || !currentStep || !isRouteSynced) {
-      return;
-    }
+      if (cancelled) return;
 
-    const t0 = window.setTimeout(() => measureTarget(true), 120);
-    const t1 = window.setTimeout(() => measureTarget(true), 420);
-    const t2 = window.setTimeout(() => measureTarget(false), 900);
-    const t3 = window.setTimeout(() => measureTarget(false), 1400);
+      const latestVw = window.innerWidth;
+      const latestVh = window.innerHeight;
+      const finalEl = findFirstVisibleTarget(currentStep.targetSelectors) ?? targetEl;
+      const rect = measureClampedTargetRect(finalEl, latestVw, latestVh);
+      if (rect) {
+        const hdr = getHeaderBottom(latestVw >= 768);
+        const cardH = cardRef.current?.getBoundingClientRect().height ?? 320;
+        setViewport({ width: latestVw, height: latestVh });
+        setSettledState({
+          stepId: currentStep.id,
+          rect,
+          headerHeight: hdr,
+          cardHeight: cardH,
+        });
+      }
 
-    const handleSync = () => measureTarget(false);
+      if (typeof ResizeObserver !== "undefined") {
+        observedTarget = finalEl;
+        resizeObserver = new ResizeObserver(() => {
+          if (!cancelled) {
+            updateCurrentMeasurement();
+          }
+        });
+        resizeObserver.observe(observedTarget);
+        resizeObserver.observe(document.body);
+      }
+    };
+
+    void runLocateAndSettle();
+
+    const handleSync = () => {
+      rafId = window.requestAnimationFrame(() => {
+        if (!cancelled) updateCurrentMeasurement();
+      });
+    };
     window.addEventListener("scroll", handleSync, { passive: true });
     window.addEventListener("resize", handleSync);
+
     return () => {
-      window.clearTimeout(t0);
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-      window.clearTimeout(t3);
+      cancelled = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
+      if (resizeObserver) resizeObserver.disconnect();
       window.removeEventListener("scroll", handleSync);
       window.removeEventListener("resize", handleSync);
     };
-  }, [currentStep, isRouteSynced, isTourActive, measureTarget]);
+  }, [currentStep, isRouteSynced, isTourActive, updateCurrentMeasurement]);
 
-  if (!isTourActive || !currentStep || !isRouteSynced) return null;
+  if (!isTourActive || !currentStep) return null;
 
-  const targetRect = rectState?.stepId === currentStep.id ? rectState.rect : null;
+  const isSettledForStep = isRouteSynced && settledState?.stepId === currentStep.id;
+  const targetRect = isSettledForStep ? settledState.rect : null;
+  const headerHeight = isSettledForStep
+    ? settledState.headerHeight
+    : getHeaderBottom(viewport.width >= 768);
+  const measuredCardHeight = isSettledForStep ? settledState.cardHeight : 320;
+  const isTransitioning = !isSettledForStep;
 
   const chromeCopy = TOUR_CHROME_COPY[locale];
   const stepCopy = currentStep.copy[locale];
@@ -282,21 +446,28 @@ export function SpotlightTourOverlay() {
   };
 
   const desktopCardStyle = isDesktop
-    ? computeNonOverlappingCardStyle(targetRect, viewport)
+    ? computeNonOverlappingCardStyle(
+        targetRect,
+        viewport,
+        headerHeight,
+        measuredCardHeight
+      )
     : undefined;
 
   return (
     <div
       data-testid="spotlight-tour-overlay"
+      data-transitioning={isTransitioning ? "true" : "false"}
       className="fixed inset-0 z-50 print:hidden"
       aria-live="polite"
     >
-      {/* Warm Light Backdrop + Crisp Terracotta Target Ring (no dark/gray cutout) */}
+      {/* Continuous Warm Light Backdrop + Crisp Terracotta Target Ring when settled */}
       {targetRect ? (
         <div
+          key={currentStep.id}
           aria-hidden="true"
           onClick={skipTour}
-          className="pointer-events-auto fixed rounded-2xl border-2 border-accent-terracotta ring-4 ring-accent-terracotta/35 transition-all duration-300 backdrop-blur-[0px]"
+          className="pointer-events-auto fixed rounded-2xl border-2 border-accent-terracotta ring-4 ring-accent-terracotta/35"
           style={{
             top: targetRect.top,
             left: targetRect.left,
@@ -311,11 +482,11 @@ export function SpotlightTourOverlay() {
           aria-hidden="true"
           onClick={skipTour}
           style={{ backgroundColor: "rgba(78, 26, 43, 0.16)" }}
-          className="fixed inset-0 backdrop-blur-[2px]"
+          className="fixed inset-0 backdrop-blur-[2px] transition-opacity duration-200"
         />
       )}
 
-      {/* Compact Voice-First Card (max-w-sm floating on desktop, bottom sheet on mobile) */}
+      {/* Compact Voice-First Card (bottom-right dock during transitions or large forms; non-overlapping side once settled) */}
       <div
         ref={cardRef}
         role="dialog"
@@ -324,10 +495,11 @@ export function SpotlightTourOverlay() {
         data-testid="spotlight-step-card"
         style={isDesktop ? desktopCardStyle : undefined}
         className={cn(
-          "fixed z-50 flex flex-col overflow-hidden border border-border-warm bg-surface-ivory shadow-[0_20px_50px_-12px_rgba(78,26,43,0.22)]",
+          "fixed z-50 flex flex-col overflow-hidden border border-border-warm bg-surface-ivory shadow-[0_20px_50px_-12px_rgba(78,26,43,0.22)] transition-[top,left,opacity] duration-200",
           isDesktop
             ? "max-w-sm rounded-3xl"
-            : "inset-x-3 bottom-[calc(76px+env(safe-area-inset-bottom))] max-h-[calc(100dvh-160px)] overflow-y-auto rounded-3xl"
+            : "inset-x-3 bottom-[calc(76px+env(safe-area-inset-bottom))] max-h-[calc(100dvh-160px)] overflow-y-auto rounded-3xl",
+          isTransitioning ? "opacity-80" : "opacity-100"
         )}
       >
         {/* 1. Compact Top Row: Step pill + Skip */}
