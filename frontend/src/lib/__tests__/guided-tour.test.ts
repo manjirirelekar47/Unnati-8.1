@@ -24,39 +24,54 @@ describe("UNNATI Guided Tour & /tour Visual Journey", () => {
     expect(canRoleAccessPath("leader", "/quality")).toBe(false);
   });
 
-  it("keeps live spotlight tours crisp (8 Leader, 6 Member, 5 Checker) while showing all 14 Leader cards on /tour", () => {
+  it("covers all allowed tabs per role (14 Leader, 10 Member, 10 Checker) cleanly with zero forbidden routes", () => {
     const leaderSteps = getTourStepsForRole("leader");
     const memberSteps = getTourStepsForRole("member");
     const checkerSteps = getTourStepsForRole("quality_checker");
 
-    expect(leaderSteps).toHaveLength(8);
-    expect(memberSteps).toHaveLength(6);
-    expect(checkerSteps).toHaveLength(5);
+    expect(leaderSteps).toHaveLength(14);
+    expect(memberSteps).toHaveLength(10);
+    expect(checkerSteps).toHaveLength(10);
 
     expect(leaderSteps.map((s) => s.route)).toEqual([
+      "/profile",
       "/",
       "/orders",
       "/costing",
       "/proposals",
       "/allocation",
+      "/allocation",
       "/approvals",
+      "/evidence",
       "/payouts",
+      "/announcements",
+      "/agents",
+      "/agents",
       "/agents",
     ]);
     expect(memberSteps.map((s) => s.route)).toEqual([
       "/profile",
+      "/",
       "/work-offers",
       "/work-log",
       "/approvals",
       "/payouts",
       "/announcements",
+      "/agents",
+      "/agents",
+      "/agents",
     ]);
     expect(checkerSteps.map((s) => s.route)).toEqual([
       "/profile",
+      "/",
       "/orders",
       "/quality",
       "/evidence",
       "/payouts",
+      "/announcements",
+      "/agents",
+      "/agents",
+      "/agents",
     ]);
 
     for (const step of leaderSteps) {
@@ -71,6 +86,8 @@ describe("UNNATI Guided Tour & /tour Visual Journey", () => {
 
     expect(ROLE_DIRECTORY_CARDS.leader).toHaveLength(14);
     expect(new Set(ROLE_DIRECTORY_CARDS.leader.map((c) => c.id)).size).toBe(14);
+    expect(ROLE_DIRECTORY_CARDS.member).toHaveLength(10);
+    expect(ROLE_DIRECTORY_CARDS.checker).toHaveLength(10);
   });
 
   it("defines the 4-step interactive /login spotlight and localized EN, MR, and HI copy", () => {
