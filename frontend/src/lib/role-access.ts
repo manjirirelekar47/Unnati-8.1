@@ -93,7 +93,7 @@ export const ROLE_ACCESS_MAP: Record<CanonicalRole, RoleAccessDefinition> = {
     "leader",
     "/orders",
     ["/", "/orders", "/proposals", "/payouts", "/agents"],
-    ["/announcements", "/costing", "/allocation", "/approvals", "/evidence"]
+    ["/costing", "/allocation", "/approvals", "/announcements", "/evidence"]
   ),
   member: buildRoleDefinition(
     "member",
@@ -127,6 +127,9 @@ export function canRoleAccessPath(
     return true;
   }
   if (normalizedPath === "/profile" || normalizedPath.startsWith("/profile/")) {
+    return true;
+  }
+  if (normalizedPath === "/tour" || normalizedPath.startsWith("/tour/")) {
     return true;
   }
   const key = normalizeRoleKey(role);

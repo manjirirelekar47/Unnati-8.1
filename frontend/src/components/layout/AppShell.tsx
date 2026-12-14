@@ -7,6 +7,7 @@ import { motion } from "framer-motion";
 import {
   ArrowRight,
   ChevronDown,
+  Compass,
   LockKeyhole,
   LogIn,
   LogOut,
@@ -22,6 +23,7 @@ import { UnnatiMark } from "@/components/brand/UnnatiMark";
 import { PolicyAssistantDrawer } from "@/components/assistant/PolicyAssistantDrawer";
 import { HeaderReadAloudButton } from "@/components/layout/HeaderReadAloudButton";
 import { Footer } from "@/components/layout/Footer";
+import { TourWorkspaceMount } from "@/components/tour/TourWorkspaceMount";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -60,7 +62,6 @@ import { LOCALE_OPTIONS, type Locale, useI18n } from "@/lib/i18n";
 import { ANNOUNCEMENTS_STORAGE_KEY, readMockAnnouncements } from "@/lib/mock-store";
 import { NAV_GROUP_ORDER } from "@/lib/navigation";
 import { useIsClientHydrated } from "@/lib/persisted-store";
-import { getInviteOnboardingCopy } from "@/lib/invite-onboarding-i18n";
 import {
   canRoleAccessPath,
   getLoginHeaderTagline,
@@ -71,12 +72,14 @@ import {
   toDemoRole,
 } from "@/lib/role-access";
 import { DEMO_ROLES, type DemoRole, useRole } from "@/lib/role-context";
+import { useTour } from "@/lib/tour-context";
 import type { Announcement } from "@/types/api";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { locale, setLocale, t } = useI18n();
+  const { isTourActive, currentStep, openWelcomeModal } = useTour();
   const {
     role,
     setRole,
@@ -84,14 +87,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     isHydrated,
     demoAccountName,
     groupName,
-    joinedViaInvite,
     logout,
     canSwitchRole,
   } = useRole();
   const [drawerPathname, setDrawerPathname] = useState<string | null>(null);
   const [morePathname, setMorePathname] = useState<string | null>(null);
+  const tourWantsMoreOpen =
+    isTourActive &&
+    Boolean(currentStep?.openMoreMenu) &&
+    pathname === currentStep?.route;
   const drawerOpen = drawerPathname === pathname;
-  const moreOpen = morePathname === pathname;
+  const moreOpen = morePathname === pathname || tourWantsMoreOpen;
   const setDrawerOpen = (next: boolean | ((prev: boolean) => boolean)) => {
     setDrawerPathname((prevPath) => {
       const prevOpen = prevPath === pathname;
@@ -151,7 +157,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isSignedInSession = readyForClientRole && isAuthenticated;
   const switchCopy = getSwitchAccountCopy(locale, isSignedInSession);
   const guardCopy = getRouteGuardCopy(locale);
-  const inviteCopy = getInviteOnboardingCopy(locale);
   const annCopy = ANNOUNCEMENTS_COPY[locale];
   const loginHeaderTagline = getLoginHeaderTagline(locale);
   const allowedRoleLabels = getRolesForPath(pathname)
@@ -358,9 +363,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
       >
         {/* Row 1: Brand Lockup + Primary Navigation + User/Role Session & Logout */}
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6 lg:flex-nowrap lg:px-8">
-          {/* Left: Clean Brand Lockup */}
-          <div className="flex min-w-0 shrink-0 items-center gap-3.5">
+        <div className="mx-auto flex max-w-7xl flex-nowrap items-center justify-between gap-1.5 px-2.5 py-2 sm:gap-3 sm:px-6 sm:py-2.5 lg:flex-nowrap lg:px-8">
+          {/* Left: Clean Brand Lockup with generous breathing room */}
+          <div className="mr-1 flex min-w-0 shrink-0 items-center gap-2 sm:mr-4 sm:gap-3.5 lg:mr-6">
             <UnnatiLogo />
             {isLoginPage && (
               <span className="hidden border-l border-border-warm/90 pl-3.5 text-xs leading-snug font-medium text-ink-body sm:inline-block sm:max-w-[185px]">
@@ -369,11 +374,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
           </div>
 
-          {/* Center: Role-Filtered Main Links + Clean "More" Dropdown (hidden on /login and /buyer) */}
+          {/* Center: Role-Filtered 5 Main Links + Clean "More" Dropdown (hidden on /login and /buyer) */}
           {!hideWorkspaceChrome && (
             <nav
               aria-label="Primary navigation"
-              className="hidden min-w-0 items-center justify-center gap-1 lg:flex"
+              data-testid="desktop-primary-nav"
+              className="hidden min-w-0 items-center justify-center gap-1.5 lg:flex"
             >
               {primaryDesktopNav.map((item) => {
                 const isActive =
@@ -407,6 +413,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <div className="relative shrink-0" ref={moreMenuRef}>
                 <button
                   type="button"
+                  data-testid="more-menu-trigger"
                   aria-expanded={moreOpen}
                   aria-haspopup="menu"
                   onClick={() => setMoreOpen((prev) => !prev)}
@@ -449,6 +456,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <div
                     role="menu"
                     aria-label="Additional workspace pages"
+                    data-testid="more-menu-dropdown"
                     className="absolute right-0 z-50 mt-2 w-64 rounded-2xl border border-border-warm bg-surface-ivory p-2 shadow-sm"
                   >
                     {partnerRoutes.map((item) => {
@@ -481,25 +489,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         </Link>
                       );
                     })}
-
-                    <Separator className="my-1.5 bg-border-warm" />
-
-                    <Link
-                      href="/login"
-                      role="menuitem"
-                      onClick={() => {
-                        setMoreOpen(false);
-                        logout();
-                      }}
-                      className="flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-ink-plum transition-colors hover:bg-canvas-peach/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
-                    >
-                      {isSignedInSession ? (
-                        <LogOut className="size-4 shrink-0 text-accent-terracotta" />
-                      ) : (
-                        <LogIn className="size-4 shrink-0 text-accent-terracotta" />
-                      )}
-                      <span>{switchCopy.menuLabel}</span>
-                    </Link>
                   </div>
                 )}
               </div>
@@ -509,8 +498,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {/* Row 1 Right: Minimal Controls (/login & /buyer show Locale + Read Aloud; Workspace shows Role/User Pill + Logout + Tablet Menu) */}
           <div
             className={cn(
-              "flex min-w-0 shrink-0 items-center justify-end gap-1.5 sm:gap-2",
-              hideWorkspaceChrome && "flex-wrap sm:flex-nowrap"
+              "flex min-w-0 shrink-0 items-center justify-end gap-1 sm:gap-2",
+              hideWorkspaceChrome && isBuyerPage && "flex-wrap sm:flex-nowrap"
             )}
           >
             {hideWorkspaceChrome ? (
@@ -529,7 +518,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         onClick={() => setLocale(option.code as Locale)}
                         aria-pressed={active}
                         className={cn(
-                          "min-h-11 rounded-full px-2 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:min-h-9 sm:px-3 sm:text-xs",
+                          "min-h-11 rounded-full px-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:min-h-9 sm:px-3 sm:text-xs",
                           active
                             ? isLoginPage
                               ? "bg-accent-terracotta text-white"
@@ -553,24 +542,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </>
             ) : (
               <>
-                {readyForClientRole &&
-                  (joinedViaInvite || Boolean(groupName)) &&
-                  demoAccountName && (
-                    <div
-                      data-testid="header-invite-badge"
-                      className="hidden h-9 max-w-[170px] items-center gap-1.5 rounded-full border border-border-warm bg-canvas-peach/75 px-2.5 text-xs font-semibold text-ink-plum sm:inline-flex xl:max-w-[220px] xl:px-3"
-                    >
-                      <UserCheck
-                        className="size-3.5 shrink-0 text-accent-terracotta"
-                        aria-hidden="true"
-                      />
-                      <span className="truncate">
-                        {demoAccountName}
-                        {` · ${groupName || inviteCopy.header.inviteGroupFallback}`}
-                      </span>
-                    </div>
-                  )}
-
+              <div
+                data-testid="header-account-controls"
+                className="flex min-w-0 items-center gap-2"
+              >
                 {readyForClientRole && canSwitchRole ? (
                   <Select
                     value={effectiveRole}
@@ -580,19 +555,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   >
                     <SelectTrigger
                       aria-label={t.roleLabel}
-                      className="min-h-11 min-w-0 max-w-[140px] rounded-full border-border-warm bg-canvas-peach/70 px-2.5 text-xs font-semibold text-ink-plum focus-visible:ring-2 focus-visible:ring-ink-plum sm:h-9 sm:min-h-0 sm:max-w-[185px] sm:px-3"
+                      title={
+                        groupName
+                          ? `${t.roles[effectiveRole]} · ${groupName}`
+                          : t.roles[effectiveRole]
+                      }
+                      className="min-h-11 min-w-0 shrink-0 whitespace-nowrap rounded-full border-border-warm bg-canvas-peach/70 px-2.5 text-[11px] font-semibold text-ink-plum focus-visible:ring-2 focus-visible:ring-ink-plum sm:h-9 sm:min-h-0 sm:px-3 sm:text-xs"
                     >
-                      <span className="flex min-w-0 items-center gap-1.5">
+                      <span className="flex items-center gap-1.5 whitespace-nowrap">
                         <UserCheck className="size-3.5 shrink-0 text-accent-terracotta" />
-                        <span className="truncate">
-                          <SelectValue>{t.roles[effectiveRole]}</SelectValue>
-                        </span>
+                        <SelectValue>{t.roles[effectiveRole]}</SelectValue>
                       </span>
                     </SelectTrigger>
                     <SelectContent
                       align="end"
-                      className="min-w-[190px] border-border-warm bg-surface-ivory"
+                      className="min-w-[210px] border-border-warm bg-surface-ivory"
                     >
+                      {groupName && (
+                        <div className="border-b border-border-warm px-2.5 py-1.5 text-[11px] font-semibold text-ink-body">
+                          {demoAccountName ? `${demoAccountName} · ` : ""}
+                          {groupName}
+                        </div>
+                      )}
                       {DEMO_ROLES.map((roleKey) => (
                         <SelectItem key={roleKey} value={roleKey} className="min-h-10">
                           {t.roles[roleKey]}
@@ -600,10 +584,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       ))}
                     </SelectContent>
                   </Select>
-                ) : readyForClientRole && !(joinedViaInvite || Boolean(groupName)) ? (
-                  <span className="inline-flex min-h-11 max-w-[140px] items-center gap-1.5 rounded-full border border-border-warm bg-canvas-peach/70 px-2.5 text-xs font-semibold text-ink-plum sm:h-9 sm:min-h-0 sm:max-w-[200px] sm:px-3">
+                ) : readyForClientRole ? (
+                  <span
+                    title={
+                      groupName
+                        ? `${demoAccountName || t.roles[effectiveRole]} · ${groupName}`
+                        : t.roles[effectiveRole]
+                    }
+                    className="inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border-warm bg-canvas-peach/70 px-2.5 text-[11px] font-semibold text-ink-plum sm:h-9 sm:min-h-0 sm:px-3 sm:text-xs"
+                  >
                     <UserCheck className="size-3.5 shrink-0 text-accent-terracotta" />
-                    <span className="truncate">{t.roles[effectiveRole]}</span>
+                    <span>{t.roles[effectiveRole]}</span>
                   </span>
                 ) : null}
 
@@ -617,7 +608,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     }}
                     title={switchCopy.menuLabel}
                     aria-label={switchCopy.menuLabel}
-                    className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border-warm bg-surface-ivory px-3 text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:h-9 sm:min-h-0"
+                    className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-border-warm bg-surface-ivory px-3 text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:h-9 sm:min-h-0"
                   >
                     <LogOut className="size-3.5 text-accent-terracotta" />
                     <span className="hidden sm:inline">{switchCopy.shortLabel}</span>
@@ -628,12 +619,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     data-testid="header-auth-btn"
                     title={switchCopy.menuLabel}
                     aria-label={switchCopy.menuLabel}
-                    className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-border-warm bg-surface-ivory px-3 text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:h-9 sm:min-h-0"
+                    className="inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border-warm bg-surface-ivory px-3 text-xs font-semibold text-ink-plum transition-colors hover:bg-canvas-peach focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:h-9 sm:min-h-0"
                   >
                     <LogIn className="size-3.5 text-accent-terracotta" />
                     <span className="hidden sm:inline">{switchCopy.shortLabel}</span>
                   </Link>
                 )}
+              </div>
 
                 {/* Tablet Drawer Trigger (mobile <md uses bottom nav Menu button to avoid duplicates) */}
                 <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
@@ -666,7 +658,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </SheetHeader>
                     <div className="flex-1 overflow-y-auto px-3 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
                       {renderDrawerNavigation()}
-                      <div className="mt-2 px-1">
+                      <div className="mt-2 space-y-1 px-1">
                         <Link
                           href="/profile"
                           onClick={() => setDrawerOpen(false)}
@@ -679,6 +671,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         >
                           <UserRound className="size-4 shrink-0" />
                           <span>{t.nav.profile}</span>
+                        </Link>
+                        <Link
+                          href="/tour"
+                          data-testid="drawer-tour-link"
+                          onClick={() => setDrawerOpen(false)}
+                          className={cn(
+                            "flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors",
+                            pathname === "/tour"
+                              ? "bg-accent-terracotta text-white font-semibold"
+                              : "text-ink-plum hover:bg-canvas-peach"
+                          )}
+                        >
+                          <Compass
+                            className={cn(
+                              "size-4 shrink-0",
+                              pathname === "/tour" ? "text-white" : "text-accent-terracotta"
+                            )}
+                          />
+                          <span>{t.nav.tour}</span>
                         </Link>
                       </div>
                       <Separator className="my-5 bg-border-warm" />
@@ -715,11 +726,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        {/* Row 2: Slim Warm-Tinted Utility Strip (EN/MR/HI + Read Aloud on left; Policy Help + Profile on right) */}
+        {/* Row 2: Slim Warm-Tinted Utility Strip (EN/MR/HI + Read Aloud on left; Tour + Policy Help + Profile on right) */}
         {!hideWorkspaceChrome && (
           <div className="border-t border-border-warm/60 bg-canvas-peach/35">
-            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-1.5 sm:px-6 lg:px-8">
-              <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
+            <div
+              data-testid="utility-strip"
+              className="mx-auto flex max-w-7xl flex-nowrap items-center justify-between gap-1 px-2.5 py-1.5 sm:gap-2 sm:px-6 lg:px-8"
+            >
+              <div className="flex min-w-0 shrink-0 items-center gap-1 sm:gap-2">
                 <div
                   className="inline-flex shrink-0 items-center rounded-full border border-border-warm bg-surface-ivory p-0.5"
                   role="group"
@@ -734,7 +748,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         onClick={() => setLocale(option.code as Locale)}
                         aria-pressed={active}
                         className={cn(
-                          "min-h-11 rounded-full px-2 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:min-h-8 sm:px-3 sm:text-xs",
+                          "min-h-11 rounded-full px-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:min-h-8 sm:px-3 sm:text-xs",
                           active
                             ? "bg-ink-plum text-surface-ivory"
                             : "text-ink-plum hover:bg-canvas-peach/70"
@@ -749,7 +763,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <HeaderReadAloudButton />
               </div>
 
-              <div className="flex min-w-0 shrink-0 items-center justify-end gap-1.5 sm:gap-2">
+              <div className="flex min-w-0 shrink-0 items-center justify-end gap-1 sm:gap-2">
+                {readyForClientRole && isSignedInSession && (
+                  <button
+                    type="button"
+                    onClick={openWelcomeModal}
+                    data-testid="header-tour-btn"
+                    aria-label={t.nav.tour}
+                    className={cn(
+                      "inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:h-9 sm:min-h-0 sm:px-3",
+                      pathname === "/tour"
+                        ? "border-accent-terracotta bg-accent-terracotta text-white"
+                        : "border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
+                    )}
+                  >
+                    <Compass
+                      className={cn(
+                        "size-3.5 shrink-0",
+                        pathname === "/tour" ? "text-white" : "text-accent-terracotta"
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span className="hidden sm:inline">{t.tourLabel}</span>
+                  </button>
+                )}
+
                 <PolicyAssistantDrawer />
 
                 {readyForClientRole && isSignedInSession && (
@@ -758,13 +796,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     data-testid="header-profile-link"
                     aria-label={t.nav.profile}
                     className={cn(
-                      "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:h-9 sm:min-h-0",
+                      "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:h-9 sm:min-h-0 sm:px-3",
                       pathname === "/profile"
                         ? "border-accent-terracotta bg-accent-terracotta text-white"
                         : "border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
                     )}
                   >
-                    <UserRound className="size-3.5 shrink-0" aria-hidden="true" />
+                    <UserRound
+                      className={cn(
+                        "size-3.5 shrink-0",
+                        pathname === "/profile" ? "text-white" : "text-accent-terracotta"
+                      )}
+                      aria-hidden="true"
+                    />
                     <span className="hidden sm:inline">{t.nav.profile}</span>
                   </Link>
                 )}
@@ -836,6 +880,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           "w-full min-w-0 flex-1",
           isLoginPage
             ? "pb-[env(safe-area-inset-bottom)]"
+            : isTourActive
+            ? "pb-[calc(21rem+env(safe-area-inset-bottom))] md:pb-12"
             : "pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-12",
           !isHome && !isLoginPage && "mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8"
         )}
@@ -925,6 +971,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
       </main>
+
+      {/* Interactive Onboarding Tour & Companion Pill (workspace only) */}
+      {!hideWorkspaceChrome && isSignedInSession && <TourWorkspaceMount />}
 
       {/* Warm Editorial Footer (hidden during initial auth check and on print/PDF) */}
       {!showAuthPending && <Footer hasMobileBottomNav={!hideWorkspaceChrome} />}

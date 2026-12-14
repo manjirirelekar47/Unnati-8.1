@@ -68,6 +68,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      data-scroll-behavior="smooth"
       suppressHydrationWarning
       className={`${sans.variable} ${serif.variable} ${devanagariSans.variable} ${devanagariSerif.variable} h-full`}
     >

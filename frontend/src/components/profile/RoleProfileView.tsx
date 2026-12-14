@@ -742,7 +742,10 @@ export function RoleProfileView() {
 
       {/* Unified Elevated Card with Floating Role Pill */}
       <div className="pt-3">
-        <div className="relative rounded-3xl border border-[#EEDBD0] bg-[#FFFDFB] shadow-[0_14px_36px_-10px_rgba(130,58,38,0.12)]">
+        <div
+          data-testid="role-profile-card"
+          className="relative rounded-3xl border border-[#EEDBD0] bg-[#FFFDFB] shadow-[0_14px_36px_-10px_rgba(130,58,38,0.12)]"
+        >
           {/* Floating Overlapping Role Pill Badge */}
           <div className="relative z-20 -mt-5 mx-auto flex w-fit max-w-[calc(100%-2rem)] items-center gap-2 rounded-full bg-accent-terracotta px-5 py-2 text-center text-xs font-bold tracking-wide text-white shadow-sm">
             <RolePillIcon className="size-4 shrink-0" aria-hidden="true" />

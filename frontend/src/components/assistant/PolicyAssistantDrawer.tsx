@@ -429,12 +429,12 @@ export function PolicyAssistantDrawer() {
             variant="outline"
             data-testid="open-policy-assistant-btn"
             aria-label={copy.triggerLabel}
-            className="min-h-11 shrink-0 gap-1.5 rounded-full border-border-warm bg-surface-ivory px-2.5 text-xs font-semibold text-ink-plum hover:bg-canvas-peach sm:h-10 sm:min-h-0 sm:px-3"
+            title={copy.triggerLabel}
+            className="min-h-11 shrink-0 gap-1.5 rounded-full border-border-warm bg-surface-ivory px-2.5 text-xs font-semibold text-ink-plum hover:bg-canvas-peach sm:h-9 sm:min-h-0 sm:px-3"
           />
         }
       >
         <HelpCircle className="size-4 shrink-0 text-accent-terracotta" />
-        <span className="sm:hidden">{copy.shortLabel}</span>
         <span className="hidden sm:inline">{copy.triggerLabel}</span>
       </SheetTrigger>
 

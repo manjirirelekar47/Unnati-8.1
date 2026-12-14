@@ -37,10 +37,10 @@ describe("Role-Based Access & Navigation", () => {
       "/agents",
     ]);
     expect(leaderNav.moreNav.map((n) => n.href)).toEqual([
-      "/announcements",
       "/costing",
       "/allocation",
       "/approvals",
+      "/announcements",
       "/evidence",
     ]);
 
