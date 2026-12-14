@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -49,7 +49,7 @@ import { useI18n } from "@/lib/i18n";
 import { usePageReadAloud } from "@/lib/read-aloud-context";
 import { buildCostingReadAloudSummary } from "@/lib/read-aloud-summaries";
 import { enqueueOfflineItem } from "@/lib/offline-queue";
-import { useRole } from "@/lib/role-context";
+import { DEFAULT_GROUP_ID, useRole } from "@/lib/role-context";
 import type { Order } from "@/types/api";
 
 interface SavedCostSnapshot {
@@ -64,29 +64,35 @@ interface SavedCostSnapshot {
 }
 
 const EMPTY_PRESET: CostCalculatorInput = {
-  orderName: "New SHG Bulk Order",
-  orderQuantity: 50,
+  orderName: "",
+  orderQuantity: 0,
   materials: [
-    { id: "mat-blank-1", name: "Raw Material", quantity: 50, unit: "units", rate: 60 },
+    { id: "mat-blank-1", name: "", quantity: 0, unit: "", rate: 0 },
   ],
   labourMode: "fixed",
-  labourTotal: 3500,
-  pieceRate: 70,
-  labourHours: 56,
-  hourlyRate: 62.5,
-  packagingCost: 250,
-  transportCost: 300,
+  labourTotal: 0,
+  pieceRate: 0,
+  labourHours: 0,
+  hourlyRate: 0,
+  packagingCost: 0,
+  transportCost: 0,
   utilitiesCost: 0,
-  sharedOverheadCost: 500,
-  leaderCoordinationFee: 300,
-  qcInspectionFee: 200,
+  sharedOverheadCost: 0,
+  leaderCoordinationFee: 0,
+  qcInspectionFee: 0,
   expectedWastagePct: 0,
   pricingMode: "markup",
-  targetPct: 20,
+  targetPct: 0,
   buyerOffer: null,
-  estimatedPersonDays: 7,
+  estimatedPersonDays: 0,
   skillLevel: "semi_skilled",
 };
+
+const DEMO_SEEDED_ORDER_IDS = new Set([
+  "10000000-0000-4000-8000-000000000101",
+  "10000000-0000-4000-8000-000000000102",
+  "10000000-0000-4000-8000-000000000103",
+]);
 
 function findPreferredGoldenOrderId(orderList: Order[]): string {
   const preferred =
@@ -101,16 +107,13 @@ function findPreferredGoldenOrderId(orderList: Order[]): string {
 
 export default function CostingPage() {
   const { locale } = useI18n();
-  const { role, userProfile, groupName } = useRole();
+  const { role, userProfile, groupName, groupId, isHydrated, isMockMode } = useRole();
   const copy = COSTING_ALLOCATION_COPY[locale].costing;
   const extra = COSTING_EXTRA_COPY[locale];
+  const isNewShg = isHydrated && groupId !== DEFAULT_GROUP_ID;
 
-  const [form, setForm] = useState<CostCalculatorInput>(GOLDEN_COST_PRESET);
-  const [simulatedOffline, setSimulatedOffline] = useState(false);
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [selectedOrderId, setSelectedOrderId] = useState<string>("");
-  const [snapshots, setSnapshots] = useState<SavedCostSnapshot[]>([
-    {
+  const goldenSeedSnapshot: SavedCostSnapshot = useMemo(
+    () => ({
       version: 1,
       createdAt: extra.goldenSeedTimestamp,
       orderName: GOLDEN_COST_PRESET.orderName,
@@ -119,8 +122,20 @@ export default function CostingPage() {
       recommendedPrice: 20400,
       buyerOffer: 19000,
       status: "below_target",
-    },
-  ]);
+    }),
+    [extra.goldenSeedTimestamp]
+  );
+
+  const hasUserEditedRef = useRef(false);
+  const [form, setForm] = useState<CostCalculatorInput>(() =>
+    groupId !== DEFAULT_GROUP_ID ? EMPTY_PRESET : GOLDEN_COST_PRESET
+  );
+  const [simulatedOffline, setSimulatedOffline] = useState(false);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [selectedOrderId, setSelectedOrderId] = useState<string>("");
+  const [snapshots, setSnapshots] = useState<SavedCostSnapshot[]>(() =>
+    groupId !== DEFAULT_GROUP_ID ? [] : [goldenSeedSnapshot]
+  );
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -129,24 +144,57 @@ export default function CostingPage() {
   const [creatingProposal, setCreatingProposal] = useState<boolean>(false);
   const [activeSlip, setActiveSlip] = useState<QuoteSlipData | null>(null);
 
+  const updateForm = (
+    updater: CostCalculatorInput | ((prev: CostCalculatorInput) => CostCalculatorInput)
+  ) => {
+    hasUserEditedRef.current = true;
+    setForm(updater);
+  };
+
   useEffect(() => {
+    if (!isHydrated) return;
     let active = true;
     apiClient
       .listOrders({ role, locale })
       .then((fetchedOrders) => {
         if (!active) return;
+        const scopedOrders =
+          isMockMode && isNewShg
+            ? fetchedOrders.filter((o) => !DEMO_SEEDED_ORDER_IDS.has(o.id))
+            : fetchedOrders;
         setLoadError(null);
-        setOrders(fetchedOrders);
-        if (fetchedOrders.length > 0) {
+        setOrders(scopedOrders);
+        if (scopedOrders.length > 0) {
+          const nextSelected =
+            isNewShg
+              ? scopedOrders[0].id
+              : findPreferredGoldenOrderId(scopedOrders);
           setSelectedOrderId((prev) =>
-            prev && fetchedOrders.some((o) => o.id === prev)
-              ? prev
-              : findPreferredGoldenOrderId(fetchedOrders)
+            prev && scopedOrders.some((o) => o.id === prev) ? prev : nextSelected
           );
+          if (isNewShg && !hasUserEditedRef.current) {
+            const firstOrder = scopedOrders[0];
+            const firstQty = firstOrder.items.reduce((s, it) => s + it.quantity, 0);
+            setForm({
+              ...EMPTY_PRESET,
+              orderName: firstOrder.title,
+              orderQuantity: firstQty > 0 ? firstQty : 0,
+            });
+          }
+        } else {
+          setSelectedOrderId("");
+          if (isNewShg && !hasUserEditedRef.current) {
+            setForm(EMPTY_PRESET);
+          }
         }
       })
       .catch((err) => {
         if (!active) return;
+        if (isNewShg && !hasUserEditedRef.current) {
+          setForm(EMPTY_PRESET);
+          setOrders([]);
+          setSelectedOrderId("");
+        }
         setLoadError(
           err instanceof Error && err.message ? err.message : extra.costingLoadError
         );
@@ -154,24 +202,43 @@ export default function CostingPage() {
     return () => {
       active = false;
     };
-  }, [extra.costingLoadError, locale, reloadNonce, role]);
+  }, [extra.costingLoadError, groupId, isHydrated, isMockMode, isNewShg, locale, reloadNonce, role]);
 
   useEffect(() => {
-    if (!selectedOrderId) return;
+    if (!isHydrated) return;
+    const snapshotQueryOrderId =
+      selectedOrderId || (isNewShg && isMockMode ? `group:${groupId}` : undefined);
+    if (!snapshotQueryOrderId && !isNewShg) return;
     let active = true;
     const matchedOrder = orders.find((o) => o.id === selectedOrderId);
     apiClient
-      .listCostingSnapshots(selectedOrderId, { role, locale })
+      .listCostingSnapshots(snapshotQueryOrderId, { role, locale })
       .then((saved) => {
-        if (!active || saved.length === 0) return;
+        if (!active) return;
+        if (saved.length === 0) {
+          if (isNewShg) {
+            setSnapshots([]);
+          } else if (
+            selectedOrderId &&
+            selectedOrderId === findPreferredGoldenOrderId(orders)
+          ) {
+            setSnapshots([goldenSeedSnapshot]);
+          } else {
+            setSnapshots([]);
+          }
+          return;
+        }
         const hydrated = saved.map((est) => ({
           ...est,
-          orderName: est.orderName || matchedOrder?.title || form.orderName,
+          orderName: est.orderName || matchedOrder?.title || "",
         }));
         setSnapshots(hydrated);
       })
       .catch((err) => {
         if (!active) return;
+        if (isNewShg) {
+          setSnapshots([]);
+        }
         setLoadError((prev) =>
           prev ??
           (err instanceof Error && err.message ? err.message : extra.costingLoadError)
@@ -180,7 +247,19 @@ export default function CostingPage() {
     return () => {
       active = false;
     };
-  }, [extra.costingLoadError, form.orderName, locale, orders, reloadNonce, role, selectedOrderId]);
+  }, [
+    extra.costingLoadError,
+    goldenSeedSnapshot,
+    groupId,
+    isHydrated,
+    isMockMode,
+    isNewShg,
+    locale,
+    orders,
+    reloadNonce,
+    role,
+    selectedOrderId,
+  ]);
 
   const result = useMemo(() => calculateCostEstimate(form), [form]);
 
@@ -199,30 +278,30 @@ export default function CostingPage() {
   usePageReadAloud(costingReadAloudText);
 
   const updateMaterial = (id: string, patch: Partial<MaterialItemInput>) => {
-    setForm((prev) => ({
+    updateForm((prev) => ({
       ...prev,
       materials: prev.materials.map((m) => (m.id === id ? { ...m, ...patch } : m)),
     }));
   };
 
   const addMaterial = () => {
-    setForm((prev) => ({
+    updateForm((prev) => ({
       ...prev,
       materials: [
         ...prev.materials,
         {
           id: `mat-${Date.now()}`,
-          name: "Thread & Accessories",
-          quantity: prev.orderQuantity,
-          unit: "sets",
-          rate: 5,
+          name: isNewShg ? "" : "Thread & Accessories",
+          quantity: isNewShg ? 0 : prev.orderQuantity,
+          unit: isNewShg ? "" : "sets",
+          rate: isNewShg ? 0 : 5,
         },
       ],
     }));
   };
 
   const removeMaterial = (id: string) => {
-    setForm((prev) => ({
+    updateForm((prev) => ({
       ...prev,
       materials:
         prev.materials.length > 1
@@ -233,10 +312,22 @@ export default function CostingPage() {
 
   const handleSaveSnapshot = async () => {
     if (savingSnapshot) return;
+    if (!form.orderName.trim() || form.orderQuantity < 1) {
+      setErrorMessage(
+        locale === "mr"
+          ? "कृपया ऑर्डरचे नाव आणि किमान १ प्रमाण भरा."
+          : locale === "hi"
+          ? "कृपया ऑर्डर का नाम और कम से कम 1 मात्रा दर्ज करें।"
+          : "Please enter an order title and quantity of at least 1 before saving."
+      );
+      return;
+    }
     setSavingSnapshot(true);
     setErrorMessage(null);
     setStatusMessage(null);
     const nextVersion = snapshots.length + 1;
+    const effectiveSnapshotOrderId =
+      selectedOrderId || (isNewShg && isMockMode ? `group:${groupId}` : undefined);
     const snapshot: SavedCostSnapshot = {
       version: nextVersion,
       createdAt: new Date().toLocaleTimeString(),
@@ -255,7 +346,7 @@ export default function CostingPage() {
           actionType: "cost_snapshot",
           endpoint: "/api/costing/snapshots",
           payload: {
-            ...(selectedOrderId ? { orderId: selectedOrderId } : {}),
+            ...(effectiveSnapshotOrderId ? { orderId: effectiveSnapshotOrderId } : {}),
             ...snapshot,
             breakdown: result,
           },
@@ -267,7 +358,7 @@ export default function CostingPage() {
 
       await apiClient.saveCostingSnapshot(
         {
-          ...(selectedOrderId ? { orderId: selectedOrderId } : {}),
+          ...(effectiveSnapshotOrderId ? { orderId: effectiveSnapshotOrderId } : {}),
           ...snapshot,
           breakdown: result,
         },
@@ -357,6 +448,16 @@ export default function CostingPage() {
 
   const handleCreateProposal = async () => {
     if (creatingProposal) return;
+    if (!form.orderName.trim() || form.orderQuantity < 1) {
+      setErrorMessage(
+        locale === "mr"
+          ? "कृपया ऑर्डरचे नाव आणि किमान १ प्रमाण भरा."
+          : locale === "hi"
+          ? "कृपया ऑर्डर का नाम और कम से कम 1 मात्रा दर्ज करें।"
+          : "Please enter an order title and quantity of at least 1 before creating a proposal."
+      );
+      return;
+    }
     setCreatingProposal(true);
     setErrorMessage(null);
     setStatusMessage(null);
@@ -431,29 +532,33 @@ export default function CostingPage() {
         </div>
 
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            className="min-h-11 h-auto w-full rounded-xl py-2 whitespace-normal text-center sm:w-auto"
-            onClick={() => {
-              setForm(GOLDEN_COST_PRESET);
-              const preferredId = findPreferredGoldenOrderId(orders);
-              if (preferredId) setSelectedOrderId(preferredId);
-            }}
-            data-testid="load-golden-preset-btn"
-          >
-            {copy.loadGolden}
-          </Button>
+          {!isNewShg && (
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              className="min-h-11 h-auto w-full rounded-xl py-2 whitespace-normal text-center sm:w-auto"
+              onClick={() => {
+                updateForm(GOLDEN_COST_PRESET);
+                const preferredId = findPreferredGoldenOrderId(orders);
+                if (preferredId) setSelectedOrderId(preferredId);
+              }}
+              data-testid="load-golden-preset-btn"
+            >
+              {copy.loadGolden}
+            </Button>
+          )}
           <Button
             type="button"
             variant="ghost"
             size="lg"
             className="min-h-11 h-auto w-full rounded-xl py-2 whitespace-normal text-center sm:w-auto"
             onClick={() => {
-              setForm(EMPTY_PRESET);
-              const preferredId = findPreferredGoldenOrderId(orders);
-              if (preferredId) setSelectedOrderId(preferredId);
+              updateForm(EMPTY_PRESET);
+              if (!isNewShg) {
+                const preferredId = findPreferredGoldenOrderId(orders);
+                if (preferredId) setSelectedOrderId(preferredId);
+              }
             }}
           >
             <RotateCcw className="size-4" />
@@ -527,7 +632,7 @@ export default function CostingPage() {
                       const ord = orders.find((o) => o.id === nextId);
                       if (ord) {
                         const qty = ord.items.reduce((s, it) => s + it.quantity, 0) || form.orderQuantity;
-                        setForm((p) => ({
+                        updateForm((p) => ({
                           ...p,
                           orderName: ord.title,
                           orderQuantity: qty,
@@ -551,8 +656,9 @@ export default function CostingPage() {
                 <input
                   id="order-name"
                   type="text"
+                  placeholder={copy.orderName}
                   value={form.orderName}
-                  onChange={(e) => setForm((p) => ({ ...p, orderName: e.target.value }))}
+                  onChange={(e) => updateForm((p) => ({ ...p, orderName: e.target.value }))}
                   className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm"
                 />
               </div>
@@ -563,10 +669,13 @@ export default function CostingPage() {
                 <input
                   id="order-qty"
                   type="number"
-                  min={1}
+                  min={0}
                   value={form.orderQuantity}
                   onChange={(e) =>
-                    setForm((p) => ({ ...p, orderQuantity: Math.max(1, Number(e.target.value) || 1) }))
+                    updateForm((p) => ({
+                      ...p,
+                      orderQuantity: Math.max(0, Number(e.target.value) || 0),
+                    }))
                   }
                   className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
                 />
@@ -600,6 +709,7 @@ export default function CostingPage() {
                     </label>
                     <input
                       type="text"
+                      placeholder={extra.itemLabel}
                       value={item.name}
                       onChange={(e) => updateMaterial(item.id, { name: e.target.value })}
                       className="mt-1 h-11 w-full rounded-lg border border-input bg-background px-2.5 text-sm sm:h-10"
@@ -626,6 +736,7 @@ export default function CostingPage() {
                     </label>
                     <input
                       type="text"
+                      placeholder={extra.unitLabel}
                       value={item.unit}
                       onChange={(e) => updateMaterial(item.id, { unit: e.target.value })}
                       className="mt-1 h-11 w-full rounded-lg border border-input bg-background px-2.5 text-sm sm:h-10"
@@ -684,7 +795,7 @@ export default function CostingPage() {
                     variant={form.labourMode === mode ? "default" : "outline"}
                     size="sm"
                     className="min-h-11 h-auto rounded-xl whitespace-normal sm:h-9 sm:min-h-0"
-                    onClick={() => setForm((p) => ({ ...p, labourMode: mode }))}
+                    onClick={() => updateForm((p) => ({ ...p, labourMode: mode }))}
                   >
                     {mode === "fixed"
                       ? extra.labourModeFixed
@@ -707,7 +818,7 @@ export default function CostingPage() {
                       min={0}
                       value={form.labourTotal}
                       onChange={(e) =>
-                        setForm((p) => ({ ...p, labourTotal: Number(e.target.value) || 0 }))
+                        updateForm((p) => ({ ...p, labourTotal: Number(e.target.value) || 0 }))
                       }
                       className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
                     />
@@ -725,7 +836,7 @@ export default function CostingPage() {
                       min={0}
                       value={form.pieceRate}
                       onChange={(e) =>
-                        setForm((p) => ({ ...p, pieceRate: Number(e.target.value) || 0 }))
+                        updateForm((p) => ({ ...p, pieceRate: Number(e.target.value) || 0 }))
                       }
                       className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
                     />
@@ -744,7 +855,7 @@ export default function CostingPage() {
                         min={0}
                         value={form.labourHours}
                         onChange={(e) =>
-                          setForm((p) => ({ ...p, labourHours: Number(e.target.value) || 0 }))
+                          updateForm((p) => ({ ...p, labourHours: Number(e.target.value) || 0 }))
                         }
                         className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
                       />
@@ -759,7 +870,7 @@ export default function CostingPage() {
                         min={0}
                         value={form.hourlyRate}
                         onChange={(e) =>
-                          setForm((p) => ({ ...p, hourlyRate: Number(e.target.value) || 0 }))
+                          updateForm((p) => ({ ...p, hourlyRate: Number(e.target.value) || 0 }))
                         }
                         className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
                       />
@@ -774,13 +885,13 @@ export default function CostingPage() {
                   <input
                     id="person-days"
                     type="number"
-                    min={1}
+                    min={0}
                     step="0.5"
                     value={form.estimatedPersonDays}
                     onChange={(e) =>
-                      setForm((p) => ({
+                      updateForm((p) => ({
                         ...p,
-                        estimatedPersonDays: Math.max(0.5, Number(e.target.value) || 1),
+                        estimatedPersonDays: Math.max(0, Number(e.target.value) || 0),
                       }))
                     }
                     className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
@@ -795,7 +906,7 @@ export default function CostingPage() {
                     id="skill-level"
                     value={form.skillLevel}
                     onChange={(e) =>
-                      setForm((p) => ({ ...p, skillLevel: e.target.value as SkillLevel }))
+                      updateForm((p) => ({ ...p, skillLevel: e.target.value as SkillLevel }))
                     }
                     className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm"
                   >
@@ -824,7 +935,7 @@ export default function CostingPage() {
                   min={0}
                   value={form.packagingCost}
                   onChange={(e) =>
-                    setForm((p) => ({ ...p, packagingCost: Number(e.target.value) || 0 }))
+                    updateForm((p) => ({ ...p, packagingCost: Number(e.target.value) || 0 }))
                   }
                   className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
                 />
@@ -839,7 +950,7 @@ export default function CostingPage() {
                   min={0}
                   value={form.transportCost}
                   onChange={(e) =>
-                    setForm((p) => ({ ...p, transportCost: Number(e.target.value) || 0 }))
+                    updateForm((p) => ({ ...p, transportCost: Number(e.target.value) || 0 }))
                   }
                   className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
                 />
@@ -854,7 +965,7 @@ export default function CostingPage() {
                   min={0}
                   value={form.sharedOverheadCost}
                   onChange={(e) =>
-                    setForm((p) => ({ ...p, sharedOverheadCost: Number(e.target.value) || 0 }))
+                    updateForm((p) => ({ ...p, sharedOverheadCost: Number(e.target.value) || 0 }))
                   }
                   className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
                 />
@@ -869,7 +980,7 @@ export default function CostingPage() {
                   min={0}
                   value={form.utilitiesCost}
                   onChange={(e) =>
-                    setForm((p) => ({ ...p, utilitiesCost: Number(e.target.value) || 0 }))
+                    updateForm((p) => ({ ...p, utilitiesCost: Number(e.target.value) || 0 }))
                   }
                   className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
                 />
@@ -885,7 +996,7 @@ export default function CostingPage() {
                   max={50}
                   value={form.expectedWastagePct}
                   onChange={(e) =>
-                    setForm((p) => ({ ...p, expectedWastagePct: Number(e.target.value) || 0 }))
+                    updateForm((p) => ({ ...p, expectedWastagePct: Number(e.target.value) || 0 }))
                   }
                   className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
                 />
@@ -901,7 +1012,7 @@ export default function CostingPage() {
                   min={0}
                   value={form.leaderCoordinationFee ?? 0}
                   onChange={(e) =>
-                    setForm((p) => ({
+                    updateForm((p) => ({
                       ...p,
                       leaderCoordinationFee: Math.max(0, Number(e.target.value) || 0),
                     }))
@@ -920,7 +1031,7 @@ export default function CostingPage() {
                   min={0}
                   value={form.qcInspectionFee ?? 0}
                   onChange={(e) =>
-                    setForm((p) => ({
+                    updateForm((p) => ({
                       ...p,
                       qcInspectionFee: Math.max(0, Number(e.target.value) || 0),
                     }))
@@ -948,7 +1059,7 @@ export default function CostingPage() {
                     variant={form.pricingMode === mode ? "default" : "outline"}
                     size="sm"
                     className="min-h-11 h-auto rounded-xl whitespace-normal sm:h-9 sm:min-h-0"
-                    onClick={() => setForm((p) => ({ ...p, pricingMode: mode }))}
+                    onClick={() => updateForm((p) => ({ ...p, pricingMode: mode }))}
                   >
                     {mode === "markup" ? copy.markupLabel : copy.marginLabel}
                   </Button>
@@ -966,7 +1077,7 @@ export default function CostingPage() {
                     max={95}
                     value={form.targetPct}
                     onChange={(e) =>
-                      setForm((p) => ({ ...p, targetPct: Number(e.target.value) || 0 }))
+                      updateForm((p) => ({ ...p, targetPct: Number(e.target.value) || 0 }))
                     }
                     className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
                   />
@@ -982,7 +1093,7 @@ export default function CostingPage() {
                     placeholder={extra.buyerOfferPlaceholder}
                     value={form.buyerOffer ?? ""}
                     onChange={(e) =>
-                      setForm((p) => ({
+                      updateForm((p) => ({
                         ...p,
                         buyerOffer: e.target.value === "" ? null : Number(e.target.value),
                       }))
@@ -1348,7 +1459,7 @@ export default function CostingPage() {
                 >
                   {extra.formulaCard.step3Line({
                     labour: formatInr(result.totalLabourCost),
-                    qty: Math.max(1, Math.round(form.orderQuantity || 1)),
+                    qty: Math.max(0, Math.round(form.orderQuantity || 0)),
                     pieceRate: formatInr(result.pieceRate),
                   })}
                 </p>
@@ -1368,27 +1479,37 @@ export default function CostingPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2.5">
-              {snapshots.map((snap) => (
-                <div
-                  key={snap.version}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/30 px-3 py-2.5 text-xs"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-foreground">
-                      v{snap.version} · {snap.orderName}
-                    </p>
-                    <p className="text-muted-foreground">
-                      {snap.createdAt} · {snap.orderQuantity} {extra.slipUnitsSuffix}
-                    </p>
+              {snapshots.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-border bg-muted/20 px-3 py-4 text-center text-xs text-muted-foreground">
+                  {locale === "mr"
+                    ? "अद्याप कोणताही अंदाज जतन केलेला नाही."
+                    : locale === "hi"
+                    ? "अभी तक कोई अनुमान स्नैपशॉट सहेजा नहीं गया है।"
+                    : "No saved estimate snapshots yet."}
+                </p>
+              ) : (
+                snapshots.map((snap) => (
+                  <div
+                    key={snap.version}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/30 px-3 py-2.5 text-xs"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-foreground">
+                        v{snap.version} · {snap.orderName}
+                      </p>
+                      <p className="text-muted-foreground">
+                        {snap.createdAt} · {snap.orderQuantity} {extra.slipUnitsSuffix}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right font-mono">
+                      <p className="font-semibold text-foreground">₹{formatInr(snap.recommendedPrice)}</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {extra.snapshotCostPrefix} ₹{formatInr(snap.totalCost)}
+                      </p>
+                    </div>
                   </div>
-                  <div className="shrink-0 text-right font-mono">
-                    <p className="font-semibold text-foreground">₹{formatInr(snap.recommendedPrice)}</p>
-                    <p className="text-[11px] text-muted-foreground">
-                      {extra.snapshotCostPrefix} ₹{formatInr(snap.totalCost)}
-                    </p>
-                  </div>
-                </div>
-              ))}
+                ))
+              )}
             </CardContent>
           </Card>
         </div>
