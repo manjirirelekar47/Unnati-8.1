@@ -164,13 +164,24 @@ export function findStaticBlockReasonTranslation(
   reason: string,
   locale: Locale
 ): string | null {
-  if (locale === "en") return reason;
   const trimmed = reason.trim();
   if (/^awaiting shg member quorum approval\.?$/i.test(trimmed)) {
+    if (locale === "en") return "Group Votes Needed before release.";
     return locale === "mr"
       ? "बचत गट सदस्यांच्या बहुमत मंजुरीची प्रतीक्षा आहे."
       : "स्वयं सहायता समूह सदस्यों की बहुमत मंजूरी की प्रतीक्षा है।";
   }
+  const reworkInspectMatch = trimmed.match(
+    /^(\d+)\s+units awaiting rework re-inspection\.?$/i
+  );
+  if (reworkInspectMatch) {
+    const count = reworkInspectMatch[1];
+    if (locale === "en") return `${count} units awaiting fix & re-check.`;
+    return locale === "mr"
+      ? `${count} नग दुरुस्तीनंतर पुन्हा तपासणीसाठी प्रतीक्षेत आहेत.`
+      : `${count} इकाइयां सुधार के बाद पुनः जांच की प्रतीक्षा में हैं।`;
+  }
+  if (locale === "en") return reason;
   const shortMatch = trimmed.match(
     /^accepted quantity\s*\((\d+)\s*\/\s*(\d+)\)\s*is short of target\.?$/i
   );
@@ -179,15 +190,6 @@ export function findStaticBlockReasonTranslation(
     return locale === "mr"
       ? `मंजूर नग (${done}/${total}) उद्दिष्टापेक्षा कमी आहेत.`
       : `स्वीकृत मात्रा (${done}/${total}) लक्ष्य से कम है।`;
-  }
-  const reworkInspectMatch = trimmed.match(
-    /^(\d+)\s+units awaiting rework re-inspection\.?$/i
-  );
-  if (reworkInspectMatch) {
-    const count = reworkInspectMatch[1];
-    return locale === "mr"
-      ? `${count} नग दुरुस्तीनंतर पुन्हा तपासणीसाठी प्रतीक्षेत आहेत.`
-      : `${count} इकाइयां सुधार के बाद पुनः जांच की प्रतीक्षा में हैं।`;
   }
   const packMatch = trimmed.match(/^(\d+)\s+units still to be packed and logged\.?$/i);
   if (packMatch) {
@@ -1219,9 +1221,9 @@ export interface PayoutsPageCopy {
 
 export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
   en: {
-    pageTitle: "Payout Ledger & Stepper",
+    pageTitle: "Payment Records & Stepper",
     pageSubtitle:
-      "Group approves via YES / NO quorum → every member sees 'Why I got this'.",
+      "Group votes YES / NO → every member sees 'Why I got this'.",
     selectOrderLabel: "Select order",
     chooseOrderPlaceholder: "Choose an order",
     refresh: "Refresh",
@@ -1233,7 +1235,7 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
     speechReadingNow: (memberName) => `Reading payout explanation for ${memberName}…`,
     speechAudioFallback: (memberName) =>
       `Voice audio is unavailable on this device — read-along active for ${memberName}.`,
-    emptyTitle: "No payout ledger available yet",
+    emptyTitle: "No payment records available yet",
     emptyDescription:
       "Once work is logged on an order, member earnings and approval steps appear here.",
     stepperTitle: "4-Stage Payout Stepper",
@@ -1264,7 +1266,7 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
       waitingBuyer: "Quality passed. Waiting for buyer payment confirmation.",
       openBuyerLink: "Open Buyer Payment Link",
       readyForQuorum:
-        "Quality passed and buyer paid. Ready for final group approval.",
+        "Quality passed and buyer paid. Group Votes Needed before final release.",
     },
     approving: "Approving…",
     approveReleaseBtn: "Approve Group Payout",
@@ -1273,7 +1275,7 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
     netPayoutLabel: "Net Payout",
     acceptedLabel: "Accepted",
     ratePerUnitLabel: "Rate / unit",
-    reworkLabel: "Rework",
+    reworkLabel: "Needs Fix",
     whyHeading: "Why you got this amount",
     yourPayoutBadge: "Your Payout",
     shareSlipBtn: "Share Slip",
@@ -1281,7 +1283,7 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
     readAloudBtn: "Read Aloud",
     tierBreakdown: {
       gradeALabel: "Accepted Grade A (100%)",
-      reworkHeldLabel: "Rework held (0% now)",
+      reworkHeldLabel: "Needs Fix held (0% now)",
       reworkHeldSuffix: (heldAmt) => `${heldAmt} once fixed`,
       rejectedStipendLabel: "Rejected 10% effort stipend",
       excessRejectedNote: (excess) => `Excess ${excess} over 5% cap = ₹0.00`,
@@ -1302,11 +1304,11 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
       memberCol: "Member",
       taskCol: "Task",
       gradeACol: "Grade A (100%)",
-      reworkHeldCol: "Rework (Held)",
+      reworkHeldCol: "Needs Fix (Held)",
       rejectedCapCol: "Rejected (10% Cap)",
       payableNowCol: "Payable Now",
       totalRow: "Order Total",
-      qcRestrictedTitle: "Inspection Mode — Payout Ledger Restricted",
+      qcRestrictedTitle: "Inspection Mode — Payment Records Restricted",
       qcRestrictedDesc:
         "Member earnings and group profit margins are visible only to the Group Leader and individual members.",
       openQualityLink: "Return to Quality Inspection →",
@@ -1323,8 +1325,8 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
       reasonPlaceholder: "Describe the piece-count, rate, or deduction concern…",
       quickReasons: [
         "Accepted piece count mismatch",
-        "Piece rate needs clarification",
-        "Rework or deduction review",
+        "Pay per item needs clarification",
+        "Needs fix or deduction review",
       ],
       submitBtn: "Submit Dispute",
       submittingBtn: "Submitting…",
@@ -1352,7 +1354,7 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
       leaderSubtitle:
         "Order-wise payouts across Members, Quality Checker & Leader — settle by UPI or Cash.",
       memberSubtitle:
-        "Your personal piece-rate earnings, why each rupee is paid, and cash receipt confirmations.",
+        "Your personal pay per item earnings, why each rupee is paid, and cash receipt confirmations.",
       checkerSubtitle:
         "Your inspection fees across inspected orders. Member wages remain private.",
       kpiPaidOut: "Total Paid Out",
@@ -1860,9 +1862,9 @@ export const SMS_SHARE_COPY: Record<Locale, SmsShareCopy> = {
     shareQuoteSms: "Share Quote via SMS",
     shareLinkSms: "Share Link via SMS",
     sendTaskSms: "Send Task via SMS",
-    sendQuorumSms: "Send Quorum Reminder via SMS",
+    sendQuorumSms: "Send Vote Reminder via SMS",
     sendPaySms: "Send Pay via SMS",
-    sendReworkSms: "Send Rework SMS",
+    sendReworkSms: "Send Needs Fix SMS",
     reworkMemberLabel: "Notify Member via SMS",
     smsReadyToast: "SMS ready & copied",
     smsReadyForRecipientToast: (recipient, phone) =>
@@ -1929,7 +1931,7 @@ export const SHARE_SLIP_MODAL_COPY: Record<Locale, ShareSlipModalCopy> = {
     acceptedPrefix: "Accepted",
     bonusLabel: "Bonus",
     deductionsLabel: "Deductions",
-    pendingRework: "Pending Rework",
+    pendingRework: "Needs Fix (Pending)",
     netPayout: "Net Payout",
     explanationPrefix: "Plain-language explanation:",
     qualityPassed: "✓ Quality Passed",

@@ -640,6 +640,7 @@ export default function AllocationPage() {
             <div
               role="radiogroup"
               aria-label={copy.workSplitModeLabel}
+              data-testid="work-split-modes-grid"
               className="grid grid-cols-1 gap-3 md:grid-cols-3"
             >
               {(

@@ -45,7 +45,7 @@ const FOOTER_COPY: Record<Locale, FooterCopy> = {
     trustItems: {
       offlineVernacular: "Offline-ready & vernacular (EN · मराठी · हिंदी)",
       quorumApproval: "Human-in-the-loop approvals (YES / NO)",
-      transparentPayouts: "Transparent piece-rate payouts",
+      transparentPayouts: "Transparent pay per item payouts",
     },
     workspaceInfoHeading: "Workspace Info",
     demoNotice:

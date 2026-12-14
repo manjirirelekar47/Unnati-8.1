@@ -100,10 +100,10 @@ describe("UNNATI Guided Tour & /tour Visual Journey", () => {
       "login-enter-continue",
     ]);
 
-    expect(TOUR_WELCOME_HERO_IMAGE).toBe("/images/tour/welcome-hero.png");
-    expect(TOUR_ROLE_PORTRAIT.leader).toBe("/images/tour/role-leader.png");
-    expect(TOUR_ROLE_PORTRAIT.member).toBe("/images/tour/role-member.png");
-    expect(TOUR_ROLE_PORTRAIT.checker).toBe("/images/tour/role-qc.png");
+    expect(TOUR_WELCOME_HERO_IMAGE).toBe("/images/tour/welcome-hero.webp");
+    expect(TOUR_ROLE_PORTRAIT.leader).toBe("/images/tour/role-leader.webp");
+    expect(TOUR_ROLE_PORTRAIT.member).toBe("/images/tour/role-member.webp");
+    expect(TOUR_ROLE_PORTRAIT.checker).toBe("/images/tour/role-qc.webp");
     expect(ORDER_JOURNEY_STRIP).toHaveLength(7);
 
     for (const locale of ["en", "mr", "hi"] as const) {

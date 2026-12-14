@@ -1073,7 +1073,7 @@ export default function QualityPage() {
                 ? "प्रलंबित दुरुस्ती बॅचेस"
                 : locale === "hi"
                 ? "लंबित सुधार बैच"
-                : "Pending Rework Re-Inspection"}
+                : "Needs Fix — Waiting Re-Check"}
             </CardTitle>
             <CardDescription className="text-xs text-[#8C531E]">
               {locale === "mr"
@@ -1104,7 +1104,7 @@ export default function QualityPage() {
                         {remainingUnits} {unitLabel}
                       </p>
                       <p className="text-xs text-ink-body">
-                        {rw.followUpNotes || "Pending rework inspection"}
+                        {rw.followUpNotes || "Waiting for fix & re-check"}
                       </p>
                     </div>
                     <Button
@@ -1121,7 +1121,7 @@ export default function QualityPage() {
                           ? "दुरुस्ती मंजूर करा"
                           : locale === "hi"
                           ? "सुधार पास करें"
-                          : "Pass Rework Check"}
+                          : "Pass Fix Check"}
                       </span>
                     </Button>
                   </div>
@@ -2037,7 +2037,7 @@ export default function QualityPage() {
                               ? `मंजूर ${entry.accepted} • दुरुस्ती ${entry.rework} • नाकारलेले ${entry.rejected} • ${entry.timestamp}`
                               : locale === "hi"
                               ? `स्वीकृत ${entry.accepted} • सुधार ${entry.rework} • अस्वीकृत ${entry.rejected} • ${entry.timestamp}`
-                              : `Accepted ${entry.accepted} • Rework ${entry.rework} • Rejected ${entry.rejected} • ${entry.timestamp}`}
+                              : `Accepted ${entry.accepted} • Needs Fix ${entry.rework} • Rejected ${entry.rejected} • ${entry.timestamp}`}
                             {entry.inspectorName
                               ? ` • ${profileCopy.ordersIntegration.qcInspectorTag}: ${entry.inspectorName}`
                               : ""}

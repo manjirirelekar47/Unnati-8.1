@@ -58,11 +58,11 @@ export const TOUR_PAGE_COPY: Record<Locale, TourPageCopy> = {
     practiceSectionTitle: "Try It Yourself",
     practiceModeBadge: "Practice Mode · Safe Sandbox",
     costingPractice: {
-      title: "1. Price & Piece Rate",
-      caption: "Tap - / + on material cost to see fair quote & piece pay.",
+      title: "1. Price & Pay per Item",
+      caption: "Tap - / + on material cost to see fair quote & pay per item.",
       materialLabel: "Material Cost",
       quoteLabel: "Fair Quote",
-      pieceRateLabel: "Piece Rate",
+      pieceRateLabel: "Pay per Item",
       wageSafeBadge: "₹480+/day Wage Safe",
     },
     availabilityPractice: {

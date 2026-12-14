@@ -14,12 +14,12 @@ export function getTourProgressStorageKey(role: string | CanonicalRole): string 
 }
 
 export const TOUR_ROLE_PORTRAIT: Record<CanonicalRole, string> = {
-  leader: "/images/tour/role-leader.png",
-  member: "/images/tour/role-member.png",
-  checker: "/images/tour/role-qc.png",
+  leader: "/images/tour/role-leader.webp",
+  member: "/images/tour/role-member.webp",
+  checker: "/images/tour/role-qc.webp",
 };
 
-export const TOUR_WELCOME_HERO_IMAGE = "/images/tour/welcome-hero.png";
+export const TOUR_WELCOME_HERO_IMAGE = "/images/tour/welcome-hero.webp";
 
 export interface PreLoginOptionCardCopy {
   id: "demo" | "create";
@@ -1512,7 +1512,7 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
         en: {
           pageLabel: "Quality",
           areaLabel: "Main Navigation",
-          title: "Grade A / Rework / Rejected",
+          title: "Grade A / Needs Fix / Rejected",
           description: "Check each member cleanly by piece counts without seeing rupee rates.",
           handoffShort: "Next: Upload compressed batch proof",
         },

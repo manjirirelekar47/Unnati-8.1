@@ -105,7 +105,7 @@ export const COSTING_ALLOCATION_COPY: Record<
       wageFloorTitle: "Minimum-Wage Floor Check",
     },
     allocation: {
-      title: "Fair Work Allocation Review",
+      title: "Divide Work Fairly",
       subtitle:
         "Distribute tasks by skill, capacity, and workload balance. Every leader edit is audited.",
       taskConfig: "Task Demand & Fairness Controls",
@@ -422,10 +422,10 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
     wageScheduleNote: (id, floor) =>
       `Notification ${id}: Semi-skilled floor ₹${floor}/day`,
     labourModeFixed: "Total Labour (₹)",
-    labourModePiece: "Piece Rate",
+    labourModePiece: "Pay per Item",
     labourModeHourly: "Hourly Rate",
     labourTotalInput: "Total Labour (₹)",
-    pieceRateInput: "Piece Rate / Unit (₹)",
+    pieceRateInput: "Pay per Item (₹)",
     totalHoursInput: "Total Hours",
     hourlyRateInput: "Hourly Rate (₹)",
     skillUnskilled: "Unskilled (₹420/day)",
@@ -440,7 +440,7 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
     perUnitSuffix: "/ unit",
     materialsRow: "Materials",
     labourRow: "Labour",
-    pieceRateRow: "Derived Piece Rate / Unit",
+    pieceRateRow: "Derived Pay per Item",
     materialPerUnitRow: "Material Cost / Unit",
     expensesRow: "Packaging + Transport + Overhead",
     wastageRow: "Wastage Buffer",
@@ -509,19 +509,19 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
     shortfallTitle: (allocated, required, shortQty) =>
       `Capacity Shortfall: ${allocated}/${required} units allocated (${shortQty} units short)`,
     formulaCard: {
-      title: "Costing & Piece-Rate Formula Breakdown",
-      subtitle: "See exactly how total order cost, buyer quote, and member piece rates are computed.",
+      title: "Costing & Pay per Item Formula Breakdown",
+      subtitle: "See exactly how total order cost, buyer quote, and pay per item are computed.",
       step1Title: "1. Production & Operational Cost",
       step1Line: ({ materials, labour, overhead, leaderFee, qcFee, totalCost }) =>
         `Materials (₹${materials}) + Member Labour (₹${labour}) + Overhead (₹${overhead}) + Leader Fee (₹${leaderFee}) + Q.C. Fee (₹${qcFee}) = Total Cost (₹${totalCost})`,
       step2Title: "2. Fair Buyer Quote",
       step2Line: ({ totalCost, margin, quote, perUnit }) =>
         `Total Cost (₹${totalCost}) + Group Margin (₹${margin}) = Buyer Quote (₹${quote}) (₹${perUnit}/unit)`,
-      step3Title: "3. Worker Piece Rate",
+      step3Title: "3. Worker Pay per Item",
       step3Line: ({ labour, qty, pieceRate }) =>
         `Member Labour (₹${labour}) ÷ Order Qty (${qty}) = ₹${pieceRate}/unit`,
       step3Note:
-        "Operational fees stay separate so worker piece rates remain fair and transparent.",
+        "Operational fees stay separate so worker pay per item remains fair and transparent.",
     },
   },
   mr: {

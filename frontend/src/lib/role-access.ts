@@ -541,7 +541,7 @@ export function getLoginPageCopy(locale: Locale) {
         subtitle: "Group Coordinator",
         roleLabelFull: "Leader (Group Coordinator)",
         description:
-          "Oversee orders, costing, work allocation, proposals and payouts",
+          "Oversee orders, costing, divide work, proposals and payouts",
         cta: "Continue as Leader",
         workspaceBadge: "Orders",
       },

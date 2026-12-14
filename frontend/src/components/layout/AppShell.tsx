@@ -733,7 +733,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               data-testid="utility-strip"
               className="mx-auto flex max-w-7xl flex-nowrap items-center justify-between gap-1 px-2.5 py-1.5 sm:gap-2 sm:px-6 lg:px-8"
             >
-              <div className="flex min-w-0 shrink-0 items-center gap-1 sm:gap-2">
+              <div
+                data-testid="header-locale-and-voice"
+                className="flex min-w-0 shrink-0 items-center gap-1 sm:gap-2"
+              >
                 <div
                   className="inline-flex shrink-0 items-center rounded-full border border-border-warm bg-surface-ivory p-0.5"
                   role="group"
@@ -763,7 +766,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <HeaderReadAloudButton />
               </div>
 
-              <div className="flex min-w-0 shrink-0 items-center justify-end gap-1 sm:gap-2">
+              <div
+                data-testid="header-help-and-tour"
+                className="flex min-w-0 shrink-0 items-center justify-end gap-1 sm:gap-2"
+              >
                 {readyForClientRole && isSignedInSession && (
                   <button
                     type="button"

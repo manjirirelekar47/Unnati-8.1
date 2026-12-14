@@ -110,7 +110,7 @@ const LAYOUT_COPY: Record<"en" | "mr" | "hi", ApprovalsLayoutCopy> = {
   en: {
     votingRulesLabel: (req, total) =>
       `Voting Rules · ${req}/${total} Majority Required`,
-    votingRulesHint: "Tap to view quorum rules",
+    votingRulesHint: "Tap to view group voting rules",
     filterNeedsVote: "Needs Vote",
     filterApproved: "Approved",
     filterAll: "All",

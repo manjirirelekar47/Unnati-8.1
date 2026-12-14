@@ -75,6 +75,9 @@ const CUSTOM_PAY_UI_COPY = {
     skillCustomOption: "Custom Rate (₹/day)",
     customDailyRateLabel: "Custom Daily Rate / Floor (₹/day)",
     customFloorSubtitle: (rate: string) => `Custom SHG daily rate: ₹${rate}/day`,
+    wageFloorConfigurableNote:
+      "Default: ₹480/day (Maharashtra SHG benchmark — editable per state/craft)",
+    editFloorBtn: "Edit ₹/day",
     applyRateToLabour: "Apply Rate × Days",
     teamPaymentsTitle: "Payment Breakdown for Everyone (Members / Roles)",
     teamPaymentsHint:
@@ -91,6 +94,9 @@ const CUSTOM_PAY_UI_COPY = {
     skillCustomOption: "सानुकूल दर (₹/दिवस)",
     customDailyRateLabel: "सानुकूल दैनिक दर / किमान वेतन (₹/दिवस)",
     customFloorSubtitle: (rate: string) => `सानुकूल SHG दैनिक दर: ₹${rate}/दिवस`,
+    wageFloorConfigurableNote:
+      "मूळ मानक: ₹४८०/दिवस (महाराष्ट्र बचत गट दर — राज्य किंवा कामानुसार बदलता येतो)",
+    editFloorBtn: "दर बदला",
     applyRateToLabour: "दर × दिवस लागू करा",
     teamPaymentsTitle: "प्रत्येकासाठी वेतन तपशील (सदस्य / भूमिका)",
     teamPaymentsHint:
@@ -107,6 +113,9 @@ const CUSTOM_PAY_UI_COPY = {
     skillCustomOption: "कस्टम दर (₹/दिन)",
     customDailyRateLabel: "कस्टम दैनिक दर / न्यूनतम मजदूरी (₹/दिन)",
     customFloorSubtitle: (rate: string) => `कस्टम SHG दैनिक दर: ₹${rate}/दिन`,
+    wageFloorConfigurableNote:
+      "डिफ़ॉल्ट: ₹480/दिन (महाराष्ट्र SHG मानक — राज्य या काम के अनुसार बदलने योग्य)",
+    editFloorBtn: "दर बदलें",
     applyRateToLabour: "दर × दिन लागू करें",
     teamPaymentsTitle: "सभी के लिए भुगतान विवरण (सदस्य / भूमिका)",
     teamPaymentsHint:
@@ -1066,15 +1075,35 @@ export default function CostingPage() {
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-muted-foreground" htmlFor="skill-level">
-                    {copy.skillLevel}
-                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-semibold text-muted-foreground" htmlFor="skill-level">
+                      {copy.skillLevel}
+                    </label>
+                    {wageFloorMode !== "custom" && (
+                      <button
+                        type="button"
+                        data-testid="edit-wage-floor-btn"
+                        onClick={() => {
+                          setCustomDailyFloorRate((prev) =>
+                            prev > 0 ? prev : WAGE_FLOOR_SCHEDULE[form.skillLevel]
+                          );
+                          setWageFloorMode("custom");
+                        }}
+                        className="cursor-pointer text-[11px] font-semibold text-accent-terracotta underline underline-offset-2 hover:text-ink-plum"
+                      >
+                        {payUiCopy.editFloorBtn}
+                      </button>
+                    )}
+                  </div>
                   <select
                     id="skill-level"
                     value={wageFloorMode === "custom" ? "custom" : form.skillLevel}
                     onChange={(e) => {
                       const val = e.target.value;
                       if (val === "custom") {
+                        setCustomDailyFloorRate((prev) =>
+                          prev > 0 ? prev : WAGE_FLOOR_SCHEDULE[form.skillLevel]
+                        );
                         setWageFloorMode("custom");
                       } else {
                         setWageFloorMode("preset");
@@ -1088,6 +1117,9 @@ export default function CostingPage() {
                     <option value="skilled">{extra.skillSkilled}</option>
                     <option value="custom">{payUiCopy.skillCustomOption}</option>
                   </select>
+                  <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
+                    {payUiCopy.wageFloorConfigurableNote}
+                  </p>
                 </div>
 
                 {wageFloorMode === "custom" && (
@@ -1623,6 +1655,9 @@ export default function CostingPage() {
                             ? formatInr(effectiveWageFloorCheck.totalShortfall)
                             : null
                         )}
+                      </p>
+                      <p className="text-[11px] opacity-85">
+                        {payUiCopy.wageFloorConfigurableNote}
                       </p>
                     </div>
                   </div>

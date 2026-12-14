@@ -596,7 +596,7 @@ export function getApiBaseUrl(): string {
 }
 
 export function isMockModeEnabled(): boolean {
-  if (isClientDemoSessionMode()) return true;
+  if (isClientDemoSessionMode() || getAuthToken()?.startsWith("demo.")) return true;
   const raw = process.env.NEXT_PUBLIC_MOCK_MODE?.trim().toLowerCase();
   if (!raw) return true;
   return raw !== "false" && raw !== "0" && raw !== "no";
@@ -869,7 +869,14 @@ export const apiClient = {
     if (isMockModeEnabled()) {
       return getAllMockProposals();
     }
-    return apiRequest<Proposal[]>("/api/proposals", { method: "GET", ...opts });
+    try {
+      return await apiRequest<Proposal[]>("/api/proposals", { method: "GET", ...opts });
+    } catch (err) {
+      if (isClientDemoSessionMode() || getAuthToken()?.startsWith("demo.")) {
+        return getAllMockProposals();
+      }
+      throw err;
+    }
   },
 
   createProposal: async (
