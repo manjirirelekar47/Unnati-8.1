@@ -156,15 +156,37 @@ export function isOfflineOrTransientError(err: unknown): boolean {
   return true;
 }
 
+export function normalizeIndianMobile(
+  rawMobile: string | null | undefined
+): string {
+  const trimmed = rawMobile?.trim() ?? "";
+  if (!trimmed) return "";
+  const cleaned = trimmed.replace(/[\s\-()]+/g, "").replace(/^\+/, "");
+  if (!/^\d+$/.test(cleaned)) {
+    return cleaned;
+  }
+  if (cleaned.length === 12 && cleaned.startsWith("91")) {
+    return cleaned.slice(2);
+  }
+  if (cleaned.length === 11 && cleaned.startsWith("0")) {
+    return cleaned.slice(1);
+  }
+  return cleaned;
+}
+
+export function isValidIndianMobile10(
+  rawMobile: string | null | undefined
+): boolean {
+  const normalized = normalizeIndianMobile(rawMobile);
+  return /^[6-9]\d{9}$/.test(normalized);
+}
+
 export function isValidOptionalIndianMobile(
   rawMobile: string | null | undefined
 ): boolean {
-  const trimmed = rawMobile?.trim() ?? "";
-  if (!trimmed) return true;
-  const digits = trimmed.replace(/\D/g, "");
-  const normalizedDigits =
-    digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits;
-  return normalizedDigits.length === 10;
+  const normalized = normalizeIndianMobile(rawMobile);
+  if (!normalized) return true;
+  return /^[6-9]\d{9}$/.test(normalized);
 }
 
 const MOCK_JOINED_MEMBERS_KEY = "unnati_mock_joined_members";
@@ -539,6 +561,29 @@ function adaptLiveOrder(order: Order): Order {
 }
 
 const AUTH_TOKEN_KEY = "unnati_auth_token";
+const CLIENT_DEMO_SESSION_OVERRIDE_KEY = "unnati_demo_session_override";
+
+export function setClientDemoSessionMode(active: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (active) {
+      window.sessionStorage.setItem(CLIENT_DEMO_SESSION_OVERRIDE_KEY, "1");
+    } else {
+      window.sessionStorage.removeItem(CLIENT_DEMO_SESSION_OVERRIDE_KEY);
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+export function isClientDemoSessionMode(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.sessionStorage?.getItem(CLIENT_DEMO_SESSION_OVERRIDE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 export function getApiUrl(): string {
   const raw = process.env.NEXT_PUBLIC_API_URL?.trim();
@@ -551,6 +596,7 @@ export function getApiBaseUrl(): string {
 }
 
 export function isMockModeEnabled(): boolean {
+  if (isClientDemoSessionMode()) return true;
   const raw = process.env.NEXT_PUBLIC_MOCK_MODE?.trim().toLowerCase();
   if (!raw) return true;
   return raw !== "false" && raw !== "0" && raw !== "no";
@@ -589,6 +635,7 @@ export function setAuthToken(token: string | null): void {
     } else {
       window.sessionStorage.removeItem(AUTH_TOKEN_KEY);
       window.localStorage.removeItem(AUTH_TOKEN_KEY);
+      setClientDemoSessionMode(false);
     }
   } catch {
     // Ignore storage access errors
@@ -2165,9 +2212,10 @@ export const apiClient = {
     memberId?: string;
     mobileNumber?: string;
   }): Promise<AuthSessionResponse> => {
+    const normalizedMobile = normalizeIndianMobile(input.mobileNumber);
     if (!isValidOptionalIndianMobile(input.mobileNumber)) {
       throw new ApiError(
-        "Please enter a valid 10-digit mobile number (or leave it blank).",
+        "Please enter a valid 10-digit Indian mobile number (or leave it blank).",
         400
       );
     }
@@ -2211,12 +2259,21 @@ export const apiClient = {
     try {
       const res = await apiRequest<AuthSessionResponse>("/api/auth/session", {
         method: "POST",
-        body: input,
+        body: {
+          ...input,
+          mobileNumber: normalizedMobile || undefined,
+        },
       });
+      setClientDemoSessionMode(false);
       setAuthToken(res.accessToken);
       return res;
     } catch (err) {
-      if (isOfflineOrTransientError(err)) {
+      // Allow 1-click demo login (blank mobile) cleanly even when backend is offline or running with MOCK_MODE=false
+      const isBlankDemoRequest = !normalizedMobile;
+      const isDisabledDemoOnLiveServer =
+        err instanceof ApiError && err.status === 403;
+      if (isOfflineOrTransientError(err) || (isBlankDemoRequest && isDisabledDemoOnLiveServer)) {
+        setClientDemoSessionMode(true);
         return runMock();
       }
       throw err;
@@ -2228,14 +2285,8 @@ export const apiClient = {
     role: string;
     memberId?: string;
   }): Promise<OtpSendResponse> => {
-    const digits = input.mobileNumber.replace(/\D/g, "");
-    const normalized =
-      digits.length === 12 && digits.startsWith("91")
-        ? digits.slice(2)
-        : digits.length === 11 && digits.startsWith("0")
-        ? digits.slice(1)
-        : digits;
-    if (normalized.length !== 10 || !/^[6-9]/.test(normalized)) {
+    const normalized = normalizeIndianMobile(input.mobileNumber);
+    if (!isValidIndianMobile10(normalized)) {
       throw new ApiError(
         "Please enter a valid 10-digit Indian mobile number (e.g. 9823011223).",
         400
@@ -2271,14 +2322,24 @@ export const apiClient = {
       };
     }
 
-    return apiRequest<OtpSendResponse>("/api/auth/otp/send", {
-      method: "POST",
-      body: {
-        mobileNumber: normalized,
-        role: input.role,
-        memberId: input.memberId,
-      },
-    });
+    try {
+      return await apiRequest<OtpSendResponse>("/api/auth/otp/send", {
+        method: "POST",
+        body: {
+          mobileNumber: normalized,
+          role: input.role,
+          memberId: input.memberId,
+        },
+      });
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        throw new ApiError(
+          `Cannot reach backend server at ${getApiUrl()}. Start uvicorn for live SMS OTP, or leave the mobile number blank for 1-click Demo Login.`,
+          0
+        );
+      }
+      throw err;
+    }
   },
 
   verifyLoginOtp: async (input: {
@@ -2288,6 +2349,7 @@ export const apiClient = {
     role?: string;
     memberId?: string;
   }): Promise<AuthSessionResponse> => {
+    const normalizedMobile = normalizeIndianMobile(input.mobileNumber);
     const cleanOtp = input.otp.replace(/\D/g, "");
     if (cleanOtp.length !== 6) {
       throw new ApiError("Please enter the 6-digit OTP.", 400);
@@ -2331,20 +2393,31 @@ export const apiClient = {
       return apiClient.createAuthSession({
         role: storedRole,
         memberId: storedMemberId,
-        mobileNumber: input.mobileNumber,
+        mobileNumber: normalizedMobile,
       });
     }
 
-    const res = await apiRequest<AuthSessionResponse>("/api/auth/otp/verify", {
-      method: "POST",
-      body: {
-        challengeId: input.challengeId,
-        mobileNumber: input.mobileNumber,
-        otp: cleanOtp,
-      },
-    });
-    setAuthToken(res.accessToken);
-    return res;
+    try {
+      const res = await apiRequest<AuthSessionResponse>("/api/auth/otp/verify", {
+        method: "POST",
+        body: {
+          challengeId: input.challengeId,
+          mobileNumber: normalizedMobile,
+          otp: cleanOtp,
+        },
+      });
+      setClientDemoSessionMode(false);
+      setAuthToken(res.accessToken);
+      return res;
+    } catch (err) {
+      if (isOfflineOrTransientError(err)) {
+        throw new ApiError(
+          `Cannot reach backend server at ${getApiUrl()}. Start uvicorn to verify SMS OTP, or leave the mobile number blank for 1-click Demo Login.`,
+          0
+        );
+      }
+      throw err;
+    }
   },
 
   getBuyerPaymentLink: async (

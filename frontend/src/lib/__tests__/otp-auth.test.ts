@@ -1,11 +1,22 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, apiClient, getAuthToken, setAuthToken } from "../api";
+import {
+  ApiError,
+  apiClient,
+  getAuthToken,
+  isMockModeEnabled,
+  isValidIndianMobile10,
+  isValidOptionalIndianMobile,
+  normalizeIndianMobile,
+  setAuthToken,
+  setClientDemoSessionMode,
+} from "../api";
 import { getLoginPageCopy } from "../role-access";
 
 describe("Mobile SMS OTP Login Flow", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+    setClientDemoSessionMode(false);
     setAuthToken(null);
   });
 
@@ -100,5 +111,67 @@ describe("Mobile SMS OTP Login Flow", () => {
       expect(copy.mobileRequiredHint.length).toBeGreaterThan(5);
       expect(copy.mobileRequiredLiveError.length).toBeGreaterThan(10);
     }
+  });
+
+  it("normalizes +91, 91, leading 0, spaces, hyphens, and parentheses and validates [6-9]\\d{9}", () => {
+    expect(normalizeIndianMobile("+919699608573")).toBe("9699608573");
+    expect(normalizeIndianMobile("+91 96996 08573")).toBe("9699608573");
+    expect(normalizeIndianMobile("(969) 960-8573")).toBe("9699608573");
+    expect(normalizeIndianMobile("09699608573")).toBe("9699608573");
+    expect(normalizeIndianMobile("9699608573")).toBe("9699608573");
+
+    expect(isValidIndianMobile10("+91 96996 08573")).toBe(true);
+    expect(isValidIndianMobile10("09699608573")).toBe(true);
+    expect(isValidIndianMobile10("5123456789")).toBe(false);
+    expect(isValidIndianMobile10("12345")).toBe(false);
+    expect(isValidOptionalIndianMobile("")).toBe(true);
+    expect(isValidOptionalIndianMobile("   ")).toBe(true);
+    expect(isValidOptionalIndianMobile("+91 96996-08573")).toBe(true);
+    expect(isValidOptionalIndianMobile("5123456789")).toBe(false);
+    expect(isValidOptionalIndianMobile("asha@example.com")).toBe(false);
+  });
+
+  it("supports blank 1-click demo login and surfaces backend-offline message for live OTP on localhost", async () => {
+    const localMap = new Map<string, string>();
+    const sessionMap = new Map<string, string>();
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (k: string) => localMap.get(k) ?? null,
+        setItem: (k: string, v: string) => localMap.set(k, v),
+        removeItem: (k: string) => localMap.delete(k),
+      },
+      sessionStorage: {
+        getItem: (k: string) => sessionMap.get(k) ?? null,
+        setItem: (k: string, v: string) => sessionMap.set(k, v),
+        removeItem: (k: string) => sessionMap.delete(k),
+      },
+    });
+    vi.stubEnv("NEXT_PUBLIC_MOCK_MODE", "false");
+    vi.stubEnv("NEXT_PUBLIC_API_URL", "http://localhost:8000");
+
+    // 1. Offline backend on OTP send -> clear backend-unreachable message (status 0), not invalid-mobile error
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    await expect(
+      apiClient.sendLoginOtp({ mobileNumber: "+91 96996 08573", role: "leader" })
+    ).rejects.toMatchObject({
+      status: 0,
+      message: expect.stringMatching(/localhost:8000/i),
+    });
+
+    // 2. Blank 1-click demo login succeeds even when backend returns 403 (MOCK_MODE=false) or is offline
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 403,
+        headers: new Headers({ "content-type": "application/json" }),
+        json: async () => ({
+          detail: "Passwordless demo session login is disabled when MOCK_MODE=false",
+        }),
+      })
+    );
+    const demoSession = await apiClient.createAuthSession({ role: "leader" });
+    expect(demoSession.role).toBe("leader");
+    expect(isMockModeEnabled()).toBe(true);
   });
 });

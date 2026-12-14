@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { MotionConfig, motion, useReducedMotion } from "framer-motion";
@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Coins,
+  HelpCircle,
   KeyRound,
   Loader2,
   Package,
@@ -22,14 +23,19 @@ import {
 import { cn } from "cn";
 import {
   apiClient,
+  getApiUrl,
   isMockModeEnabled,
-  isValidOptionalIndianMobile,
+  isOfflineOrTransientError,
+  isValidIndianMobile10,
+  normalizeIndianMobile,
 } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { usePageReadAloud } from "@/lib/read-aloud-context";
 import { buildLoginReadAloudSummary } from "@/lib/read-aloud-summaries";
+import { LoginSpotlightOverlay } from "@/components/tour/LoginSpotlightOverlay";
+import { LOGIN_TOUR_HELP_COPY } from "@/lib/tour-data";
+import { getInviteOnboardingCopy } from "@/lib/invite-onboarding-i18n";
 import {
-  getInviteOnboardingCopy,
   getRoleSampleInviteCode,
   type LoginRoleSubMode,
   resolveSubModeForRoleSwitch,
@@ -39,7 +45,6 @@ import { useIsClientHydrated } from "@/lib/persisted-store";
 import {
   type CanonicalRole,
   getLoginPageCopy,
-  getRoleNavigation,
   normalizeRoleKey,
 } from "@/lib/role-access";
 import {
@@ -112,8 +117,10 @@ export default function DemoLoginPage() {
   } = useRole();
   const copy = useMemo(() => getLoginPageCopy(locale), [locale]);
   const inviteCopy = useMemo(() => getInviteOnboardingCopy(locale), [locale]);
+  const loginHelpCopy = LOGIN_TOUR_HELP_COPY[locale];
 
-  const pageHydrated = useIsClientHydrated();
+  const mounted = useIsClientHydrated();
+
   const [subMode, setSubMode] = useState<LoginRoleSubMode>("direct");
   const [inviteName, setInviteName] = useState("");
   const [invitePhone, setInvitePhone] = useState("");
@@ -129,7 +136,7 @@ export default function DemoLoginPage() {
   const [pickedRole, setPickedRole] = useState<CanonicalRole | null>(null);
   const selectedRole: CanonicalRole =
     pickedRole ??
-    (isHydrated && pageHydrated ? normalizeRoleKey(role) : "leader");
+    (mounted && isHydrated ? normalizeRoleKey(role) : "leader");
   const effectiveSubMode: LoginRoleSubMode = resolveSubModeForRoleSwitch(
     selectedRole,
     selectedRole,
@@ -149,17 +156,6 @@ export default function DemoLoginPage() {
 
   usePageReadAloud(loginReadAloudText);
 
-  const handleSelectRole = (nextRole: CanonicalRole) => {
-    setPickedRole(nextRole);
-    setSubMode((prev) => resolveSubModeForRoleSwitch(selectedRole, nextRole, prev));
-    setOtpChallengeId(null);
-    setOtpCode("");
-    setOtpDevHint(null);
-    setOtpCooldown(0);
-    setLoginError(null);
-    setInviteError(null);
-    setCreateShgError(null);
-  };
   const mobileInputRef = useRef<HTMLInputElement>(null);
   const [mobileNumber, setMobileNumber] = useState("");
   const [otpChallengeId, setOtpChallengeId] = useState<string | null>(null);
@@ -170,10 +166,13 @@ export default function DemoLoginPage() {
   const [isSendingOtp, setIsSendingOtp] = useState(false);
   const [accounts, setAccounts] =
     useState<DemoAccountSummary[]>(FALLBACK_ACCOUNTS);
-  const [serverMockMode, setServerMockMode] = useState<boolean>(() =>
-    isMockModeEnabled()
-  );
-  const liveOtpRequired = !isMockModeEnabled() || !serverMockMode;
+  const envMockRaw = process.env.NEXT_PUBLIC_MOCK_MODE?.trim().toLowerCase();
+  const envMockEnabled =
+    !envMockRaw || (envMockRaw !== "false" && envMockRaw !== "0" && envMockRaw !== "no");
+  const [serverMockMode, setServerMockMode] = useState<boolean>(envMockEnabled);
+  const liveOtpRequired = mounted
+    ? !isMockModeEnabled() || !serverMockMode
+    : !envMockEnabled || !serverMockMode;
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [isResetting, setIsResetting] = useState(false);
@@ -182,12 +181,33 @@ export default function DemoLoginPage() {
     text: string;
   } | null>(null);
   const [showLeaderHelp, setShowLeaderHelp] = useState(false);
-  const [showRegisterGroup, setShowRegisterGroup] = useState(false);
-  const [regGroupName, setRegGroupName] = useState("");
-  const [regLeaderName, setRegLeaderName] = useState("");
-  const [regLeaderMobile, setRegLeaderMobile] = useState("");
-  const [regError, setRegError] = useState<string | null>(null);
-  const [isRegisteringGroup, setIsRegisteringGroup] = useState(false);
+  const [isSpotlightActive, setIsSpotlightActive] = useState(false);
+
+  const resetTransientSubmissionStates = useCallback(() => {
+    setIsRedirecting(false);
+    setIsSendingOtp(false);
+    setIsCreatingShg(false);
+    setIsJoiningInvite(false);
+    setLoginError(null);
+    setInviteError(null);
+    setCreateShgError(null);
+  }, []);
+
+  const ensureDirectModeForTour = useCallback(() => {
+    resetTransientSubmissionStates();
+    setPickedRole("leader");
+    setSubMode("direct");
+  }, [resetTransientSubmissionStates]);
+
+  const handleSelectRole = (nextRole: CanonicalRole) => {
+    setPickedRole(nextRole);
+    setSubMode((prev) => resolveSubModeForRoleSwitch(selectedRole, nextRole, prev));
+    setOtpChallengeId(null);
+    setOtpCode("");
+    setOtpDevHint(null);
+    setOtpCooldown(0);
+    resetTransientSubmissionStates();
+  };
 
   useEffect(() => {
     let active = true;
@@ -234,11 +254,24 @@ export default function DemoLoginPage() {
     return () => clearInterval(timer);
   }, [otpCooldown]);
 
-  const handleSendOtp = async () => {
-    const trimmedMobile = mobileNumber.trim();
-    if (!trimmedMobile || isSendingOtp || isRedirecting) return;
+  const getBackendOfflineMsg = (): string => {
+    const apiUrl = getApiUrl();
+    if (locale === "mr") {
+      return `${apiUrl} येथील लोकल बॅकएंड सर्व्हर उपलब्ध नाही. थेट SMS OTP साठी uvicorn सुरू करा, किंवा १-क्लिक डेमो प्रवेशासाठी मोबाईल रिकामा ठेवा.`;
+    }
+    if (locale === "hi") {
+      return `${apiUrl} पर लोकल बैकएंड सर्वर उपलब्ध नहीं है। लाइव SMS OTP के लिए uvicorn चालू करें, या 1-क्लिक डेमो लॉगिन के लिए मोबाइल खाली छोड़ें।`;
+    }
+    return `Cannot reach backend server at ${apiUrl}. Start uvicorn to verify live SMS OTP, or leave mobile blank for 1-click Demo Login.`;
+  };
+
+  const handleSendOtp = async (overrideRawMobile?: string) => {
+    const rawValue =
+      overrideRawMobile ?? mobileInputRef.current?.value ?? mobileNumber;
+    const normalizedMobile = normalizeIndianMobile(rawValue);
+    if (!normalizedMobile || isSendingOtp || isRedirecting) return;
     setLoginError(null);
-    if (!isValidOptionalIndianMobile(trimmedMobile)) {
+    if (!isValidIndianMobile10(normalizedMobile)) {
       setLoginError(copy.invalidMobileError);
       mobileInputRef.current?.focus();
       return;
@@ -247,7 +280,7 @@ export default function DemoLoginPage() {
     const matchedAccount = accountByRole.get(selectedRole);
     try {
       const res = await apiClient.sendLoginOtp({
-        mobileNumber: trimmedMobile,
+        mobileNumber: normalizedMobile,
         role: selectedRole,
         memberId: matchedAccount?.memberId,
       });
@@ -257,11 +290,10 @@ export default function DemoLoginPage() {
       setOtpCooldown(res.cooldownSeconds || 30);
       setOtpCode("");
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "";
-      if (/10-digit|mobile/i.test(msg)) {
-        setLoginError(copy.invalidMobileError);
-        mobileInputRef.current?.focus();
+      if (isOfflineOrTransientError(err)) {
+        setLoginError(getBackendOfflineMsg());
       } else {
+        const msg = err instanceof Error ? err.message : "";
         setLoginError(
           msg ||
             (locale === "mr"
@@ -281,14 +313,20 @@ export default function DemoLoginPage() {
     if (isRedirecting || isSendingOtp) return;
     setLoginError(null);
 
-    const trimmedMobile = mobileNumber.trim();
-    if (liveOtpRequired && !trimmedMobile) {
-      setLoginError(copy.mobileRequiredLiveError);
+    const rawValue = mobileInputRef.current?.value ?? mobileNumber;
+    const normalizedMobile = normalizeIndianMobile(rawValue);
+    if (rawValue !== mobileNumber) {
+      setMobileNumber(rawValue);
+    }
+
+    if (rawValue.trim() && !isValidIndianMobile10(normalizedMobile)) {
+      setLoginError(copy.invalidMobileError);
       mobileInputRef.current?.focus();
       return;
     }
-    if (trimmedMobile && !otpChallengeId) {
-      await handleSendOtp();
+
+    if (normalizedMobile && !otpChallengeId) {
+      await handleSendOtp(normalizedMobile);
       return;
     }
 
@@ -299,7 +337,7 @@ export default function DemoLoginPage() {
         otpChallengeId
           ? await apiClient.verifyLoginOtp({
               challengeId: otpChallengeId,
-              mobileNumber: trimmedMobile,
+              mobileNumber: normalizedMobile,
               otp: otpCode,
               role: selectedRole,
               memberId: matchedAccount?.memberId,
@@ -310,9 +348,9 @@ export default function DemoLoginPage() {
             });
       loginWithRole(session.role, session.displayName);
 
-      if (typeof window !== "undefined" && trimmedMobile) {
+      if (typeof window !== "undefined" && normalizedMobile) {
         try {
-          window.localStorage.setItem("unnati_demo_mobile", trimmedMobile);
+          window.localStorage.setItem("unnati_demo_mobile", normalizedMobile);
         } catch {
           // Ignore restricted storage errors
         }
@@ -320,11 +358,10 @@ export default function DemoLoginPage() {
 
       router.push(AFTER_LOGIN_PROFILE_ROUTE);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "";
-      if (/10-digit|mobile/i.test(msg)) {
-        setLoginError(copy.invalidMobileError);
-        mobileInputRef.current?.focus();
+      if (isOfflineOrTransientError(err)) {
+        setLoginError(getBackendOfflineMsg());
       } else {
+        const msg = err instanceof Error ? err.message : "";
         setLoginError(
           msg ||
             (locale === "mr"
@@ -334,6 +371,7 @@ export default function DemoLoginPage() {
               : "Could not sign in right now. Please check your input and try again.")
         );
       }
+    } finally {
       setIsRedirecting(false);
     }
   };
@@ -344,14 +382,14 @@ export default function DemoLoginPage() {
     setInviteError(null);
 
     const trimmedName = inviteName.trim();
-    const trimmedPhone = invitePhone.trim();
+    const normalizedPhone = normalizeIndianMobile(invitePhone);
     const trimmedCode = inviteCode.trim().toUpperCase();
 
     if (!trimmedName) {
       setInviteError(inviteCopy.inviteForm.emptyNameError);
       return;
     }
-    if (!trimmedPhone || !isValidOptionalIndianMobile(trimmedPhone)) {
+    if (!normalizedPhone || !isValidIndianMobile10(normalizedPhone)) {
       setInviteError(inviteCopy.inviteForm.invalidPhoneError);
       return;
     }
@@ -377,7 +415,7 @@ export default function DemoLoginPage() {
       const res = await apiClient.joinWithInvite({
         invite_code: trimmedCode,
         member_name: trimmedName,
-        phone: trimmedPhone,
+        phone: normalizedPhone,
         preferred_language: locale,
         expected_role: expectedInviteRole,
       });
@@ -393,6 +431,7 @@ export default function DemoLoginPage() {
       setInviteError(
         err instanceof Error ? err.message : inviteCopy.inviteForm.joinFailedError
       );
+    } finally {
       setIsJoiningInvite(false);
     }
   };
@@ -404,7 +443,7 @@ export default function DemoLoginPage() {
 
     const trimmedGroup = shgGroupName.trim();
     const trimmedLeader = shgLeaderName.trim();
-    const trimmedPhone = shgPhone.trim();
+    const normalizedPhone = normalizeIndianMobile(shgPhone);
 
     if (!trimmedGroup) {
       setCreateShgError(inviteCopy.createShgForm.emptyGroupError);
@@ -414,7 +453,7 @@ export default function DemoLoginPage() {
       setCreateShgError(inviteCopy.createShgForm.emptyLeaderError);
       return;
     }
-    if (!trimmedPhone || !isValidOptionalIndianMobile(trimmedPhone)) {
+    if (!normalizedPhone || !isValidIndianMobile10(normalizedPhone)) {
       setCreateShgError(inviteCopy.createShgForm.invalidPhoneError);
       return;
     }
@@ -424,7 +463,7 @@ export default function DemoLoginPage() {
       const res = await apiClient.createShgGroup({
         group_name: trimmedGroup,
         leader_name: trimmedLeader,
-        phone: trimmedPhone,
+        phone: normalizedPhone,
         preferred_language: locale,
       });
       startCreatedLeaderSession({
@@ -438,6 +477,7 @@ export default function DemoLoginPage() {
       setCreateShgError(
         err instanceof Error ? err.message : inviteCopy.createShgForm.createFailedError
       );
+    } finally {
       setIsCreatingShg(false);
     }
   };
@@ -473,31 +513,6 @@ export default function DemoLoginPage() {
     }
   };
 
-  const handleRegisterGroup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isRegisteringGroup) return;
-    setRegError(null);
-    if (!regGroupName.trim() || !regLeaderName.trim()) {
-      setRegError(copy.mobileRequiredLiveError);
-      return;
-    }
-    setIsRegisteringGroup(true);
-    try {
-      const res = await apiClient.registerGroup({
-        groupName: regGroupName.trim(),
-        primaryLanguage: locale,
-        leaderName: regLeaderName.trim(),
-        leaderMobile: regLeaderMobile.trim(),
-      });
-      loginWithRole(res.session.role, res.session.displayName);
-      const targetHome = getRoleNavigation(normalizeRoleKey(res.session.role)).defaultHome;
-      router.push(targetHome);
-    } catch (err) {
-      setRegError(err instanceof Error ? err.message : copy.resetDemoError);
-      setIsRegisteringGroup(false);
-    }
-  };
-
   const fadeUp = (delay = 0) =>
     prefersReducedMotion
       ? {}
@@ -509,7 +524,18 @@ export default function DemoLoginPage() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <section className="relative flex min-h-[calc(100vh-4.25rem)] flex-col justify-between overflow-x-clip bg-gradient-to-br from-[#FBF4EE] via-[#F7EAE1] to-[#F3DDD0]">
+      {mounted && (
+        <LoginSpotlightOverlay
+          onEnsureDirectMode={ensureDirectModeForTour}
+          onActiveChange={setIsSpotlightActive}
+        />
+      )}
+      <section
+        className={cn(
+          "relative flex min-h-[calc(100vh-4.25rem)] flex-col justify-between overflow-x-clip bg-gradient-to-br from-[#FBF4EE] via-[#F7EAE1] to-[#F3DDD0]",
+          isSpotlightActive && "pb-64 md:pb-0"
+        )}
+      >
         {/* Layered warm diagonal/wave backdrop matching editorial reference */}
         <svg
           viewBox="0 0 1440 340"
@@ -743,7 +769,7 @@ export default function DemoLoginPage() {
                   {copy.welcomeSubtitle}
                 </p>
 
-                <div className="mt-1.5 flex justify-center">
+                <div className="mt-1.5 flex flex-wrap items-center justify-center gap-1.5">
                   <span
                     data-testid="login-demo-mode-badge"
                     className="inline-flex items-center gap-1.5 rounded-full border border-border-warm/80 bg-canvas-peach/75 px-2.5 py-0.5 text-[11px] font-medium text-ink-plum"
@@ -754,12 +780,31 @@ export default function DemoLoginPage() {
                     />
                     <span>{copy.demoModeBadge}</span>
                   </span>
+
+                  {mounted && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (typeof window !== "undefined") {
+                          window.dispatchEvent(new CustomEvent("unnati:open-login-intro"));
+                        }
+                      }}
+                      data-testid="login-howto-btn"
+                      className="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-full border border-border-warm bg-surface-ivory px-2.5 py-0.5 text-[11px] font-semibold text-ink-plum transition-colors hover:bg-canvas-peach focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
+                    >
+                      <HelpCircle
+                        className="size-3 text-accent-terracotta"
+                        aria-hidden="true"
+                      />
+                      <span>{loginHelpCopy.howToLoginBtn}</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
               <div className="mt-3.5 space-y-3.5">
                 {/* 1. Role Selection Radio Group (always visible) */}
-                <div>
+                <div data-testid="login-role-cards-section">
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <span
                       id="login-role-group-label"
@@ -843,6 +888,8 @@ export default function DemoLoginPage() {
                 <div
                   role="tablist"
                   aria-label={copy.selectRoleLabel}
+                  data-testid="login-mode-tabs-section"
+                  data-tour="login-mode-tabs"
                   className="grid grid-cols-1 gap-1 rounded-2xl border border-border-warm bg-canvas-peach/70 p-1 sm:grid-cols-2 sm:rounded-full"
                 >
                   <button
@@ -850,10 +897,11 @@ export default function DemoLoginPage() {
                     role="tab"
                     aria-selected={effectiveSubMode === "direct"}
                     data-testid="role-submode-primary"
+                    data-tour="open-workspace-btn"
                     onClick={() => {
+                      resetTransientSubmissionStates();
+                      setPickedRole(selectedRole);
                       setSubMode("direct");
-                      setInviteError(null);
-                      setCreateShgError(null);
                     }}
                     className={cn(
                       "min-h-11 cursor-pointer rounded-xl px-3 text-xs font-semibold transition-colors sm:min-h-9 sm:rounded-full sm:text-[13px]",
@@ -873,9 +921,11 @@ export default function DemoLoginPage() {
                       role="tab"
                       aria-selected={effectiveSubMode === "create_shg"}
                       data-testid="role-submode-secondary"
+                      data-tour="create-shg-btn"
                       onClick={() => {
+                        resetTransientSubmissionStates();
+                        setPickedRole("leader");
                         setSubMode("create_shg");
-                        setLoginError(null);
                       }}
                       className={cn(
                         "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors sm:min-h-9 sm:rounded-full sm:text-[13px]",
@@ -897,8 +947,9 @@ export default function DemoLoginPage() {
                       aria-selected={effectiveSubMode === "invite"}
                       data-testid="role-submode-secondary"
                       onClick={() => {
+                        resetTransientSubmissionStates();
+                        setPickedRole(selectedRole);
                         setSubMode("invite");
-                        setLoginError(null);
                       }}
                       className={cn(
                         "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors sm:min-h-9 sm:rounded-full sm:text-[13px]",
@@ -984,9 +1035,14 @@ export default function DemoLoginPage() {
                           id="create-shg-phone"
                           type="tel"
                           inputMode="tel"
+                          autoComplete="tel"
                           value={shgPhone}
                           onChange={(e) => {
                             setShgPhone(e.target.value);
+                            if (createShgError) setCreateShgError(null);
+                          }}
+                          onInput={(e) => {
+                            setShgPhone(e.currentTarget.value);
                             if (createShgError) setCreateShgError(null);
                           }}
                           placeholder={inviteCopy.createShgForm.phonePlaceholder}
@@ -1070,9 +1126,14 @@ export default function DemoLoginPage() {
                           id="invite-member-phone"
                           type="tel"
                           inputMode="tel"
+                          autoComplete="tel"
                           value={invitePhone}
                           onChange={(e) => {
                             setInvitePhone(e.target.value);
+                            if (inviteError) setInviteError(null);
+                          }}
+                          onInput={(e) => {
+                            setInvitePhone(e.currentTarget.value);
                             if (inviteError) setInviteError(null);
                           }}
                           placeholder={inviteCopy.inviteForm.phonePlaceholder}
@@ -1150,9 +1211,13 @@ export default function DemoLoginPage() {
                     </button>
                   </form>
                 ) : (
-                  <form onSubmit={handleContinue} className="space-y-3.5">
+                  <form
+                    onSubmit={handleContinue}
+                    data-testid="login-direct-submit-section"
+                    className="space-y-3.5"
+                  >
                     {/* Mobile Number Input & SMS OTP Verification */}
-                    <div className="space-y-2">
+                    <div className="space-y-2" data-tour="login-mobile-box">
                       <div className="flex items-center justify-between gap-2">
                         <label
                           htmlFor="login-mobile-input"
@@ -1161,7 +1226,7 @@ export default function DemoLoginPage() {
                           {copy.mobileLabel}
                         </label>
                         <span className="text-[11px] font-medium text-muted-foreground">
-                          {liveOtpRequired
+                          {mobileNumber.trim()
                             ? copy.mobileRequiredHint
                             : copy.mobileOptionalHint}
                         </span>
@@ -1191,6 +1256,10 @@ export default function DemoLoginPage() {
                           value={mobileNumber}
                           onChange={(e) => {
                             setMobileNumber(e.target.value);
+                            if (loginError) setLoginError(null);
+                          }}
+                          onInput={(e) => {
+                            setMobileNumber(e.currentTarget.value);
                             if (loginError) setLoginError(null);
                           }}
                           placeholder={copy.mobilePlaceholder}
@@ -1283,6 +1352,7 @@ export default function DemoLoginPage() {
                     {/* Full-Width Terracotta Continue / Send OTP / Verify OTP CTA */}
                     <button
                       type="submit"
+                      data-tour="login-continue-btn"
                       disabled={isRedirecting || isSendingOtp}
                       className="inline-flex h-11.5 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-accent-terracotta px-6 text-[15px] font-semibold text-white shadow-sm transition-all duration-200 hover:bg-[#B8615B] active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-85 motion-reduce:transition-none motion-reduce:active:scale-100"
                     >
@@ -1309,7 +1379,7 @@ export default function DemoLoginPage() {
                           <span>
                             {otpChallengeId
                               ? copy.verifyOtpCta
-                              : mobileNumber.trim() || liveOtpRequired
+                              : normalizeIndianMobile(mobileNumber)
                               ? copy.sendOtpCta
                               : copy.roleCards[selectedRole].cta}
                           </span>
@@ -1335,7 +1405,7 @@ export default function DemoLoginPage() {
                       {copy.footerAction}
                     </button>
                   </p>
-                  {!liveOtpRequired && (
+                  {mounted && !liveOtpRequired && (
                     <>
                       <span
                         className="hidden text-border-warm sm:inline"
@@ -1390,73 +1460,6 @@ export default function DemoLoginPage() {
                   <p className="rounded-xl border border-border-warm/80 bg-canvas-peach/65 px-3 py-2 text-xs leading-relaxed text-ink-body">
                     {copy.footerHelpNote}
                   </p>
-                )}
-
-                <div className="pt-1">
-                  <button
-                    type="button"
-                    data-testid="toggle-register-group-btn"
-                    onClick={() => setShowRegisterGroup((prev) => !prev)}
-                    aria-expanded={showRegisterGroup}
-                    className="inline-flex min-h-11 cursor-pointer items-center text-xs font-semibold text-accent-terracotta underline underline-offset-4 hover:text-ink-plum sm:min-h-0"
-                  >
-                    {copy.registerGroupToggle}
-                  </button>
-                </div>
-
-                {showRegisterGroup && (
-                  <form
-                    onSubmit={(e) => void handleRegisterGroup(e)}
-                    data-testid="register-group-form"
-                    className="mt-2 space-y-2.5 rounded-2xl border border-border-warm bg-canvas-peach/50 p-3.5 text-left"
-                  >
-                    <p className="text-xs font-bold text-ink-plum">
-                      {copy.registerGroupTitle}
-                    </p>
-                    <input
-                      type="text"
-                      required
-                      value={regGroupName}
-                      onChange={(e) => setRegGroupName(e.target.value)}
-                      placeholder={copy.registerGroupNameLabel}
-                      aria-label={copy.registerGroupNameLabel}
-                      className="h-11 w-full rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum sm:h-9"
-                    />
-                    <input
-                      type="text"
-                      required
-                      value={regLeaderName}
-                      onChange={(e) => setRegLeaderName(e.target.value)}
-                      placeholder={copy.registerLeaderNameLabel}
-                      aria-label={copy.registerLeaderNameLabel}
-                      className="h-11 w-full rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum sm:h-9"
-                    />
-                    <input
-                      type="tel"
-                      inputMode="tel"
-                      required
-                      value={regLeaderMobile}
-                      onChange={(e) => setRegLeaderMobile(e.target.value)}
-                      placeholder={copy.registerLeaderMobileLabel}
-                      aria-label={copy.registerLeaderMobileLabel}
-                      className="h-11 w-full rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum sm:h-9"
-                    />
-                    {regError && (
-                      <p className="text-xs font-medium text-[#8E1E1B]">
-                        {regError}
-                      </p>
-                    )}
-                    <button
-                      type="submit"
-                      disabled={isRegisteringGroup}
-                      data-testid="register-group-submit-btn"
-                      className="inline-flex h-11 w-full cursor-pointer items-center justify-center rounded-full bg-ink-plum px-4 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-70 sm:h-9"
-                    >
-                      {isRegisteringGroup
-                        ? copy.registeringGroupCta
-                        : copy.registerGroupCta}
-                    </button>
-                  </form>
                 )}
               </div>
             </div>

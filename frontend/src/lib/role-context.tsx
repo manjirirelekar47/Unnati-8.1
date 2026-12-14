@@ -13,6 +13,7 @@ import {
   getAuthToken,
   isMockModeEnabled,
   setAuthToken,
+  setClientDemoSessionMode,
 } from "./api";
 import { toDemoRole } from "./role-access";
 import type { ProfileMeResponse } from "../types/api";
@@ -322,6 +323,9 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
       accessToken?: string;
     }): DemoRole => {
       if (session.accessToken) {
+        if (!session.accessToken.startsWith("demo.")) {
+          setClientDemoSessionMode(false);
+        }
         setAuthToken(session.accessToken);
       }
       const normalized = toDemoRole(session.role);
@@ -367,6 +371,9 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
       accessToken?: string;
     }): DemoRole => {
       if (session.accessToken) {
+        if (!session.accessToken.startsWith("demo.")) {
+          setClientDemoSessionMode(false);
+        }
         setAuthToken(session.accessToken);
       }
       const trimmedLeader = session.leaderName.trim();
