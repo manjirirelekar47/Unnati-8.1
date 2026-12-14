@@ -63,6 +63,64 @@ interface SavedCostSnapshot {
   status: string;
 }
 
+interface WorkerPaymentRow {
+  id: string;
+  name: string;
+  daysOrUnits: number;
+  dailyRate: number;
+}
+
+const CUSTOM_PAY_UI_COPY = {
+  en: {
+    skillCustomOption: "Custom Rate (₹/day)",
+    customDailyRateLabel: "Custom Daily Rate / Floor (₹/day)",
+    customFloorSubtitle: (rate: string) => `Custom SHG daily rate: ₹${rate}/day`,
+    applyRateToLabour: "Apply Rate × Days",
+    teamPaymentsTitle: "Payment Breakdown for Everyone (Members / Roles)",
+    teamPaymentsHint:
+      "Add payment rows for each member, helper, leader, or Q.C. — total labour & person-days update automatically.",
+    addPaymentBtn: "Add Person / Payment",
+    personRoleLabel: "Member / Role",
+    personRolePlaceholder: "e.g. Member / Helper",
+    daysQtyLabel: "Days / Qty",
+    dailyRateLabel: "Rate (₹)",
+    rowTotalLabel: "Pay (₹)",
+    autoSyncedBadge: "Auto-summed from team payments",
+  },
+  mr: {
+    skillCustomOption: "सानुकूल दर (₹/दिवस)",
+    customDailyRateLabel: "सानुकूल दैनिक दर / किमान वेतन (₹/दिवस)",
+    customFloorSubtitle: (rate: string) => `सानुकूल SHG दैनिक दर: ₹${rate}/दिवस`,
+    applyRateToLabour: "दर × दिवस लागू करा",
+    teamPaymentsTitle: "प्रत्येकासाठी वेतन तपशील (सदस्य / भूमिका)",
+    teamPaymentsHint:
+      "प्रत्येक सदस्य, मदतनीस, प्रमुख किंवा गुणवत्ता तपासणीसाठी वेतन जोडा — एकूण मजुरी आपोआप मोजली जाईल.",
+    addPaymentBtn: "सदस्य / वेतन जोडा",
+    personRoleLabel: "सदस्य / भूमिका",
+    personRolePlaceholder: "उदा. सदस्य / मदतनीस",
+    daysQtyLabel: "दिवस / संख्या",
+    dailyRateLabel: "दर (₹)",
+    rowTotalLabel: "एकूण (₹)",
+    autoSyncedBadge: "वेतन यादीतून आपोआप जोडलेले",
+  },
+  hi: {
+    skillCustomOption: "कस्टम दर (₹/दिन)",
+    customDailyRateLabel: "कस्टम दैनिक दर / न्यूनतम मजदूरी (₹/दिन)",
+    customFloorSubtitle: (rate: string) => `कस्टम SHG दैनिक दर: ₹${rate}/दिन`,
+    applyRateToLabour: "दर × दिन लागू करें",
+    teamPaymentsTitle: "सभी के लिए भुगतान विवरण (सदस्य / भूमिका)",
+    teamPaymentsHint:
+      "प्रत्येक सदस्य, सहायक, प्रमुख या Q.C. के लिए भुगतान जोड़ें — कुल मजदूरी और व्यक्ति-दिन अपने आप जुड़ जाएंगे।",
+    addPaymentBtn: "व्यक्ति / भुगतान जोड़ें",
+    personRoleLabel: "सदस्य / भूमिका",
+    personRolePlaceholder: "उदा. सदस्य / सहायक",
+    daysQtyLabel: "दिन / मात्रा",
+    dailyRateLabel: "दर (₹)",
+    rowTotalLabel: "भुगतान (₹)",
+    autoSyncedBadge: "भुगतान सूची से स्वतः जोड़ा गया",
+  },
+} as const;
+
 const EMPTY_PRESET: CostCalculatorInput = {
   orderName: "",
   orderQuantity: 0,
@@ -110,6 +168,7 @@ export default function CostingPage() {
   const { role, userProfile, groupName, groupId, isHydrated, isMockMode } = useRole();
   const copy = COSTING_ALLOCATION_COPY[locale].costing;
   const extra = COSTING_EXTRA_COPY[locale];
+  const payUiCopy = CUSTOM_PAY_UI_COPY[locale];
   const isNewShg = isHydrated && groupId !== DEFAULT_GROUP_ID;
 
   const goldenSeedSnapshot: SavedCostSnapshot = useMemo(
@@ -127,6 +186,7 @@ export default function CostingPage() {
   );
 
   const hasUserEditedRef = useRef(false);
+  const nextPaymentSeqRef = useRef(0);
   const [form, setForm] = useState<CostCalculatorInput>(() =>
     groupId !== DEFAULT_GROUP_ID ? EMPTY_PRESET : GOLDEN_COST_PRESET
   );
@@ -143,6 +203,9 @@ export default function CostingPage() {
   const [savingSnapshot, setSavingSnapshot] = useState<boolean>(false);
   const [creatingProposal, setCreatingProposal] = useState<boolean>(false);
   const [activeSlip, setActiveSlip] = useState<QuoteSlipData | null>(null);
+  const [wageFloorMode, setWageFloorMode] = useState<"preset" | "custom">("preset");
+  const [customDailyFloorRate, setCustomDailyFloorRate] = useState<number>(0);
+  const [workerPayments, setWorkerPayments] = useState<WorkerPaymentRow[]>([]);
 
   const updateForm = (
     updater: CostCalculatorInput | ((prev: CostCalculatorInput) => CostCalculatorInput)
@@ -262,6 +325,92 @@ export default function CostingPage() {
   ]);
 
   const result = useMemo(() => calculateCostEstimate(form), [form]);
+
+  const effectiveWageFloorCheck = useMemo(() => {
+    if (!result.wageFloorCheck) return null;
+    if (wageFloorMode !== "custom") return result.wageFloorCheck;
+    const floorDailyWage = Math.max(0, Number(customDailyFloorRate) || 0);
+    const floorHourlyWage = Number((floorDailyWage / 8).toFixed(2));
+    const days = Math.max(0.25, Number(form.estimatedPersonDays) || 1);
+    const isBelowFloor = result.wageFloorCheck.effectiveDailyWage < floorDailyWage;
+    const shortfallPerDay = isBelowFloor
+      ? Number((floorDailyWage - result.wageFloorCheck.effectiveDailyWage).toFixed(2))
+      : 0;
+    const totalShortfall = isBelowFloor
+      ? Number(Math.max(0, floorDailyWage * days - result.totalLabourCost).toFixed(2))
+      : 0;
+    return {
+      ...result.wageFloorCheck,
+      notificationId: "CUSTOM-SHG-RATE",
+      floorDailyWage,
+      floorHourlyWage,
+      shortfallPerDay,
+      totalShortfall,
+      isBelowFloor,
+    };
+  }, [
+    customDailyFloorRate,
+    form.estimatedPersonDays,
+    result.totalLabourCost,
+    result.wageFloorCheck,
+    wageFloorMode,
+  ]);
+
+  const teamPaymentsTotal = useMemo(
+    () =>
+      workerPayments.reduce(
+        (sum, row) =>
+          sum +
+          Math.max(0, Number(row.daysOrUnits) || 0) * Math.max(0, Number(row.dailyRate) || 0),
+        0
+      ),
+    [workerPayments]
+  );
+
+  const applyWorkerPayments = (nextRows: WorkerPaymentRow[]) => {
+    setWorkerPayments(nextRows);
+    if (nextRows.length > 0) {
+      const totalPay = nextRows.reduce(
+        (sum, row) =>
+          sum +
+          Math.max(0, Number(row.daysOrUnits) || 0) * Math.max(0, Number(row.dailyRate) || 0),
+        0
+      );
+      const totalDays = nextRows.reduce(
+        (sum, row) => sum + Math.max(0, Number(row.daysOrUnits) || 0),
+        0
+      );
+      updateForm((prev) => ({
+        ...prev,
+        labourMode: "fixed",
+        labourTotal: Number(totalPay.toFixed(2)),
+        estimatedPersonDays: Number(totalDays.toFixed(2)),
+      }));
+    }
+  };
+
+  const addWorkerPayment = () => {
+    nextPaymentSeqRef.current += 1;
+    applyWorkerPayments([
+      ...workerPayments,
+      {
+        id: `pay-${nextPaymentSeqRef.current}`,
+        name: "",
+        daysOrUnits: 0,
+        dailyRate: wageFloorMode === "custom" ? Math.max(0, customDailyFloorRate) : 0,
+      },
+    ]);
+  };
+
+  const updateWorkerPayment = (id: string, patch: Partial<WorkerPaymentRow>) => {
+    applyWorkerPayments(
+      workerPayments.map((row) => (row.id === id ? { ...row, ...patch } : row))
+    );
+  };
+
+  const removeWorkerPayment = (id: string) => {
+    applyWorkerPayments(workerPayments.filter((row) => row.id !== id));
+  };
 
   const costingReadAloudText = useMemo(
     () =>
@@ -468,8 +617,8 @@ export default function CostingPage() {
         : result.buyerOfferAnalysis?.status === "below_target"
         ? "Buyer offer is below target profit margin."
         : null,
-      result.wageFloorCheck?.isBelowFloor
-        ? `Effective daily wage ₹${formatInr(result.wageFloorCheck.effectiveDailyWage)} is below floor.`
+      effectiveWageFloorCheck?.isBelowFloor
+        ? `Effective daily wage ₹${formatInr(effectiveWageFloorCheck.effectiveDailyWage)} is below floor.`
         : null,
     ].filter((w): w is string => Boolean(w));
 
@@ -540,6 +689,9 @@ export default function CostingPage() {
               className="min-h-11 h-auto w-full rounded-xl py-2 whitespace-normal text-center sm:w-auto"
               onClick={() => {
                 updateForm(GOLDEN_COST_PRESET);
+                setWorkerPayments([]);
+                setWageFloorMode("preset");
+                setCustomDailyFloorRate(0);
                 const preferredId = findPreferredGoldenOrderId(orders);
                 if (preferredId) setSelectedOrderId(preferredId);
               }}
@@ -555,6 +707,9 @@ export default function CostingPage() {
             className="min-h-11 h-auto w-full rounded-xl py-2 whitespace-normal text-center sm:w-auto"
             onClick={() => {
               updateForm(EMPTY_PRESET);
+              setWorkerPayments([]);
+              setWageFloorMode("preset");
+              setCustomDailyFloorRate(0);
               if (!isNewShg) {
                 const preferredId = findPreferredGoldenOrderId(orders);
                 if (preferredId) setSelectedOrderId(preferredId);
@@ -780,30 +935,40 @@ export default function CostingPage() {
             <CardHeader>
               <CardTitle>{copy.labourTitle}</CardTitle>
               <CardDescription>
-                {extra.wageScheduleNote(
-                  WAGE_NOTIFICATION_ID,
-                  WAGE_FLOOR_SCHEDULE.semi_skilled
-                )}
+                {wageFloorMode === "custom"
+                  ? payUiCopy.customFloorSubtitle(formatInr(customDailyFloorRate))
+                  : extra.wageScheduleNote(
+                      WAGE_NOTIFICATION_ID,
+                      WAGE_FLOOR_SCHEDULE[form.skillLevel]
+                    )}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="flex flex-wrap gap-2">
-                {(["fixed", "piece", "hourly"] as LabourMode[]).map((mode) => (
-                  <Button
-                    key={mode}
-                    type="button"
-                    variant={form.labourMode === mode ? "default" : "outline"}
-                    size="sm"
-                    className="min-h-11 h-auto rounded-xl whitespace-normal sm:h-9 sm:min-h-0"
-                    onClick={() => updateForm((p) => ({ ...p, labourMode: mode }))}
-                  >
-                    {mode === "fixed"
-                      ? extra.labourModeFixed
-                      : mode === "piece"
-                      ? extra.labourModePiece
-                      : extra.labourModeHourly}
-                  </Button>
-                ))}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-2">
+                  {(["fixed", "piece", "hourly"] as LabourMode[]).map((mode) => (
+                    <Button
+                      key={mode}
+                      type="button"
+                      variant={form.labourMode === mode ? "default" : "outline"}
+                      size="sm"
+                      disabled={workerPayments.length > 0 && mode !== "fixed"}
+                      className="min-h-11 h-auto rounded-xl whitespace-normal sm:h-9 sm:min-h-0"
+                      onClick={() => updateForm((p) => ({ ...p, labourMode: mode }))}
+                    >
+                      {mode === "fixed"
+                        ? extra.labourModeFixed
+                        : mode === "piece"
+                        ? extra.labourModePiece
+                        : extra.labourModeHourly}
+                    </Button>
+                  ))}
+                </div>
+                {workerPayments.length > 0 && (
+                  <Badge variant="outline" className="text-[11px]">
+                    {payUiCopy.autoSyncedBadge}
+                  </Badge>
+                )}
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -816,11 +981,12 @@ export default function CostingPage() {
                       id="labour-total"
                       type="number"
                       min={0}
+                      readOnly={workerPayments.length > 0}
                       value={form.labourTotal}
                       onChange={(e) =>
                         updateForm((p) => ({ ...p, labourTotal: Number(e.target.value) || 0 }))
                       }
-                      className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
+                      className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono read-only:bg-muted/40"
                     />
                   </div>
                 )}
@@ -887,6 +1053,7 @@ export default function CostingPage() {
                     type="number"
                     min={0}
                     step="0.5"
+                    readOnly={workerPayments.length > 0}
                     value={form.estimatedPersonDays}
                     onChange={(e) =>
                       updateForm((p) => ({
@@ -894,7 +1061,7 @@ export default function CostingPage() {
                         estimatedPersonDays: Math.max(0, Number(e.target.value) || 0),
                       }))
                     }
-                    className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
+                    className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono read-only:bg-muted/40"
                   />
                 </div>
 
@@ -904,17 +1071,188 @@ export default function CostingPage() {
                   </label>
                   <select
                     id="skill-level"
-                    value={form.skillLevel}
-                    onChange={(e) =>
-                      updateForm((p) => ({ ...p, skillLevel: e.target.value as SkillLevel }))
-                    }
+                    value={wageFloorMode === "custom" ? "custom" : form.skillLevel}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === "custom") {
+                        setWageFloorMode("custom");
+                      } else {
+                        setWageFloorMode("preset");
+                        updateForm((p) => ({ ...p, skillLevel: val as SkillLevel }));
+                      }
+                    }}
                     className="mt-1.5 h-11 w-full rounded-xl border border-input bg-background px-3 text-sm"
                   >
                     <option value="unskilled">{extra.skillUnskilled}</option>
                     <option value="semi_skilled">{extra.skillSemiSkilled}</option>
                     <option value="skilled">{extra.skillSkilled}</option>
+                    <option value="custom">{payUiCopy.skillCustomOption}</option>
                   </select>
                 </div>
+
+                {wageFloorMode === "custom" && (
+                  <div>
+                    <label
+                      className="text-xs font-semibold text-muted-foreground"
+                      htmlFor="custom-daily-rate"
+                    >
+                      {payUiCopy.customDailyRateLabel}
+                    </label>
+                    <div className="mt-1.5 flex items-center gap-2">
+                      <input
+                        id="custom-daily-rate"
+                        data-testid="custom-daily-rate-input"
+                        type="number"
+                        min={0}
+                        value={customDailyFloorRate}
+                        onChange={(e) =>
+                          setCustomDailyFloorRate(Math.max(0, Number(e.target.value) || 0))
+                        }
+                        className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-mono"
+                      />
+                      {workerPayments.length === 0 &&
+                        customDailyFloorRate > 0 &&
+                        form.estimatedPersonDays > 0 && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-11 shrink-0 rounded-xl px-3 text-xs"
+                            onClick={() =>
+                              updateForm((p) => ({
+                                ...p,
+                                labourMode: "fixed",
+                                labourTotal: Number(
+                                  (customDailyFloorRate * p.estimatedPersonDays).toFixed(2)
+                                ),
+                              }))
+                            }
+                          >
+                            {payUiCopy.applyRateToLabour}
+                          </Button>
+                        )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <Separator />
+
+              <div data-testid="team-payments-section" className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">
+                      {payUiCopy.teamPaymentsTitle}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {payUiCopy.teamPaymentsHint}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    data-testid="add-payment-row-btn"
+                    className="min-h-11 rounded-xl sm:h-9 sm:min-h-0"
+                    onClick={addWorkerPayment}
+                  >
+                    <Plus className="size-4" />
+                    {payUiCopy.addPaymentBtn}
+                  </Button>
+                </div>
+
+                {workerPayments.length > 0 && (
+                  <div className="space-y-2.5">
+                    {workerPayments.map((row) => {
+                      const rowPay =
+                        Math.max(0, Number(row.daysOrUnits) || 0) *
+                        Math.max(0, Number(row.dailyRate) || 0);
+                      return (
+                        <div
+                          key={row.id}
+                          className="grid items-end gap-2 rounded-xl border border-border bg-muted/30 p-3 sm:grid-cols-12"
+                        >
+                          <div className="sm:col-span-4">
+                            <label className="text-[11px] font-medium text-muted-foreground">
+                              {payUiCopy.personRoleLabel}
+                            </label>
+                            <input
+                              type="text"
+                              placeholder={payUiCopy.personRolePlaceholder}
+                              value={row.name}
+                              onChange={(e) =>
+                                updateWorkerPayment(row.id, { name: e.target.value })
+                              }
+                              className="mt-1 h-11 w-full rounded-lg border border-input bg-background px-2.5 text-sm sm:h-10"
+                            />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label className="text-[11px] font-medium text-muted-foreground">
+                              {payUiCopy.daysQtyLabel}
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              step="0.5"
+                              value={row.daysOrUnits}
+                              onChange={(e) =>
+                                updateWorkerPayment(row.id, {
+                                  daysOrUnits: Math.max(0, Number(e.target.value) || 0),
+                                })
+                              }
+                              className="mt-1 h-11 w-full rounded-lg border border-input bg-background px-2.5 text-sm font-mono sm:h-10"
+                            />
+                          </div>
+                          <div className="sm:col-span-3">
+                            <label className="text-[11px] font-medium text-muted-foreground">
+                              {payUiCopy.dailyRateLabel}
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              step="1"
+                              value={row.dailyRate}
+                              onChange={(e) =>
+                                updateWorkerPayment(row.id, {
+                                  dailyRate: Math.max(0, Number(e.target.value) || 0),
+                                })
+                              }
+                              className="mt-1 h-11 w-full rounded-lg border border-input bg-background px-2.5 text-sm font-mono sm:h-10"
+                            />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <p className="text-[11px] font-medium text-muted-foreground">
+                              {payUiCopy.rowTotalLabel}
+                            </p>
+                            <p className="mt-1 flex h-11 items-center font-mono text-sm font-semibold text-foreground sm:h-10">
+                              ₹{formatInr(rowPay)}
+                            </p>
+                          </div>
+                          <div className="flex justify-end sm:col-span-1">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-11 sm:size-8"
+                              aria-label={`${extra.removeAriaPrefix} ${row.name || payUiCopy.personRoleLabel}`}
+                              onClick={() => removeWorkerPayment(row.id)}
+                            >
+                              <Trash2 className="size-4 text-muted-foreground" />
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/20 px-3 py-2 text-xs">
+                      <span className="font-medium text-muted-foreground">
+                        {extra.labourRow} ({workerPayments.length})
+                      </span>
+                      <span className="font-mono font-semibold text-foreground">
+                        ₹{formatInr(teamPaymentsTotal)}
+                      </span>
+                    </div>
+                  </div>
+                )}
               </div>
             </CardContent>
           </Card>
@@ -1258,11 +1596,11 @@ export default function CostingPage() {
               )}
 
               {/* Minimum-Wage Floor Guardrail */}
-              {result.wageFloorCheck && (
+              {effectiveWageFloorCheck && (
                 <div
                   data-testid="wage-floor-card"
                   className={
-                    result.wageFloorCheck.isBelowFloor
+                    effectiveWageFloorCheck.isBelowFloor
                       ? "rounded-xl border border-[#E5A9A6] bg-[#FDECEC] p-3.5 text-sm text-[#8E1E1B]"
                       : "rounded-xl border border-[#BDD3B9] bg-[#E6EFE4] p-3.5 text-sm text-[#244D32]"
                   }
@@ -1273,16 +1611,16 @@ export default function CostingPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold">{copy.wageFloorTitle}</span>
                         <Badge variant="outline" className="text-[10px]">
-                          {result.wageFloorCheck.notificationId}
+                          {effectiveWageFloorCheck.notificationId}
                         </Badge>
                       </div>
                       <p className="text-xs leading-relaxed">
                         {extra.wageFloorLine(
-                          formatInr(result.wageFloorCheck.effectiveDailyWage),
-                          formatInr(result.wageFloorCheck.effectiveHourlyWage),
-                          formatInr(result.wageFloorCheck.floorDailyWage),
-                          result.wageFloorCheck.isBelowFloor
-                            ? formatInr(result.wageFloorCheck.totalShortfall)
+                          formatInr(effectiveWageFloorCheck.effectiveDailyWage),
+                          formatInr(effectiveWageFloorCheck.effectiveHourlyWage),
+                          formatInr(effectiveWageFloorCheck.floorDailyWage),
+                          effectiveWageFloorCheck.isBelowFloor
+                            ? formatInr(effectiveWageFloorCheck.totalShortfall)
                             : null
                         )}
                       </p>
@@ -1387,10 +1725,10 @@ export default function CostingPage() {
                         value: `₹${formatInr(result.expectedProfit)}`,
                       },
                     ],
-                    footerNote: result.wageFloorCheck
+                    footerNote: effectiveWageFloorCheck
                       ? extra.slipWageNote(
-                          result.wageFloorCheck.notificationId,
-                          formatInr(result.wageFloorCheck.effectiveDailyWage)
+                          effectiveWageFloorCheck.notificationId,
+                          formatInr(effectiveWageFloorCheck.effectiveDailyWage)
                         )
                       : undefined,
                   })
