@@ -157,7 +157,7 @@ function MemberInspectionContent() {
   const smsCopy = SMS_SHARE_COPY[locale];
 
   const inspectorDisplayName =
-    userProfile?.display_name || demoAccountName || "Quality Checker";
+    userProfile?.display_name || demoAccountName || t.roles.quality_checker;
 
   const initialOrders = useMemo(() => getAllMockOrdersHydrated(), []);
   const initialOrderId = useMemo(
@@ -277,12 +277,17 @@ function MemberInspectionContent() {
   }, []);
 
   const dynamicTexts = useMemo(
-    () =>
-      orders.flatMap((ord) => [
+    () => [
+      ...orders.flatMap((ord) => [
         ord.title,
         ...ord.items.flatMap((it) => it.qualityChecklist.map((c) => c.label)),
       ]),
-    [orders]
+      memberQuality.order_title,
+      ...(memberQuality.member_inspections.map((m) => m.task_name) ?? []),
+      ...checklist.map((c) => c.label),
+      notes,
+    ],
+    [checklist, memberQuality, notes, orders]
   );
   const tx = useTranslatedTextLookup(dynamicTexts, locale);
 
@@ -397,6 +402,12 @@ function MemberInspectionContent() {
         setLoadError(
           err instanceof Error && err.message
             ? err.message
+            : locale === "mr"
+            ? "सदस्य तपासणी तपशील लोड करता आले नाहीत."
+            : locale === "hi"
+            ? "सदस्य जांच विवरण लोड नहीं हो सके।"
+            : locale === "kn"
+            ? "ಸದಸ್ಯರ ಪರಿಶೀಲನೆ ವಿವರಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
             : "Could not load member inspection details."
         );
       })
@@ -479,14 +490,14 @@ function MemberInspectionContent() {
     if (!activeMember) return "";
     return buildTwoStepQualityMemberReadAloud({
       memberName: activeMember.member_name,
-      taskName: activeMember.task_name,
+      taskName: tx(activeMember.task_name),
       assignedQty,
       pilotVerdict,
       gradeAQty,
       reworkQty,
       rejectedQty,
       unitLabel,
-      notes,
+      notes: notes ? tx(notes) : "",
       locale,
     });
   }, [
@@ -498,6 +509,7 @@ function MemberInspectionContent() {
     pilotVerdict,
     rejectedQty,
     reworkQty,
+    tx,
     unitLabel,
   ]);
 
@@ -604,7 +616,15 @@ function MemberInspectionContent() {
       setAttachedPhoto(compressed);
     } catch (err) {
       setPhotoError(
-        err instanceof Error ? err.message : "Could not process selected image."
+        err instanceof Error
+          ? err.message
+          : locale === "mr"
+          ? "निवडलेला फोटो प्रक्रिया करता आला नाही."
+          : locale === "hi"
+          ? "चुनी गई फ़ोटो प्रोसेस नहीं हो सकी।"
+          : locale === "kn"
+          ? "ಆಯ್ಕೆಮಾಡಿದ ಫೋಟೋವನ್ನು ಪ್ರಕ್ರಿಯೆಗೊಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
+          : "Could not process selected image."
       );
     }
   };
@@ -852,7 +872,13 @@ function MemberInspectionContent() {
         </Link>
         <Card className="rounded-2xl border-border-warm bg-surface-ivory shadow-none">
           <CardContent className="py-10 text-center text-sm text-ink-body">
-            Loading inspection details…
+            {locale === "mr"
+              ? "तपासणी तपशील लोड होत आहेत…"
+              : locale === "hi"
+              ? "जांच विवरण लोड हो रहे हैं…"
+              : locale === "kn"
+              ? "ಪರಿಶೀಲನೆ ವಿವರಗಳನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ…"
+              : "Loading inspection details…"}
           </CardContent>
         </Card>
       </div>
@@ -933,7 +959,10 @@ function MemberInspectionContent() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0 flex-1 space-y-1">
               <p className="text-xs font-semibold tracking-wide text-accent-terracotta uppercase">
-                {selectedOrder?.code} · {selectedOrder ? tx(selectedOrder.title) : "SHG Order"}
+                {selectedOrder?.code} ·{" "}
+                {selectedOrder
+                  ? tx(selectedOrder.title)
+                  : localizeOrderTitle("SHG Order", locale)}
               </p>
               <h1 className="font-serif text-2xl font-bold text-ink-plum">
                 {activeMember.member_name}
@@ -943,7 +972,7 @@ function MemberInspectionContent() {
                   <PackageCheck className="size-4 text-accent-terracotta" />
                   <span>
                     {mCopy.taskLabel}:{" "}
-                    <strong className="text-ink-plum">{activeMember.task_name}</strong>
+                    <strong className="text-ink-plum">{tx(activeMember.task_name)}</strong>
                   </span>
                 </span>
                 <span>

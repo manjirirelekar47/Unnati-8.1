@@ -124,7 +124,7 @@ function QualityLandingContent() {
   const profileCopy = getProfilePageCopy(locale);
 
   const inspectorDisplayName =
-    userProfile?.display_name || demoAccountName || "Quality Checker";
+    userProfile?.display_name || demoAccountName || profileCopy.checker.title;
   const qcSpecialties = useMemo(
     () => userProfile?.inspection_specialties ?? [],
     [userProfile?.inspection_specialties]
@@ -181,12 +181,25 @@ function QualityLandingContent() {
     (globalIsSpeaking || globalIsLoading) && globalActiveId === "quality-summary-card";
 
   const dynamicQualityTexts = useMemo(
-    () =>
-      orders.flatMap((ord) => [
+    () => [
+      ...orders.flatMap((ord) => [
         ord.title,
         ...ord.items.flatMap((it) => it.qualityChecklist.map((c) => c.label)),
       ]),
-    [orders]
+      ...(memberQuality
+        ? [
+            memberQuality.order_title,
+            ...(memberQuality.overall_summary?.member_rows.map((r) => r.task_name) ?? []),
+            ...memberQuality.member_inspections.flatMap((m) => [
+              m.task_name,
+              m.notes ?? "",
+              ...(m.checklist_results?.map((c) => c.label) ?? []),
+            ]),
+          ]
+        : []),
+      ...reworkRecords.map((rw) => rw.followUpNotes || "Waiting for fix & re-check"),
+    ],
+    [memberQuality, orders, reworkRecords]
   );
   const tx = useTranslatedTextLookup(dynamicQualityTexts, locale);
 
@@ -462,10 +475,17 @@ function QualityLandingContent() {
 
   const summaryReadAloud = useMemo(() => {
     if (memberQuality) {
-      return buildQualityOverallReadAloud(memberQuality, locale);
+      return buildQualityOverallReadAloud(
+        {
+          ...memberQuality,
+          order_title: tx(memberQuality.order_title),
+          unit: localizeUnitLabel(memberQuality.unit, locale),
+        },
+        locale
+      );
     }
     return "";
-  }, [locale, memberQuality]);
+  }, [locale, memberQuality, tx]);
 
   usePageReadAloud(summaryReadAloud);
 
@@ -835,7 +855,7 @@ function QualityLandingContent() {
                         {remainingUnits} {unitLabel}
                       </p>
                       <p className="text-xs text-ink-body">
-                        {rw.followUpNotes || "Waiting for fix & re-check"}
+                        {tx(rw.followUpNotes || "Waiting for fix & re-check")}
                       </p>
                     </div>
                     <Button
@@ -975,7 +995,7 @@ function QualityLandingContent() {
                       <span>
                         {mCopy.taskCol}:{" "}
                         <strong className="font-semibold text-ink-plum">
-                          {member.task_name}
+                          {tx(member.task_name)}
                         </strong>
                       </span>
                       <span>

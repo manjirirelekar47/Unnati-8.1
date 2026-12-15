@@ -14,6 +14,7 @@ import {
   readDismissedAnnouncementIds,
 } from "../announcements";
 import { apiClient } from "../api";
+import { resolveStaticTranslation } from "../dynamic-translate";
 import {
   ANNOUNCEMENTS_STORAGE_KEY,
   clearAllMockStoreData,
@@ -197,5 +198,18 @@ describe("Announcements Route, Persistence & Top Pop-Up Banner", () => {
     );
     expect(announcementsPageSource).not.toContain("mark-all-announcements-read-btn");
     expect(announcementsPageSource).not.toContain("Mark All Read");
+    expect(announcementsPageSource).toContain("useTranslatedTextLookup");
+    expect(appShellSource).toContain("txAnn(latestUnseenAnnouncement.title)");
+
+    for (const loc of ["mr", "hi", "kn"] as const) {
+      for (const seeded of SEEDED_ANNOUNCEMENTS) {
+        const tTitle = resolveStaticTranslation(seeded.title, loc);
+        const tMsg = resolveStaticTranslation(seeded.message, loc);
+        const tAuthor = resolveStaticTranslation(seeded.createdBy ?? "", loc);
+        expect(tTitle && tTitle !== seeded.title).toBe(true);
+        expect(tMsg && tMsg !== seeded.message).toBe(true);
+        expect(tAuthor && tAuthor !== seeded.createdBy).toBe(true);
+      }
+    }
   });
 });

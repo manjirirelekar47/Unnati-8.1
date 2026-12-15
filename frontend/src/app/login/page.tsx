@@ -28,6 +28,7 @@ import {
   isOfflineOrTransientError,
   isValidIndianMobile10,
   normalizeIndianMobile,
+  warmUpBackend,
 } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { usePageReadAloud } from "@/lib/read-aloud-context";
@@ -205,19 +206,58 @@ export default function DemoLoginPage() {
   };
 
   useEffect(() => {
-    if (envMockRaw === "true") return;
+    router.prefetch(AFTER_LOGIN_PROFILE_ROUTE);
+  }, [router]);
+
+  useEffect(() => {
     let active = true;
     const controller = new AbortController();
+
+    const loadAccounts = () => {
+      apiClient
+        .getDemoAccounts()
+        .then((res) => {
+          if (!active || !res) return;
+          if (!res.accounts?.length) return;
+          const normalized: DemoAccountSummary[] = res.accounts.map((acc) => ({
+            memberId: acc.memberId,
+            groupId: acc.groupId,
+            role: normalizeRoleKey(acc.role),
+            displayName: acc.displayName,
+            demoOnly: acc.demoOnly,
+          }));
+          setAccounts(normalized);
+        })
+        .catch(() => {
+          // Keep built-in offline demo accounts cleanly
+        });
+    };
+
+    if (envMockRaw === "true") {
+      loadAccounts();
+      return () => {
+        active = false;
+      };
+    }
+
     const wakeTimer = window.setTimeout(() => {
       if (active) setServerWaking(true);
-    }, 2500);
+    }, 2000);
 
-    fetch(`${getApiUrl()}/api/health`, {
-      method: "GET",
+    warmUpBackend({
+      onWaking: () => {
+        if (active) setServerWaking(true);
+      },
       signal: controller.signal,
     })
+      .then((health) => {
+        if (!active) return;
+        if (health) {
+          loadAccounts();
+        }
+      })
       .catch(() => {
-        // Ignore cold-start ping failures; demo fallback handles offline gracefully
+        // Keep built-in offline demo accounts cleanly
       })
       .finally(() => {
         window.clearTimeout(wakeTimer);
@@ -230,30 +270,6 @@ export default function DemoLoginPage() {
       controller.abort();
     };
   }, [envMockRaw]);
-
-  useEffect(() => {
-    let active = true;
-    apiClient
-      .getDemoAccounts()
-      .then((res) => {
-        if (!active || !res) return;
-        if (!res.accounts?.length) return;
-        const normalized: DemoAccountSummary[] = res.accounts.map((acc) => ({
-          memberId: acc.memberId,
-          groupId: acc.groupId,
-          role: normalizeRoleKey(acc.role),
-          displayName: acc.displayName,
-          demoOnly: acc.demoOnly,
-        }));
-        setAccounts(normalized);
-      })
-      .catch(() => {
-        // Keep built-in offline demo accounts cleanly
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const accountByRole = useMemo(() => {
     const map = new Map<CanonicalRole, DemoAccountSummary>();
@@ -1120,6 +1136,16 @@ export default function DemoLoginPage() {
                         </>
                       )}
                     </button>
+
+                    {mounted && serverWaking && isCreatingShg && (
+                      <p
+                        role="status"
+                        aria-live="polite"
+                        className="text-center text-[11.5px] font-medium text-[#7D4B16]"
+                      >
+                        {copy.serverWakingNotice}
+                      </p>
+                    )}
                   </form>
                 ) : selectedRole !== "leader" && effectiveSubMode === "invite" ? (
                   <form
@@ -1251,6 +1277,16 @@ export default function DemoLoginPage() {
                         </>
                       )}
                     </button>
+
+                    {mounted && serverWaking && isJoiningInvite && (
+                      <p
+                        role="status"
+                        aria-live="polite"
+                        className="text-center text-[11.5px] font-medium text-[#7D4B16]"
+                      >
+                        {copy.serverWakingNotice}
+                      </p>
+                    )}
                   </form>
                 ) : (
                   <form
@@ -1429,6 +1465,16 @@ export default function DemoLoginPage() {
                         </>
                       )}
                     </button>
+
+                    {mounted && serverWaking && (isRedirecting || isSendingOtp) && (
+                      <p
+                        role="status"
+                        aria-live="polite"
+                        className="text-center text-[11.5px] font-medium text-[#7D4B16]"
+                      >
+                        {copy.serverWakingNotice}
+                      </p>
+                    )}
                   </form>
                 )}
               </div>

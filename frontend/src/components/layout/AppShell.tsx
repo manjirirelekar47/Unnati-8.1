@@ -59,6 +59,7 @@ import {
   readDismissedAnnouncementIds,
 } from "@/lib/announcements";
 import { apiClient, flushOfflineQueueWithReplay, isMockModeEnabled } from "@/lib/api";
+import { useTranslatedTextLookup } from "@/lib/dynamic-translate";
 import { LOCALE_OPTIONS, type Locale, useI18n } from "@/lib/i18n";
 import { ANNOUNCEMENTS_STORAGE_KEY, readMockAnnouncements } from "@/lib/mock-store";
 import { NAV_GROUP_ORDER } from "@/lib/navigation";
@@ -267,6 +268,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     : [];
   const unreadAnnouncementCount = unseenAnnouncements.length;
   const latestUnseenAnnouncement = unseenAnnouncements[0] ?? null;
+  const bannerTexts = useMemo(
+    () =>
+      latestUnseenAnnouncement
+        ? [latestUnseenAnnouncement.title, latestUnseenAnnouncement.message]
+        : [],
+    [latestUnseenAnnouncement]
+  );
+  const txAnn = useTranslatedTextLookup(bannerTexts, locale);
 
   const handleDismissAnnouncementBanner = () => {
     if (unseenAnnouncements.length === 0) return;
@@ -890,11 +899,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </span>
                   )}
                   <p className="text-sm font-bold text-white">
-                    {latestUnseenAnnouncement.title}
+                    {txAnn(latestUnseenAnnouncement.title)}
                   </p>
                 </div>
                 <p className="line-clamp-2 text-xs text-white/90 sm:line-clamp-1">
-                  {latestUnseenAnnouncement.message}
+                  {txAnn(latestUnseenAnnouncement.message)}
                 </p>
               </div>
             </div>
