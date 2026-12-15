@@ -183,6 +183,7 @@ export default function WorkLogPage() {
 
   const [listeningMode, setListeningMode] = useState<"idle" | "speech" | "audio">("idle");
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
+  const [micFallbackActive, setMicFallbackActive] = useState<boolean>(false);
   const {
     speak,
     stop,
@@ -473,9 +474,8 @@ export default function WorkLogPage() {
       typeof navigator.mediaDevices.getUserMedia !== "function" ||
       typeof MediaRecorder === "undefined"
     ) {
-      setVoiceFeedback(
-        "Microphone capture is unavailable in this browser. Tap a quick phrase below or use the 1-Tap Keypad."
-      );
+      setMicFallbackActive(true);
+      setVoiceFeedback(copy.micUnavailableNotice);
       setListeningMode("idle");
       return;
     }
@@ -514,9 +514,7 @@ export default function WorkLogPage() {
         if (blob.size <= 0 || effectiveOffline) {
           const sample = fallbackOption.samplePhrase[locale];
           setTranscript(sample);
-          setVoiceFeedback(
-            `Captured offline audio (${sizeKb} KB, ${mimeType}). Review the transcript below or edit if needed.`
-          );
+          setVoiceFeedback(copy.micOfflineSampleNotice(sizeKb, mimeType));
           return;
         }
 
@@ -559,16 +557,13 @@ export default function WorkLogPage() {
                 source: "backend_api",
               });
             }
-            setVoiceFeedback(
-              `Transcribed ${sizeKb} KB audio (${mimeType}). Review or submit below.`
-            );
+            setVoiceFeedback(copy.micTranscribedNotice(sizeKb, mimeType));
           })
           .catch(() => {
             const sample = fallbackOption.samplePhrase[locale];
             setTranscript(sample);
-            setVoiceFeedback(
-              `Captured audio clip (${sizeKb} KB, ${mimeType}); switched to quick-phrase fallback.`
-            );
+            setMicFallbackActive(true);
+            setVoiceFeedback(copy.micQuickFallbackNotice(sizeKb, mimeType));
           })
           .finally(() => {
             setExtracting(false);
@@ -578,14 +573,14 @@ export default function WorkLogPage() {
       mediaRecorderRef.current = recorder;
       recorder.start();
       setListeningMode("audio");
+      setMicFallbackActive(false);
       setVoiceFeedback(null);
     } catch {
       setListeningMode("idle");
-      setVoiceFeedback(
-        "Microphone permission was not granted. Use a quick 1-tap phrase or the 1-Tap Keypad instead."
-      );
+      setMicFallbackActive(true);
+      setVoiceFeedback(copy.micPermissionDeniedNotice);
     }
-  }, [effectiveOffline, keypadTaskName, locale, role]);
+  }, [copy, effectiveOffline, keypadTaskName, locale, role]);
 
   const handleMicToggle = async () => {
     setSubmitFeedback(null);
@@ -623,9 +618,8 @@ export default function WorkLogPage() {
         recognitionRef.current = null;
         setListeningMode("idle");
         if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-          setVoiceFeedback(
-            "Microphone access is blocked. Tap a quick phrase below or switch to 1-Tap Keypad."
-          );
+          setMicFallbackActive(true);
+          setVoiceFeedback(copy.micPermissionDeniedNotice);
         } else {
           void startAudioCaptureFallback();
         }
@@ -637,6 +631,7 @@ export default function WorkLogPage() {
       };
 
       recognitionRef.current = recognition;
+      setMicFallbackActive(false);
       setVoiceFeedback(null);
       setListeningMode("speech");
       recognition.start();
@@ -1010,7 +1005,11 @@ export default function WorkLogPage() {
                   <TabsTrigger
                     value="keypad"
                     data-testid="tab-keypad-mode"
-                    className="min-h-11 h-auto rounded-full py-1.5 text-center text-sm leading-tight font-semibold whitespace-normal data-active:bg-accent-terracotta data-active:text-white lg:h-10"
+                    className={`min-h-11 h-auto rounded-full py-1.5 text-center text-sm leading-tight font-semibold whitespace-normal data-active:bg-accent-terracotta data-active:text-white lg:h-10 ${
+                      micFallbackActive && entryMode === "voice"
+                        ? "ring-2 ring-accent-terracotta/55 bg-accent-terracotta/10 text-ink-plum"
+                        : ""
+                    }`}
                   >
                     <Keyboard className="size-4 shrink-0" />
                     <span>{copy.modeKeypad}</span>
@@ -1053,7 +1052,11 @@ export default function WorkLogPage() {
                     </p>
 
                     {voiceFeedback && (
-                      <div className="mt-3 flex items-center gap-2 rounded-xl border border-border-warm bg-surface-ivory px-3.5 py-2 text-xs text-ink-body">
+                      <div
+                        role="status"
+                        data-testid="worklog-mic-fallback-notice"
+                        className="mt-3 flex items-center gap-2 rounded-xl border border-[#E6CFC3] bg-[#FFF8F2] px-3.5 py-2 text-left text-xs text-ink-body"
+                      >
                         <MicOff className="size-4 shrink-0 text-accent-terracotta" />
                         <span>{voiceFeedback}</span>
                       </div>
@@ -1061,7 +1064,14 @@ export default function WorkLogPage() {
                   </div>
 
                   {/* Quick 1-Tap Phrases */}
-                  <div className="space-y-2">
+                  <div
+                    data-testid="worklog-quick-phrases-box"
+                    className={`space-y-2 transition-all ${
+                      micFallbackActive
+                        ? "rounded-2xl border border-accent-terracotta/45 bg-canvas-peach/45 p-3 ring-2 ring-accent-terracotta/30"
+                        : ""
+                    }`}
+                  >
                     <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                       {copy.quickPhrasesLabel}
                     </p>
@@ -1074,8 +1084,13 @@ export default function WorkLogPage() {
                             setTranscript(option.samplePhrase[locale]);
                             setKeypadTaskName(option.taskName);
                             setKeypadUnit(option.unit);
+                            setMicFallbackActive(false);
                           }}
-                          className="min-h-11 rounded-full border border-border-warm bg-canvas-peach/60 px-3.5 py-1.5 text-left text-xs font-medium text-ink-plum transition-colors hover:border-accent-terracotta hover:bg-accent-terracotta hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:min-h-10"
+                          className={`min-h-11 rounded-full border px-3.5 py-1.5 text-left text-xs font-medium text-ink-plum transition-colors hover:border-accent-terracotta hover:bg-accent-terracotta hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:min-h-10 ${
+                            micFallbackActive
+                              ? "border-accent-terracotta/55 bg-white shadow-2xs"
+                              : "border-border-warm bg-canvas-peach/60"
+                          }`}
                         >
                           {option.samplePhrase[locale]}
                         </button>

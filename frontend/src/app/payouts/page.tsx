@@ -1399,6 +1399,7 @@ export default function PayoutsPage() {
                         {!ord.buyer_paid && (
                           <Link
                             href={buyerPath}
+                            data-testid={`open-buyer-portal-link-${ord.order_id}`}
                             className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-accent-terracotta px-4 text-xs font-semibold text-white hover:opacity-95 sm:h-9 sm:min-h-0"
                           >
                             <ExternalLink className="size-3.5" />
