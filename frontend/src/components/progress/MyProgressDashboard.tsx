@@ -13,7 +13,6 @@ import {
   ShieldAlert,
   TrendingUp,
   UserRound,
-  Users,
   Wallet,
 } from "lucide-react";
 import { ContributionHeatmap } from "@/components/progress/ContributionHeatmap";
@@ -112,7 +111,6 @@ export function MyProgressDashboard() {
 
   const [selectedYear, setSelectedYear] = useState<number | null>(null);
   const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
-  const [selectedMemberId, setSelectedMemberId] = useState<string>("");
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [ledgerTab, setLedgerTab] = useState<LedgerTab>("combined");
 
@@ -120,14 +118,11 @@ export function MyProgressDashboard() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  const effectiveMemberId = role === "leader" ? selectedMemberId : "";
-
   const loadProgress = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const res = await apiClient.getMemberProgress({
-        memberId: effectiveMemberId || undefined,
         year: selectedYear,
         month: selectedMonth,
         role,
@@ -140,13 +135,12 @@ export function MyProgressDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [copy.errorTitle, effectiveMemberId, locale, role, selectedMonth, selectedYear]);
+  }, [copy.errorTitle, locale, role, selectedMonth, selectedYear]);
 
   useEffect(() => {
     let active = true;
     apiClient
       .getMemberProgress({
-        memberId: effectiveMemberId || undefined,
         year: selectedYear,
         month: selectedMonth,
         role,
@@ -168,7 +162,7 @@ export function MyProgressDashboard() {
     return () => {
       active = false;
     };
-  }, [copy.errorTitle, effectiveMemberId, locale, role, selectedMonth, selectedYear]);
+  }, [copy.errorTitle, locale, role, selectedMonth, selectedYear]);
 
   const availableYearOptions = useMemo(() => {
     const years = data?.availableYears ?? [new Date().getFullYear()];
@@ -416,37 +410,6 @@ export function MyProgressDashboard() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                {data.canInspectGroup && data.groupMembers.length > 0 && (
-                  <div className="flex items-center gap-2">
-                    <label
-                      htmlFor="progress-member-select"
-                      className="text-xs font-semibold text-ink-plum whitespace-nowrap"
-                    >
-                      <Users className="mr-1 inline size-3.5 text-accent-terracotta" />
-                      {copy.filters.memberSwitchLabel}:
-                    </label>
-                    <select
-                      id="progress-member-select"
-                      data-testid="progress-member-select"
-                      value={selectedMemberId || data.profile.memberId}
-                      onChange={(e) => setSelectedMemberId(e.target.value)}
-                      className="h-11 rounded-full border border-border-warm bg-[#FFFDFB] px-3 text-xs font-semibold text-ink-plum focus:border-accent-terracotta focus:outline-none sm:h-9"
-                    >
-                      {data.groupMembers.map((m) => (
-                        <option key={m.memberId} value={m.memberId}>
-                          {m.name} (
-                          {m.role === "leader"
-                            ? t.roles.leader
-                            : m.role === "checker"
-                            ? t.roles.quality_checker
-                            : t.roles.member}
-                          )
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
                 <Link
                   href="/profile"
                   className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border-warm bg-[#FFFDFB] px-3 text-xs font-semibold text-ink-plum transition hover:bg-canvas-peach sm:min-h-9"

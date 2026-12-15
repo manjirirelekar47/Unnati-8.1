@@ -1141,33 +1141,33 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
         en: {
           pageLabel: "My Progress",
           areaLabel: "More Menu / Profile",
-          title: "Inspect Member Work & Pay",
+          title: "Track Your Own Work & Pay",
           description:
-            "Review any SHG member's monthly green work calendar, approved earnings, and exact pending balance.",
+            "Review your personal monthly green work calendar, approved earnings, and exact pending balance.",
           handoffShort: "Next: Broadcast group notices",
         },
         mr: {
           pageLabel: "माझी प्रगती",
           areaLabel: "More मेनू / प्रोफाइल",
-          title: "सदस्य काम व मोबदला पहा",
+          title: "तुमचे स्वतःचे काम व मोबदला पहा",
           description:
-            "कोणत्याही गट सदस्याची मासिक कामकाज दिनदर्शिका, मंजूर कमाई आणि शिल्लक रक्कम तपासा.",
+            "तुमची वैयक्तिक मासिक कामकाज दिनदर्शिका, मंजूर कमाई आणि शिल्लक रक्कम तपासा.",
           handoffShort: "पुढे: गटाला निरोप पाठवा",
         },
         hi: {
           pageLabel: "मेरी प्रगति",
           areaLabel: "More मेनू / प्रोफ़ाइल",
-          title: "सदस्य कार्य व कमाई देखें",
+          title: "अपना खुद का काम व कमाई देखें",
           description:
-            "किसी भी समूह सदस्य का मासिक कार्य कैलेंडर, स्वीकृत कमाई और बकाया राशि देखें।",
+            "अपना व्यक्तिगत मासिक कार्य कैलेंडर, स्वीकृत कमाई और बकाया राशि देखें।",
           handoffShort: "आगे: पूरे समूह को सूचना भेजें",
         },
         kn: {
           pageLabel: "ನನ್ನ ಪ್ರಗತಿ",
           areaLabel: "More ಮೆನು / ಪ್ರೊಫೈಲ್",
-          title: "ಸದಸ್ಯರ ಕೆಲಸ ಮತ್ತು ಪಾವತಿ ನೋಡಿ",
+          title: "ನಿಮ್ಮ ಸ್ವಂತ ಕೆಲಸ ಮತ್ತು ಪಾವತಿ ನೋಡಿ",
           description:
-            "ಯಾವುದೇ SHG ಸದಸ್ಯರ ಮಾಸಿಕ ಕೆಲಸದ ಕ್ಯಾಲೆಂಡರ್, ಅನುಮೋದಿತ ಗಳಿಕೆ ಮತ್ತು ಬಾಕಿ ಮೊತ್ತವನ್ನು ಪರಿಶೀಲಿಸಿ.",
+            "ನಿಮ್ಮ ವೈಯಕ್ತಿಕ ಮಾಸಿಕ ಕೆಲಸದ ಕ್ಯಾಲೆಂಡರ್, ಅನುಮೋದಿತ ಗಳಿಕೆ ಮತ್ತು ಬಾಕಿ ಮೊತ್ತವನ್ನು ಪರಿಶೀಲಿಸಿ.",
           handoffShort: "ಮುಂದೆ: ಗುಂಪಿನ ಸೂಚನೆಗಳನ್ನು ಪ್ರಸಾರ ಮಾಡಿ",
         },
       },

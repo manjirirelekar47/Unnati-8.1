@@ -42,7 +42,7 @@ def test_member_progress_rbac_isolation_and_leader_shg_visibility() -> None:
     checker_headers = _auth_headers(MEMBER_G1_CHECKER_ID, GROUP_1_ID, "checker")
     leader_headers = _auth_headers(MEMBER_G1_LEADER_ID, GROUP_1_ID, "leader")
 
-    # Member can read own progress, cannot inspect group roster
+    # Member can read own progress only, cannot inspect group roster
     own_res = client.get("/api/progress", headers=member_headers)
     assert own_res.status_code == 200
     own_body = own_res.json()
@@ -66,14 +66,17 @@ def test_member_progress_rbac_isolation_and_leader_shg_visibility() -> None:
     )
     assert forbidden_checker.status_code == 403
 
-    # Leader querying without member_id defaults to an active SHG worker with real work logs (not 0-unit leader)
+    # Leader also only sees their own progress (no cross-member lookup or SHG overview)
     leader_default = client.get("/api/progress", headers=leader_headers)
     assert leader_default.status_code == 200
     leader_default_body = leader_default.json()
-    assert leader_default_body["canInspectGroup"] is True
-    assert leader_default_body["summary"]["totalWorkCompleted"] > 0
+    assert leader_default_body["profile"]["memberId"] == MEMBER_G1_LEADER_ID
+    assert leader_default_body["viewerRole"] == "leader"
+    assert leader_default_body["canInspectGroup"] is False
+    assert leader_default_body["groupMembers"] == []
+    assert leader_default_body["shgOverview"] is None
 
-    # Leader can still inspect self explicitly
+    # Leader can query own member_id explicitly
     leader_self = client.get(
         f"/api/progress?member_id={MEMBER_G1_LEADER_ID}",
         headers=leader_headers,
@@ -81,19 +84,12 @@ def test_member_progress_rbac_isolation_and_leader_shg_visibility() -> None:
     assert leader_self.status_code == 200
     assert leader_self.json()["profile"]["memberId"] == MEMBER_G1_LEADER_ID
 
-    # Leader has authorized SHG-level visibility into active Group 1 members
-    leader_inspect = client.get(
+    # Leader cannot inspect another member on /api/progress (strictly personal)
+    leader_forbidden_other = client.get(
         f"/api/progress?member_id={MEMBER_G1_MEMBER_ID}",
         headers=leader_headers,
     )
-    assert leader_inspect.status_code == 200
-    leader_body = leader_inspect.json()
-    assert leader_body["profile"]["memberId"] == MEMBER_G1_MEMBER_ID
-    assert leader_body["viewerRole"] == "leader"
-    assert leader_body["canInspectGroup"] is True
-    assert len(leader_body["groupMembers"]) >= 3
-    assert leader_body["shgOverview"] is not None
-    assert leader_body["shgOverview"]["activeMembersCount"] >= 3
+    assert leader_forbidden_other.status_code == 403
 
     # Group 1 leader cannot inspect Group 2 members
     cross_group = client.get(

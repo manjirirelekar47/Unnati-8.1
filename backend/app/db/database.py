@@ -10792,44 +10792,11 @@ class UnnatiDatabase:
             if not grp_row:
                 raise DomainValidationError("SHG group not found.")
 
-            if ctx.role != "leader":
-                if member_id and member_id != ctx.user_id:
-                    raise RolePermissionError(
-                        "Members and quality checkers may only access their own progress dashboard."
-                    )
-                target_id = ctx.user_id
-            elif member_id and member_id.strip():
-                target_id = member_id.strip()
-            else:
-                # Default a leader view to the most active SHG member when the leader has 0 logs,
-                # avoiding an all-zero screen while keeping self/others selectable via dropdown.
-                leader_logs_cnt = int(
-                    self._conn.execute(
-                        "SELECT COUNT(*) FROM work_logs WHERE group_id = ? AND member_id = ?",
-                        (ctx.group_id, ctx.user_id),
-                    ).fetchone()[0]
-                    or 0
+            if member_id and member_id.strip() and member_id.strip() != ctx.user_id:
+                raise RolePermissionError(
+                    "My Progress is strictly personal; users may only access their own progress dashboard."
                 )
-                if leader_logs_cnt > 0:
-                    target_id = ctx.user_id
-                else:
-                    top_worker = self._conn.execute(
-                        """
-                        SELECT w.member_id
-                        FROM work_logs w
-                        JOIN members m ON m.id = w.member_id
-                        WHERE w.group_id = ? AND m.group_id = ? AND m.is_active = 1
-                        GROUP BY w.member_id
-                        ORDER BY SUM(w.units_completed) DESC, w.member_id ASC
-                        LIMIT 1
-                        """,
-                        (ctx.group_id, ctx.group_id),
-                    ).fetchone()
-                    target_id = (
-                        str(top_worker["member_id"])
-                        if top_worker
-                        else ctx.user_id
-                    )
+            target_id = ctx.user_id
 
             target_row = self._conn.execute(
                 "SELECT * FROM members WHERE id = ?",
@@ -10894,63 +10861,6 @@ class UnnatiDatabase:
                 upiId=target_row["upi_id"],
             )
 
-            group_members_opts: list[ProgressMemberOption] = []
-            shg_overview: ProgressShgOverview | None = None
-            if ctx.role == "leader":
-                member_rows = self._conn.execute(
-                    """
-                    SELECT * FROM members
-                    WHERE group_id = ? AND COALESCE(is_active, 1) = 1
-                    ORDER BY CASE WHEN role = 'leader' THEN 0 WHEN role = 'checker' THEN 1 ELSE 2 END, name ASC
-                    """,
-                    (ctx.group_id,),
-                ).fetchall()
-                shg_work = 0
-                shg_acc = 0
-                shg_app_dec = Decimal("0.00")
-                shg_rec_dec = Decimal("0.00")
-                for mr in member_rows:
-                    mr_skills = json.loads(mr["skills_json"] or "[]")
-                    mr_photo = (
-                        str(mr["photo_url"])
-                        if "photo_url" in mr.keys() and mr["photo_url"]
-                        else None
-                    )
-                    group_members_opts.append(
-                        ProgressMemberOption(
-                            memberId=str(mr["id"]),
-                            name=str(mr["name"]),
-                            role=normalize_role(str(mr["role"])),  # type: ignore[arg-type]
-                            photoUrl=mr_photo,
-                            skills=[str(x) for x in mr_skills],
-                        )
-                    )
-                    m_cards, _, _, _ = self._compute_member_progress_locked(
-                        member_row=mr,
-                        group_id=ctx.group_id,
-                        orders=orders,
-                        order_summaries=order_summaries,
-                        year=year,
-                        month=month,
-                        all_years_acc=all_years_set,
-                    )
-                    shg_work += m_cards.totalWorkCompleted
-                    shg_acc += m_cards.totalAcceptedUnits
-                    shg_app_dec += Decimal(m_cards.totalApprovedEarnings)
-                    shg_rec_dec += Decimal(m_cards.totalAmountReceived)
-
-                shg_pend_dec = max(
-                    Decimal("0.00"), round_money(shg_app_dec - shg_rec_dec)
-                )
-                shg_overview = ProgressShgOverview(
-                    activeMembersCount=len(member_rows),
-                    totalWorkCompleted=shg_work,
-                    totalAcceptedUnits=shg_acc,
-                    totalApprovedEarnings=format_inr(round_money(shg_app_dec)),
-                    totalAmountReceived=format_inr(round_money(shg_rec_dec)),
-                    pendingBalance=format_inr(shg_pend_dec),
-                )
-
             current_yr = datetime.now(timezone(timedelta(hours=5, minutes=30))).year
             all_years_set.add(current_yr)
             avail_years = sorted(all_years_set, reverse=True)
@@ -10973,9 +10883,9 @@ class UnnatiDatabase:
                 selectedYear=resolved_year,
                 selectedMonth=month,
                 viewerRole=viewer_ui_role,
-                canInspectGroup=(ctx.role == "leader"),
-                groupMembers=group_members_opts,
-                shgOverview=shg_overview,
+                canInspectGroup=False,
+                groupMembers=[],
+                shgOverview=None,
             )
 
 

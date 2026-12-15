@@ -3799,18 +3799,14 @@ export const apiClient = {
           : canonicalRole === "checker"
           ? "quality_checker"
           : "member";
-      if (
-        viewerRole !== "leader" &&
-        opts?.memberId &&
-        opts.memberId !== userId
-      ) {
+      if (opts?.memberId && opts.memberId !== userId) {
         throw new ApiError(
-          "Members and quality checkers may only access their own progress dashboard.",
+          "My Progress is strictly personal; users may only access their own progress dashboard.",
           403
         );
       }
       return computeMockMemberProgress({
-        memberId: viewerRole === "leader" ? opts?.memberId || "" : userId,
+        memberId: userId,
         viewerRole,
         year: opts?.year ?? null,
         month: opts?.month ?? null,

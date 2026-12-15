@@ -44,7 +44,6 @@ import type {
   ProfileMeResponse,
   ProgressDayTaskDetail,
   ProgressHeatmapDay,
-  ProgressMemberOption,
   ProgressPaymentHistoryItem,
   ProgressWorkHistoryItem,
   Proposal,
@@ -2454,52 +2453,14 @@ export function computeMockMemberProgress(params: {
   const allLogs = readMockWorkLogs();
   const settlements = readMockPayoutSettlements();
 
-  const resolveDefaultLeaderTarget = (): string => {
-    const leaderId = "22222222-2222-4222-8222-000000000001";
-    const leaderHasLogs = allLogs.some((w) => w.memberId === leaderId);
-    if (leaderHasLogs) return leaderId;
-
-    const seededQtyByMember = new Map<string, number>();
-    for (const w of allLogs) {
-      seededQtyByMember.set(
-        w.memberId,
-        (seededQtyByMember.get(w.memberId) ?? 0) + w.quantity
-      );
-    }
-    for (const ord of orders) {
-      const ps = computeMockOrderPayouts(ord.id, "leader", leaderId);
-      for (const it of ps.items) {
-        if (it.logged_quantity > 0) {
-          seededQtyByMember.set(
-            it.member_id,
-            Math.max(seededQtyByMember.get(it.member_id) ?? 0, it.logged_quantity)
-          );
-        }
-      }
-    }
-    // Prefer a standard production worker with seeded work over an empty leader screen
-    let bestId = "";
-    let bestQty = 0;
-    for (const m of allMembers) {
-      if (m.role !== "member") continue;
-      const qty = seededQtyByMember.get(m.id) ?? 0;
-      if (qty > bestQty) {
-        bestQty = qty;
-        bestId = m.id;
-      }
-    }
-    if (bestId) return bestId;
-    return "22222222-2222-4222-8222-000000000002";
-  };
-
-  const targetId =
-    normViewer === "leader" && params.memberId
-      ? params.memberId
-      : normViewer === "leader"
-      ? resolveDefaultLeaderTarget()
+  const defaultOwnId =
+    normViewer === "leader"
+      ? "22222222-2222-4222-8222-000000000001"
       : normViewer === "quality_checker"
       ? "22222222-2222-4222-8222-000000000003"
       : "22222222-2222-4222-8222-000000000002";
+
+  const targetId = defaultOwnId;
 
   const yearsSet = new Set<number>();
   const currentIstYear = Number(toIstDateStr().slice(0, 4));
@@ -2872,40 +2833,6 @@ export function computeMockMemberProgress(params: {
         score: 85 as const,
       }));
 
-  const groupMembers: ProgressMemberOption[] =
-    normViewer === "leader"
-      ? allMembers.map((m) => ({
-          memberId: m.id,
-          name: profilesMap[m.id]?.display_name || m.name,
-          role: m.role,
-          photoUrl: profilesMap[m.id]?.photo_url ?? null,
-          skills: m.skills,
-        }))
-      : [];
-
-  let shgOverview: MemberProgressResponse["shgOverview"] = null;
-  if (normViewer === "leader") {
-    let shgWork = 0;
-    let shgAcc = 0;
-    let shgApp = 0;
-    let shgVer = 0;
-    for (const m of allMembers) {
-      const r = computeForOneMember(m.id, resolvedYear, resolvedMonth);
-      shgWork += r.totalWork;
-      shgAcc += r.totalAccepted;
-      shgApp += r.approvedPaise;
-      shgVer += r.verifiedPaise;
-    }
-    shgOverview = {
-      activeMembersCount: allMembers.length,
-      totalWorkCompleted: shgWork,
-      totalAcceptedUnits: shgAcc,
-      totalApprovedEarnings: fromPaise(shgApp).toFixed(2),
-      totalAmountReceived: fromPaise(shgVer).toFixed(2),
-      pendingBalance: fromPaise(Math.max(0, shgApp - shgVer)).toFixed(2),
-    };
-  }
-
   return {
     profile: {
       memberId: targetId,
@@ -2946,8 +2873,8 @@ export function computeMockMemberProgress(params: {
     selectedYear: resolvedYear,
     selectedMonth: resolvedMonth,
     viewerRole: normViewer,
-    canInspectGroup: normViewer === "leader",
-    groupMembers,
-    shgOverview,
+    canInspectGroup: false,
+    groupMembers: [],
+    shgOverview: null,
   };
 }

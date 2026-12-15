@@ -119,7 +119,7 @@ describe("My Progress Dashboard & Helpers", () => {
     }
   });
 
-  it("enforces member RBAC isolation, leader SHG visibility, photo sync, and filters in mock mode", async () => {
+  it("enforces strict self-only RBAC across member, checker, and leader roles, photo sync, and filters in mock mode", async () => {
     // Self member view works and hides group inspector
     const own = await apiClient.getMemberProgress({ role: "member" });
     expect(own.profile.memberId).toBe(MEMBER_ID);
@@ -137,20 +137,18 @@ describe("My Progress Dashboard & Helpers", () => {
       apiClient.getMemberProgress({ role: "member", memberId: LEADER_ID })
     ).rejects.toThrow();
 
-    // Leader without explicit memberId defaults to an active worker with non-zero progress
+    // Leader only sees their own progress (no group member inspection)
     const leaderDefault = await apiClient.getMemberProgress({ role: "leader" });
-    expect(leaderDefault.canInspectGroup).toBe(true);
-    expect(leaderDefault.summary.totalWorkCompleted).toBeGreaterThan(0);
+    expect(leaderDefault.profile.memberId).toBe(LEADER_ID);
+    expect(leaderDefault.viewerRole).toBe("leader");
+    expect(leaderDefault.canInspectGroup).toBe(false);
+    expect(leaderDefault.groupMembers).toEqual([]);
+    expect(leaderDefault.shgOverview).toBeNull();
 
-    // Leader can inspect another active SHG member and receives SHG overview
-    const leaderView = await apiClient.getMemberProgress({
-      role: "leader",
-      memberId: MEMBER_ID,
-    });
-    expect(leaderView.profile.memberId).toBe(MEMBER_ID);
-    expect(leaderView.canInspectGroup).toBe(true);
-    expect(leaderView.groupMembers.length).toBeGreaterThanOrEqual(3);
-    expect(leaderView.shgOverview).not.toBeNull();
+    // Leader cannot inspect another SHG member either
+    await expect(
+      apiClient.getMemberProgress({ role: "leader", memberId: MEMBER_ID })
+    ).rejects.toThrow();
 
     // Photo URL updated on /profile/me reflects in My Progress
     await apiClient.updateMyProfile(
