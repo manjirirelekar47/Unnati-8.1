@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS members (
     is_available BOOLEAN NOT NULL DEFAULT TRUE,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     language TEXT NOT NULL DEFAULT 'mr',
+    photo_url TEXT,
     consent_recorded BOOLEAN NOT NULL DEFAULT TRUE,
     consent_recorded_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

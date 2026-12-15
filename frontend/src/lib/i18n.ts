@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useMemo } from "react";
-import { usePersistedSetting } from "@/lib/persisted-store";
+import { usePersistedSetting } from "./persisted-store";
 
 export type Locale = "en" | "mr" | "hi" | "kn";
 
@@ -18,7 +18,7 @@ export const LOCALE_OPTIONS: LocaleOption[] = [
   { code: "kn", shortLabel: "ಕನ್ನಡ", nativeLabel: "ಕನ್ನಡ" },
 ];
 
-const dictionaries = {
+export const dictionaries = {
   en: {
     brandName: "UNNATI",
     brandTagline: "Organised Bulk Orders for Women’s Self-Help Groups",
@@ -60,6 +60,7 @@ const dictionaries = {
       evidence: "Proofs",
       profile: "Profile",
       tour: "Guided Tour",
+      progress: "My Progress",
       announcements: "Announcements",
       workOffers: "Work Offers",
     },
@@ -206,6 +207,7 @@ const dictionaries = {
       evidence: "पुरावे",
       profile: "प्रोफाइल",
       tour: "मार्गदर्शक सहल",
+      progress: "माझी प्रगती",
       announcements: "घोषणा",
       workOffers: "कामाच्या संधी",
     },
@@ -349,6 +351,7 @@ const dictionaries = {
       evidence: "प्रमाण",
       profile: "प्रोफ़ाइल",
       tour: "गाइडेड टूर",
+      progress: "मेरी प्रगति",
       announcements: "घोषणाएं",
       workOffers: "काम के प्रस्ताव",
     },
@@ -492,6 +495,7 @@ const dictionaries = {
       evidence: "ಪುರಾವೆಗಳು",
       profile: "ಪ್ರೊಫೈಲ್",
       tour: "ಮಾರ್ಗದರ್ಶಿ ಪ್ರವಾಸ",
+      progress: "ನನ್ನ ಪ್ರಗತಿ",
       announcements: "ಪ್ರಕಟಣೆಗಳು",
       workOffers: "ಕೆಲಸದ ಅವಕಾಶಗಳು",
     },
