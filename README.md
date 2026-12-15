@@ -5,7 +5,7 @@
 <h1 align="center">UNNATI — Agentic Order Platform for Women’s Self-Help Groups</h1>
 
 <p align="center">
-  Organised bulk orders · Fair costing &amp; wage-floor guardrails · Equitable work allocation · Multilingual voice logging · Transparent group-approved payouts
+  Bulk orders without chaos · Fair costing down to the paisa · Custom team &amp; member payouts · Voice logging in 3 languages · Human-voted approvals
 </p>
 
 <p align="center">
@@ -14,242 +14,239 @@
 
 ---
 
-## Table of Contents
+## Hey! What is UNNATI?
 
-1. [Core Capabilities](#core-capabilities)
-2. [System Architecture](#system-architecture)
-3. [Frontend Architecture](#frontend-architecture)
-4. [Backend Architecture](#backend-architecture)
-5. [Workflows](#workflows)
-   - [LangGraph Multi-Agent Workflow](#1-langgraph-multi-agent-workflow)
-   - [End-to-End Order-to-Payout Lifecycle](#2-end-to-end-order-to-payout-lifecycle)
-   - [Mobile SMS OTP Authentication Flow](#3-mobile-sms-otp-authentication-flow)
-   - [Offline-First Sync & Idempotency Flow](#4-offline-first-sync--idempotency-flow)
-6. [Tech Stack](#tech-stack)
-7. [Repository Structure & Team Ownership](#repository-structure--team-ownership)
-8. [Local Setup & Environment Variables](#local-setup--environment-variables)
-9. [API Endpoints Overview](#api-endpoints-overview)
-10. [Verification & Testing](#verification--testing)
-11. [Deployment](#deployment)
+Imagine a Women's Self-Help Group (SHG) gets a big bulk order — like 100 cotton tote bags or 200 spice packs. Usually, everything happens on random paper notebooks and WhatsApp messages: nobody knows the true material cost, people forget who did how many units, someone gets underpaid, and payouts turn into arguments.
+
+**UNNATI** fixes that whole mess with one clean web app (that even works offline!). Here is the coolest engineering rule behind the whole project:
+
+> **AI never touches the math.**  
+> Gemini + LangGraph write plain-language explanations, extract spoken work logs, and check buyer specs via RAG — while **every rupee, piece rate, wage floor, quality cut, and payout split** is calculated by deterministic Python/TypeScript math engines using integer paise (`Decimal`) so nothing can ever hallucinate or round wrong.
+
+And even when AI suggests a plan or quote, **nothing goes live without human majority quorum** (`silence != consent`).
 
 ---
 
-## Core Capabilities
+## Table of Contents
 
-- **Role-Scoped Workspaces (`leader`, `member`, `checker`)**: Tailored navigation, route guards, and shared live/demo SHG data in English (`en`), Marathi (`mr`), and Hindi (`hi`).
-- **Deterministic Money, Costing & Payout Engines (`backend/app/engines/`)**: Exact 2-decimal INR (`Decimal` / paise) arithmetic, statutory wage-floor guardrails (`MH-MWA-2026-GARMENT-Z2`), buyer-offer margin alerts, and hard 3-gate payout locks.
-- **LangGraph Multi-Agent Orchestration (`backend/app/agents/`)**: Compiled `Supervisor → Specialist → Critic → Persist & Gate → Human Approval Gate` workflow with grounded-fact verification, deterministic fallback, and real-time Server-Sent Events (`/api/agents/stream`).
-- **Silence-Is-Never-Consent Democracy (`backend/app/approvals/`)**: Majority quorum engine with expiry enforcement and multilingual SMS reply parsing (`YES 1` / `NO 2` / `HAAN` / `HO`).
-- **Multilingual Voice Intake, Neural TTS & Grounded RAG (`backend/app/voice/`, `backend/app/rag/`)**: Voice work-log extraction with prompt-injection defense, `edge-tts` neural audio readback (`POST /api/tts`), and hybrid vector + lexical policy Q&A.
-- **Offline-First Resilience (`frontend/src/lib/offline-queue.ts`)**: Dexie (IndexedDB) + `localStorage` queue with deterministic `Idempotency-Key` deduplication.
-- **Mobile SMS OTP Login & Buyer Milestone Portal**: Two-step SMS OTP auth (Twilio Verify/SMS, MSG91, Fast2SMS, or mock mode) with WebOTP auto-fill, plus signed capability-token buyer payment links (`/buyer/[orderId]`).
+1. [What It Can Do](#what-it-can-do)
+2. [System Architecture](#system-architecture)
+3. [Frontend Architecture](#frontend-architecture)
+4. [Backend Architecture](#backend-architecture)
+5. [Core Workflows](#core-workflows)
+   - [LangGraph Multi-Agent Pipeline](#1-langgraph-multi-agent-pipeline)
+   - [End-to-End Order-to-Payout Lifecycle](#2-end-to-end-order-to-payout-lifecycle)
+   - [Onboarding, Create New SHG & Invite Flow](#3-onboarding-create-new-shg--invite-flow)
+   - [SMS OTP Login & Offline-First Queue](#4-sms-otp-login--offline-first-queue)
+6. [Tech Stack](#tech-stack)
+7. [Folder Structure & Team Ownership](#folder-structure--team-ownership)
+8. [Running Locally](#running-locally)
+9. [API Cheat Sheet](#api-cheat-sheet)
+10. [Tests & Checks](#tests--checks)
+11. [Deployment & Keep-Alive](#deployment--keep-alive)
+
+---
+
+## What It Can Do
+
+- **Two Ways to Start (`/login`)**: Jump straight into the **Demo Workspace** (`Open Workspace`) OR hit **Create New SHG** to spin up a brand-new group from `0` with auto-generated `UNNATI-MEM-*` and `UNNATI-QC-*` invite codes. Members and Quality Checkers can join via invite code or Mobile SMS OTP.
+- **Role-Based Screens (`leader`, `member`, `checker`)**: Each role sees only what they need, in **English (`en`)**, **Marathi (`mr`)**, or **Hindi (`hi`)**, backed by both static dictionaries and cached live translation (`POST /api/translate`).
+- **Fair Costing & Custom Team Payments (`/costing`)**: Calculates raw materials, wastage, packaging/transport/overheads, coordination/QC fees, markup vs. margin, and buyer-offer loss alerts. Freshly created SHGs start completely at `0` (no hardcoded sample numbers), and you can pick official minimum-wage floors (`₹420` / `₹480` / `₹540` per day), enter a **Custom Rate (`₹/day`)**, or build a **Payment Breakdown for Everyone** (`Member / Role` rows that auto-sum Total Labour and Person-Days).
+- **Smart Work Sharing & Stock (`/allocation`)**: Matches order tasks to member skills and remaining capacity, tracks raw material stock (`material_stock`), and logs every leader override.
+- **Work Offers + Voice & 1-Tap Keypad Logging (`/work-offers`, `/work-log`)**: Members accept/respond to work offers, record daily output using voice transcripts/audio (`POST /api/voice/intake`, `POST /api/voice/intake-audio`) with prompt-injection stripping, or use keypad member IDs.
+- **3-Tier Precision Quality & Evidence (`/quality`, `/evidence`)**: Inspectors grade work into **Grade A**, **Rework**, or **Rejected** (with automatic rejection allowance caps and 10% stipend rules in `precision_engine.py`), resolve rework batches, and upload compressed proof photos.
+- **Democratic Group Voting (`/proposals`, `/approvals`)**: Majority quorum engine (`backend/app/approvals/quorum.py`) with strict deadline expiry and multilingual SMS reply parsing (`YES 1`, `NO 2`, `HAAN`, `HO`).
+- **3-Gate Locked Payouts + UPI QR (`/payouts`, `/buyer/[orderId]`)**: Money cannot be released (`409 Conflict`) until **Quality Passed** + **Buyer Paid** (confirmed via signed buyer milestone link) + **Quorum Approved** are all `true`. Supports UPI QR slips (`qrcode.react`), cash confirmations, CSV/print payout registers, and dispute tracking.
+- **Neural Read-Aloud + Policy Q&A Assistant**: `edge-tts` audio summaries (`POST /api/tts`) on workspace pages plus a floating policy RAG drawer (`POST /api/rag/query`, `POST /api/rag/ingest-pdf`).
+- **Offline-First Sync (`Dexie` IndexedDB)**: Works even if signal drops mid-shift — actions queue locally with deterministic `Idempotency-Key` hashes and replay cleanly when back online.
 
 ---
 
 ## System Architecture
 
-UNNATI separates **deterministic financial/operational truth** (Python engines + SQLite/PostgreSQL) from **natural-language synthesis** (Gemini LLM + RAG + Critic guardrail). No LLM ever computes prices, wages, or payout totals directly, and no automated workflow can bypass human quorum consent.
+Think of UNNATI as three clear layers talking to each other: a **Next.js 16 PWA** in the browser, a **FastAPI server** running deterministic math + LangGraph AI workflows, and a **SQLite / PostgreSQL database** keeping everything isolated per SHG (`group_id`).
 
 ```mermaid
 flowchart TB
-    subgraph Clients["Client Layer (Mobile & Desktop Browsers)"]
-        SHG["SHG Leader / Member / Checker"]
-        BUYER["Institutional Buyer"]
+    subgraph Users["Who Uses It"]
+        L["SHG Leader"]
+        M["SHG Member"]
+        QC["Quality Checker"]
+        B["Institutional Buyer"]
     end
 
-    subgraph Frontend["Next.js 16 PWA (Vercel: unnati-two.vercel.app)"]
-        UI["App Router Pages + Design System + i18n (en / mr / hi)"]
-        CLIENT["apiClient (Dual-Mode Router + fetch SSE)"]
-        OFFLINE["Dexie IndexedDB Offline Queue + Mock Store"]
-        UI --> CLIENT
-        CLIENT <--> OFFLINE
+    subgraph FE["Next.js 16 Frontend (Vercel: unnati-two.vercel.app)"]
+        APP["16 App Router Pages + Warm Peach/Plum UI + EN/MR/HI"]
+        API["apiClient (Dual Mode + fetch SSE + Idempotency Keys)"]
+        OFF["Dexie IndexedDB Queue + localStorage Mock Store"]
+        APP --> API
+        API <--> OFF
     end
 
-    subgraph Backend["FastAPI Platform API (Render: uvicorn app.main:app)"]
-        AUTH["Auth & RBAC (JWT + X-Demo-Role + Buyer HMAC Tokens)"]
-        ROUTES["REST + SSE API Router (/api/*)"]
-        ENG["Deterministic Engines (Money, Cost, Wage Floor, Allocation, Readiness, Payout)"]
-        GRAPH["LangGraph Supervisor + 6 Specialists + Critic + Human Gate"]
-        RAG["Hybrid RAG + Gemini LLM Gateway"]
-        VOICE["Voice Intake + edge-tts + SMS OTP Providers"]
-        SCHED["APScheduler Monitor Scan"]
+    subgraph BE["FastAPI Backend (Render: uvicorn app.main:app)"]
+        AUTH["JWT Auth + X-Demo-Role + Buyer HMAC Tokens"]
+        ROUTER["REST + SSE Router (backend/app/api/routes.py)"]
+        ENG["Deterministic Engines (Money, Cost, Precision, Allocation, Readiness, Payout)"]
+        AGENT["LangGraph Workflow (Supervisor -> Specialist -> Critic -> Human Gate)"]
+        AIUTIL["Hybrid RAG + Gemini Gateway + Translate + Voice + edge-tts"]
+        SCHED["APScheduler Risk Monitor"]
     end
 
-    subgraph Storage["Persistence & External Services"]
-        DB[("SQLite / PostgreSQL (database/schema.sql)")]
-        SMS["Twilio / MSG91 / Fast2SMS"]
-        GEMINI["Google Gemini API"]
+    subgraph Data["Storage & External APIs"]
+        DB[("SQLite (default) or PostgreSQL / Supabase")]
+        SMS["SMS OTP: Twilio / MSG91 / Fast2SMS / Mock"]
+        GEM["Google Gemini API"]
     end
 
-    SHG --> UI
-    BUYER --> UI
-    CLIENT -->|"HTTPS REST + Bearer JWT + SSE"| AUTH
-    AUTH --> ROUTES
-    ROUTES --> ENG
-    ROUTES --> GRAPH
-    ROUTES --> RAG
-    ROUTES --> VOICE
-    SCHED --> GRAPH
-    GRAPH --> ENG
-    GRAPH --> RAG
-    GRAPH --> GEMINI
-    VOICE --> SMS
-    ROUTES --> DB
-    ENG --> DB
+    L & M & QC --> APP
+    B --> APP
+    API -->|"HTTPS + Bearer JWT + SSE"| AUTH
+    AUTH --> ROUTER
+    ROUTER --> ENG
+    ROUTER --> AGENT
+    ROUTER --> AIUTIL
+    SCHED --> AGENT
+    AGENT --> ENG
+    AGENT --> AIUTIL
+    AIUTIL --> GEM
+    AUTH --> SMS
+    ROUTER & ENG & AGENT --> DB
 ```
 
-### Key Architectural Guarantees
-- **Strict Multi-Tenant Group Isolation**: Every API call resolves `group_id` server-side from the signed Bearer JWT (or `DEMO_GROUP_ID` in mock mode); cross-group access returns `403 Forbidden`.
-- **Financial Precision**: All monetary fields use exact 2-decimal INR strings backed by `Decimal` and integer paise (`backend/app/engines/money.py`).
-- **3-Gate Payout Lock**: Payout release is blocked (`409 Conflict`) unless `quality_passed = true` **AND** `buyer_paid = true` **AND** `quorum_approved = true`.
+### Non-Negotiable Engineering Guardrails
+- **Strict Tenant Isolation**: `group_id` comes from the verified server JWT (or demo context in mock mode). Trying to read/edit another group's order returns `403 Forbidden`.
+- **Exact Money Math**: Every amount uses Python `Decimal` (`ROUND_HALF_UP`) and integer paise (`backend/app/engines/money.py` mirrored in `frontend/src/lib/engines.ts`). Zero floating-point drift.
+- **Hard 3-Gate Payout Lock**: `quality_passed && buyer_paid && quorum_approved` must all pass before payouts can settle.
 
 ---
 
 ## Frontend Architecture
 
-The frontend is a **Next.js 16 (App Router, Turbopack)** Progressive Web App in `frontend/` designed for warm editorial readability and offline-first rural usability.
+Built with **Next.js 16 (App Router + Turbopack)**, **React 19**, **TypeScript**, **Tailwind CSS v4**, **shadcn/ui**, and **Framer Motion**.
 
 ```mermaid
 flowchart TD
-    LAYOUT["app/layout.tsx (Google Fonts: Lora, Plus Jakarta Sans, Noto Devanagari)"]
+    LAY["app/layout.tsx (Lora + Plus Jakarta Sans + Noto Devanagari Fonts)"]
     PROV["components/providers/Providers.tsx"]
-    I18N["lib/i18n.tsx (EN / MR / HI Dictionaries)"]
-    ROLE["lib/role-context.tsx (Role Session & Route Guard)"]
-    SHELL["components/layout/AppShell.tsx (Sticky Header, Role Nav, Policy Drawer, Footer)"]
-    PAGES["App Router Workspace Pages (13 Routes)"]
-    API["lib/api.ts (apiClient + fetch SSE + Idempotency)"]
-    MSTORE["lib/mock-store.ts (localStorage Cross-Page Persistence)"]
-    QUEUE["lib/offline-queue.ts (Dexie IndexedDB + Auto-Flush Banner)"]
-    TSENG["lib/engines.ts (TypeScript Mirror for Instant Client Preview)"]
+    I18N["lib/i18n.tsx (EN / MR / HI Dictionaries + Live Translate)"]
+    ROLE["lib/role-context.tsx (Auth Session, groupId, Role Switching)"]
+    TTS["lib/read-aloud-context.tsx (Page Read-Aloud Summaries + edge-tts)"]
+    SHELL["components/layout/AppShell.tsx (Top Nav, Mobile Drawer, Policy RAG Drawer, Route Guard)"]
+    ROUTES["16 App Router Pages"]
+    APIC["lib/api.ts (Live FastAPI Client / Mock Fallback + SSE)"]
+    DEX["lib/offline-queue.ts (Dexie IndexedDB + Auto-Flush)"]
+    MS["lib/mock-store.ts (Cross-Page localStorage Store)"]
+    MIR["lib/engines.ts (Instant Client Preview Mirrors)"]
 
-    LAYOUT --> PROV --> I18N --> ROLE --> SHELL --> PAGES
-    PAGES --> TSENG
-    PAGES --> API
-    PAGES --> QUEUE
-    API --> MSTORE
+    LAY --> PROV --> I18N --> ROLE --> TTS --> SHELL --> ROUTES
+    ROUTES --> MIR
+    ROUTES --> APIC
+    ROUTES --> DEX
+    APIC --> MS
 ```
 
-### Frontend Modules (`frontend/src/`)
+### All 16 App Routes (`frontend/src/app/`)
 
-| Layer | Key Files | Responsibility |
+| Route | What Happens Here | Who Can Open It |
 | --- | --- | --- |
-| **App Routes** | `app/{page,login,orders,costing,allocation,proposals,work-log,quality,approvals,payouts,agents,evidence,buyer/[orderId]}/page.tsx` | Role-focused screens and buyer milestone portal |
-| **Layout & Shell** | `components/layout/{AppShell,Footer}.tsx` | Sticky top bar, role-scoped navigation, language switcher, mobile drawer |
-| **Feature Components** | `components/assistant/PolicyAssistantDrawer.tsx`, `components/allocation/MaterialAndCapacitySection.tsx`, `components/offline/OfflineQueueBanner.tsx`, `components/share/ShareSlipModal.tsx` | Grounded RAG Q&A drawer, multi-order capacity & raw material stock monitor, offline queue sync, WhatsApp/QR slips |
-| **Design System & UI** | `components/design-system/*`, `components/ui/*`, `components/brand/*` | Peach-ivory tokens, `EditorialCard`, `ProgressMetric`, `AsymmetricPhotoFrame`, `WaveDivider`, shadcn/ui primitives |
-| **API & State Layer** | `lib/api.ts`, `lib/mock-store.ts`, `lib/offline-queue.ts`, `lib/persisted-store.ts` | Dual-mode API client (`NEXT_PUBLIC_MOCK_MODE`), `fetch`-based authenticated SSE streaming, persistent demo store, Dexie offline queue |
-| **Domain Helpers & i18n** | `lib/{engines,approvals-quorum,quality-inspection,work-log-voice,evidence-scorecard,material-capacity,rag-mock,role-access,tts,share-slip}.ts` | Client-side cost/allocation mirrors, SMS reply parser, canvas photo compression, Web Speech + neural TTS playback |
-
-### Workspace Routes (`frontend/src/app/`)
-
-| Route | Purpose | Permitted Roles |
-| --- | --- | --- |
-| `/` | Home overview & active order milestone progress | All roles |
-| `/login` | Role selection, Mobile SMS OTP sign-in & demo reset | Public |
-| `/orders` | Bulk order intake, checklist setup & dispatch readiness | `leader`, `checker` |
-| `/costing` | Versioned fair-cost calculator, wage-floor check & quote creation | `leader` |
-| `/allocation` | Fairness-weighted task split, capacity conflicts & material stock | `leader` |
-| `/proposals` | Pending quotes/plans & approval inbox | `leader` |
-| `/work-log` | Voice (`mr`/`hi`/`en`) & 1-tap keypad production logging | `member` |
-| `/quality` | Batch inspection, defect tags, rework & dispatch gate | `checker` |
-| `/approvals` | Group voting & SMS reply quorum evaluation (`YES 1` / `NO 2`) | `leader`, `member` |
-| `/payouts` | 4-stage payout ledger, buyer payment link & release approval | `leader`, `member` |
-| `/agents` | Live LangGraph activity timeline (SSE) & monitor risk scan | All roles |
-| `/evidence` | Compressed photo proof gallery & upload | `leader`, `checker` |
-| `/buyer/[orderId]` | Signed capability-token buyer milestone & payment confirmation | Buyer link |
+| `/` | Dashboard overview, active order milestones & quick links | All roles |
+| `/login` | Role picker, **Open Workspace** / **Create New SHG** / **Join with Invite**, Mobile SMS OTP | Public |
+| `/profile` | Personal profile, skills, UPI ID, group invite codes & keypad members | All signed-in roles |
+| `/orders` | Bulk order intake, member roster, quality checklists & buyer links | `leader`, `checker` |
+| `/costing` | Fair-cost calculator, custom `₹/day` floor, per-person payment builder, snapshots & quotes | `leader` |
+| `/allocation` | Fairness slider, work-split modes, capacity check & raw material stock | `leader` |
+| `/proposals` | Pending quotes & rescue plans waiting for approval | `leader` |
+| `/work-log` | Daily work logging via multilingual voice (`mr`/`hi`/`en`) or 1-tap keypad | `member` |
+| `/work-offers` | Consolidated active work offers & member response actions | `member` |
+| `/quality` | 3-tier precision grading (Grade A / Rework / Rejected), defect tags & dispatch gate | `checker` |
+| `/approvals` | Group democratic voting & SMS reply quorum checks (`YES 1` / `NO 2`) | `leader`, `member` |
+| `/payouts` | 4-stage payout stepper, UPI QR codes (`qrcode.react`), cash confirm, CSV export & disputes | `leader`, `member` |
+| `/agents` | Live LangGraph SSE timeline & on-demand Monitor risk scan | All roles |
+| `/announcements` | Shared SHG notices for orders, billing, payments & meetings | All roles |
+| `/evidence` | Client-compressed photo proof gallery & upload | `leader`, `checker` |
+| `/buyer/[orderId]` | Signed capability-token portal for institutional buyers to confirm payment | Buyer link |
 
 ---
 
 ## Backend Architecture
 
-The backend is a **FastAPI** modular monolith in `backend/app/` backed by SQLite (zero-config default) or PostgreSQL/Supabase, designed so all business rules live in deterministic Python modules.
+The backend (`backend/app/`) is a **FastAPI** modular monolith. Out of the box it runs on SQLite (`database/unnati.db`), and it can also run against PostgreSQL/Supabase via `pg_adapter.py`.
 
 ```mermaid
 flowchart TB
-    MAIN["app/main.py (FastAPI + CORS + Lifespan Monitor Scheduler)"]
-    ROUTES["app/api/routes.py (REST & SSE Endpoints)"]
-    AUTH["app/core/auth.py (JWT HS256, Buyer HMAC Tokens, Group Isolation)"]
-    SMS["app/core/sms.py (Twilio Verify/SMS, MSG91, Fast2SMS, Mock)"]
+    MAIN["app/main.py (FastAPI + CORS + Lifespan APScheduler)"]
+    ROUTES["app/api/routes.py (78 REST & SSE Endpoints)"]
+    CORE["app/core/ (config.py, auth.py JWT+HMAC, sms.py OTP Providers)"]
 
-    subgraph Engines["Deterministic Domain & Democracy Layer"]
-        ENG["app/engines/ (money, cost_engine, wage_floor, allocation_engine, readiness_engine, payout_engine)"]
-        APPR["app/approvals/ (parser, quorum)"]
+    subgraph Logic["Pure Deterministic Domain Layer"]
+        ENG["app/engines/ (money, cost_engine, precision_engine, wage_floor, allocation_engine, readiness_engine, payout_engine)"]
+        APPR["app/approvals/ (parser.py, quorum.py)"]
     end
 
-    subgraph AI["Agentic, RAG & Voice Layer"]
-        AGENTS["app/agents/ (graph, nodes, tools, critic)"]
-        RAG["app/rag/ (chunker, embeddings, store, retriever, seed_docs)"]
-        LLM["app/llm/ (config, gateway with Gemini & mock fallback)"]
-        VOICE["app/voice/ (intake, sanitization, readback)"]
+    subgraph AgentsAI["LangGraph, RAG, Translation & Voice"]
+        AG["app/agents/ (graph.py, nodes.py, tools.py, critic.py, sqlite_checkpointer.py)"]
+        RAG["app/rag/ (chunker, pdf_extract, embeddings, store, retriever, seed_docs, eval_rag)"]
+        LLM["app/llm/ (config, gateway, translate)"]
+        VOI["app/voice/ (intake, readback, tts)"]
     end
 
-    DB["app/db/database.py (UnnatiDatabase + Audit Trail + Idempotency)"]
-    SQL[("SQLite / PostgreSQL (database/schema.sql)")]
+    DATA["app/db/ (database.py, pg_adapter.py)"]
+    SQL[("database/schema.sql & supabase_postgres_schema.sql")]
 
     MAIN --> ROUTES
-    ROUTES --> AUTH
-    ROUTES --> SMS
-    ROUTES --> ENG
-    ROUTES --> APPR
-    ROUTES --> AGENTS
-    ROUTES --> RAG
-    ROUTES --> VOICE
-    AGENTS --> ENG
-    AGENTS --> RAG
-    AGENTS --> LLM
-    AGENTS --> DB
-    ROUTES --> DB
-    DB --> SQL
+    ROUTES --> CORE
+    ROUTES --> ENG & APPR & AG & RAG & LLM & VOI
+    AG --> ENG & RAG & LLM & DATA
+    ROUTES --> DATA
+    DATA --> SQL
 ```
 
-### Backend Packages (`backend/app/`)
+### Inside `backend/app/`
 
-| Package | Files | Responsibility |
+| Folder | Key Files | What It Actually Does |
 | --- | --- | --- |
-| `api/` | `routes.py` | FastAPI endpoints, SSE event streaming, neural TTS (`edge-tts`), error mapping |
-| `core/` | `config.py`, `auth.py`, `sms.py` | Environment config, HS256 JWT + buyer token auth, RBAC, Indian mobile normalization & SMS dispatch |
-| `schemas/` | `api.py` | Pydantic v2 contracts with INR decimal validation & camelCase/snake_case compatibility |
-| `db/` | `database.py` | Thread-safe SQLite repository, automatic schema seeding, `Idempotency-Key` deduplication, `audit_events` log |
-| `engines/` | `money.py`, `cost_engine.py`, `wage_floor.py`, `allocation_engine.py`, `readiness_engine.py`, `payout_engine.py` | Exact INR math, wage-floor compliance, skill/capacity/fairness scoring, dispatch readiness, 3-gate payout math |
-| `agents/` | `graph.py`, `nodes.py`, `tools.py`, `critic.py` | LangGraph state machine, allow-listed tool executor, Critic fact-grounding verifier, human-gate checkpointing |
-| `approvals/` | `parser.py`, `quorum.py` | Strict `YES 1` / `NO 2` multilingual SMS parser and majority quorum calculator (`silence != consent`) |
-| `rag/` | `chunker.py`, `embeddings.py`, `store.py`, `retriever.py`, `seed_docs.py`, `eval_rag.py` | Document chunking, hybrid vector + lexical search, citation extraction, grounded Q&A |
-| `llm/` | `config.py`, `gateway.py` | Gemini API gateway with structured JSON mode, automatic fallback, and deterministic mock mode |
-| `voice/` | `intake.py`, `readback.py` | Multilingual `mr` / `hi` / `en` work-log extraction, prompt-injection stripping, read-back generation |
-| `mocks/` | `seed_data.py` | Deterministic UUID demo dataset (Group A & isolated Group B, golden costing/payout scenarios, material lots) |
+| `api/` | `routes.py` | REST endpoints, SSE agent event stream, PDF upload, TTS streaming |
+| `core/` | `config.py`, `auth.py`, `sms.py` | Env settings, HS256 JWT + buyer HMAC verification, RBAC, Twilio/MSG91/Fast2SMS/mock OTP |
+| `schemas/` | `api.py` | Strict Pydantic v2 contracts with decimal INR checks |
+| `db/` | `database.py`, `pg_adapter.py` | Thread-safe SQLite + PostgreSQL runtime adapter, idempotency cache, `audit_events` |
+| `engines/` | `money.py`, `cost_engine.py`, `precision_engine.py`, `wage_floor.py`, `allocation_engine.py`, `readiness_engine.py`, `payout_engine.py` | Exact INR arithmetic, 3-tier Grade A/Rework/Rejection caps, fairness allocation, 3-gate payout locks |
+| `agents/` | `graph.py`, `nodes.py`, `tools.py`, `critic.py`, `sqlite_checkpointer.py` | Compiled LangGraph graph with persistent SQLite checkpoints, allow-listed tools, Critic verification |
+| `approvals/` | `parser.py`, `quorum.py` | Multilingual `YES 1`/`NO 2` SMS parser & expiry-enforced quorum evaluator |
+| `rag/` | `chunker.py`, `pdf_extract.py`, `embeddings.py`, `store.py`, `retriever.py`, `seed_docs.py`, `eval_rag.py` | Chunking, PDF text extraction, hybrid vector + lexical retrieval, citations & eval suite |
+| `llm/` | `config.py`, `gateway.py`, `translate.py` | Gemini gateway with structured JSON + mock fallback, plus cached UI translation |
+| `voice/` | `intake.py`, `readback.py`, `tts.py` | Voice log parsing, prompt-injection sanitization, native readback & `edge-tts` MP3 synthesis |
+| `mocks/` | `seed_data.py` | Deterministic UUID demo seed data (Group A & isolated Group B) |
 
 ---
 
-## Workflows
+## Core Workflows
 
-### 1. LangGraph Multi-Agent Workflow
+### 1. LangGraph Multi-Agent Pipeline
 
-Every AI workflow executes through a compiled LangGraph state machine (`backend/app/agents/graph.py`) with `MemorySaver` checkpointing, Critic fact verification, and an interrupt gate before human approval:
+Every automated workflow goes through a compiled LangGraph state machine (`backend/app/agents/graph.py`) backed by `sqlite_checkpointer.py`. Notice the **Critic** loop: if Gemini writes a single number or date that doesn't match the tool outputs, Critic rejects it and falls back to a verified deterministic template.
 
 ```mermaid
 flowchart TD
-    S(["START"]) --> SUP["supervisor_node: Route trigger & log workflow_started"]
-    SUP --> SPEC["specialist_node: Run allow-listed tools + optional Gemini prose"]
-    SPEC --> CRIT["critic_node: Verify all numbers, dates & wage/payout facts match tool outputs"]
-    CRIT -->|"Passed"| PERSIST["persist_and_gate_node: Save proposal & emit SSE event"]
+    S(["START"]) --> SUP["supervisor_node: Pick specialist by trigger + log start"]
+    SUP --> SPEC["specialist_node: Run allow-listed engines/RAG tools + optional Gemini summary"]
+    SPEC --> CRIT["critic_node: Cross-check every INR figure, date & rule against tool facts"]
+    CRIT -->|"Passed"| PERSIST["persist_and_gate_node: Save proposal & push SSE event"]
     CRIT -->|"Failed (retry <= 1)"| SPEC
-    CRIT -->|"Failed after retry"| FB["fallback_node: Build deterministic template from verified facts"]
+    CRIT -->|"Still failed"| FB["fallback_node: Safe deterministic template from verified tool outputs"]
     FB --> PERSIST
-    PERSIST -->|"requires_human_approval = true"| GATE["human_approval_gate_node (Interrupted until Quorum / Leader Decision)"]
-    PERSIST -->|"No gate needed"| END_NODE(["END"])
+    PERSIST -->|"Needs human sign-off"| GATE["human_approval_gate_node (Paused in SQLite checkpointer)"]
+    PERSIST -->|"Auto-complete"| END_NODE(["END"])
     GATE -->|"resume_agent_workflow()"| END_NODE
 ```
 
-#### Trigger-to-Specialist Routing (`backend/app/agents/nodes.py`)
-
-| Trigger Event | Specialist | Allow-Listed Tools & Output |
+| Trigger (`nodes.py`) | Specialist | What It Does |
 | --- | --- | --- |
-| `order_created` / `pricing_check` | `pricing` | Fetches order & material costs, computes fair cost + wage floor, creates pending `pricing_quote` proposal |
-| `allocation_request` | `allocation` | Reads member skills & remaining capacity, runs fairness-weighted allocation, creates pending `allocation_plan` |
-| `voice_entry` | `intake` | Wraps untrusted transcript, extracts work log safely, generates native-language readback |
-| `quality_check` | `quality` | Queries buyer spec via RAG, computes order readiness, flags rework if short of target |
-| `payout_explain` | `payout` | Computes payout ledger from accepted units & generates plain-language member earning breakdown |
-| `monitor_scan` | `monitor` | Scans active orders (API or APScheduler) for deadline, stall, rework & payment risks; drafts rescue proposal |
+| `order_created` / `pricing_check` | `pricing` | Runs deterministic costing + wage floor check, creates pending `pricing_quote` proposal |
+| `allocation_request` | `allocation` | Checks member skills & free capacity, computes balanced split, creates `allocation_plan` |
+| `voice_entry` | `intake` | Sanitizes untrusted voice text, extracts units & member, builds native-language readback |
+| `quality_check` | `quality` | Pulls buyer spec from RAG, checks readiness & flags rework shortfalls |
+| `payout_explain` | `payout` | Computes member payouts from Grade A units + writes plain-language earning summary |
+| `monitor_scan` | `monitor` | Scans active orders for deadline, stall, rework & payment risks and drafts rescue alerts |
 
 ---
 
@@ -263,64 +260,62 @@ sequenceDiagram
     actor Buyer as Institutional Buyer
     participant App as UNNATI Platform
 
-    Leader->>App: 1. Create Bulk Order + Checklist (/orders)
-    Leader->>App: 2. Run Fair Costing & Wage-Floor Check (/costing)
-    App-->>Group: 3. Create Pricing Proposal & Request Quorum (/proposals)
-    Group->>App: 4. Vote via App or SMS ("YES 1" / "HAAN") (/approvals)
-    Leader->>App: 5. Approve Fair Work Allocation & Material Stock (/allocation)
-    Group->>App: 6. Log Daily Units via Voice or Keypad (/work-log)
-    Checker->>App: 7. Inspect Batch & Upload Photo Proof (/quality, /evidence)
-    Buyer->>App: 8. Confirm Payment via Signed Buyer Link (/buyer/[orderId])
-    Note over App: Payout Gate: quality_passed && buyer_paid && quorum_approved
-    Leader->>App: 9. Release Transparent Member Payouts (/payouts)
+    Leader->>App: 1. Create Order + Quality Checklist (/orders)
+    Leader->>App: 2. Calculate Cost, Custom Wage Floor & Team Pay (/costing)
+    App-->>Group: 3. Create Quote Proposal (/proposals)
+    Group->>App: 4. Vote via App or SMS ("YES 1" / "HO" / "HAAN") (/approvals)
+    Leader->>App: 5. Split Work & Track Material Stock (/allocation)
+    Group->>App: 6. Accept Work Offers & Log Output via Voice/Keypad (/work-offers, /work-log)
+    Checker->>App: 7. Grade Batch (Grade A / Rework / Reject) + Upload Proof (/quality, /evidence)
+    Buyer->>App: 8. Confirm Payment on Signed Link (/buyer/[orderId])
+    Note over App: Hard Gate: quality_passed && buyer_paid && quorum_approved
+    Leader->>App: 9. Settle Payouts via UPI QR or Cash Confirm (/payouts)
 ```
 
 ---
 
-### 3. Mobile SMS OTP Authentication Flow
+### 3. Onboarding, Create New SHG & Invite Flow
 
-1. User selects role (`leader`, `member`, or `checker`) on `/login` and enters a 10-digit Indian mobile number.
-2. Frontend calls `POST /api/auth/otp/send`; backend normalizes to `+91XXXXXXXXXX`, enforces a **30-second cooldown**, generates a 6-digit OTP, stores an **HMAC-SHA256 hash** in `otp_challenges` (5-minute TTL, max 5 attempts), and dispatches via **Twilio Verify/SMS**, **MSG91**, **Fast2SMS**, or `mock` mode (WebOTP format `@unnati-two.vercel.app #<otp>`).
-3. User submits the 6-digit OTP (`autoComplete="one-time-code"`) to `POST /api/auth/otp/verify`; backend verifies the hash (or Twilio Verify check), marks the challenge consumed, and returns a signed HS256 Bearer JWT (`AuthSessionResponse`).
-4. In Demo Mode (`NEXT_PUBLIC_MOCK_MODE=true`), leaving the mobile field blank retains 1-click demo role sign-in.
+1. On `/login`, each role has **2 clear workspace options**:
+   - **Leader**: **Open Workspace** (existing/demo SHG) OR **Create New SHG** (`POST /api/groups/create`), which provisions an isolated `group_id`, fresh empty workspace, and unique `UNNATI-MEM-*` & `UNNATI-QC-*` invite codes.
+   - **Member / Quality Checker**: **Direct Login** OR **Join with Invite** (`POST /api/auth/join-invite`), validating the invite code role before issuing a group-scoped JWT.
+2. First-time sign-ins route to `/profile` (`GET|PUT /api/profile/me`) to complete name, skills, UPI ID, and (for leaders) view/rotate invite codes and register keypad-only members.
 
 ---
 
-### 4. Offline-First Sync & Idempotency Flow
+### 4. SMS OTP Login & Offline-First Queue
 
-1. When offline (or with simulated offline mode toggled on), mutations on `/work-log`, `/quality`, `/costing`, `/allocation`, `/approvals`, and `/evidence` are saved locally into **Dexie (IndexedDB)** (with `localStorage` fallback) tagged with a deterministic FNV-1a `idempotencyKey`.
-2. `OfflineQueueBanner` displays the pending count and listens for browser `online` events (or manual **Sync Now**).
-3. On reconnect, `flushOfflineQueue()` replays each item once with the `Idempotency-Key` header; the backend checks `idempotency_key` in SQLite (`work_logs`, `quality_checks`, `evidence_proofs`) so retries never create duplicate entries or double-count payouts.
+- **SMS OTP (`POST /api/auth/otp/send` → `POST /api/auth/otp/verify`)**: Normalizes Indian numbers (`+91XXXXXXXXXX`), enforces a 30s cooldown, stores an HMAC-SHA256 hash (`otp_challenges`, 5-min TTL, max 5 tries), and sends via Twilio Verify/SMS, MSG91, Fast2SMS, or WebOTP mock mode.
+- **Offline Sync (`frontend/src/lib/offline-queue.ts`)**: When offline (or **Simulate Offline** is toggled), actions save into **Dexie (IndexedDB)** with deterministic FNV-1a `Idempotency-Key` headers. Once back online, `AppShell` / `OfflineQueueBanner` replays them without creating duplicate database records.
 
 ---
 
 ## Tech Stack
 
-| Layer | Technologies |
+| Layer | Stack |
 | --- | --- |
-| **Frontend** | Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind CSS v4, shadcn/ui, Framer Motion, Dexie, Vitest |
+| **Frontend** | Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind CSS v4, shadcn/ui, Framer Motion, Dexie, `qrcode.react`, Vitest |
 | **Backend** | Python 3.12+, FastAPI, Pydantic v2, LangGraph, APScheduler, `edge-tts`, `httpx`, pytest |
-| **Database** | Zero-config SQLite (`database/schema.sql`) with optional PostgreSQL/Supabase (`database/supabase_postgres_schema.sql`) |
-| **Testing & CI** | pytest (99 tests), Vitest (52 tests), ESLint, Playwright E2E (`e2e/`), GitHub Actions (`.github/workflows/ci.yml`) |
-| **Deployment** | Vercel (`frontend`) + Render (`render.yaml` for `backend`) |
+| **Database** | SQLite (`database/schema.sql`, zero-config default) or PostgreSQL / Supabase (`database/supabase_postgres_schema.sql`) |
+| **CI & E2E** | pytest (**134 tests**), Vitest (**21 files / 113 tests**), ESLint, Playwright E2E (`e2e/`), GitHub Actions (`.github/workflows/ci.yml`) |
+| **Hosting** | Vercel (`frontend`) + Render (`render.yaml` for `backend`) |
 
 ---
 
-## Repository Structure & Team Ownership
+## Folder Structure & Team Ownership
 
 | Area | Path | Owner |
 | --- | --- | --- |
-| App Shell, UI Kit, Integration, CI/CD | `frontend/`, `.github/workflows/`, `scripts/`, `docs/`, `e2e/` | **Manjiri** |
-| Core Frontend Modules | `frontend/src/app/{orders,proposals,payouts,agents}` | **Manjiri** |
-| Backend API, Schemas, DB, RAG, LLM, Voice | `backend/app/{api,core,schemas,db,mocks,rag,llm,voice}`, `database/` | **Bhavesh** |
-| Agentic Engines & Costing/Allocation UI | `backend/app/{agents,engines}`, `backend/evals`, `frontend/src/app/{costing,allocation}` | **Samruddhi** |
-| Approvals, Quality, Work Log & Evidence UI | `backend/app/approvals`, `frontend/src/app/{work-log,quality,approvals,evidence}` | **Sharvari** |
+| App Shell, UI Kit, Orders/Proposals/Payouts/Agents, CI & E2E | `frontend/`, `.github/workflows/`, `scripts/`, `docs/`, `e2e/` | **Manjiri** |
+| Backend API, Auth, SMS OTP, DB, RAG, LLM, Translate & Voice | `backend/app/{api,core,schemas,db,mocks,rag,llm,voice}`, `database/` | **Bhavesh** |
+| LangGraph Agents, Math Engines & Costing/Allocation UI | `backend/app/{agents,engines}`, `backend/evals`, `frontend/src/app/{costing,allocation}` | **Samruddhi** |
+| Quorum Approvals, Work Offers/Logs, Quality, Announcements & Evidence | `backend/app/approvals`, `frontend/src/app/{work-log,work-offers,quality,approvals,announcements,evidence}` | **Sharvari** |
 
 ---
 
-## Local Setup & Environment Variables
+## Running Locally
 
-### 1. Backend (FastAPI + SQLite)
+### 1. Start the Backend (FastAPI)
 
 ```bash
 cd backend
@@ -332,9 +327,9 @@ uvicorn app.main:app --reload --port 8000
 ```
 
 - Health check: [http://localhost:8000/api/health](http://localhost:8000/api/health)
-- Interactive OpenAPI docs: [http://localhost:8000/docs](http://localhost:8000/docs)
+- Swagger API docs: [http://localhost:8000/docs](http://localhost:8000/docs)
 
-### 2. Frontend (Next.js PWA)
+### 2. Start the Frontend (Next.js PWA)
 
 ```bash
 cd frontend
@@ -347,57 +342,59 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ### Environment Variables
 
-#### Frontend (`frontend/.env.local`)
-- `NEXT_PUBLIC_API_URL` — FastAPI base URL (default: `http://localhost:8000`)
-- `NEXT_PUBLIC_MOCK_MODE` — `"true"` for offline/`localStorage` demo mode, `"false"` for live FastAPI backend
+**Frontend (`frontend/.env.local`)**
+- `NEXT_PUBLIC_API_URL` — Backend URL (default: `http://localhost:8000`)
+- `NEXT_PUBLIC_MOCK_MODE` — `"true"` for offline/`localStorage` demo mode, `"false"` to talk to FastAPI
 
-#### Backend (`backend/.env`)
-- `MOCK_MODE` — `"true"` enables `X-Demo-Role` demo headers and mock LLM/SMS modes; `"false"` enforces Bearer JWT auth
-- `DATABASE_URL` — Optional PostgreSQL URL (defaults to SQLite at `UNNATI_DB_PATH=database/unnati.db`)
-- `CORS_ORIGINS` — Comma-separated allowed origins (includes `https://unnati-two.vercel.app` and `http://localhost:3000`)
-- `UNNATI_AUTH_SECRET` — HMAC secret for JWTs, OTP hashes, and buyer payment tokens
-- `GEMINI_API_KEY` — Gemini API key for live LLM/RAG/voice extraction (optional when `MOCK_MODE=true`)
-- `SMS_PROVIDER` — `"mock"`, `"twilio"`, `"msg91"`, or `"fast2sms"` (paired with `TWILIO_*`, `MSG91_*`, or `FAST2SMS_API_KEY`)
+**Backend (`backend/.env`)**
+- `MOCK_MODE` — `"true"` for `X-Demo-Role` + mock AI/SMS fallback; `"false"` enforces JWT auth
+- `DATABASE_URL` — Optional PostgreSQL/Supabase URL (leave blank to use SQLite at `UNNATI_DB_PATH=database/unnati.db`)
+- `CORS_ORIGINS` — Allowed browser origins (`https://unnati-two.vercel.app`, `http://localhost:3000`)
+- `UNNATI_AUTH_SECRET` — Secret key for signing JWTs, OTP hashes, and buyer tokens
+- `GEMINI_API_KEY` — Google Gemini key for live LLM/RAG/voice/translation (optional when `MOCK_MODE=true`)
+- `SMS_PROVIDER` — `"mock"`, `"twilio"`, `"msg91"`, or `"fast2sms"`
 
 ---
 
-## API Endpoints Overview
+## API Cheat Sheet
 
-All endpoints live in [`backend/app/api/routes.py`](backend/app/api/routes.py):
+All endpoints are defined in [`backend/app/api/routes.py`](backend/app/api/routes.py):
 
-- **Health & Demo**: `GET /health`, `GET /api/health`, `GET /api/demo/accounts`, `POST /api/demo/reset`
-- **Auth & SMS OTP**: `POST /api/auth/session`, `POST /api/auth/otp/send`, `POST /api/auth/otp/verify`
-- **Setup & Orders**: `GET /api/categories`, `GET|POST /api/groups`, `GET|POST /api/members`, `GET|POST /api/orders`, `GET /api/orders/{order_id}/readiness`
-- **Costing & Proposals**: `POST /api/orders/{order_id}/cost-estimate`, `GET /api/orders/{order_id}/cost-estimates`, `GET|POST /api/costing/snapshots`, `GET|POST /api/proposals`, `POST /api/proposals/{proposal_id}/decision`, `POST /api/approvals/requests`, `POST /api/approvals/sms`
+- **Health & Demo**: `GET /api/health`, `GET /api/demo/accounts`, `POST /api/demo/reset`
+- **Auth, Invites & Profile**: `POST /api/auth/session`, `POST /api/auth/otp/send`, `POST /api/auth/otp/verify`, `POST /api/auth/register-group`, `POST /api/auth/join-invite`, `GET|PUT /api/profile/me`
+- **Groups, Invites & Members**: `GET /api/categories`, `GET|POST /api/groups`, `POST /api/groups/create`, `GET /api/groups/{group_id}/invites`, `POST /api/groups/{group_id}/invites/rotate`, `POST /api/groups/{group_id}/keypad-members`, `GET|POST /api/members`, `PATCH|DELETE /api/members/{member_id}`
+- **Orders & Costing**: `GET|POST /api/orders`, `GET /api/orders/{order_id}/readiness`, `POST /api/orders/{order_id}/cost-estimate`, `GET /api/orders/{order_id}/cost-estimates`, `GET|POST /api/costing/snapshots`, `POST /api/costing`
 - **Allocation & Materials**: `POST /api/orders/{order_id}/allocate`, `GET /api/orders/{order_id}/assignments`, `PATCH /api/assignments/{assignment_id}`, `POST /api/allocation/approve`, `GET|POST /api/orders/{order_id}/materials`, `PATCH /api/materials/{material_id}`
-- **Work Logs, Quality & Payouts**: `POST /api/work-logs`, `GET|POST /api/orders/{order_id}/quality-checks`, `GET /api/orders/{order_id}/payouts`, `POST /api/orders/{order_id}/payouts/approve`, `POST /api/orders/{order_id}/disputes`
-- **Agents, Voice, RAG & Evidence**: `POST /api/agents/run`, `GET /api/agents/events`, `GET /api/agents/stream` (SSE), `GET /api/orders/{order_id}/risk`, `POST /api/monitor/run`, `POST /api/voice/intake`, `POST /api/tts`, `POST /api/rag/query`, `POST /api/rag/ingest`, `GET /api/audit-events`, `GET|POST /api/evidence`
+- **Work Offers & Logs**: `GET /api/work-offers`, `POST /api/work-offers/{order_id}/respond`, `POST /api/work-logs`
+- **Quality & Evidence**: `GET|POST /api/orders/{order_id}/quality-checks`, `POST /api/orders/{order_id}/rework/{rework_id}/resolve`, `GET /api/quality/{order_id}`, `PUT /api/quality/{order_id}/member/{member_id}`, `GET|POST /api/evidence`
+- **Proposals, Approvals & Payouts**: `GET|POST /api/proposals`, `POST /api/proposals/{proposal_id}/decision`, `POST /api/approvals/requests`, `POST /api/approvals/sms`, `GET /api/payouts`, `GET /api/orders/{order_id}/payouts`, `POST /api/orders/{order_id}/payouts/approve`, `POST /api/payouts/{order_id}/settle`, `POST /api/payouts/{order_id}/confirm-cash`, `GET|POST /api/orders/{order_id}/disputes`, `POST /api/orders/{order_id}/disputes/{dispute_id}/resolve`
+- **Agents, Voice, TTS, RAG & Announcements**: `POST /api/agents/run`, `GET /api/agents/events`, `GET /api/agents/stream` (SSE), `GET /api/orders/{order_id}/risk`, `POST /api/monitor/run`, `POST /api/voice/intake`, `POST /api/voice/intake-audio`, `POST /api/tts`, `POST /api/rag/query`, `GET /api/rag/documents`, `POST /api/rag/ingest`, `POST /api/rag/ingest-pdf`, `POST /api/translate`, `GET|POST /api/announcements`, `GET /api/audit-events`
 - **Buyer Portal**: `GET /api/orders/{order_id}/buyer-link`, `GET /api/buyer/orders/{order_id}`, `POST /api/buyer/orders/{order_id}/confirm-payment`
 
 ---
 
-## Verification & Testing
+## Tests & Checks
 
 ```bash
-# Backend unit & integration tests (99 tests)
+# Backend suite (134 pytest tests)
 cd backend
 python3 -m pytest
 
-# Frontend typecheck, unit tests (52 tests), lint & production build
+# Frontend lint, unit tests (21 files / 113 Vitest tests) & production build
 cd frontend
-npx tsc --noEmit
-npm test
 npm run lint
+npm test
 npm run build
 
-# End-to-end Playwright tests (with frontend dev server running)
+# Playwright end-to-end tests
 cd e2e
 npx playwright test --config=playwright.config.ts
 ```
 
 ---
 
-## Deployment
+## Deployment & Keep-Alive
 
-- **Frontend (Vercel)**: Connected to `frontend/` ([unnati-two.vercel.app](https://unnati-two.vercel.app)). Configure `NEXT_PUBLIC_MOCK_MODE` and `NEXT_PUBLIC_API_URL` in Vercel Project Settings.
-- **Backend (Render)**: Defined in [`render.yaml`](render.yaml) (`uvicorn app.main:app --host 0.0.0.0 --port $PORT`, health check `/api/health`).
+- **Frontend (Vercel)**: Deploys `frontend/` automatically on push to `main` ([unnati-two.vercel.app](https://unnati-two.vercel.app)).
+- **Backend (Render)**: Configured in [`render.yaml`](render.yaml) (`uvicorn app.main:app --host 0.0.0.0 --port $PORT`, health check at `/api/health`).
+- **Keep-Alive Workflow**: [`.github/workflows/keep-alive.yml`](.github/workflows/keep-alive.yml) helps keep the free-tier backend warm alongside CI in [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
