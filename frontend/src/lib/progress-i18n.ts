@@ -260,9 +260,9 @@ export const PROGRESS_COPY: Record<Locale, ProgressCopy> = {
         `${amt} estimated on orders still awaiting group approval (excluded from balance)`,
     },
     heatmap: {
-      title: "Daily Work Contribution Graph",
+      title: "Monthly Work Activity Calendar",
       subtitle:
-        "Darker green squares mean more units completed on that day. Tap any square to see that day’s details.",
+        "Darker green days mean more units completed on that day. Tap any date square to see that day’s details.",
       lessLabel: "Less",
       moreLabel: "More",
       activeDaysLabel: (count) => `${count} active work days`,
@@ -376,9 +376,9 @@ export const PROGRESS_COPY: Record<Locale, ProgressCopy> = {
         `${amt} अंदाज गट मंजुरीच्या प्रतीक्षेत असलेल्या ऑर्डर्ससाठी (शिल्लकमध्ये मोजलेले नाही)`,
     },
     heatmap: {
-      title: "दैनिक काम योगदान आलेख",
+      title: "मासिक कामकाज दिनदर्शिका",
       subtitle:
-        "गडद हिरवा चौकोन म्हणजे त्या दिवशी जास्त काम झाले. तपशील पाहण्यासाठी कोणत्याही तारखेवर क्लिक करा.",
+        "गडद हिरवा दिवस म्हणजे त्या दिवशी जास्त काम झाले. तपशील पाहण्यासाठी कोणत्याही तारखेवर टॅप करा.",
       lessLabel: "कमी",
       moreLabel: "जास्त",
       activeDaysLabel: (count) => `${count} कामाचे सक्रिय दिवस`,
@@ -492,9 +492,9 @@ export const PROGRESS_COPY: Record<Locale, ProgressCopy> = {
         `${amt} अनुमानित राशि समूह स्वीकृति की प्रतीक्षा में है (बकाया में शामिल नहीं)`,
     },
     heatmap: {
-      title: "दैनिक कार्य योगदान ग्राफ़",
+      title: "मासिक कार्य कैलेंडर",
       subtitle:
-        "गहरा हरा वर्ग उस दिन अधिक काम को दर्शाता है। किसी भी तारीख़ पर क्लिक करके विवरण देखें।",
+        "गहरा हरा दिन उस दिन अधिक काम को दर्शाता है। विवरण देखने के लिए किसी भी तारीख़ पर टैप करें।",
       lessLabel: "कम",
       moreLabel: "अधिक",
       activeDaysLabel: (count) => `${count} सक्रिय कार्य दिवस`,
@@ -608,9 +608,9 @@ export const PROGRESS_COPY: Record<Locale, ProgressCopy> = {
         `ಗುಂಪಿನ ಅನುಮೋದನೆಗಾಗಿ ಕಾಯುತ್ತಿರುವ ಆರ್ಡರ್‌ಗಳಲ್ಲಿ ₹${amt} ಅಂದಾಜಿಸಲಾಗಿದೆ (ಬಾಕಿಯಲ್ಲಿ ಸೇರಿಸಲಾಗಿಲ್ಲ)`,
     },
     heatmap: {
-      title: "ದೈನಂದಿನ ಕೆಲಸದ ಕೊಡುಗೆ ಗ್ರಾಫ್",
+      title: "ಮಾಸಿಕ ಕೆಲಸದ ಚಟುವಟಿಕೆ ಕ್ಯಾಲೆಂಡರ್",
       subtitle:
-        "ಆ ದಿನ ಪೂರ್ಣಗೊಂಡ ಕೆಲಸ, ಸ್ವೀಕೃತ ಪ್ರಮಾಣ ಮತ್ತು ಗಳಿಕೆಯನ್ನು ನೋಡಲು ಯಾವುದೇ ದಿನವನ್ನು ಕ್ಲಿಕ್ ಮಾಡಿ.",
+        "ಆ ದಿನ ಪೂರ್ಣಗೊಂಡ ಕೆಲಸ, ಸ್ವೀಕೃತ ಪ್ರಮಾಣ ಮತ್ತು ಗಳಿಕೆಯನ್ನು ನೋಡಲು ಯಾವುದೇ ದಿನವನ್ನು ಟ್ಯಾಪ್ ಮಾಡಿ.",
       lessLabel: "ಕಡಿಮೆ",
       moreLabel: "ಹೆಚ್ಚು",
       activeDaysLabel: (count) => `${count} ಸಕ್ರಿಯ ಕೆಲಸದ ದಿನಗಳು`,

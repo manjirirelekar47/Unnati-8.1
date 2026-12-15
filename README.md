@@ -57,6 +57,7 @@ And even when AI suggests a plan or quote, **nothing goes live without human maj
 - **3-Tier Precision Quality & Evidence (`/quality`, `/evidence`)**: Inspectors grade work into **Grade A**, **Rework**, or **Rejected** (with automatic rejection allowance caps and 10% stipend rules in `precision_engine.py`), resolve rework batches, and upload compressed proof photos.
 - **Democratic Group Voting (`/proposals`, `/approvals`)**: Majority quorum engine (`backend/app/approvals/quorum.py`) with strict deadline expiry and multilingual SMS reply parsing (`YES 1`, `NO 2`, `HAAN`, `HO`).
 - **3-Gate Locked Payouts + UPI QR (`/payouts`, `/buyer/[orderId]`)**: Money cannot be released (`409 Conflict`) until **Quality Passed** + **Buyer Paid** (confirmed via signed buyer milestone link) + **Quorum Approved** are all `true`. Supports UPI QR slips (`qrcode.react`), cash confirmations, CSV/print payout registers, and dispute tracking.
+- **Member & SHG Progress Tracker (`/progress`)**: Monthly green work activity calendar, quality-accepted units, approved earnings vs. verified payments (`Pending Balance = Approved Earnings − Verified Payments`), and a unified per-order work & payout timeline (with leader-level SHG member inspection).
 - **Interactive Guided Tour (`/tour` + Spotlight Overlays)**: Built-in step-by-step interactive walkthroughs for Leader, Member, and Quality Checker flows (`PreLoginIntroModal`, `LoginSpotlightOverlay`, `SpotlightTourOverlay`, `TourCompanionPill`), plus a `/tour` sandbox walkthrough.
 - **Neural Read-Aloud + Policy Q&A Assistant**: `edge-tts` audio summaries (`POST /api/tts`) on workspace pages plus a floating policy RAG drawer (`POST /api/rag/query`, `POST /api/rag/ingest-pdf`).
 - **Offline-First Sync (`Dexie` IndexedDB)**: Works even if signal drops mid-shift — actions queue locally with deterministic `Idempotency-Key` hashes and replay cleanly when back online.
@@ -77,7 +78,7 @@ flowchart TB
     end
 
     subgraph FE["Next.js 16 Frontend (Vercel: unnati-two.vercel.app)"]
-        APP["17 App Router Pages + Guided Tour + Warm UI + EN/MR/HI"]
+        APP["18 App Router Pages + Guided Tour + Warm UI + EN/MR/HI/KN"]
         API["apiClient (Dual Mode + fetch SSE + Idempotency Keys)"]
         OFF["Dexie IndexedDB Queue + localStorage Mock Store"]
         APP --> API
@@ -129,11 +130,11 @@ Built with **Next.js 16 (App Router + Turbopack)**, **React 19**, **TypeScript**
 flowchart TD
     LAY["app/layout.tsx (Lora + Plus Jakarta Sans + Noto Devanagari Fonts)"]
     PROV["components/providers/Providers.tsx"]
-    I18N["lib/i18n.tsx (EN / MR / HI Dictionaries + Live Translate)"]
+    I18N["lib/i18n.tsx (EN / MR / HI / KN Dictionaries + Live Translate)"]
     ROLE["lib/role-context.tsx (Auth Session, groupId, Role Switching)"]
     TTS["lib/read-aloud-context.tsx (Page Read-Aloud Summaries + edge-tts)"]
     SHELL["components/layout/AppShell.tsx (Top Nav, Mobile Drawer, Policy RAG Drawer, Route Guard)"]
-    ROUTES["17 App Router Pages"]
+    ROUTES["18 App Router Pages"]
     APIC["lib/api.ts (Live FastAPI Client / Mock Fallback + SSE)"]
     DEX["lib/offline-queue.ts (Dexie IndexedDB + Auto-Flush)"]
     MS["lib/mock-store.ts (Cross-Page localStorage Store)"]
@@ -146,7 +147,7 @@ flowchart TD
     APIC --> MS
 ```
 
-### All 17 App Routes (`frontend/src/app/`)
+### All 18 App Routes (`frontend/src/app/`)
 
 | Route | What Happens Here | Who Can Open It |
 | --- | --- | --- |
@@ -154,6 +155,7 @@ flowchart TD
 | `/login` | Role picker, **Open Workspace** / **Create New SHG** / **Join with Invite**, Mobile SMS OTP | Public |
 | `/tour` | Interactive sandbox walkthrough of role workflows + spotlight guided tour | All roles |
 | `/profile` | Personal profile, skills, UPI ID, group invite codes & keypad members | All signed-in roles |
+| `/progress` | Monthly work activity calendar, approved earnings vs. verified payouts & unified timeline | All signed-in roles |
 | `/orders` | Bulk order intake, member roster, quality checklists & buyer links | `leader`, `checker` |
 | `/costing` | Fair-cost calculator, custom `₹/day` floor, per-person payment builder, snapshots & quotes | `leader` |
 | `/allocation` | Fairness slider, work-split modes, capacity check & raw material stock | `leader` |
@@ -299,7 +301,7 @@ sequenceDiagram
 | **Frontend** | Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind CSS v4, shadcn/ui, Framer Motion, Dexie, `qrcode.react`, Vitest |
 | **Backend** | Python 3.12+, FastAPI, Pydantic v2, LangGraph, APScheduler, `edge-tts`, `httpx`, pytest |
 | **Database** | SQLite (`database/schema.sql`, zero-config default) or PostgreSQL / Supabase (`database/supabase_postgres_schema.sql`) |
-| **CI & E2E** | pytest (**134 tests**), Vitest (**22 files / 118 tests**), ESLint, Playwright E2E (`e2e/`), GitHub Actions (`.github/workflows/ci.yml`) |
+| **CI & E2E** | pytest (**139 tests**), Vitest (**23 files / 124 tests**), ESLint, Playwright E2E (`e2e/`), GitHub Actions (`.github/workflows/ci.yml`) |
 | **Hosting** | Vercel (`frontend`) + Render (`render.yaml` for `backend`) |
 
 ---
@@ -363,7 +365,7 @@ Open [http://localhost:3000](http://localhost:3000).
 All endpoints are defined in [`backend/app/api/routes.py`](backend/app/api/routes.py):
 
 - **Health & Demo**: `GET /api/health`, `GET /api/demo/accounts`, `POST /api/demo/reset`
-- **Auth, Invites & Profile**: `POST /api/auth/session`, `POST /api/auth/otp/send`, `POST /api/auth/otp/verify`, `POST /api/auth/register-group`, `POST /api/auth/join-invite`, `GET|PUT /api/profile/me`
+- **Auth, Invites, Profile & Progress**: `POST /api/auth/session`, `POST /api/auth/otp/send`, `POST /api/auth/otp/verify`, `POST /api/auth/register-group`, `POST /api/auth/join-invite`, `GET|PUT /api/profile/me`, `GET /api/progress`
 - **Groups, Invites & Members**: `GET /api/categories`, `GET|POST /api/groups`, `POST /api/groups/create`, `GET /api/groups/{group_id}/invites`, `POST /api/groups/{group_id}/invites/rotate`, `POST /api/groups/{group_id}/keypad-members`, `GET|POST /api/members`, `PATCH|DELETE /api/members/{member_id}`
 - **Orders & Costing**: `GET|POST /api/orders`, `GET /api/orders/{order_id}/readiness`, `POST /api/orders/{order_id}/cost-estimate`, `GET /api/orders/{order_id}/cost-estimates`, `GET|POST /api/costing/snapshots`, `POST /api/costing`
 - **Allocation & Materials**: `POST /api/orders/{order_id}/allocate`, `GET /api/orders/{order_id}/assignments`, `PATCH /api/assignments/{assignment_id}`, `POST /api/allocation/approve`, `GET|POST /api/orders/{order_id}/materials`, `PATCH /api/materials/{material_id}`
@@ -378,11 +380,11 @@ All endpoints are defined in [`backend/app/api/routes.py`](backend/app/api/route
 ## Tests & Checks
 
 ```bash
-# Backend suite (134 pytest tests)
+# Backend suite (139 pytest tests)
 cd backend
 python3 -m pytest
 
-# Frontend lint, unit tests (22 files / 118 Vitest tests) & production build
+# Frontend lint, unit tests (23 files / 124 Vitest tests) & production build
 cd frontend
 npm run lint
 npm test

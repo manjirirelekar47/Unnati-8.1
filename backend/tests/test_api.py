@@ -2724,8 +2724,8 @@ def test_announcements_live_author_resolution_and_otp_phone_parity(
     assert ann_res.status_code == 201
     assert ann_res.json()["createdBy"] == "Demo Leader (Group A)"
 
-    # Group creation with invites populates both phone and mobile_e164 for OTP login
-    grp_res = client.post(
+    # Group creation & invite join enforce live OTP when MOCK_MODE=false
+    unverified_grp = client.post(
         "/api/groups/create",
         json={
             "group_name": "Kaveri Bachat Gat",
@@ -2734,9 +2734,53 @@ def test_announcements_live_author_resolution_and_otp_phone_parity(
             "preferred_language": "mr",
         },
     )
+    assert unverified_grp.status_code == 401
+
+    otp_onboard_ldr = client.post(
+        "/api/auth/otp/send",
+        json={"mobileNumber": "9822001122", "purpose": "onboarding", "role": "leader"},
+    )
+    assert otp_onboard_ldr.status_code == 200
+    ldr_chg = otp_onboard_ldr.json()["challengeId"]
+    ldr_otp = "246810"
+    db._conn.execute(
+        "UPDATE otp_challenges SET otp_hash = ? WHERE id = ?",
+        (db._hash_otp(ldr_chg, "+919822001122", ldr_otp), ldr_chg),
+    )
+    db._conn.commit()
+
+    grp_res = client.post(
+        "/api/groups/create",
+        json={
+            "group_name": "Kaveri Bachat Gat",
+            "leader_name": "Kavita Shinde",
+            "phone": "9822001122",
+            "preferred_language": "mr",
+            "otpChallengeId": ldr_chg,
+            "otp": ldr_otp,
+        },
+    )
     assert grp_res.status_code == 201
     grp_body = grp_res.json()
     mem_code = (grp_body.get("inviteCodes") or grp_body.get("invites") or {})["member"]
+
+    otp_onboard_mem = client.post(
+        "/api/auth/otp/send",
+        json={
+            "mobileNumber": "9822001133",
+            "purpose": "onboarding",
+            "role": "member",
+            "inviteCode": mem_code,
+        },
+    )
+    assert otp_onboard_mem.status_code == 200
+    mem_chg = otp_onboard_mem.json()["challengeId"]
+    mem_otp = "135791"
+    db._conn.execute(
+        "UPDATE otp_challenges SET otp_hash = ? WHERE id = ?",
+        (db._hash_otp(mem_chg, "+919822001133", mem_otp), mem_chg),
+    )
+    db._conn.commit()
 
     join_res = client.post(
         "/api/auth/join-invite",
@@ -2745,11 +2789,26 @@ def test_announcements_live_author_resolution_and_otp_phone_parity(
             "member_name": "Meena More",
             "phone": "9822001133",
             "preferred_language": "mr",
+            "otpChallengeId": mem_chg,
+            "otp": mem_otp,
         },
     )
     assert join_res.status_code == 200
 
     # Duplicate active-mobile group registration is rejected
+    otp_dup = client.post(
+        "/api/auth/otp/send",
+        json={"mobileNumber": "9822001122", "purpose": "onboarding", "role": "leader"},
+    )
+    assert otp_dup.status_code == 200
+    dup_chg = otp_dup.json()["challengeId"]
+    dup_otp = "112233"
+    db._conn.execute(
+        "UPDATE otp_challenges SET otp_hash = ? WHERE id = ?",
+        (db._hash_otp(dup_chg, "+919822001122", dup_otp), dup_chg),
+    )
+    db._conn.commit()
+
     dup_grp = client.post(
         "/api/groups/create",
         json={
@@ -2757,6 +2816,8 @@ def test_announcements_live_author_resolution_and_otp_phone_parity(
             "leader_name": "Someone Else",
             "phone": "9822001122",
             "preferred_language": "mr",
+            "otpChallengeId": dup_chg,
+            "otp": dup_otp,
         },
     )
     assert dup_grp.status_code == 400

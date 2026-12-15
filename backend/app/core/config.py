@@ -2,10 +2,23 @@
 
 from __future__ import annotations
 
+import logging
 import os
+import secrets
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+
+_logger = logging.getLogger(__name__)
+_INSECURE_DEFAULT_AUTH_SECRET = "unnati-local-dev-secret-change-in-prod"
+_EPHEMERAL_RUNTIME_SECRET = secrets.token_urlsafe(48)
+
+
+def _resolve_auth_secret() -> tuple[str, bool]:
+    raw = (os.getenv("UNNATI_AUTH_SECRET") or os.getenv("AUTH_SECRET") or "").strip()
+    if not raw or raw == _INSECURE_DEFAULT_AUTH_SECRET:
+        return _EPHEMERAL_RUNTIME_SECRET, True
+    return raw, False
 
 try:
     from dotenv import load_dotenv
@@ -92,12 +105,8 @@ class Settings:
     monitor_interval_seconds: int = field(
         default_factory=_resolve_monitor_interval_seconds
     )
-    auth_secret: str = field(
-        default_factory=lambda: os.getenv(
-            "UNNATI_AUTH_SECRET",
-            "unnati-local-dev-secret-change-in-prod",
-        ).strip()
-    )
+    auth_secret: str = field(default_factory=lambda: _resolve_auth_secret()[0])
+    auth_secret_is_ephemeral: bool = field(default_factory=lambda: _resolve_auth_secret()[1])
     sms_provider: str = field(default_factory=_resolve_sms_provider)
     twilio_account_sid: str = field(
         default_factory=lambda: os.getenv("TWILIO_ACCOUNT_SID", "").strip()
@@ -123,6 +132,24 @@ class Settings:
     otp_app_domain: str = field(
         default_factory=lambda: os.getenv("OTP_APP_DOMAIN", "unnati-two.vercel.app").strip()
     )
+
+
+def validate_runtime_security(settings: Settings) -> None:
+    """Reject predictable default auth secrets when live mode runs in production."""
+    if not settings.mock_mode and settings.auth_secret_is_ephemeral:
+        env_name = (
+            os.getenv("UNNATI_ENV")
+            or os.getenv("ENVIRONMENT")
+            or os.getenv("APP_ENV")
+            or ""
+        ).strip().lower()
+        if env_name in {"prod", "production"}:
+            raise RuntimeError(
+                "UNNATI_AUTH_SECRET must be set to a strong custom secret when MOCK_MODE=false in production."
+            )
+        _logger.warning(
+            "UNNATI_AUTH_SECRET is not configured while MOCK_MODE=false; using an ephemeral per-process CSPRNG key."
+        )
 
 
 def get_settings() -> Settings:

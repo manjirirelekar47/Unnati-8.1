@@ -7,7 +7,9 @@ import base64
 import json
 import re
 import threading
+import time
 import uuid
+from collections import defaultdict, deque
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, AsyncIterator
@@ -42,7 +44,9 @@ from app.core.sms import SmsDeliveryError
 from app.llm.translate import translate_texts
 from app.db.database import (
     CrossGroupAccessError,
+    DomainConflictError,
     DomainValidationError,
+    OtpRequiredError,
     PayoutGateError,
     RolePermissionError,
     UnnatiDatabase,
@@ -254,10 +258,43 @@ def _resolve_language(accept_language: str | None, explicit_lang: str | None = N
     return normalize_language(prefix)
 
 
+_RATE_LIMIT_LOCK = threading.Lock()
+_RATE_LIMIT_BUCKETS: dict[tuple[int, str, str], deque[float]] = defaultdict(deque)
+
+
+def _enforce_rate_limit(
+    request: Request,
+    *,
+    db: UnnatiDatabase,
+    bucket: str,
+    limit: int,
+    window_seconds: float = 60.0,
+) -> None:
+    client_host = request.client.host if request.client and request.client.host else "unknown"
+    forwarded_for = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    actor_key = forwarded_for or client_host
+    key = (id(db), bucket, actor_key)
+    now_ts = time.monotonic()
+    cutoff = now_ts - window_seconds
+    with _RATE_LIMIT_LOCK:
+        dq = _RATE_LIMIT_BUCKETS[key]
+        while dq and dq[0] <= cutoff:
+            dq.popleft()
+        if len(dq) >= limit:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many requests. Please wait a minute before trying again.",
+                headers={"Retry-After": str(int(window_seconds))},
+            )
+        dq.append(now_ts)
+
+
 def _handle_domain_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, OtpRequiredError):
+        return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc))
     if isinstance(exc, (CrossGroupAccessError, RolePermissionError)):
         return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
-    if isinstance(exc, PayoutGateError):
+    if isinstance(exc, (PayoutGateError, DomainConflictError)):
         return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
     if isinstance(exc, (DomainValidationError, ValueError)):
         return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
@@ -420,18 +457,19 @@ def send_login_otp(
             mobile_number=payload.mobileNumber,
             role=payload.role,
             member_id=payload.memberId,
+            purpose=payload.purpose,
+            invite_code=payload.inviteCode,
+            group_id=payload.groupId,
         )
         return OtpSendResponse(**res)
-    except RolePermissionError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=str(exc),
-        ) from exc
-    except (DomainValidationError, ValueError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
-        ) from exc
+    except (
+        OtpRequiredError,
+        DomainConflictError,
+        RolePermissionError,
+        DomainValidationError,
+        ValueError,
+    ) as exc:
+        raise _handle_domain_error(exc) from exc
     except SmsDeliveryError as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
@@ -475,18 +513,29 @@ def register_group(
 ) -> GroupRegisterResponse:
     try:
         return db.register_group_and_leader(payload)
-    except (DomainValidationError, ValueError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
-        ) from exc
+    except (
+        OtpRequiredError,
+        DomainConflictError,
+        RolePermissionError,
+        DomainValidationError,
+        ValueError,
+    ) as exc:
+        raise _handle_domain_error(exc) from exc
 
 
 @router.post("/auth/join-invite", response_model=JoinInviteResponse, tags=["auth"])
 def join_group_by_invite(
     payload: JoinInviteRequest,
+    request: Request,
     db: UnnatiDatabase = Depends(get_db),
 ) -> JoinInviteResponse:
+    _enforce_rate_limit(
+        request,
+        db=db,
+        bucket="join_invite",
+        limit=12,
+        window_seconds=60.0,
+    )
     try:
         return db.join_by_invite(
             invite_code=payload.invite_code,
@@ -494,12 +543,17 @@ def join_group_by_invite(
             phone=payload.phone,
             preferred_language=payload.preferred_language,
             expected_role=payload.expected_role,
+            otp_challenge_id=payload.otpChallengeId,
+            otp_code=payload.otp,
         )
-    except (DomainValidationError, ValueError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
-        ) from exc
+    except (
+        OtpRequiredError,
+        DomainConflictError,
+        RolePermissionError,
+        DomainValidationError,
+        ValueError,
+    ) as exc:
+        raise _handle_domain_error(exc) from exc
 
 
 @router.get("/categories", response_model=list[EnterpriseCategoryConfig], tags=["setup"])
@@ -544,11 +598,14 @@ def create_group_with_invites(
 ) -> GroupCreateWithInvitesResponse:
     try:
         return db.create_group_with_invites(payload)
-    except (DomainValidationError, ValueError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
-        ) from exc
+    except (
+        OtpRequiredError,
+        DomainConflictError,
+        RolePermissionError,
+        DomainValidationError,
+        ValueError,
+    ) as exc:
+        raise _handle_domain_error(exc) from exc
 
 
 @router.get("/groups/{group_id}/invites", response_model=GroupInvitesResponse, tags=["setup"])
@@ -749,7 +806,7 @@ def create_order(
             model_cls=Order,
             fn=lambda: db.create_order(payload, ctx=ctx),
         )
-    except (CrossGroupAccessError, DomainValidationError) as exc:
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
         raise _handle_domain_error(exc) from exc
 
 
@@ -791,7 +848,7 @@ def create_order_cost_estimate(
             model_cls=CostEstimateResponse,
             fn=lambda: db.save_cost_estimate(order_id, payload, ctx=ctx),
         )
-    except (CrossGroupAccessError, DomainValidationError, ValueError) as exc:
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError, ValueError) as exc:
         raise _handle_domain_error(exc) from exc
     if not estimate:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
@@ -890,7 +947,7 @@ def allocate_order(
     req = payload or AllocationRequestInput()
     try:
         res = db.allocate_order(order_id, req, ctx=ctx)
-    except (CrossGroupAccessError, DomainValidationError, ValueError) as exc:
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError, ValueError) as exc:
         raise _handle_domain_error(exc) from exc
     if not res:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
@@ -1192,7 +1249,7 @@ def create_approval_request(
 ) -> ApprovalRequestRecord:
     try:
         created = db.create_approval_request(payload, ctx=ctx)
-    except (CrossGroupAccessError, DomainValidationError, ValueError) as exc:
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError, ValueError) as exc:
         raise _handle_domain_error(exc) from exc
     if not created:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
@@ -1484,6 +1541,23 @@ def trigger_agent_run(
     ctx: RequestContext = Depends(get_request_context),
     db: UnnatiDatabase = Depends(get_db),
 ) -> AgentRunResponse:
+    if payload.triggerEvent in {
+        "pricing_check",
+        "costing",
+        "allocation",
+        "allocate",
+        "monitor_scan",
+        "order_created",
+    } and ctx.role != "leader":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only an SHG leader can trigger planning, allocation, or monitor workflows.",
+        )
+    if payload.triggerEvent in {"quality_check", "quality"} and ctx.role not in {"leader", "checker"}:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only a Quality Checker or SHG Leader can trigger quality workflows.",
+        )
     lang = payload.language or _resolve_language(accept_language)
     try:
         state = run_agent_workflow(
@@ -1494,7 +1568,7 @@ def trigger_agent_run(
             input_payload=payload.inputPayload,
             db=db,
         )
-    except (CrossGroupAccessError, ValueError) as exc:
+    except (CrossGroupAccessError, RolePermissionError, ValueError) as exc:
         raise _handle_domain_error(exc) from exc
 
     proposal_obj: Proposal | None = None
@@ -1648,6 +1722,11 @@ def trigger_monitor_scan(
     ctx: RequestContext = Depends(get_request_context),
     db: UnnatiDatabase = Depends(get_db),
 ) -> MonitorRunResponse:
+    if ctx.role != "leader":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only an SHG leader can trigger monitor scans.",
+        )
     req = payload or MonitorRunRequest()
     try:
         state = run_agent_workflow(
@@ -1662,7 +1741,7 @@ def trigger_monitor_scan(
             },
             db=db,
         )
-    except (CrossGroupAccessError, ValueError) as exc:
+    except (CrossGroupAccessError, RolePermissionError, ValueError) as exc:
         raise _handle_domain_error(exc) from exc
 
     final_out = dict(state.get("final_output") or {})
@@ -1825,8 +1904,21 @@ async def voice_intake_audio(
 
 
 @router.post("/tts", tags=["voice"])
-async def synthesize_tts(payload: TtsRequest) -> Response:
+async def synthesize_tts(
+    payload: TtsRequest,
+    request: Request,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> Response:
     """Synthesize natural neural TTS audio via Gemini TTS (v1beta Kore) with edge-tts & cache fallback."""
+    _ = ctx
+    _enforce_rate_limit(
+        request,
+        db=db,
+        bucket="tts",
+        limit=60,
+        window_seconds=60.0,
+    )
     target_lang = payload.language or payload.lang
     try:
         result = await synthesize_tts_audio(payload.text, target_lang)
@@ -1924,8 +2016,21 @@ def list_rag_documents_route(
 
 
 @router.post("/translate", response_model=TranslateResponse, tags=["knowledge"])
-def translate_ui_texts(payload: TranslateRequest) -> TranslateResponse:
+def translate_ui_texts(
+    payload: TranslateRequest,
+    request: Request,
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> TranslateResponse:
     """Translate user-entered order/buyer/checklist strings with cache and safe fallback."""
+    _ = ctx
+    _enforce_rate_limit(
+        request,
+        db=db,
+        bucket="translate",
+        limit=60,
+        window_seconds=60.0,
+    )
     translated = translate_texts(
         payload.texts,
         target_locale=payload.target_locale,
@@ -2328,7 +2433,7 @@ def add_order_material(
             model_cls=MaterialStockItemSchema,
             fn=lambda: db.upsert_material_stock(order_id, payload, ctx=ctx),
         )
-    except (CrossGroupAccessError, DomainValidationError) as exc:
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
         raise _handle_domain_error(exc) from exc
     if not item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
@@ -2357,7 +2462,7 @@ def update_order_material(
             model_cls=MaterialStockItemSchema,
             fn=lambda: db.patch_material_stock(material_id, payload, ctx=ctx),
         )
-    except (CrossGroupAccessError, DomainValidationError) as exc:
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
         raise _handle_domain_error(exc) from exc
     if not item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Material lot not found")

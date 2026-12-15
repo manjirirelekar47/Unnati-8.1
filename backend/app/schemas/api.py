@@ -406,6 +406,9 @@ class PayoutMemberItem(BaseModel):
     ] = "pending"
     paidAt: str | None = None
     confirmedAt: str | None = None
+    settledAmount: str | None = None
+    settlementDelta: str | None = None
+    reconciliationRequired: bool = False
     coordinationFee: str = "0.00"
     productionPay: str = "0.00"
     inspectedUnits: int = 0
@@ -530,6 +533,9 @@ class PayoutFeeItem(BaseModel):
     ] = "pending"
     paidAt: str | None = None
     confirmedAt: str | None = None
+    settledAmount: str | None = None
+    settlementDelta: str | None = None
+    reconciliationRequired: bool = False
     explanationText: str = ""
     explanationFacts: dict[str, Any] = Field(default_factory=dict)
     # Mirrored snake_case
@@ -992,6 +998,8 @@ class GroupRegisterInput(BaseModel):
     primaryLanguage: Literal["en", "mr", "hi", "kn"] = "mr"
     leaderName: str = Field(..., min_length=2, max_length=120)
     leaderMobile: str = Field(..., min_length=10, max_length=24)
+    otpChallengeId: str | None = None
+    otp: str | None = None
 
 
 class GroupRegisterResponse(BaseModel):
@@ -1711,6 +1719,9 @@ class OtpSendRequest(BaseModel):
     mobileNumber: str = Field(..., min_length=10, max_length=24)
     role: Literal["leader", "member", "checker", "quality_checker"] = "leader"
     memberId: str | None = None
+    purpose: Literal["login", "onboarding"] = "login"
+    inviteCode: str | None = None
+    groupId: str | None = None
 
 
 class OtpSendResponse(BaseModel):
@@ -1881,6 +1892,8 @@ class CreateShgGroupRequest(BaseModel):
     leader_name: str = Field(..., min_length=1)
     phone: str = Field(..., min_length=1)
     preferred_language: Literal["en", "mr", "hi", "kn"] = "mr"
+    otpChallengeId: str | None = None
+    otp: str | None = None
 
 
 class GroupCreateWithInvitesResponse(BaseModel):
@@ -1907,6 +1920,8 @@ class JoinInviteRequest(BaseModel):
     phone: str = Field(..., min_length=1)
     preferred_language: Literal["en", "mr", "hi", "kn"] = "mr"
     expected_role: Literal["member", "quality_checker", "checker"] | None = None
+    otpChallengeId: str | None = None
+    otp: str | None = None
 
 
 class JoinInviteResponse(BaseModel):
