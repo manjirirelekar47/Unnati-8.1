@@ -817,48 +817,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <PolicyAssistantDrawer />
 
                 {readyForClientRole && isSignedInSession && (
-                  <>
-                    <Link
-                      href="/progress"
-                      data-testid="header-progress-link"
-                      aria-label={t.nav.progress}
+                  <Link
+                    href="/profile"
+                    data-testid="header-profile-link"
+                    aria-label={t.nav.profile}
+                    className={cn(
+                      "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:h-9 sm:min-h-0 sm:px-3",
+                      pathname === "/profile"
+                        ? "border-accent-terracotta bg-accent-terracotta text-white"
+                        : "border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
+                    )}
+                  >
+                    <UserRound
                       className={cn(
-                        "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:h-9 sm:min-h-0 sm:px-3",
-                        pathname === "/progress"
-                          ? "border-accent-terracotta bg-accent-terracotta text-white"
-                          : "border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
+                        "size-3.5 shrink-0",
+                        pathname === "/profile" ? "text-white" : "text-accent-terracotta"
                       )}
-                    >
-                      <TrendingUp
-                        className={cn(
-                          "size-3.5 shrink-0",
-                          pathname === "/progress" ? "text-white" : "text-accent-terracotta"
-                        )}
-                        aria-hidden="true"
-                      />
-                      <span className="hidden sm:inline">{t.nav.progress}</span>
-                    </Link>
-                    <Link
-                      href="/profile"
-                      data-testid="header-profile-link"
-                      aria-label={t.nav.profile}
-                      className={cn(
-                        "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:h-9 sm:min-h-0 sm:px-3",
-                        pathname === "/profile"
-                          ? "border-accent-terracotta bg-accent-terracotta text-white"
-                          : "border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
-                      )}
-                    >
-                      <UserRound
-                        className={cn(
-                          "size-3.5 shrink-0",
-                          pathname === "/profile" ? "text-white" : "text-accent-terracotta"
-                        )}
-                        aria-hidden="true"
-                      />
-                      <span className="hidden sm:inline">{t.nav.profile}</span>
-                    </Link>
-                  </>
+                      aria-hidden="true"
+                    />
+                    <span className="hidden sm:inline">{t.nav.profile}</span>
+                  </Link>
                 )}
               </div>
             </div>

@@ -198,6 +198,15 @@ export interface ProgressCopy {
     modeCash: string;
     statuses: Record<ProgressPaymentStatus, string>;
   };
+  ledger: {
+    title: string;
+    subtitle: string;
+    tabCombined: string;
+    tabWork: string;
+    tabPayments: string;
+    empty: string;
+    viewProfileLink: string;
+  };
 }
 
 export const PROGRESS_COPY: Record<Locale, ProgressCopy> = {
@@ -306,6 +315,16 @@ export const PROGRESS_COPY: Record<Locale, ProgressCopy> = {
         awaiting_group_approval: "Awaiting Group Approval",
       },
     },
+    ledger: {
+      title: "Member Order & Payout Timeline",
+      subtitle:
+        "Consolidated per-order work output, quality approval, and verified payout status for the selected member.",
+      tabCombined: "Combined View",
+      tabWork: "Work Log",
+      tabPayments: "Payments",
+      empty: "No work or payment records found for the selected period.",
+      viewProfileLink: "Profile",
+    },
   },
   mr: {
     eyebrow: "सदस्य कामकाज व कमाई",
@@ -411,6 +430,16 @@ export const PROGRESS_COPY: Record<Locale, ProgressCopy> = {
         pending: "मंजूर · पेमेंट बाकी",
         awaiting_group_approval: "गट मंजुरी प्रतीक्षेत",
       },
+    },
+    ledger: {
+      title: "ऑर्डर काम व पेमेंट टाइमलाइन",
+      subtitle:
+        "निवडलेल्या सदस्याचे प्रत्येक ऑर्डरनुसार काम, गुणवत्ता मंजुरी आणि पेमेंट स्थिती एकत्र पहा.",
+      tabCombined: "एकत्रित",
+      tabWork: "कामाचा इतिहास",
+      tabPayments: "पेमेंट इतिहास",
+      empty: "निवडलेल्या कालावधीसाठी काम किंवा पेमेंट नोंदी आढळल्या नाहीत.",
+      viewProfileLink: "प्रोफाइल",
     },
   },
   hi: {
@@ -518,6 +547,16 @@ export const PROGRESS_COPY: Record<Locale, ProgressCopy> = {
         awaiting_group_approval: "समूह स्वीकृति प्रतीक्षारत",
       },
     },
+    ledger: {
+      title: "ऑर्डर कार्य और भुगतान समयरेखा",
+      subtitle:
+        "चुने गए सदस्य का प्रत्येक ऑर्डर के अनुसार कार्य, गुणवत्ता स्वीकृति और भुगतान स्थिति एक साथ देखें।",
+      tabCombined: "संयुक्त दृश्य",
+      tabWork: "कार्य इतिहास",
+      tabPayments: "भुगतान इतिहास",
+      empty: "चुनी गई अवधि के लिए कोई कार्य या भुगतान रिकॉर्ड नहीं मिला।",
+      viewProfileLink: "प्रोफ़ाइल",
+    },
   },
   kn: {
     eyebrow: "ಸದಸ್ಯರ ಚಟುವಟಿಕೆ ಮತ್ತು ಗಳಿಕೆ",
@@ -623,6 +662,16 @@ export const PROGRESS_COPY: Record<Locale, ProgressCopy> = {
         pending: "ಅನುಮೋದಿತ · ಪಾವತಿ ಬಾಕಿ",
         awaiting_group_approval: "ಗುಂಪು ಅನುಮೋದನೆ ಬಾಕಿ",
       },
+    },
+    ledger: {
+      title: "ಆರ್ಡರ್ ಕೆಲಸ ಮತ್ತು ಪಾವತಿ ವಿವರ",
+      subtitle:
+        "ಆಯ್ಕೆ ಮಾಡಿದ ಸದಸ್ಯರ ಪ್ರತಿ ಆರ್ಡರ್‌ನ ಕೆಲಸ, ಗುಣಮಟ್ಟ ಅನುಮೋದನೆ ಮತ್ತು ಪಾವತಿ ಸ್ಥಿತಿಯನ್ನು ಒಂದೇ ಕಡೆ ನೋಡಿ.",
+      tabCombined: "ಒಟ್ಟು ನೋಟ",
+      tabWork: "ಕೆಲಸದ ಇತಿಹಾಸ",
+      tabPayments: "ಪಾವತಿ ಇತಿಹಾಸ",
+      empty: "ಆಯ್ಕೆ ಮಾಡಿದ ಅವಧಿಗೆ ಯಾವುದೇ ಕೆಲಸ ಅಥವಾ ಪಾವತಿ ದಾಖಲೆಗಳು ಕಂಡುಬಂದಿಲ್ಲ.",
+      viewProfileLink: "ಪ್ರೊಫೈಲ್",
     },
   },
 };

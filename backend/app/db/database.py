@@ -10583,8 +10583,38 @@ class UnnatiDatabase:
                         "Members and quality checkers may only access their own progress dashboard."
                     )
                 target_id = ctx.user_id
+            elif member_id and member_id.strip():
+                target_id = member_id.strip()
             else:
-                target_id = (member_id or ctx.user_id).strip()
+                # Default a leader view to the most active SHG member when the leader has 0 logs,
+                # avoiding an all-zero screen while keeping self/others selectable via dropdown.
+                leader_logs_cnt = int(
+                    self._conn.execute(
+                        "SELECT COUNT(*) FROM work_logs WHERE group_id = ? AND member_id = ?",
+                        (ctx.group_id, ctx.user_id),
+                    ).fetchone()[0]
+                    or 0
+                )
+                if leader_logs_cnt > 0:
+                    target_id = ctx.user_id
+                else:
+                    top_worker = self._conn.execute(
+                        """
+                        SELECT w.member_id
+                        FROM work_logs w
+                        JOIN members m ON m.id = w.member_id
+                        WHERE w.group_id = ? AND m.group_id = ? AND m.is_active = 1
+                        GROUP BY w.member_id
+                        ORDER BY SUM(w.units_completed) DESC, w.member_id ASC
+                        LIMIT 1
+                        """,
+                        (ctx.group_id, ctx.group_id),
+                    ).fetchone()
+                    target_id = (
+                        str(top_worker["member_id"])
+                        if top_worker
+                        else ctx.user_id
+                    )
 
             target_row = self._conn.execute(
                 "SELECT * FROM members WHERE id = ?",

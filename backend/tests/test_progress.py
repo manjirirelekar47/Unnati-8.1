@@ -66,6 +66,21 @@ def test_member_progress_rbac_isolation_and_leader_shg_visibility() -> None:
     )
     assert forbidden_checker.status_code == 403
 
+    # Leader querying without member_id defaults to an active SHG worker with real work logs (not 0-unit leader)
+    leader_default = client.get("/api/progress", headers=leader_headers)
+    assert leader_default.status_code == 200
+    leader_default_body = leader_default.json()
+    assert leader_default_body["canInspectGroup"] is True
+    assert leader_default_body["summary"]["totalWorkCompleted"] > 0
+
+    # Leader can still inspect self explicitly
+    leader_self = client.get(
+        f"/api/progress?member_id={MEMBER_G1_LEADER_ID}",
+        headers=leader_headers,
+    )
+    assert leader_self.status_code == 200
+    assert leader_self.json()["profile"]["memberId"] == MEMBER_G1_LEADER_ID
+
     # Leader has authorized SHG-level visibility into active Group 1 members
     leader_inspect = client.get(
         f"/api/progress?member_id={MEMBER_G1_MEMBER_ID}",

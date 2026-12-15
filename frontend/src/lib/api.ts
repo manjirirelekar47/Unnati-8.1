@@ -3810,7 +3810,7 @@ export const apiClient = {
         );
       }
       return computeMockMemberProgress({
-        memberId: opts?.memberId || userId,
+        memberId: viewerRole === "leader" ? opts?.memberId || "" : userId,
         viewerRole,
         year: opts?.year ?? null,
         month: opts?.month ?? null,
