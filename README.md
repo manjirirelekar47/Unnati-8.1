@@ -57,6 +57,7 @@ And even when AI suggests a plan or quote, **nothing goes live without human maj
 - **3-Tier Precision Quality & Evidence (`/quality`, `/evidence`)**: Inspectors grade work into **Grade A**, **Rework**, or **Rejected** (with automatic rejection allowance caps and 10% stipend rules in `precision_engine.py`), resolve rework batches, and upload compressed proof photos.
 - **Democratic Group Voting (`/proposals`, `/approvals`)**: Majority quorum engine (`backend/app/approvals/quorum.py`) with strict deadline expiry and multilingual SMS reply parsing (`YES 1`, `NO 2`, `HAAN`, `HO`).
 - **3-Gate Locked Payouts + UPI QR (`/payouts`, `/buyer/[orderId]`)**: Money cannot be released (`409 Conflict`) until **Quality Passed** + **Buyer Paid** (confirmed via signed buyer milestone link) + **Quorum Approved** are all `true`. Supports UPI QR slips (`qrcode.react`), cash confirmations, CSV/print payout registers, and dispute tracking.
+- **Interactive Guided Tour (`/tour` + Spotlight Overlays)**: Built-in step-by-step interactive walkthroughs for Leader, Member, and Quality Checker flows (`PreLoginIntroModal`, `LoginSpotlightOverlay`, `SpotlightTourOverlay`, `TourCompanionPill`), plus a `/tour` sandbox walkthrough.
 - **Neural Read-Aloud + Policy Q&A Assistant**: `edge-tts` audio summaries (`POST /api/tts`) on workspace pages plus a floating policy RAG drawer (`POST /api/rag/query`, `POST /api/rag/ingest-pdf`).
 - **Offline-First Sync (`Dexie` IndexedDB)**: Works even if signal drops mid-shift — actions queue locally with deterministic `Idempotency-Key` hashes and replay cleanly when back online.
 
@@ -76,7 +77,7 @@ flowchart TB
     end
 
     subgraph FE["Next.js 16 Frontend (Vercel: unnati-two.vercel.app)"]
-        APP["16 App Router Pages + Warm Peach/Plum UI + EN/MR/HI"]
+        APP["17 App Router Pages + Guided Tour + Warm UI + EN/MR/HI"]
         API["apiClient (Dual Mode + fetch SSE + Idempotency Keys)"]
         OFF["Dexie IndexedDB Queue + localStorage Mock Store"]
         APP --> API
@@ -132,7 +133,7 @@ flowchart TD
     ROLE["lib/role-context.tsx (Auth Session, groupId, Role Switching)"]
     TTS["lib/read-aloud-context.tsx (Page Read-Aloud Summaries + edge-tts)"]
     SHELL["components/layout/AppShell.tsx (Top Nav, Mobile Drawer, Policy RAG Drawer, Route Guard)"]
-    ROUTES["16 App Router Pages"]
+    ROUTES["17 App Router Pages"]
     APIC["lib/api.ts (Live FastAPI Client / Mock Fallback + SSE)"]
     DEX["lib/offline-queue.ts (Dexie IndexedDB + Auto-Flush)"]
     MS["lib/mock-store.ts (Cross-Page localStorage Store)"]
@@ -145,12 +146,13 @@ flowchart TD
     APIC --> MS
 ```
 
-### All 16 App Routes (`frontend/src/app/`)
+### All 17 App Routes (`frontend/src/app/`)
 
 | Route | What Happens Here | Who Can Open It |
 | --- | --- | --- |
 | `/` | Dashboard overview, active order milestones & quick links | All roles |
 | `/login` | Role picker, **Open Workspace** / **Create New SHG** / **Join with Invite**, Mobile SMS OTP | Public |
+| `/tour` | Interactive sandbox walkthrough of role workflows + spotlight guided tour | All roles |
 | `/profile` | Personal profile, skills, UPI ID, group invite codes & keypad members | All signed-in roles |
 | `/orders` | Bulk order intake, member roster, quality checklists & buyer links | `leader`, `checker` |
 | `/costing` | Fair-cost calculator, custom `₹/day` floor, per-person payment builder, snapshots & quotes | `leader` |
@@ -297,7 +299,7 @@ sequenceDiagram
 | **Frontend** | Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind CSS v4, shadcn/ui, Framer Motion, Dexie, `qrcode.react`, Vitest |
 | **Backend** | Python 3.12+, FastAPI, Pydantic v2, LangGraph, APScheduler, `edge-tts`, `httpx`, pytest |
 | **Database** | SQLite (`database/schema.sql`, zero-config default) or PostgreSQL / Supabase (`database/supabase_postgres_schema.sql`) |
-| **CI & E2E** | pytest (**134 tests**), Vitest (**21 files / 113 tests**), ESLint, Playwright E2E (`e2e/`), GitHub Actions (`.github/workflows/ci.yml`) |
+| **CI & E2E** | pytest (**134 tests**), Vitest (**22 files / 118 tests**), ESLint, Playwright E2E (`e2e/`), GitHub Actions (`.github/workflows/ci.yml`) |
 | **Hosting** | Vercel (`frontend`) + Render (`render.yaml` for `backend`) |
 
 ---
@@ -380,7 +382,7 @@ All endpoints are defined in [`backend/app/api/routes.py`](backend/app/api/route
 cd backend
 python3 -m pytest
 
-# Frontend lint, unit tests (21 files / 113 Vitest tests) & production build
+# Frontend lint, unit tests (22 files / 118 Vitest tests) & production build
 cd frontend
 npm run lint
 npm test
