@@ -23,7 +23,13 @@ from app.approvals import (
     evaluate_quorum,
     parse_approval_reply,
 )
-from app.core.auth import RequestContext, create_session_token, normalize_role
+from app.core.auth import (
+    DEMO_ACCOUNTS,
+    DEMO_GROUP_ID,
+    RequestContext,
+    create_session_token,
+    normalize_role,
+)
 from app.core.config import get_settings
 from app.core.sms import (
     SmsDeliveryError,
@@ -189,6 +195,14 @@ class DomainValidationError(ValueError):
 
 class PayoutGateError(ValueError):
     """Raised when quality, buyer payment, or quorum approval gates block payout release."""
+
+
+class DomainConflictError(ValueError):
+    """Raised when an action conflicts with existing account or resource state (HTTP 409)."""
+
+
+class OtpRequiredError(PermissionError):
+    """Raised when SMS OTP verification is required in live mode (HTTP 401)."""
 
 
 def _utc_now() -> str:
@@ -1579,6 +1593,8 @@ class UnnatiDatabase:
         return self._row_to_order(r)
 
     def create_order(self, payload: CreateOrderInput, *, ctx: RequestContext) -> Order:
+        if ctx.role != "leader":
+            raise RolePermissionError("Only an SHG leader can create new group orders.")
         now = _utc_now()
         order_id = str(uuid.uuid4())
         code = f"ORD-{now[:4]}-{uuid.uuid4().hex[:4].upper()}"
@@ -3137,6 +3153,26 @@ class UnnatiDatabase:
             target.confirmedAt = conf_at
             target.confirmed_at = conf_at
 
+            if srow is not None and hasattr(target, "settledAmount"):
+                settled_dec = round_money(Decimal(str(srow["amount"] or "0.00")))
+                raw_payable = (
+                    getattr(target, "totalPayableNow", None)
+                    or getattr(target, "netAmount", None)
+                    or getattr(target, "amount", "0.00")
+                    or "0.00"
+                )
+                payable_dec = round_money(Decimal(str(raw_payable)))
+                delta_dec = round_money(payable_dec - settled_dec)
+                target.settledAmount = format_inr(settled_dec)
+                target.settlementDelta = f"{delta_dec:.2f}"
+                target.reconciliationRequired = bool(
+                    sstatus == "verified_paid" and abs(delta_dec) >= Decimal("0.01")
+                )
+            elif hasattr(target, "settledAmount"):
+                target.settledAmount = None
+                target.settlementDelta = None
+                target.reconciliationRequired = False
+
         leader_id = str(leader_row["id"])
         leader_coord_dec = round_money(Decimal(order.leaderCoordinationFee or "300.00"))
         qc_fee_dec = round_money(Decimal(order.qcInspectionFee or "200.00"))
@@ -3618,6 +3654,57 @@ class UnnatiDatabase:
             if not order:
                 return None
 
+            if not order.qualityPassed:
+                raise PayoutGateError(
+                    "Cannot settle payout before quality inspection passes."
+                )
+            if not order.buyerPaid:
+                raise PayoutGateError(
+                    "Cannot settle payout before buyer payment is received."
+                )
+
+            unapproved_proposal = self._conn.execute(
+                """
+                SELECT status
+                FROM proposals
+                WHERE group_id = ? AND order_id = ? AND proposal_type = 'payout_release'
+                ORDER BY created_at DESC LIMIT 1
+                """,
+                (ctx.group_id, order_id),
+            ).fetchone()
+            if unapproved_proposal and unapproved_proposal["status"] != "approved":
+                raise PayoutGateError(
+                    "Pending payout release quorum has not been approved; silence never counts as consent."
+                )
+
+            unapproved_req = self._conn.execute(
+                """
+                SELECT status
+                FROM approval_requests
+                WHERE group_id = ? AND order_id = ? AND request_type = 'payout_release'
+                ORDER BY created_at DESC LIMIT 1
+                """,
+                (ctx.group_id, order_id),
+            ).fetchone()
+            if unapproved_req and unapproved_req["status"] != "approved":
+                raise PayoutGateError(
+                    "Group SMS/app quorum approval is required before payout settlement; silence is never consent."
+                )
+            if not order.quorumApproved:
+                raise PayoutGateError(
+                    "Cannot settle payout before final payout release approval is completed."
+                )
+
+            open_disputes_row = self._conn.execute(
+                "SELECT COUNT(*) AS cnt FROM disputes WHERE group_id = ? AND order_id = ? AND status = 'open'",
+                (ctx.group_id, order_id),
+            ).fetchone()
+            open_disputes = int(open_disputes_row["cnt"] or 0) if open_disputes_row else 0
+            if open_disputes > 0:
+                raise PayoutGateError(
+                    f"Cannot settle payout while {open_disputes} open dispute(s) remain unresolved."
+                )
+
         # Compute full leader summary first to validate recipient & amount
         leader_summary = self.get_payout_summary(
             order_id,
@@ -3780,7 +3867,7 @@ class UnnatiDatabase:
             else ("leader" if ctx.role == "leader" else "member")
         )
         req_id = payload.resolved_recipient_id
-        if caller_norm != "leader" and req_id and req_id != ctx.user_id:
+        if req_id and req_id != ctx.user_id:
             raise RolePermissionError(
                 "You can only confirm cash receipt for your own payout."
             )
@@ -3789,19 +3876,20 @@ class UnnatiDatabase:
             target_role: Literal["member", "quality_checker", "leader"] = "quality_checker"
             target_id = (
                 leader_summary.qcFeeItem.recipientId
-                if leader_summary.qcFeeItem
+                if leader_summary.qcFeeItem and leader_summary.qcFeeItem.recipientId == ctx.user_id
                 else ctx.user_id
             )
         elif caller_norm == "member":
             target_role = "member"
             target_id = ctx.user_id
         else:
-            target_role = payload.resolved_recipient_role or "leader"
-            target_id = req_id or (
-                leader_summary.leaderFeeItem.recipientId
-                if leader_summary.leaderFeeItem
-                else ctx.user_id
-            )
+            req_role = payload.resolved_recipient_role
+            if req_role in {"member", "quality_checker"}:
+                raise RolePermissionError(
+                    "Only the payout recipient may confirm cash receipt."
+                )
+            target_role = "leader"
+            target_id = ctx.user_id
 
         now = _utc_now()
         with self._lock:
@@ -4045,6 +4133,10 @@ class UnnatiDatabase:
         if not order:
             return None
 
+        if ctx.role not in {"leader", "member"}:
+            raise RolePermissionError(
+                "Quality checkers cannot log production work."
+            )
         if payload.memberId and payload.memberId != ctx.user_id and ctx.role != "leader":
             raise RolePermissionError(
                 "Only an SHG group leader can record work logs for another member."
@@ -5260,6 +5352,21 @@ class UnnatiDatabase:
         self, payload: GroupRegisterInput
     ) -> GroupRegisterResponse:
         mobile_e164, _ = normalize_indian_mobile(payload.leaderMobile)
+        if not get_settings().mock_mode:
+            if (
+                not payload.otpChallengeId
+                or not payload.otpChallengeId.strip()
+                or not payload.otp
+                or not payload.otp.strip()
+            ):
+                raise OtpRequiredError(
+                    "SMS OTP verification is required before registering an SHG group in live mode."
+                )
+            self.verify_otp_challenge(
+                challenge_id=payload.otpChallengeId.strip(),
+                mobile_number=payload.leaderMobile,
+                otp_code=payload.otp.strip(),
+            )
         with self._lock:
             existing = self._conn.execute(
                 """
@@ -5294,15 +5401,16 @@ class UnnatiDatabase:
             self._conn.execute(
                 """
                 INSERT INTO members (
-                    id, group_id, name, role, mobile_e164, skills_json, available_capacity,
+                    id, group_id, name, role, phone, mobile_e164, skills_json, available_capacity,
                     current_assigned_load, is_available, is_active, language, consent_recorded,
                     consent_recorded_at, created_at
-                ) VALUES (?, ?, ?, 'leader', ?, ?, 40, 0, 1, 1, ?, 1, ?, ?)
+                ) VALUES (?, ?, ?, 'leader', ?, ?, ?, 40, 0, 1, 1, ?, 1, ?, ?)
                 """,
                 (
                     leader_mid,
                     gid,
                     leader_name,
+                    mobile_e164,
                     mobile_e164,
                     json.dumps(["coordination", "costing"]),
                     payload.primaryLanguage,
@@ -5310,6 +5418,7 @@ class UnnatiDatabase:
                     now,
                 ),
             )
+            self._ensure_group_invites_locked(gid)
             self._write_audit_event(
                 group_id=gid,
                 entity_type="group",
@@ -5353,24 +5462,34 @@ class UnnatiDatabase:
                 },
             )
 
+    def _generate_random_invite_suffix_locked(
+        self,
+        cur: sqlite3.Cursor,
+        *,
+        exclude_codes: set[str] | None = None,
+    ) -> str:
+        alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        excluded = exclude_codes or set()
+        for _ in range(64):
+            candidate = "".join(secrets.choice(alphabet) for _ in range(8))
+            qc_code = f"UNNATI-QC-{candidate}"
+            mem_code = f"UNNATI-MEM-{candidate}"
+            if qc_code in excluded or mem_code in excluded:
+                continue
+            taken = cur.execute(
+                "SELECT 1 FROM group_invite_codes WHERE code IN (?, ?)",
+                (qc_code, mem_code),
+            ).fetchone()
+            if not taken:
+                return candidate
+        return uuid.uuid4().hex[:10].upper()
+
     def _invite_suffix_for_group_locked(self, group_id: str, cur: sqlite3.Cursor) -> str:
         if group_id == GROUP_1_ID:
             return "482"
         if group_id == GROUP_2_ID:
             return "202"
-        digest = hashlib.sha256(group_id.encode("utf-8")).hexdigest()
-        base = 100 + (int(digest[:6], 16) % 900)
-        for offset in range(900):
-            candidate = str(100 + ((base - 100 + offset) % 900))
-            if candidate in {"482", "202"}:
-                continue
-            taken = cur.execute(
-                "SELECT 1 FROM group_invite_codes WHERE code IN (?, ?) AND group_id != ?",
-                (f"UNNATI-QC-{candidate}", f"UNNATI-MEM-{candidate}", group_id),
-            ).fetchone()
-            if not taken:
-                return candidate
-        return digest[:6].upper()
+        return self._generate_random_invite_suffix_locked(cur)
 
     def _ensure_group_invites_locked(
         self,
@@ -5423,6 +5542,30 @@ class UnnatiDatabase:
                 ordered.append(by_role[role_key])
         return ordered
 
+    def _verify_live_onboarding_otp(
+        self,
+        *,
+        phone: str,
+        otp_challenge_id: str | None,
+        otp_code: str | None,
+    ) -> None:
+        if get_settings().mock_mode:
+            return
+        if (
+            not otp_challenge_id
+            or not otp_challenge_id.strip()
+            or not otp_code
+            or not otp_code.strip()
+        ):
+            raise OtpRequiredError(
+                "SMS OTP verification is required before registering or joining a group in live mode."
+            )
+        self.verify_otp_challenge(
+            challenge_id=otp_challenge_id.strip(),
+            mobile_number=phone,
+            otp_code=otp_code.strip(),
+        )
+
     def create_group_with_invites(
         self, payload: CreateShgGroupRequest
     ) -> GroupCreateWithInvitesResponse:
@@ -5435,6 +5578,11 @@ class UnnatiDatabase:
         if payload.preferred_language not in {"en", "mr", "hi", "kn"}:
             raise DomainValidationError("Preferred language must be en, mr, hi, or kn.")
         phone_e164, phone_10 = normalize_indian_mobile(payload.phone)
+        self._verify_live_onboarding_otp(
+            phone=payload.phone,
+            otp_challenge_id=payload.otpChallengeId,
+            otp_code=payload.otp,
+        )
 
         with self._lock:
             existing_mobile = self._conn.execute(
@@ -5553,23 +5701,9 @@ class UnnatiDatabase:
             ).fetchall()
             previous_codes = {str(r["code"]) for r in prev_rows}
 
-            start = 100 + secrets.randbelow(900)
-            chosen_suffix: str | None = None
-            for offset in range(900):
-                candidate = str(100 + ((start - 100 + offset) % 900))
-                qc_code = f"UNNATI-QC-{candidate}"
-                mem_code = f"UNNATI-MEM-{candidate}"
-                if qc_code in previous_codes or mem_code in previous_codes:
-                    continue
-                taken = cur.execute(
-                    "SELECT 1 FROM group_invite_codes WHERE code IN (?, ?)",
-                    (qc_code, mem_code),
-                ).fetchone()
-                if not taken:
-                    chosen_suffix = candidate
-                    break
-            if chosen_suffix is None:
-                chosen_suffix = uuid.uuid4().hex[:5].upper()
+            chosen_suffix = self._generate_random_invite_suffix_locked(
+                cur, exclude_codes=previous_codes
+            )
 
             now = _utc_now()
             new_qc_code = f"UNNATI-QC-{chosen_suffix}"
@@ -5655,6 +5789,8 @@ class UnnatiDatabase:
         phone: str,
         preferred_language: str = "mr",
         expected_role: str | None = None,
+        otp_challenge_id: str | None = None,
+        otp_code: str | None = None,
     ) -> JoinInviteResponse:
         normalized_code = (invite_code or "").strip().upper()
         clean_name = (member_name or "").strip()
@@ -5665,6 +5801,11 @@ class UnnatiDatabase:
         if preferred_language not in {"en", "mr", "hi", "kn"}:
             raise DomainValidationError("Preferred language must be en, mr, hi, or kn.")
         phone_e164, phone_10 = normalize_indian_mobile(phone)
+        self._verify_live_onboarding_otp(
+            phone=phone,
+            otp_challenge_id=otp_challenge_id,
+            otp_code=otp_code,
+        )
 
         with self._lock:
             code_row = self._conn.execute(
@@ -5699,7 +5840,7 @@ class UnnatiDatabase:
 
             existing = self._conn.execute(
                 """
-                SELECT id, profile_completed FROM members
+                SELECT id, is_active, profile_completed FROM members
                 WHERE group_id = ? AND (mobile_e164 = ? OR phone = ?)
                 LIMIT 1
                 """,
@@ -5707,44 +5848,42 @@ class UnnatiDatabase:
             ).fetchone()
 
             if existing:
-                member_id = str(existing["id"])
-                profile_completed = bool(existing["profile_completed"])
-                self._conn.execute(
-                    """
-                    UPDATE members
-                    SET name = ?, role = ?, language = ?, phone = ?, mobile_e164 = ?,
-                        is_available = 1, is_active = 1,
-                        consent_recorded = 1, consent_recorded_at = ?
-                    WHERE id = ?
-                    """,
-                    (clean_name, canonical_role, preferred_language, phone_e164, phone_e164, now, member_id),
+                is_active_flag = int(
+                    existing["is_active"] if existing["is_active"] is not None else 1
                 )
-            else:
-                member_id = str(uuid.uuid4())
-                profile_completed = False
-                self._conn.execute(
-                    """
-                    INSERT INTO members (
-                        id, group_id, name, role, skills_json, skills_profile_json,
-                        available_capacity, current_assigned_load, daily_hours,
-                        is_available, available_for_orders, does_production,
-                        inspection_specialties_json, profile_completed,
-                        language, phone, mobile_e164, consent_recorded, consent_recorded_at, created_at
-                    ) VALUES (?, ?, ?, ?, '[]', '[]', 45, 0, 4.5, 1, 1, ?, '[]', 0, ?, ?, ?, 1, ?, ?)
-                    """,
-                    (
-                        member_id,
-                        group_id,
-                        clean_name,
-                        canonical_role,
-                        1 if canonical_role == "member" else 0,
-                        preferred_language,
-                        phone_e164,
-                        phone_e164,
-                        now,
-                        now,
-                    ),
+                if is_active_flag == 0:
+                    raise RolePermissionError(
+                        "This account has been deactivated by your SHG leader and cannot be reactivated via an invite link."
+                    )
+                raise DomainConflictError(
+                    "An account with this mobile number already exists in this SHG group. Please sign in via SMS OTP instead."
                 )
+
+            member_id = str(uuid.uuid4())
+            profile_completed = False
+            self._conn.execute(
+                """
+                INSERT INTO members (
+                    id, group_id, name, role, skills_json, skills_profile_json,
+                    available_capacity, current_assigned_load, daily_hours,
+                    is_available, available_for_orders, does_production,
+                    inspection_specialties_json, profile_completed,
+                    language, phone, mobile_e164, consent_recorded, consent_recorded_at, created_at
+                ) VALUES (?, ?, ?, ?, '[]', '[]', 45, 0, 4.5, 1, 1, ?, '[]', 0, ?, ?, ?, 1, ?, ?)
+                """,
+                (
+                    member_id,
+                    group_id,
+                    clean_name,
+                    canonical_role,
+                    1 if canonical_role == "member" else 0,
+                    preferred_language,
+                    phone_e164,
+                    phone_e164,
+                    now,
+                    now,
+                ),
+            )
 
             self._write_audit_event(
                 group_id=group_id,
@@ -6341,6 +6480,8 @@ class UnnatiDatabase:
         *,
         ctx: RequestContext,
     ) -> CostEstimateResponse | None:
+        if ctx.role != "leader":
+            raise RolePermissionError("Only an SHG leader can save order cost estimates.")
         with self._lock:
             order = self.get_order(order_id, group_id=ctx.group_id)
             if not order:
@@ -6643,6 +6784,8 @@ class UnnatiDatabase:
         ctx: RequestContext,
         proposal_id: str | None = None,
     ) -> AllocationResponse | None:
+        if ctx.role != "leader":
+            raise RolePermissionError("Only an SHG leader can run or save order work allocations.")
         with self._lock:
             order = self.get_order(order_id, group_id=ctx.group_id)
             if not order:
@@ -7717,6 +7860,8 @@ class UnnatiDatabase:
     def create_approval_request(
         self, payload: ApprovalRequestCreateInput, *, ctx: RequestContext
     ) -> ApprovalRequestRecord | None:
+        if ctx.role != "leader":
+            raise RolePermissionError("Only an SHG leader can create group approval requests.")
         with self._lock:
             order = self.get_order(payload.orderId, group_id=ctx.group_id)
             if not order:
@@ -7729,13 +7874,14 @@ class UnnatiDatabase:
                 if prop_row and prop_row["group_id"] != ctx.group_id:
                     raise CrossGroupAccessError("Proposal belongs to another SHG group.")
 
+            cnt_row = self._conn.execute(
+                "SELECT COUNT(*) AS cnt FROM members WHERE group_id = ? AND COALESCE(is_active, 1) = 1",
+                (ctx.group_id,),
+            ).fetchone()
+            active_cnt = max(1, int(cnt_row["cnt"] or 3))
             eligible = payload.totalEligibleMembers
-            if eligible is None:
-                cnt_row = self._conn.execute(
-                    "SELECT COUNT(*) AS cnt FROM members WHERE group_id = ? AND COALESCE(is_active, 1) = 1",
-                    (ctx.group_id,),
-                ).fetchone()
-                eligible = max(1, int(cnt_row["cnt"] or 3))
+            if eligible is None or eligible < min(active_cnt, 3):
+                eligible = active_cnt
 
             required = calculate_required_approvals(
                 eligible, quorum_percentage=payload.quorumPercentage
@@ -7804,6 +7950,8 @@ class UnnatiDatabase:
     def record_sms_approval(
         self, payload: SmsApprovalRequest, *, ctx: RequestContext
     ) -> SmsApprovalResponse | None:
+        if ctx.role not in {"leader", "member"}:
+            raise RolePermissionError("Quality checkers cannot submit member consent votes.")
         if payload.memberId and payload.memberId != ctx.user_id and ctx.role != "leader":
             raise RolePermissionError(
                 "Only an SHG group leader can record SMS approvals on behalf of another member."
@@ -8262,6 +8410,8 @@ class UnnatiDatabase:
         *,
         ctx: RequestContext,
     ) -> MaterialStockItemSchema | None:
+        if ctx.role != "leader":
+            raise RolePermissionError("Only an SHG leader can add material stock lots.")
         with self._lock:
             order = self.get_order(order_id, group_id=ctx.group_id)
             if not order:
@@ -8413,6 +8563,8 @@ class UnnatiDatabase:
         *,
         ctx: RequestContext,
     ) -> MaterialStockItemSchema | None:
+        if ctx.role != "leader":
+            raise RolePermissionError("Only an SHG leader can update material stock lots.")
         with self._lock:
             row = self._conn.execute(
                 "SELECT * FROM material_stock WHERE id = ?", (material_id,)
@@ -8454,6 +8606,8 @@ class UnnatiDatabase:
         *,
         ctx: RequestContext,
     ) -> CostingSnapshotResponse | None:
+        if ctx.role != "leader":
+            raise RolePermissionError("Only an SHG leader can save costing snapshots.")
         with self._lock:
             resolved_order_id: str | None = None
             if payload.orderId:
@@ -8638,6 +8792,8 @@ class UnnatiDatabase:
         *,
         ctx: RequestContext,
     ) -> Proposal | None:
+        if ctx.role != "leader":
+            raise RolePermissionError("Only an SHG leader can create group proposals.")
         with self._lock:
             order: Order | None = None
             if payload.orderId:
@@ -8718,6 +8874,17 @@ class UnnatiDatabase:
                 "orderQuantity": qty,
                 **({"laborRatePerUnit": labor_rate_prop} if labor_rate_prop else {}),
             }
+            active_row = self._conn.execute(
+                "SELECT COUNT(*) AS cnt FROM members WHERE group_id = ? AND COALESCE(is_active, 1) = 1",
+                (ctx.group_id,),
+            ).fetchone()
+            active_members_cnt = max(1, int(active_row["cnt"] or 1)) if active_row else 1
+            server_quorum = calculate_required_approvals(active_members_cnt)
+            req_quorum = (
+                max(server_quorum, int(payload.requiredQuorum or server_quorum))
+                if active_members_cnt >= 2
+                else 1
+            )
             proposal = self.create_pending_proposal(
                 group_id=ctx.group_id,
                 order_id=order.id,
@@ -8732,7 +8899,7 @@ class UnnatiDatabase:
                 buyer_offer=payload.buyerOffer,
                 warnings=list(payload.warnings),
                 payload=merged_payload,
-                required_quorum=payload.requiredQuorum,
+                required_quorum=req_quorum,
                 actor_id=ctx.user_id,
                 actor_role=ctx.role,
             )
@@ -9099,6 +9266,9 @@ class UnnatiDatabase:
         mobile_number: str,
         role: str,
         member_id: str | None = None,
+        purpose: str = "login",
+        invite_code: str | None = None,
+        group_id: str | None = None,
     ) -> dict[str, object]:
         mobile_e164, mobile_10 = normalize_indian_mobile(mobile_number)
         now_dt = datetime.now(timezone.utc)
@@ -9109,28 +9279,69 @@ class UnnatiDatabase:
 
         with self._lock:
             resolved_role = role
-            resolved_member_id = member_id
+            resolved_member_id: str | None = None
             resolved_group_id: str | None = None
-            matched_member = self._conn.execute(
-                """
-                SELECT id, group_id, role FROM members
-                WHERE (mobile_e164 = ? OR phone = ?) AND COALESCE(is_active, 1) = 1
-                ORDER BY created_at ASC LIMIT 1
-                """,
-                (mobile_e164, mobile_e164),
-            ).fetchone()
-            if not settings.mock_mode:
-                if not matched_member:
-                    raise RolePermissionError(
-                        "No active SHG member is registered with this mobile number. Ask your SHG leader to add your number or register a new group."
-                    )
-                resolved_role = str(matched_member["role"])
-                resolved_member_id = str(matched_member["id"])
-                resolved_group_id = str(matched_member["group_id"])
-            elif matched_member:
-                resolved_role = str(matched_member["role"])
-                resolved_member_id = str(matched_member["id"])
-                resolved_group_id = str(matched_member["group_id"])
+
+            if purpose == "onboarding":
+                if invite_code and invite_code.strip():
+                    code_row = self._conn.execute(
+                        "SELECT group_id, role FROM group_invite_codes WHERE UPPER(code) = ?",
+                        (invite_code.strip().upper(),),
+                    ).fetchone()
+                    if not code_row:
+                        raise DomainValidationError(
+                            "Invalid invite code. Please check the code shared by your SHG Leader."
+                        )
+                    resolved_group_id = str(code_row["group_id"])
+                    resolved_role = normalize_role(str(code_row["role"]))
+                else:
+                    resolved_role = normalize_role(role)
+            else:
+                matched_member = None
+                if group_id and group_id.strip():
+                    matched_member = self._conn.execute(
+                        """
+                        SELECT id, group_id, role FROM members
+                        WHERE (mobile_e164 = ? OR phone = ?) AND group_id = ? AND COALESCE(is_active, 1) = 1
+                        LIMIT 1
+                        """,
+                        (mobile_e164, mobile_e164, group_id.strip()),
+                    ).fetchone()
+                elif member_id and member_id.strip():
+                    matched_member = self._conn.execute(
+                        """
+                        SELECT id, group_id, role FROM members
+                        WHERE id = ? AND (mobile_e164 = ? OR phone = ?) AND COALESCE(is_active, 1) = 1
+                        LIMIT 1
+                        """,
+                        (member_id.strip(), mobile_e164, mobile_e164),
+                    ).fetchone()
+                if matched_member is None:
+                    matched_member = self._conn.execute(
+                        """
+                        SELECT id, group_id, role FROM members
+                        WHERE (mobile_e164 = ? OR phone = ?) AND COALESCE(is_active, 1) = 1
+                        ORDER BY created_at ASC LIMIT 1
+                        """,
+                        (mobile_e164, mobile_e164),
+                    ).fetchone()
+                if not settings.mock_mode:
+                    if not matched_member:
+                        raise RolePermissionError(
+                            "No active SHG member is registered with this mobile number. Ask your SHG leader to add your number or register a new group."
+                        )
+                    resolved_role = str(matched_member["role"])
+                    resolved_member_id = str(matched_member["id"])
+                    resolved_group_id = str(matched_member["group_id"])
+                elif matched_member:
+                    resolved_role = str(matched_member["role"])
+                    resolved_member_id = str(matched_member["id"])
+                    resolved_group_id = str(matched_member["group_id"])
+                else:
+                    norm = normalize_role(role)
+                    resolved_role = norm
+                    resolved_member_id = DEMO_ACCOUNTS[norm][0]
+                    resolved_group_id = DEMO_GROUP_ID
 
             recent = self._conn.execute(
                 """
@@ -9303,6 +9514,8 @@ class UnnatiDatabase:
         ctx: RequestContext,
     ) -> SimpleCostingResponse:
         """Compute exact precision costing and persist derived metrics onto the linked order."""
+        if ctx.role != "leader":
+            raise RolePermissionError("Only an SHG leader can save order costing.")
         qty = payload.resolved_quantity
         calc = calculate_exact_costing(
             order_quantity=qty,
@@ -10003,6 +10216,8 @@ class UnnatiDatabase:
         ctx: RequestContext,
         idempotency_key: str | None = None,
     ) -> WorkOfferRecord | None:
+        if ctx.role not in {"leader", "member"}:
+            raise RolePermissionError("Quality checkers cannot commit to production work offers.")
         with self._lock:
             order = self.get_order(order_id, group_id=ctx.group_id)
             if not order:
@@ -10583,8 +10798,38 @@ class UnnatiDatabase:
                         "Members and quality checkers may only access their own progress dashboard."
                     )
                 target_id = ctx.user_id
+            elif member_id and member_id.strip():
+                target_id = member_id.strip()
             else:
-                target_id = (member_id or ctx.user_id).strip()
+                # Default a leader view to the most active SHG member when the leader has 0 logs,
+                # avoiding an all-zero screen while keeping self/others selectable via dropdown.
+                leader_logs_cnt = int(
+                    self._conn.execute(
+                        "SELECT COUNT(*) FROM work_logs WHERE group_id = ? AND member_id = ?",
+                        (ctx.group_id, ctx.user_id),
+                    ).fetchone()[0]
+                    or 0
+                )
+                if leader_logs_cnt > 0:
+                    target_id = ctx.user_id
+                else:
+                    top_worker = self._conn.execute(
+                        """
+                        SELECT w.member_id
+                        FROM work_logs w
+                        JOIN members m ON m.id = w.member_id
+                        WHERE w.group_id = ? AND m.group_id = ? AND m.is_active = 1
+                        GROUP BY w.member_id
+                        ORDER BY SUM(w.units_completed) DESC, w.member_id ASC
+                        LIMIT 1
+                        """,
+                        (ctx.group_id, ctx.group_id),
+                    ).fetchone()
+                    target_id = (
+                        str(top_worker["member_id"])
+                        if top_worker
+                        else ctx.user_id
+                    )
 
             target_row = self._conn.execute(
                 "SELECT * FROM members WHERE id = ?",

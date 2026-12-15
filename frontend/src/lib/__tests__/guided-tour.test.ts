@@ -24,14 +24,14 @@ describe("UNNATI Guided Tour & /tour Visual Journey", () => {
     expect(canRoleAccessPath("leader", "/quality")).toBe(false);
   });
 
-  it("covers all allowed tabs per role (14 Leader, 10 Member, 10 Checker) cleanly with zero forbidden routes", () => {
+  it("covers all allowed tabs per role (15 Leader, 11 Member, 11 Checker) cleanly with zero forbidden routes", () => {
     const leaderSteps = getTourStepsForRole("leader");
     const memberSteps = getTourStepsForRole("member");
     const checkerSteps = getTourStepsForRole("quality_checker");
 
-    expect(leaderSteps).toHaveLength(14);
-    expect(memberSteps).toHaveLength(10);
-    expect(checkerSteps).toHaveLength(10);
+    expect(leaderSteps).toHaveLength(15);
+    expect(memberSteps).toHaveLength(11);
+    expect(checkerSteps).toHaveLength(11);
 
     expect(leaderSteps.map((s) => s.route)).toEqual([
       "/profile",
@@ -44,6 +44,7 @@ describe("UNNATI Guided Tour & /tour Visual Journey", () => {
       "/approvals",
       "/evidence",
       "/payouts",
+      "/progress",
       "/announcements",
       "/agents",
       "/agents",
@@ -56,6 +57,7 @@ describe("UNNATI Guided Tour & /tour Visual Journey", () => {
       "/work-log",
       "/approvals",
       "/payouts",
+      "/progress",
       "/announcements",
       "/agents",
       "/agents",
@@ -68,6 +70,7 @@ describe("UNNATI Guided Tour & /tour Visual Journey", () => {
       "/quality",
       "/evidence",
       "/payouts",
+      "/progress",
       "/announcements",
       "/agents",
       "/agents",
@@ -84,10 +87,10 @@ describe("UNNATI Guided Tour & /tour Visual Journey", () => {
       expect(canRoleAccessPath("quality_checker", step.route)).toBe(true);
     }
 
-    expect(ROLE_DIRECTORY_CARDS.leader).toHaveLength(14);
-    expect(new Set(ROLE_DIRECTORY_CARDS.leader.map((c) => c.id)).size).toBe(14);
-    expect(ROLE_DIRECTORY_CARDS.member).toHaveLength(10);
-    expect(ROLE_DIRECTORY_CARDS.checker).toHaveLength(10);
+    expect(ROLE_DIRECTORY_CARDS.leader).toHaveLength(15);
+    expect(new Set(ROLE_DIRECTORY_CARDS.leader.map((c) => c.id)).size).toBe(15);
+    expect(ROLE_DIRECTORY_CARDS.member).toHaveLength(11);
+    expect(ROLE_DIRECTORY_CARDS.checker).toHaveLength(11);
   });
 
   it("defines the 4-step interactive /login spotlight and localized EN, MR, and HI copy", () => {

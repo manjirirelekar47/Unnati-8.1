@@ -1,10 +1,9 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
-  Camera,
   CheckCircle2,
   ClipboardCheck,
   Clock3,
@@ -12,7 +11,6 @@ import {
   PackageCheck,
   RefreshCw,
   ShieldAlert,
-  Sparkles,
   TrendingUp,
   UserRound,
   Users,
@@ -45,37 +43,11 @@ import {
 } from "@/lib/workspace-pages-i18n";
 import type {
   MemberProgressResponse,
+  ProgressPaymentHistoryItem,
   ProgressPaymentStatus,
+  ProgressWorkHistoryItem,
   ProgressWorkQualityStatus,
 } from "@/types/api";
-
-async function resizePhotoToAvatarDataUrl(file: File): Promise<string> {
-  if (typeof window === "undefined" || typeof document === "undefined") {
-    return "";
-  }
-  const objectUrl = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error("Could not read selected image."));
-      el.src = objectUrl;
-    });
-    const size = 192;
-    const canvas = document.createElement("canvas");
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return "";
-    const minSide = Math.min(img.width, img.height);
-    const sx = (img.width - minSide) / 2;
-    const sy = (img.height - minSide) / 2;
-    ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-    return canvas.toDataURL("image/jpeg", 0.78);
-  } finally {
-    URL.revokeObjectURL(objectUrl);
-  }
-}
 
 function getInitials(name: string): string {
   const cleaned = (name || "")
@@ -103,6 +75,22 @@ const PAYMENT_BADGE_CLASSES: Record<ProgressPaymentStatus, string> = {
   awaiting_group_approval: "border-border-warm bg-canvas-peach text-ink-body",
 };
 
+type LedgerTab = "combined" | "work" | "payments";
+
+interface CombinedOrderRow {
+  orderId: string;
+  orderCode: string;
+  orderTitle: string;
+  productName: string;
+  latestDate: string;
+  loggedQuantity: number;
+  acceptedQuantity: number;
+  unitLabel: string;
+  qualityStatus: ProgressWorkQualityStatus | null;
+  workEarnings: string;
+  payment: ProgressPaymentHistoryItem | null;
+}
+
 function pickNextSelectedDate(
   prev: string | null,
   heatmapDays: MemberProgressResponse["heatmapDays"]
@@ -126,12 +114,11 @@ export function MyProgressDashboard() {
   const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
   const [selectedMemberId, setSelectedMemberId] = useState<string>("");
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [ledgerTab, setLedgerTab] = useState<LedgerTab>("combined");
 
   const [data, setData] = useState<MemberProgressResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [photoUploading, setPhotoUploading] = useState<boolean>(false);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const effectiveMemberId = role === "leader" ? selectedMemberId : "";
 
@@ -183,29 +170,6 @@ export function MyProgressDashboard() {
     };
   }, [copy.errorTitle, effectiveMemberId, locale, role, selectedMonth, selectedYear]);
 
-  const handlePhotoChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file || photoUploading) return;
-    setPhotoUploading(true);
-    try {
-      const dataUrl = await resizePhotoToAvatarDataUrl(file);
-      if (dataUrl) {
-        await apiClient.updateMyProfile({ photo_url: dataUrl }, { role, locale });
-        await loadProgress();
-      }
-    } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : copy.errorTitle);
-    } finally {
-      setPhotoUploading(false);
-    }
-  };
-
-  const isViewingSelf =
-    !data?.canInspectGroup ||
-    !effectiveMemberId ||
-    effectiveMemberId === data.profile.memberId;
-
   const availableYearOptions = useMemo(() => {
     const years = data?.availableYears ?? [new Date().getFullYear()];
     return Array.from(new Set(years)).sort((a, b) => b - a);
@@ -227,13 +191,75 @@ export function MyProgressDashboard() {
     );
   }, [data, profileCopy.skillLabels]);
 
+  const combinedRows = useMemo<CombinedOrderRow[]>(() => {
+    if (!data) return [];
+    const byOrder = new Map<
+      string,
+      {
+        workItems: ProgressWorkHistoryItem[];
+        payment: ProgressPaymentHistoryItem | null;
+      }
+    >();
+
+    for (const w of data.workHistory) {
+      const existing = byOrder.get(w.orderId) ?? { workItems: [], payment: null };
+      existing.workItems.push(w);
+      byOrder.set(w.orderId, existing);
+    }
+    for (const p of data.paymentHistory) {
+      const existing = byOrder.get(p.orderId) ?? { workItems: [], payment: null };
+      existing.payment = p;
+      byOrder.set(p.orderId, existing);
+    }
+
+    const rows: CombinedOrderRow[] = [];
+    for (const [orderId, bucket] of byOrder.entries()) {
+      const firstWork = bucket.workItems[0];
+      const pay = bucket.payment;
+      const loggedQuantity = bucket.workItems.reduce(
+        (sum, it) => sum + it.loggedQuantity,
+        0
+      );
+      const acceptedQuantity = bucket.workItems.reduce(
+        (sum, it) => sum + it.acceptedQuantity,
+        0
+      );
+      const earningsPaise = bucket.workItems.reduce(
+        (sum, it) => sum + Math.round((Number(it.estimatedEarnings) || 0) * 100),
+        0
+      );
+      const latestDate =
+        pay?.confirmedAt ||
+        pay?.paidAt ||
+        firstWork?.date ||
+        pay?.date ||
+        "";
+
+      rows.push({
+        orderId,
+        orderCode: firstWork?.orderCode ?? pay?.orderCode ?? "",
+        orderTitle: firstWork?.orderTitle ?? pay?.orderTitle ?? "",
+        productName: firstWork?.productName ?? pay?.orderTitle ?? "",
+        latestDate,
+        loggedQuantity,
+        acceptedQuantity,
+        unitLabel: firstWork?.unitLabel ?? "units",
+        qualityStatus: firstWork?.qualityStatus ?? null,
+        workEarnings: (earningsPaise / 100).toFixed(2),
+        payment: pay,
+      });
+    }
+
+    return rows.sort((a, b) => b.latestDate.localeCompare(a.latestDate));
+  }, [data]);
+
   const unapprovedEstimated = Number(
     data?.summary.unapprovedEstimatedEarnings ?? "0"
   );
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      {/* Header + Monthly/Yearly Filter Controls */}
+    <div className="mx-auto max-w-6xl space-y-5">
+      {/* Header + Yearly / Monthly Filters */}
       <section className="flex flex-col gap-4 rounded-2xl border border-border-warm bg-surface-ivory p-5 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-1.5">
           <Badge
@@ -252,7 +278,6 @@ export function MyProgressDashboard() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Year Filter */}
           <label className="sr-only" htmlFor="progress-year-filter">
             {copy.filters.yearLabel}
           </label>
@@ -275,7 +300,6 @@ export function MyProgressDashboard() {
             ))}
           </select>
 
-          {/* Month Filter */}
           <label className="sr-only" htmlFor="progress-month-filter">
             {copy.filters.monthLabel}
           </label>
@@ -341,211 +365,97 @@ export function MyProgressDashboard() {
       ) : (
         data && (
           <>
-            {/* Member Profile Card + Leader SHG Switcher */}
-            <Card
+            {/* Compact Member Context Strip + Leader Inspect SHG Member Selector */}
+            <div
               data-testid="progress-member-profile-card"
-              className="rounded-2xl border-border-warm bg-surface-ivory shadow-none"
+              className="flex flex-col gap-3 rounded-2xl border border-border-warm bg-surface-ivory p-4 sm:flex-row sm:items-center sm:justify-between"
             >
-              <CardContent className="flex flex-col gap-5 pt-4 md:flex-row md:items-center md:justify-between">
-                <div className="flex items-start gap-4">
-                  {/* Member Photo / Monogram Portrait */}
-                  <div className="relative shrink-0">
-                    <div className="flex size-16 items-center justify-center overflow-hidden rounded-2xl border border-border-warm bg-canvas-peach text-lg font-bold text-ink-plum sm:size-20">
-                      {data.profile.photoUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={data.profile.photoUrl}
-                          alt={data.profile.name}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <span aria-hidden="true">
-                          {getInitials(data.profile.name)}
-                        </span>
-                      )}
-                    </div>
-                    {isViewingSelf && (
-                      <>
-                        <input
-                          ref={fileInputRef}
-                          type="file"
-                          accept="image/*"
-                          onChange={(e) => void handlePhotoChange(e)}
-                          className="sr-only"
-                          aria-label={copy.profile.uploadPhotoBtn}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => fileInputRef.current?.click()}
-                          disabled={photoUploading}
-                          title={copy.profile.uploadPhotoBtn}
-                          aria-label={copy.profile.uploadPhotoBtn}
-                          className="mt-1.5 inline-flex w-full items-center justify-center gap-1 rounded-full border border-border-warm bg-surface-ivory px-2 py-1 text-[10px] font-semibold text-ink-plum hover:bg-canvas-peach"
-                        >
-                          <Camera className="size-3" />
-                          <span>
-                            {photoUploading
-                              ? copy.profile.updatingPhoto
-                              : copy.profile.uploadPhotoBtn}
-                          </span>
-                        </button>
-                      </>
-                    )}
-                  </div>
-
-                  {/* Name, SHG Group, Availability & Skills */}
-                  <div className="min-w-0 space-y-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-xl font-bold text-ink-plum">
-                        {data.profile.name}
-                      </h2>
-                      <Badge
-                        variant="outline"
-                        className="border-accent-terracotta/50 bg-accent-blush/20 text-xs font-semibold text-ink-plum"
-                      >
-                        {roleDisplayLabel}
-                      </Badge>
-                      <Badge
-                        variant="outline"
-                        className={
-                          data.profile.availableForOrders
-                            ? "border-[#BDD3B9] bg-[#E6EFE4] text-xs font-semibold text-[#244D32]"
-                            : "border-border-warm bg-canvas-peach text-xs font-semibold text-ink-body"
-                        }
-                      >
-                        {data.profile.availableForOrders
-                          ? copy.profile.availableLabel
-                          : copy.profile.onLeaveLabel}
-                      </Badge>
-                    </div>
-
-                    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-body">
-                      <span>
-                        <strong className="font-semibold text-ink-plum">
-                          {copy.profile.shgLabel}:
-                        </strong>{" "}
-                        {data.profile.shgName}
-                        {data.profile.villageArea ? ` · ${data.profile.villageArea}` : ""}
-                      </span>
-                      <span>·</span>
-                      <span>{copy.profile.dailyHoursLabel(data.profile.dailyHours)}</span>
-                    </p>
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-xs font-semibold text-ink-plum">
-                        {copy.profile.skillsLabel}:
-                      </span>
-                      {resolvedSkillLabels.length === 0 ? (
-                        <span className="text-xs text-muted-foreground">
-                          {copy.profile.noSkillsYet}
-                        </span>
-                      ) : (
-                        resolvedSkillLabels.map((label, idx) => (
-                          <Badge
-                            key={`${label}-${idx}`}
-                            variant="outline"
-                            className="border-border-warm bg-canvas-peach/65 text-xs font-medium text-ink-plum"
-                          >
-                            {label}
-                          </Badge>
-                        ))
-                      )}
-                    </div>
-                  </div>
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border-warm bg-canvas-peach text-sm font-bold text-ink-plum">
+                  {data.profile.photoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={data.profile.photoUrl}
+                      alt={data.profile.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <span aria-hidden="true">{getInitials(data.profile.name)}</span>
+                  )}
                 </div>
 
-                {/* Right Controls: Leader Member Switcher OR Profile Shortcut */}
-                <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center md:flex-col md:items-end">
-                  {data.canInspectGroup && data.groupMembers.length > 0 && (
-                    <div className="flex flex-col gap-1">
-                      <label
-                        htmlFor="progress-member-select"
-                        className="text-[11px] font-semibold text-ink-plum"
-                      >
-                        <Users className="mr-1 inline size-3.5 text-accent-terracotta" />
-                        {copy.filters.memberSwitchLabel}
-                      </label>
-                      <select
-                        id="progress-member-select"
-                        data-testid="progress-member-select"
-                        value={selectedMemberId || data.profile.memberId}
-                        onChange={(e) => setSelectedMemberId(e.target.value)}
-                        className="h-11 rounded-xl border border-border-warm bg-[#FFFDFB] px-3 text-xs font-semibold text-ink-plum focus:border-accent-terracotta focus:outline-none sm:h-9"
-                      >
-                        {data.groupMembers.map((m) => (
-                          <option key={m.memberId} value={m.memberId}>
-                            {m.name} (
-                            {m.role === "leader"
-                              ? t.roles.leader
-                              : m.role === "checker"
-                              ? t.roles.quality_checker
-                              : t.roles.member}
-                            )
-                          </option>
-                        ))}
-                      </select>
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="truncate text-base font-bold text-ink-plum">
+                      {data.profile.name}
+                    </h2>
+                    <Badge
+                      variant="outline"
+                      className="border-accent-terracotta/45 bg-accent-blush/20 text-[11px] font-semibold text-ink-plum"
+                    >
+                      {roleDisplayLabel}
+                    </Badge>
+                    <span className="text-xs text-ink-body/80">
+                      {data.profile.shgName}
+                    </span>
+                  </div>
+
+                  {resolvedSkillLabels.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {resolvedSkillLabels.slice(0, 3).map((label, idx) => (
+                        <span
+                          key={`${label}-${idx}`}
+                          className="rounded-full border border-border-warm/80 bg-canvas-peach/60 px-2 py-0.5 text-[11px] font-medium text-ink-plum"
+                        >
+                          {label}
+                        </span>
+                      ))}
                     </div>
                   )}
-
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    nativeButton={false}
-                    render={<Link href="/profile" />}
-                    className="h-11 rounded-full border-border-warm bg-[#FFFDFB] px-4 text-xs font-semibold text-ink-plum hover:bg-canvas-peach sm:h-9"
-                  >
-                    <UserRound className="size-3.5 text-accent-terracotta" />
-                    <span>{copy.profile.editProfileLink}</span>
-                  </Button>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
 
-            {/* Authorized Leader SHG-Level Visibility Banner */}
-            {data.canInspectGroup && data.shgOverview && (
-              <Card
-                data-testid="progress-shg-overview-card"
-                className="rounded-2xl border-border-warm bg-canvas-peach/55 shadow-none"
-              >
-                <CardContent className="flex flex-col gap-3 pt-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="space-y-0.5">
-                    <p className="flex items-center gap-1.5 text-xs font-bold text-ink-plum">
-                      <Sparkles className="size-3.5 text-accent-terracotta" />
-                      <span>{copy.shgBanner.title}</span>
-                    </p>
-                    <p className="text-xs text-ink-body">
-                      {copy.shgBanner.membersCount(data.shgOverview.activeMembersCount)}
-                    </p>
+              <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                {data.canInspectGroup && data.groupMembers.length > 0 && (
+                  <div className="flex items-center gap-2">
+                    <label
+                      htmlFor="progress-member-select"
+                      className="text-xs font-semibold text-ink-plum whitespace-nowrap"
+                    >
+                      <Users className="mr-1 inline size-3.5 text-accent-terracotta" />
+                      {copy.filters.memberSwitchLabel}:
+                    </label>
+                    <select
+                      id="progress-member-select"
+                      data-testid="progress-member-select"
+                      value={selectedMemberId || data.profile.memberId}
+                      onChange={(e) => setSelectedMemberId(e.target.value)}
+                      className="h-11 rounded-full border border-border-warm bg-[#FFFDFB] px-3 text-xs font-semibold text-ink-plum focus:border-accent-terracotta focus:outline-none sm:h-9"
+                    >
+                      {data.groupMembers.map((m) => (
+                        <option key={m.memberId} value={m.memberId}>
+                          {m.name} (
+                          {m.role === "leader"
+                            ? t.roles.leader
+                            : m.role === "checker"
+                            ? t.roles.quality_checker
+                            : t.roles.member}
+                          )
+                        </option>
+                      ))}
+                    </select>
                   </div>
-                  <div className="grid grid-cols-2 gap-3 text-xs sm:flex sm:flex-wrap sm:items-center sm:gap-5">
-                    <div>
-                      <p className="text-muted-foreground">{copy.shgBanner.workCompleted}</p>
-                      <p className="font-bold text-ink-plum tabular-nums">
-                        {data.shgOverview.totalWorkCompleted}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">{copy.shgBanner.approvedEarnings}</p>
-                      <p className="font-mono font-bold text-ink-plum tabular-nums">
-                        {formatInrAmount(data.shgOverview.totalApprovedEarnings)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">{copy.shgBanner.received}</p>
-                      <p className="font-mono font-bold text-[#244D32] tabular-nums">
-                        {formatInrAmount(data.shgOverview.totalAmountReceived)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">{copy.shgBanner.pending}</p>
-                      <p className="font-mono font-bold text-accent-terracotta tabular-nums">
-                        {formatInrAmount(data.shgOverview.pendingBalance)}
-                      </p>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
+                )}
+
+                <Link
+                  href="/profile"
+                  className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border-warm bg-[#FFFDFB] px-3 text-xs font-semibold text-ink-plum transition hover:bg-canvas-peach sm:min-h-9"
+                >
+                  <UserRound className="size-3.5 text-accent-terracotta" />
+                  <span>{copy.ledger.viewProfileLink}</span>
+                </Link>
+              </div>
+            </div>
 
             {/* 4 Monthly / Filtered Summary KPI Cards */}
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -580,8 +490,13 @@ export function MyProgressDashboard() {
                     {formatInrAmount(data.summary.totalApprovedEarnings)}
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="text-xs text-muted-foreground">
-                  {copy.cards.approvedEarningsHint}
+                <CardContent className="space-y-1 text-xs text-muted-foreground">
+                  <p>{copy.cards.approvedEarningsHint}</p>
+                  {unapprovedEstimated > 0 && (
+                    <p className="text-[11px] font-medium text-[#7D510D]">
+                      {copy.cards.unapprovedNote(formatInrAmount(unapprovedEstimated))}
+                    </p>
+                  )}
                 </CardContent>
               </Card>
 
@@ -616,18 +531,13 @@ export function MyProgressDashboard() {
                     {formatInrAmount(data.summary.pendingBalance)}
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-1 text-xs text-muted-foreground">
-                  <p>{copy.cards.pendingBalanceHint}</p>
-                  {unapprovedEstimated > 0 && (
-                    <p className="text-[11px] font-medium text-[#7D510D]">
-                      {copy.cards.unapprovedNote(formatInrAmount(unapprovedEstimated))}
-                    </p>
-                  )}
+                <CardContent className="text-xs text-muted-foreground">
+                  {copy.cards.pendingBalanceHint}
                 </CardContent>
               </Card>
             </div>
 
-            {/* GitHub-Style Calendar Contribution Graph */}
+            {/* Phone-First Monthly Green Activity Calendar */}
             <ContributionHeatmap
               days={data.heatmapDays}
               selectedDate={selectedDate}
@@ -636,267 +546,251 @@ export function MyProgressDashboard() {
               copy={copy.heatmap}
             />
 
-            {/* Work History */}
+            {/* Unified Order Work & Payout Timeline (Eliminates Repeated Separate Tables) */}
             <Card
-              data-testid="progress-work-history-card"
+              data-testid="progress-unified-ledger-card"
               className="rounded-2xl border-border-warm bg-surface-ivory shadow-none"
             >
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-lg font-bold text-ink-plum">
-                  <ClipboardCheck className="size-5 text-accent-terracotta" />
-                  <span>{copy.workHistory.title}</span>
-                </CardTitle>
-                <CardDescription className="text-xs text-ink-body">
-                  {copy.workHistory.subtitle}
-                </CardDescription>
+              <CardHeader className="pb-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="space-y-1">
+                    <CardTitle className="flex items-center gap-2 text-lg font-bold text-ink-plum">
+                      <IndianRupee className="size-5 text-[#244D32]" />
+                      <span>{copy.ledger.title}</span>
+                    </CardTitle>
+                    <CardDescription className="text-xs text-ink-body">
+                      {copy.ledger.subtitle}
+                    </CardDescription>
+                  </div>
+
+                  <div
+                    role="tablist"
+                    aria-label={copy.ledger.title}
+                    className="inline-flex rounded-full border border-border-warm bg-canvas-peach/45 p-1 text-xs"
+                  >
+                    {(
+                      [
+                        { id: "combined", label: copy.ledger.tabCombined },
+                        { id: "work", label: copy.ledger.tabWork },
+                        { id: "payments", label: copy.ledger.tabPayments },
+                      ] as const
+                    ).map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={ledgerTab === tab.id}
+                        onClick={() => setLedgerTab(tab.id)}
+                        className={cn(
+                          "rounded-full px-3 py-1.5 font-semibold transition",
+                          ledgerTab === tab.id
+                            ? "bg-ink-plum text-white shadow-2xs"
+                            : "text-ink-plum hover:bg-surface-ivory/80"
+                        )}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </CardHeader>
+
               <CardContent>
-                {data.workHistory.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-border-warm bg-canvas-peach/25 p-4 text-center text-xs text-muted-foreground">
-                    {copy.workHistory.empty}
-                  </p>
-                ) : (
+                {ledgerTab === "combined" && (
                   <>
-                    {/* Mobile stacked cards */}
-                    <div className="space-y-3 md:hidden">
-                      {data.workHistory.map((item) => (
-                        <article
-                          key={item.id}
-                          className="space-y-2 rounded-xl border border-border-warm bg-[#FFFDFB] p-3.5 text-xs"
-                        >
-                          <div className="flex items-start justify-between gap-2">
+                    {combinedRows.length === 0 ? (
+                      <p className="rounded-xl border border-dashed border-border-warm bg-canvas-peach/25 p-4 text-center text-xs text-muted-foreground">
+                        {copy.ledger.empty}
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {combinedRows.map((row) => (
+                          <article
+                            key={row.orderId}
+                            className="flex flex-col gap-3 rounded-xl border border-border-warm bg-[#FFFDFB] p-4 text-xs sm:flex-row sm:items-center sm:justify-between"
+                          >
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-bold text-ink-plum">
+                                  {row.orderCode} ·{" "}
+                                  {localizeOrderTitle(row.orderTitle, locale)}
+                                </span>
+                                <span className="text-muted-foreground">
+                                  {formatShortDate(row.latestDate, locale)}
+                                </span>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-2 text-ink-body">
+                                <span>
+                                  {row.loggedQuantity}{" "}
+                                  {localizeUnitLabel(row.unitLabel, locale)} (
+                                  {copy.workHistory.cols.accepted}:{" "}
+                                  <strong className="text-[#244D32]">
+                                    {row.acceptedQuantity}
+                                  </strong>
+                                  )
+                                </span>
+                                {row.qualityStatus && (
+                                  <Badge
+                                    variant="outline"
+                                    className={cn(
+                                      "text-[11px] font-semibold",
+                                      QUALITY_BADGE_CLASSES[row.qualityStatus]
+                                    )}
+                                  >
+                                    {copy.workHistory.statuses[row.qualityStatus]}
+                                  </Badge>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-warm/60 pt-2 sm:border-t-0 sm:pt-0 sm:flex-col sm:items-end">
+                              <div className="flex items-center gap-2">
+                                {row.payment && (
+                                  <span className="text-[11px] text-muted-foreground">
+                                    {row.payment.paymentMode === "upi"
+                                      ? copy.paymentHistory.modeUpi
+                                      : copy.paymentHistory.modeCash}
+                                    {row.payment.utrReference
+                                      ? ` · ${row.payment.utrReference}`
+                                      : row.payment.upiId
+                                      ? ` · ${row.payment.upiId}`
+                                      : ""}
+                                  </span>
+                                )}
+                                <span className="font-mono text-sm font-bold text-ink-plum tabular-nums">
+                                  {formatInrAmount(
+                                    row.payment?.amount ?? row.workEarnings
+                                  )}
+                                </span>
+                              </div>
+
+                              {row.payment && (
+                                <Badge
+                                  variant="outline"
+                                  className={cn(
+                                    "inline-flex items-center gap-1 text-[11px] font-semibold",
+                                    PAYMENT_BADGE_CLASSES[row.payment.status]
+                                  )}
+                                >
+                                  {row.payment.status === "verified_paid" ? (
+                                    <CheckCircle2 className="size-3" />
+                                  ) : row.payment.status ===
+                                    "awaiting_cash_confirm" ? (
+                                    <Clock3 className="size-3" />
+                                  ) : (
+                                    <ShieldAlert className="size-3" />
+                                  )}
+                                  {copy.paymentHistory.statuses[row.payment.status]}
+                                </Badge>
+                              )}
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {ledgerTab === "work" && (
+                  <>
+                    {data.workHistory.length === 0 ? (
+                      <p className="rounded-xl border border-dashed border-border-warm bg-canvas-peach/25 p-4 text-center text-xs text-muted-foreground">
+                        {copy.workHistory.empty}
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {data.workHistory.map((item) => (
+                          <article
+                            key={item.id}
+                            className="flex flex-col gap-2 rounded-xl border border-border-warm bg-[#FFFDFB] p-3.5 text-xs sm:flex-row sm:items-center sm:justify-between"
+                          >
                             <div>
                               <p className="font-bold text-ink-plum">
                                 {item.orderCode} ·{" "}
                                 {localizeOrderTitle(item.orderTitle, locale)}
                               </p>
                               <p className="text-muted-foreground">
-                                {formatShortDate(item.date, locale)} · {item.productName}
+                                {formatShortDate(item.date, locale)} ·{" "}
+                                {item.productName} · {item.loggedQuantity}{" "}
+                                {localizeUnitLabel(item.unitLabel, locale)} (
+                                {copy.workHistory.cols.accepted}:{" "}
+                                {item.acceptedQuantity})
                               </p>
                             </div>
-                            <Badge
-                              variant="outline"
-                              className={cn(
-                                "shrink-0 text-[11px] font-semibold",
-                                QUALITY_BADGE_CLASSES[item.qualityStatus]
-                              )}
-                            >
-                              {copy.workHistory.statuses[item.qualityStatus]}
-                            </Badge>
-                          </div>
-                          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-warm/60 pt-2">
-                            <span>
-                              {copy.workHistory.cols.quantity}:{" "}
-                              <strong className="text-ink-plum">
-                                {item.loggedQuantity}{" "}
-                                {localizeUnitLabel(item.unitLabel, locale)}
-                              </strong>{" "}
-                              ({copy.workHistory.cols.accepted}: {item.acceptedQuantity})
-                            </span>
-                            <span className="font-mono font-bold text-ink-plum">
-                              {formatInrAmount(item.estimatedEarnings)}
-                            </span>
-                          </div>
-                        </article>
-                      ))}
-                    </div>
-
-                    {/* Desktop semantic responsive table */}
-                    <div
-                      tabIndex={0}
-                      role="region"
-                      aria-label={copy.workHistory.title}
-                      className="hidden overflow-x-auto md:block"
-                    >
-                      <table className="w-full border-collapse text-left text-xs">
-                        <thead>
-                          <tr className="border-b border-border-warm text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                            <th className="py-2.5 pr-4">{copy.workHistory.cols.date}</th>
-                            <th className="py-2.5 pr-4">{copy.workHistory.cols.orderProduct}</th>
-                            <th className="py-2.5 pr-4 text-right">{copy.workHistory.cols.quantity}</th>
-                            <th className="py-2.5 pr-4 text-right">{copy.workHistory.cols.accepted}</th>
-                            <th className="py-2.5 pr-4">{copy.workHistory.cols.qualityStatus}</th>
-                            <th className="py-2.5 text-right">{copy.workHistory.cols.earnings}</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border-warm/60">
-                          {data.workHistory.map((item) => (
-                            <tr key={item.id} className="hover:bg-canvas-peach/30">
-                              <td className="py-3 pr-4 whitespace-nowrap text-ink-body">
-                                {formatShortDate(item.date, locale)}
-                              </td>
-                              <td className="py-3 pr-4">
-                                <p className="font-semibold text-ink-plum">
-                                  {item.orderCode} ·{" "}
-                                  {localizeOrderTitle(item.orderTitle, locale)}
-                                </p>
-                                <p className="text-[11px] text-muted-foreground">
-                                  {item.productName}
-                                </p>
-                              </td>
-                              <td className="py-3 pr-4 text-right font-mono font-semibold text-ink-plum tabular-nums">
-                                {item.loggedQuantity}{" "}
-                                {localizeUnitLabel(item.unitLabel, locale)}
-                              </td>
-                              <td className="py-3 pr-4 text-right font-mono font-semibold text-[#244D32] tabular-nums">
-                                {item.acceptedQuantity}
-                              </td>
-                              <td className="py-3 pr-4">
-                                <Badge
-                                  variant="outline"
-                                  className={cn(
-                                    "text-[11px] font-semibold",
-                                    QUALITY_BADGE_CLASSES[item.qualityStatus]
-                                  )}
-                                >
-                                  {copy.workHistory.statuses[item.qualityStatus]}
-                                </Badge>
-                              </td>
-                              <td className="py-3 text-right font-mono font-bold text-ink-plum tabular-nums">
+                            <div className="flex items-center gap-2">
+                              <Badge
+                                variant="outline"
+                                className={cn(
+                                  "text-[11px] font-semibold",
+                                  QUALITY_BADGE_CLASSES[item.qualityStatus]
+                                )}
+                              >
+                                {copy.workHistory.statuses[item.qualityStatus]}
+                              </Badge>
+                              <span className="font-mono font-bold text-ink-plum tabular-nums">
                                 {formatInrAmount(item.estimatedEarnings)}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                              </span>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    )}
                   </>
                 )}
-              </CardContent>
-            </Card>
 
-            {/* Payment History */}
-            <Card
-              data-testid="progress-payment-history-card"
-              className="rounded-2xl border-border-warm bg-surface-ivory shadow-none"
-            >
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-lg font-bold text-ink-plum">
-                  <IndianRupee className="size-5 text-[#244D32]" />
-                  <span>{copy.paymentHistory.title}</span>
-                </CardTitle>
-                <CardDescription className="text-xs text-ink-body">
-                  {copy.paymentHistory.subtitle}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {data.paymentHistory.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-border-warm bg-canvas-peach/25 p-4 text-center text-xs text-muted-foreground">
-                    {copy.paymentHistory.empty}
-                  </p>
-                ) : (
+                {ledgerTab === "payments" && (
                   <>
-                    {/* Mobile stacked cards */}
-                    <div className="space-y-3 md:hidden">
-                      {data.paymentHistory.map((p) => (
-                        <article
-                          key={p.id}
-                          className="space-y-2 rounded-xl border border-border-warm bg-[#FFFDFB] p-3.5 text-xs"
-                        >
-                          <div className="flex items-start justify-between gap-2">
+                    {data.paymentHistory.length === 0 ? (
+                      <p className="rounded-xl border border-dashed border-border-warm bg-canvas-peach/25 p-4 text-center text-xs text-muted-foreground">
+                        {copy.paymentHistory.empty}
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {data.paymentHistory.map((p) => (
+                          <article
+                            key={p.id}
+                            className="flex flex-col gap-2 rounded-xl border border-border-warm bg-[#FFFDFB] p-3.5 text-xs sm:flex-row sm:items-center sm:justify-between"
+                          >
                             <div>
                               <p className="font-bold text-ink-plum">
                                 {p.orderCode} ·{" "}
                                 {localizeOrderTitle(p.orderTitle, locale)}
                               </p>
                               <p className="text-muted-foreground">
-                                {formatShortDate(p.confirmedAt || p.paidAt || p.date, locale)}
+                                {formatShortDate(
+                                  p.confirmedAt || p.paidAt || p.date,
+                                  locale
+                                )}{" "}
+                                ·{" "}
+                                {p.paymentMode === "upi"
+                                  ? copy.paymentHistory.modeUpi
+                                  : copy.paymentHistory.modeCash}
+                                {p.utrReference
+                                  ? ` · UTR ${p.utrReference}`
+                                  : p.upiId
+                                  ? ` · ${p.upiId}`
+                                  : ""}
                               </p>
                             </div>
-                            <Badge
-                              variant="outline"
-                              className={cn(
-                                "shrink-0 text-[11px] font-semibold",
-                                PAYMENT_BADGE_CLASSES[p.status]
-                              )}
-                            >
-                              {copy.paymentHistory.statuses[p.status]}
-                            </Badge>
-                          </div>
-                          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-warm/60 pt-2">
-                            <span className="text-muted-foreground">
-                              {p.paymentMode === "upi"
-                                ? copy.paymentHistory.modeUpi
-                                : copy.paymentHistory.modeCash}
-                              {p.utrReference ? ` · UTR ${p.utrReference}` : ""}
-                            </span>
-                            <span className="font-mono font-bold text-ink-plum">
-                              {formatInrAmount(p.amount)}
-                            </span>
-                          </div>
-                        </article>
-                      ))}
-                    </div>
-
-                    {/* Desktop semantic table */}
-                    <div
-                      tabIndex={0}
-                      role="region"
-                      aria-label={copy.paymentHistory.title}
-                      className="hidden overflow-x-auto md:block"
-                    >
-                      <table className="w-full border-collapse text-left text-xs">
-                        <thead>
-                          <tr className="border-b border-border-warm text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                            <th className="py-2.5 pr-4">{copy.paymentHistory.cols.date}</th>
-                            <th className="py-2.5 pr-4">{copy.paymentHistory.cols.order}</th>
-                            <th className="py-2.5 pr-4">{copy.paymentHistory.cols.modeRef}</th>
-                            <th className="py-2.5 pr-4">{copy.paymentHistory.cols.status}</th>
-                            <th className="py-2.5 text-right">{copy.paymentHistory.cols.amount}</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border-warm/60">
-                          {data.paymentHistory.map((p) => (
-                            <tr key={p.id} className="hover:bg-canvas-peach/30">
-                              <td className="py-3 pr-4 whitespace-nowrap text-ink-body">
-                                {formatShortDate(p.confirmedAt || p.paidAt || p.date, locale)}
-                              </td>
-                              <td className="py-3 pr-4 font-semibold text-ink-plum">
-                                {p.orderCode} ·{" "}
-                                {localizeOrderTitle(p.orderTitle, locale)}
-                              </td>
-                              <td className="py-3 pr-4 text-ink-body">
-                                <span className="font-medium">
-                                  {p.paymentMode === "upi"
-                                    ? copy.paymentHistory.modeUpi
-                                    : copy.paymentHistory.modeCash}
-                                </span>
-                                {p.utrReference ? (
-                                  <span className="ml-1.5 font-mono text-[11px] text-muted-foreground">
-                                    ({p.utrReference})
-                                  </span>
-                                ) : p.upiId ? (
-                                  <span className="ml-1.5 text-[11px] text-muted-foreground">
-                                    ({p.upiId})
-                                  </span>
-                                ) : null}
-                              </td>
-                              <td className="py-3 pr-4">
-                                <Badge
-                                  variant="outline"
-                                  className={cn(
-                                    "inline-flex items-center gap-1 text-[11px] font-semibold",
-                                    PAYMENT_BADGE_CLASSES[p.status]
-                                  )}
-                                >
-                                  {p.status === "verified_paid" ? (
-                                    <CheckCircle2 className="size-3" />
-                                  ) : p.status === "awaiting_cash_confirm" ? (
-                                    <Clock3 className="size-3" />
-                                  ) : (
-                                    <ShieldAlert className="size-3" />
-                                  )}
-                                  {copy.paymentHistory.statuses[p.status]}
-                                </Badge>
-                              </td>
-                              <td className="py-3 text-right font-mono font-bold text-ink-plum tabular-nums">
+                            <div className="flex items-center gap-2">
+                              <Badge
+                                variant="outline"
+                                className={cn(
+                                  "text-[11px] font-semibold",
+                                  PAYMENT_BADGE_CLASSES[p.status]
+                                )}
+                              >
+                                {copy.paymentHistory.statuses[p.status]}
+                              </Badge>
+                              <span className="font-mono font-bold text-ink-plum tabular-nums">
                                 {formatInrAmount(p.amount)}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                              </span>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    )}
                   </>
                 )}
               </CardContent>

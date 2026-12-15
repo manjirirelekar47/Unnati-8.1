@@ -409,6 +409,7 @@ def test_costing_fees_leader_production_dedupe_and_hybrid_settlements() -> None:
             "quantity": 30,
             "unit": "pieces",
             "deadlineDays": 10,
+            "quotedRatePerUnit": "224.00",
             "buyerName": "Co-op Emporium",
         },
     )
@@ -483,6 +484,25 @@ def test_costing_fees_leader_production_dedupe_and_hybrid_settlements() -> None:
     assert oid in qc_order_ids
     # ORD-2026-103 has 0 inspected units and qualityPassed=False -> hidden from QC
     assert "10000000-0000-4000-8000-000000000103" not in qc_order_ids
+
+    # Satisfy buyer payment + quorum payout release gates before settling payouts
+    buyer_info = client.get(f"/api/buyer/orders/{oid}", headers=ldr_headers).json()
+    assert (
+        client.post(
+            f"/api/buyer/orders/{oid}/confirm-payment",
+            headers=ldr_headers,
+            json={
+                "payerName": "Co-op Emporium",
+                "paymentRef": "UTR-BUYER-COOP-01",
+                "paidAmount": buyer_info["remainingBalance"],
+            },
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(f"/api/orders/{oid}/payouts/approve", headers=ldr_headers, json={}).status_code
+        == 200
+    )
 
     # UPI settlement requires valid UTR >= 6 chars
     bad_upi = client.post(

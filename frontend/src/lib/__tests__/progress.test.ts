@@ -41,6 +41,8 @@ describe("My Progress Dashboard & Helpers", () => {
       expect(copy.heatmap.weekdays).toHaveLength(3);
       expect(copy.workHistory.statuses.approved.length).toBeGreaterThan(0);
       expect(copy.paymentHistory.statuses.verified_paid.length).toBeGreaterThan(0);
+      expect(copy.ledger.title.length).toBeGreaterThan(0);
+      expect(copy.ledger.tabCombined.length).toBeGreaterThan(0);
       expect(formatMonthLabel(1, locale).length).toBeGreaterThan(0);
     }
   });
@@ -134,6 +136,11 @@ describe("My Progress Dashboard & Helpers", () => {
     await expect(
       apiClient.getMemberProgress({ role: "member", memberId: LEADER_ID })
     ).rejects.toThrow();
+
+    // Leader without explicit memberId defaults to an active worker with non-zero progress
+    const leaderDefault = await apiClient.getMemberProgress({ role: "leader" });
+    expect(leaderDefault.canInspectGroup).toBe(true);
+    expect(leaderDefault.summary.totalWorkCompleted).toBeGreaterThan(0);
 
     // Leader can inspect another active SHG member and receives SHG overview
     const leaderView = await apiClient.getMemberProgress({

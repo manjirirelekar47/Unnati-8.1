@@ -18,6 +18,7 @@ import {
   ShoppingBag,
   SlidersHorizontal,
   Split,
+  TrendingUp,
   UserRound,
   Users,
   Vote,
@@ -61,6 +62,7 @@ const STEP_ICONS: Record<TourStepDefinition["iconKey"], typeof Users> = {
   camera: Camera,
   menu: Menu,
   sliders: SlidersHorizontal,
+  trending: TrendingUp,
 };
 
 function findFirstVisibleTarget(selectors: string[]): HTMLElement | null {

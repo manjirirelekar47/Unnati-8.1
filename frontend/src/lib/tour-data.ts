@@ -73,7 +73,8 @@ export interface TourStepDefinition {
     | "shield"
     | "camera"
     | "menu"
-    | "sliders";
+    | "sliders"
+    | "trending";
   ownerRole: CanonicalRole;
   targetSelectors: string[];
   nextHandoffRole: CanonicalRole | null;
@@ -1126,6 +1127,52 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
       },
     },
     {
+      id: "leader-progress",
+      route: "/progress",
+      iconKey: "trending",
+      ownerRole: "leader",
+      targetSelectors: [
+        '[data-testid="progress-contribution-heatmap"]',
+        '[data-testid="progress-unified-ledger-card"]',
+        "main h1",
+      ],
+      nextHandoffRole: "member",
+      copy: {
+        en: {
+          pageLabel: "My Progress",
+          areaLabel: "More Menu / Profile",
+          title: "Inspect Member Work & Pay",
+          description:
+            "Review any SHG member's monthly green work calendar, approved earnings, and exact pending balance.",
+          handoffShort: "Next: Broadcast group notices",
+        },
+        mr: {
+          pageLabel: "माझी प्रगती",
+          areaLabel: "More मेनू / प्रोफाइल",
+          title: "सदस्य काम व मोबदला पहा",
+          description:
+            "कोणत्याही गट सदस्याची मासिक कामकाज दिनदर्शिका, मंजूर कमाई आणि शिल्लक रक्कम तपासा.",
+          handoffShort: "पुढे: गटाला निरोप पाठवा",
+        },
+        hi: {
+          pageLabel: "मेरी प्रगति",
+          areaLabel: "More मेनू / प्रोफ़ाइल",
+          title: "सदस्य कार्य व कमाई देखें",
+          description:
+            "किसी भी समूह सदस्य का मासिक कार्य कैलेंडर, स्वीकृत कमाई और बकाया राशि देखें।",
+          handoffShort: "आगे: पूरे समूह को सूचना भेजें",
+        },
+        kn: {
+          pageLabel: "ನನ್ನ ಪ್ರಗತಿ",
+          areaLabel: "More ಮೆನು / ಪ್ರೊಫೈಲ್",
+          title: "ಸದಸ್ಯರ ಕೆಲಸ ಮತ್ತು ಪಾವತಿ ನೋಡಿ",
+          description:
+            "ಯಾವುದೇ SHG ಸದಸ್ಯರ ಮಾಸಿಕ ಕೆಲಸದ ಕ್ಯಾಲೆಂಡರ್, ಅನುಮೋದಿತ ಗಳಿಕೆ ಮತ್ತು ಬಾಕಿ ಮೊತ್ತವನ್ನು ಪರಿಶೀಲಿಸಿ.",
+          handoffShort: "ಮುಂದೆ: ಗುಂಪಿನ ಸೂಚನೆಗಳನ್ನು ಪ್ರಸಾರ ಮಾಡಿ",
+        },
+      },
+    },
+    {
       id: "leader-announcements",
       route: "/announcements",
       iconKey: "bell",
@@ -1537,6 +1584,52 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
       },
     },
     {
+      id: "member-progress",
+      route: "/progress",
+      iconKey: "trending",
+      ownerRole: "member",
+      targetSelectors: [
+        '[data-testid="progress-contribution-heatmap"]',
+        '[data-testid="progress-unified-ledger-card"]',
+        "main h1",
+      ],
+      nextHandoffRole: null,
+      copy: {
+        en: {
+          pageLabel: "My Progress",
+          areaLabel: "More Menu / Profile",
+          title: "Track Your Work & Balance",
+          description:
+            "See your monthly green activity calendar, approved earnings, and pending balance.",
+          handoffShort: "Next: Hear group notices",
+        },
+        mr: {
+          pageLabel: "माझी प्रगती",
+          areaLabel: "More मेनू / प्रोफाइल",
+          title: "तुमचे काम व शिल्लक पहा",
+          description:
+            "तुमची मासिक कामकाज दिनदर्शिका, मंजूर कमाई आणि शिल्लक रक्कम येथे पहा.",
+          handoffShort: "पुढे: गटाच्या सूचना ऐका",
+        },
+        hi: {
+          pageLabel: "मेरी प्रगति",
+          areaLabel: "More मेनू / प्रोफ़ाइल",
+          title: "अपना काम व बकाया देखें",
+          description:
+            "अपना मासिक कार्य कैलेंडर, स्वीकृत कमाई और बकाया राशि यहाँ देखें।",
+          handoffShort: "आगे: समूह सूचनाएं सुनें",
+        },
+        kn: {
+          pageLabel: "ನನ್ನ ಪ್ರಗತಿ",
+          areaLabel: "More ಮೆನು / ಪ್ರೊಫೈಲ್",
+          title: "ನಿಮ್ಮ ಕೆಲಸ ಮತ್ತು ಬಾಕಿ ಗಮನಿಸಿ",
+          description:
+            "ನಿಮ್ಮ ಮಾಸಿಕ ಕೆಲಸದ ಕ್ಯಾಲೆಂಡರ್, ಅನುಮೋದಿತ ಗಳಿಕೆ ಮತ್ತು ಬಾಕಿ ಮೊತ್ತವನ್ನು ಇಲ್ಲಿ ನೋಡಿ.",
+          handoffShort: "ಮುಂದೆ: ಗುಂಪಿನ ಸೂಚನೆಗಳನ್ನು ಕೇಳಿ",
+        },
+      },
+    },
+    {
       id: "member-announcements",
       route: "/announcements",
       iconKey: "bell",
@@ -1939,6 +2032,52 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           areaLabel: "ಮುಖ್ಯ ಮೆನು",
           title: "ನಿಮ್ಮ ತಪಾಸಣೆ ಶುಲ್ಕವನ್ನು ಗಮನಿಸಿ",
           description: "ಪ್ರತಿ ಆರ್ಡರ್‌ಗೆ ನಿಮ್ಮ ಸ್ವಂತ ತಪಾಸಣೆ ಶುಲ್ಕವನ್ನು ಮಾತ್ರ ನೋಡಿ ಮತ್ತು ನಗದು ಸ್ವೀಕೃತಿಗಳನ್ನು ದೃಢೀಕರಿಸಿ.",
+          handoffShort: "ಮುಂದೆ: ರವಾನೆ ಸೂಚನೆಗಳನ್ನು ಕೇಳಿ",
+        },
+      },
+    },
+    {
+      id: "checker-progress",
+      route: "/progress",
+      iconKey: "trending",
+      ownerRole: "checker",
+      targetSelectors: [
+        '[data-testid="progress-contribution-heatmap"]',
+        '[data-testid="progress-unified-ledger-card"]',
+        "main h1",
+      ],
+      nextHandoffRole: null,
+      copy: {
+        en: {
+          pageLabel: "My Progress",
+          areaLabel: "More Menu / Profile",
+          title: "Track Your Activity & Balance",
+          description:
+            "Review your monthly calendar, approved inspection fees, and pending payout balance.",
+          handoffShort: "Next: Hear dispatch notices",
+        },
+        mr: {
+          pageLabel: "माझी प्रगती",
+          areaLabel: "More मेनू / प्रोफाइल",
+          title: "तुमचे काम व शिल्लक पहा",
+          description:
+            "तुमची मासिक कामकाज दिनदर्शिका, मंजूर तपासणी फी आणि शिल्लक रक्कम पहा.",
+          handoffShort: "पुढे: गटाच्या सूचना ऐका",
+        },
+        hi: {
+          pageLabel: "मेरी प्रगति",
+          areaLabel: "More मेनू / प्रोफ़ाइल",
+          title: "अपनी गतिविधि व बकाया देखें",
+          description:
+            "अपना मासिक कैलेंडर, स्वीकृत जांच शुल्क और बकाया भुगतान राशि देखें।",
+          handoffShort: "आगे: समूह सूचनाएं सुनें",
+        },
+        kn: {
+          pageLabel: "ನನ್ನ ಪ್ರಗತಿ",
+          areaLabel: "More ಮೆನು / ಪ್ರೊಫೈಲ್",
+          title: "ನಿಮ್ಮ ಚಟುವಟಿಕೆ ಮತ್ತು ಬಾಕಿ ಗಮನಿಸಿ",
+          description:
+            "ನಿಮ್ಮ ಮಾಸಿಕ ಕ್ಯಾಲೆಂಡರ್, ಅನುಮೋದಿತ ತಪಾಸಣೆ ಶುಲ್ಕ ಮತ್ತು ಬಾಕಿ ಪಾವತಿ ಮೊತ್ತವನ್ನು ಪರಿಶೀಲಿಸಿ.",
           handoffShort: "ಮುಂದೆ: ರವಾನೆ ಸೂಚನೆಗಳನ್ನು ಕೇಳಿ",
         },
       },

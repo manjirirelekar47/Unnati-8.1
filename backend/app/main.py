@@ -17,7 +17,7 @@ from app.agents import run_agent_workflow
 from app.agents.tools import ToolExecutionContext, check_order_risk
 from app.api.routes import router as api_router
 from app.core.auth import RequestContext
-from app.core.config import get_settings
+from app.core.config import get_settings, validate_runtime_security
 from app.db.database import UnnatiDatabase, get_db
 from app.schemas.api import HealthResponse
 
@@ -114,6 +114,7 @@ def run_scheduled_monitor_pass(
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application."""
     settings = get_settings()
+    validate_runtime_security(settings)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:

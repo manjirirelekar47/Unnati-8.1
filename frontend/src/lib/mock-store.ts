@@ -2453,21 +2453,59 @@ export function computeMockMemberProgress(params: {
       ? "leader"
       : "member";
 
-  const targetId =
-    normViewer === "leader" && params.memberId
-      ? params.memberId
-      : normViewer === "leader"
-      ? "22222222-2222-4222-8222-000000000001"
-      : normViewer === "quality_checker"
-      ? "22222222-2222-4222-8222-000000000003"
-      : "22222222-2222-4222-8222-000000000002";
-
   const allMembers = readMockMembers().filter((m) => m.isActive !== false);
   const profilesMap = params.profilesMap ?? {};
   const orders = getAllMockOrdersHydrated();
   const approvedMap = readMockPayoutApprovals();
   const allLogs = readMockWorkLogs();
   const settlements = readMockPayoutSettlements();
+
+  const resolveDefaultLeaderTarget = (): string => {
+    const leaderId = "22222222-2222-4222-8222-000000000001";
+    const leaderHasLogs = allLogs.some((w) => w.memberId === leaderId);
+    if (leaderHasLogs) return leaderId;
+
+    const seededQtyByMember = new Map<string, number>();
+    for (const w of allLogs) {
+      seededQtyByMember.set(
+        w.memberId,
+        (seededQtyByMember.get(w.memberId) ?? 0) + w.quantity
+      );
+    }
+    for (const ord of orders) {
+      const ps = computeMockOrderPayouts(ord.id, "leader", leaderId);
+      for (const it of ps.items) {
+        if (it.logged_quantity > 0) {
+          seededQtyByMember.set(
+            it.member_id,
+            Math.max(seededQtyByMember.get(it.member_id) ?? 0, it.logged_quantity)
+          );
+        }
+      }
+    }
+    // Prefer a standard production worker with seeded work over an empty leader screen
+    let bestId = "";
+    let bestQty = 0;
+    for (const m of allMembers) {
+      if (m.role !== "member") continue;
+      const qty = seededQtyByMember.get(m.id) ?? 0;
+      if (qty > bestQty) {
+        bestQty = qty;
+        bestId = m.id;
+      }
+    }
+    if (bestId) return bestId;
+    return "22222222-2222-4222-8222-000000000002";
+  };
+
+  const targetId =
+    normViewer === "leader" && params.memberId
+      ? params.memberId
+      : normViewer === "leader"
+      ? resolveDefaultLeaderTarget()
+      : normViewer === "quality_checker"
+      ? "22222222-2222-4222-8222-000000000003"
+      : "22222222-2222-4222-8222-000000000002";
 
   const yearsSet = new Set<number>();
   const currentIstYear = Number(toIstDateStr().slice(0, 4));

@@ -198,6 +198,15 @@ export interface ProgressCopy {
     modeCash: string;
     statuses: Record<ProgressPaymentStatus, string>;
   };
+  ledger: {
+    title: string;
+    subtitle: string;
+    tabCombined: string;
+    tabWork: string;
+    tabPayments: string;
+    empty: string;
+    viewProfileLink: string;
+  };
 }
 
 export const PROGRESS_COPY: Record<Locale, ProgressCopy> = {
@@ -251,9 +260,9 @@ export const PROGRESS_COPY: Record<Locale, ProgressCopy> = {
         `${amt} estimated on orders still awaiting group approval (excluded from balance)`,
     },
     heatmap: {
-      title: "Daily Work Contribution Graph",
+      title: "Monthly Work Activity Calendar",
       subtitle:
-        "Darker green squares mean more units completed on that day. Tap any square to see that day’s details.",
+        "Darker green days mean more units completed on that day. Tap any date square to see that day’s details.",
       lessLabel: "Less",
       moreLabel: "More",
       activeDaysLabel: (count) => `${count} active work days`,
@@ -306,6 +315,16 @@ export const PROGRESS_COPY: Record<Locale, ProgressCopy> = {
         awaiting_group_approval: "Awaiting Group Approval",
       },
     },
+    ledger: {
+      title: "Member Order & Payout Timeline",
+      subtitle:
+        "Consolidated per-order work output, quality approval, and verified payout status for the selected member.",
+      tabCombined: "Combined View",
+      tabWork: "Work Log",
+      tabPayments: "Payments",
+      empty: "No work or payment records found for the selected period.",
+      viewProfileLink: "Profile",
+    },
   },
   mr: {
     eyebrow: "सदस्य कामकाज व कमाई",
@@ -357,9 +376,9 @@ export const PROGRESS_COPY: Record<Locale, ProgressCopy> = {
         `${amt} अंदाज गट मंजुरीच्या प्रतीक्षेत असलेल्या ऑर्डर्ससाठी (शिल्लकमध्ये मोजलेले नाही)`,
     },
     heatmap: {
-      title: "दैनिक काम योगदान आलेख",
+      title: "मासिक कामकाज दिनदर्शिका",
       subtitle:
-        "गडद हिरवा चौकोन म्हणजे त्या दिवशी जास्त काम झाले. तपशील पाहण्यासाठी कोणत्याही तारखेवर क्लिक करा.",
+        "गडद हिरवा दिवस म्हणजे त्या दिवशी जास्त काम झाले. तपशील पाहण्यासाठी कोणत्याही तारखेवर टॅप करा.",
       lessLabel: "कमी",
       moreLabel: "जास्त",
       activeDaysLabel: (count) => `${count} कामाचे सक्रिय दिवस`,
@@ -412,6 +431,16 @@ export const PROGRESS_COPY: Record<Locale, ProgressCopy> = {
         awaiting_group_approval: "गट मंजुरी प्रतीक्षेत",
       },
     },
+    ledger: {
+      title: "ऑर्डर काम व पेमेंट टाइमलाइन",
+      subtitle:
+        "निवडलेल्या सदस्याचे प्रत्येक ऑर्डरनुसार काम, गुणवत्ता मंजुरी आणि पेमेंट स्थिती एकत्र पहा.",
+      tabCombined: "एकत्रित",
+      tabWork: "कामाचा इतिहास",
+      tabPayments: "पेमेंट इतिहास",
+      empty: "निवडलेल्या कालावधीसाठी काम किंवा पेमेंट नोंदी आढळल्या नाहीत.",
+      viewProfileLink: "प्रोफाइल",
+    },
   },
   hi: {
     eyebrow: "सदस्य कार्य और कमाई",
@@ -463,9 +492,9 @@ export const PROGRESS_COPY: Record<Locale, ProgressCopy> = {
         `${amt} अनुमानित राशि समूह स्वीकृति की प्रतीक्षा में है (बकाया में शामिल नहीं)`,
     },
     heatmap: {
-      title: "दैनिक कार्य योगदान ग्राफ़",
+      title: "मासिक कार्य कैलेंडर",
       subtitle:
-        "गहरा हरा वर्ग उस दिन अधिक काम को दर्शाता है। किसी भी तारीख़ पर क्लिक करके विवरण देखें।",
+        "गहरा हरा दिन उस दिन अधिक काम को दर्शाता है। विवरण देखने के लिए किसी भी तारीख़ पर टैप करें।",
       lessLabel: "कम",
       moreLabel: "अधिक",
       activeDaysLabel: (count) => `${count} सक्रिय कार्य दिवस`,
@@ -518,6 +547,16 @@ export const PROGRESS_COPY: Record<Locale, ProgressCopy> = {
         awaiting_group_approval: "समूह स्वीकृति प्रतीक्षारत",
       },
     },
+    ledger: {
+      title: "ऑर्डर कार्य और भुगतान समयरेखा",
+      subtitle:
+        "चुने गए सदस्य का प्रत्येक ऑर्डर के अनुसार कार्य, गुणवत्ता स्वीकृति और भुगतान स्थिति एक साथ देखें।",
+      tabCombined: "संयुक्त दृश्य",
+      tabWork: "कार्य इतिहास",
+      tabPayments: "भुगतान इतिहास",
+      empty: "चुनी गई अवधि के लिए कोई कार्य या भुगतान रिकॉर्ड नहीं मिला।",
+      viewProfileLink: "प्रोफ़ाइल",
+    },
   },
   kn: {
     eyebrow: "ಸದಸ್ಯರ ಚಟುವಟಿಕೆ ಮತ್ತು ಗಳಿಕೆ",
@@ -569,9 +608,9 @@ export const PROGRESS_COPY: Record<Locale, ProgressCopy> = {
         `ಗುಂಪಿನ ಅನುಮೋದನೆಗಾಗಿ ಕಾಯುತ್ತಿರುವ ಆರ್ಡರ್‌ಗಳಲ್ಲಿ ₹${amt} ಅಂದಾಜಿಸಲಾಗಿದೆ (ಬಾಕಿಯಲ್ಲಿ ಸೇರಿಸಲಾಗಿಲ್ಲ)`,
     },
     heatmap: {
-      title: "ದೈನಂದಿನ ಕೆಲಸದ ಕೊಡುಗೆ ಗ್ರಾಫ್",
+      title: "ಮಾಸಿಕ ಕೆಲಸದ ಚಟುವಟಿಕೆ ಕ್ಯಾಲೆಂಡರ್",
       subtitle:
-        "ಆ ದಿನ ಪೂರ್ಣಗೊಂಡ ಕೆಲಸ, ಸ್ವೀಕೃತ ಪ್ರಮಾಣ ಮತ್ತು ಗಳಿಕೆಯನ್ನು ನೋಡಲು ಯಾವುದೇ ದಿನವನ್ನು ಕ್ಲಿಕ್ ಮಾಡಿ.",
+        "ಆ ದಿನ ಪೂರ್ಣಗೊಂಡ ಕೆಲಸ, ಸ್ವೀಕೃತ ಪ್ರಮಾಣ ಮತ್ತು ಗಳಿಕೆಯನ್ನು ನೋಡಲು ಯಾವುದೇ ದಿನವನ್ನು ಟ್ಯಾಪ್ ಮಾಡಿ.",
       lessLabel: "ಕಡಿಮೆ",
       moreLabel: "ಹೆಚ್ಚು",
       activeDaysLabel: (count) => `${count} ಸಕ್ರಿಯ ಕೆಲಸದ ದಿನಗಳು`,
@@ -623,6 +662,16 @@ export const PROGRESS_COPY: Record<Locale, ProgressCopy> = {
         pending: "ಅನುಮೋದಿತ · ಪಾವತಿ ಬಾಕಿ",
         awaiting_group_approval: "ಗುಂಪು ಅನುಮೋದನೆ ಬಾಕಿ",
       },
+    },
+    ledger: {
+      title: "ಆರ್ಡರ್ ಕೆಲಸ ಮತ್ತು ಪಾವತಿ ವಿವರ",
+      subtitle:
+        "ಆಯ್ಕೆ ಮಾಡಿದ ಸದಸ್ಯರ ಪ್ರತಿ ಆರ್ಡರ್‌ನ ಕೆಲಸ, ಗುಣಮಟ್ಟ ಅನುಮೋದನೆ ಮತ್ತು ಪಾವತಿ ಸ್ಥಿತಿಯನ್ನು ಒಂದೇ ಕಡೆ ನೋಡಿ.",
+      tabCombined: "ಒಟ್ಟು ನೋಟ",
+      tabWork: "ಕೆಲಸದ ಇತಿಹಾಸ",
+      tabPayments: "ಪಾವತಿ ಇತಿಹಾಸ",
+      empty: "ಆಯ್ಕೆ ಮಾಡಿದ ಅವಧಿಗೆ ಯಾವುದೇ ಕೆಲಸ ಅಥವಾ ಪಾವತಿ ದಾಖಲೆಗಳು ಕಂಡುಬಂದಿಲ್ಲ.",
+      viewProfileLink: "ಪ್ರೊಫೈಲ್",
     },
   },
 };
