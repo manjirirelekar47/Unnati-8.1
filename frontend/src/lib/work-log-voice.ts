@@ -882,6 +882,11 @@ export interface WorkLogScreenCopy {
   savedOnlineMessage: string;
   savedOfflineMessage: string;
   clarificationWarning: string;
+  micUnavailableNotice: string;
+  micPermissionDeniedNotice: string;
+  micOfflineSampleNotice: (sizeKb: number, mimeType: string) => string;
+  micTranscribedNotice: (sizeKb: number, mimeType: string) => string;
+  micQuickFallbackNotice: (sizeKb: number, mimeType: string) => string;
 }
 
 export const WORK_LOG_COPY: Record<Locale, WorkLogScreenCopy> = {
@@ -933,6 +938,16 @@ export const WORK_LOG_COPY: Record<Locale, WorkLogScreenCopy> = {
     savedOfflineMessage: "Saved offline — it will sync automatically when you are back online.",
     clarificationWarning:
       "Please pick an item and positive quantity (or repeat clearly) before submitting.",
+    micUnavailableNotice:
+      "Voice recording is unavailable in this browser. Tap a quick phrase below or use 1-Tap Keypad.",
+    micPermissionDeniedNotice:
+      "Microphone access was denied. Tap a quick phrase below or switch to 1-Tap Keypad.",
+    micOfflineSampleNotice: (sizeKb, mimeType) =>
+      `Captured offline audio (${sizeKb} KB, ${mimeType}). Review the transcript below or edit if needed.`,
+    micTranscribedNotice: (sizeKb, mimeType) =>
+      `Transcribed ${sizeKb} KB audio (${mimeType}). Review or submit below.`,
+    micQuickFallbackNotice: (sizeKb, mimeType) =>
+      `Captured audio clip (${sizeKb} KB, ${mimeType}); switched to quick-phrase fallback.`,
   },
   mr: {
     eyebrow: "सदस्य दैनिक नोंद",
@@ -981,6 +996,16 @@ export const WORK_LOG_COPY: Record<Locale, WorkLogScreenCopy> = {
     savedOnlineMessage: "कामाची नोंद यशस्वीरित्या जतन झाली!",
     savedOfflineMessage: "ऑफलाइन जतन झाले — इंटरनेट आल्यावर आपोआप सिंक होईल.",
     clarificationWarning: "कृपया काम आणि योग्य संख्या निवडून मगच जतन करा.",
+    micUnavailableNotice:
+      "या ब्राउझरमध्ये आवाज नोंदणी उपलब्ध नाही. खालील झटपट वाक्य निवडा किंवा १-टॅप कीपॅड वापरा.",
+    micPermissionDeniedNotice:
+      "मायक्रोफोनची परवानगी नाकारली आहे. खालील झटपट वाक्य निवडा किंवा १-टॅप कीपॅड वापरा.",
+    micOfflineSampleNotice: (sizeKb, mimeType) =>
+      `ऑफलाइन आवाज जतन झाला (${sizeKb} KB, ${mimeType}). खालील मजकूर तपासा किंवा दुरुस्त करा.`,
+    micTranscribedNotice: (sizeKb, mimeType) =>
+      `आवाजाची नोंद पूर्ण (${sizeKb} KB, ${mimeType}). खाली तपासा आणि जतन करा.`,
+    micQuickFallbackNotice: (sizeKb, mimeType) =>
+      `आवाज जतन झाला (${sizeKb} KB, ${mimeType}); झटपट वाक्य पर्याय निवडला आहे.`,
   },
   hi: {
     eyebrow: "सदस्य दैनिक लॉग",
@@ -1029,6 +1054,16 @@ export const WORK_LOG_COPY: Record<Locale, WorkLogScreenCopy> = {
     savedOnlineMessage: "कार्य लॉग सफलतापूर्वक सहेजा गया!",
     savedOfflineMessage: "ऑफ़लाइन सहेजा गया — इंटरनेट आने पर अपने आप सिंक हो जाएगा।",
     clarificationWarning: "कृपया जमा करने से पहले काम और सही मात्रा चुनें।",
+    micUnavailableNotice:
+      "इस ब्राउज़र में वॉइस रिकॉर्डिंग उपलब्ध नहीं है। नीचे दिया त्वरित वाक्य चुनें या 1-टैप कीपैड उपयोग करें।",
+    micPermissionDeniedNotice:
+      "माइक्रोफ़ोन की अनुमति नहीं मिली। नीचे दिया त्वरित वाक्य चुनें या 1-टैप कीपैड पर जाएं।",
+    micOfflineSampleNotice: (sizeKb, mimeType) =>
+      `ऑफ़लाइन ऑडियो सहेजा गया (${sizeKb} KB, ${mimeType})। नीचे विवरण जांचें या बदलें।`,
+    micTranscribedNotice: (sizeKb, mimeType) =>
+      `ऑडियो लिख लिया गया (${sizeKb} KB, ${mimeType})। नीचे जांचें और जमा करें।`,
+    micQuickFallbackNotice: (sizeKb, mimeType) =>
+      `ऑडियो सहेजा गया (${sizeKb} KB, ${mimeType}); त्वरित वाक्य विकल्प लागू किया गया।`,
   },
   kn: {
     eyebrow: "ಸದಸ್ಯರ ದೈನಂದಿನ ಹಾಜರಾತಿ",

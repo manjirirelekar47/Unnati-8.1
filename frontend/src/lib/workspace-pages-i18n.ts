@@ -1516,7 +1516,7 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
       waitingQuality:
         "Waiting for quality inspection to pass before payout release.",
       waitingBuyer: "Quality passed. Waiting for buyer payment confirmation.",
-      openBuyerLink: "Open Buyer Payment Link",
+      openBuyerLink: "Open Buyer Portal →",
       readyForQuorum:
         "Quality passed and buyer paid. Group Votes Needed before final release.",
     },
@@ -1707,7 +1707,7 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
       waitingQuality:
         "मोबदला देण्यापूर्वी गुणवत्ता तपासणी पास होण्याची प्रतीक्षा आहे.",
       waitingBuyer: "गुणवत्ता पास झाली. खरेदीदाराच्या पेमेंट पुष्टीची प्रतीक्षा आहे.",
-      openBuyerLink: "खरेदीदार पेमेंट लिंक उघडा",
+      openBuyerLink: "खरेदीदार पोर्टल उघडा →",
       readyForQuorum:
         "गुणवत्ता पास आणि खरेदीदार पेमेंट पूर्ण झाले. अंतिम गट मंजुरीसाठी तयार.",
     },
@@ -1898,7 +1898,7 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
       waitingQuality:
         "भुगतान जारी करने से पहले गुणवत्ता जांच पास होने की प्रतीक्षा है।",
       waitingBuyer: "गुणवत्ता पास हो गई। खरीदार के भुगतान की पुष्टि बाकी है।",
-      openBuyerLink: "खरीदार भुगतान लिंक खोलें",
+      openBuyerLink: "खरीदार पोर्टल खोलें →",
       readyForQuorum:
         "गुणवत्ता पास और खरीदार भुगतान पूरा। अंतिम समूह मंजूरी के लिए तैयार।",
     },

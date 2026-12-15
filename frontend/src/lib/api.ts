@@ -505,7 +505,9 @@ function writeStoredMockList<T>(key: string, rows: T[]): void {
   }
 }
 
-async function clearClientMockDemoState(): Promise<void> {
+async function clearClientMockDemoState(options?: {
+  preserveAuth?: boolean;
+}): Promise<void> {
   clearAllMockStoreData();
   clearMockCustomRagDocs();
   resetStoredMaterialStock();
@@ -516,6 +518,16 @@ async function clearClientMockDemoState(): Promise<void> {
   }
   if (typeof window !== "undefined") {
     try {
+      const preservedKeys = new Set<string>(["unnati_locale"]);
+      if (options?.preserveAuth) {
+        preservedKeys.add(AUTH_TOKEN_KEY);
+        preservedKeys.add(CLIENT_DEMO_SESSION_OVERRIDE_KEY);
+      }
+      for (const key of Object.keys(window.localStorage)) {
+        if (key.startsWith("unnati_") && !preservedKeys.has(key)) {
+          window.localStorage.removeItem(key);
+        }
+      }
       window.localStorage.removeItem("unnati_demo_mobile");
       window.localStorage.removeItem(MOCK_JOINED_MEMBERS_KEY);
       window.localStorage.removeItem(MOCK_KEYPAD_MEMBERS_KEY);
@@ -1900,14 +1912,19 @@ export const apiClient = {
   resetDemoData: async (opts?: {
     role?: string;
     locale?: string;
+    preserveAuth?: boolean;
   }): Promise<{ status: string; seededOrders: number }> => {
-    await clearClientMockDemoState();
+    await clearClientMockDemoState({ preserveAuth: opts?.preserveAuth });
     if (isMockModeEnabled()) {
       return { status: "reset", seededOrders: MOCK_ORDERS.length };
     }
     return apiRequest<{ status: string; seededOrders: number }>(
       "/api/demo/reset",
-      { method: "POST", ...opts }
+      {
+        method: "POST",
+        role: opts?.role,
+        locale: opts?.locale,
+      }
     );
   },
 
