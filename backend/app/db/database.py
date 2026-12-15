@@ -1948,6 +1948,22 @@ class UnnatiDatabase:
                 )
             parts.append(f"अभी देय राशि: ₹{net_payout} (चरण: {stage})")
             return ". ".join(parts) + "."
+        if lang == "kn":
+            parts = [
+                f"{member_name}: ಅಂಗೀಕೃತ (ಗ್ರೇಡ್ A) {accepted_qty} x ₹{piece_rate} (100%) = ₹{ga_pay}",
+            ]
+            if rework_qty > 0:
+                parts.append(
+                    f"ಮರುಕೆಲಸ (ಗ್ರೇಡ್ B): {rework_qty} {unit_label} — ಈಗ ₹0 (ಸರಿಪಡಿಸಿದ ನಂತರ ₹{rew_held} ಸಿಗುತ್ತದೆ)"
+                )
+            if rejected_qty > 0:
+                excess = max(0, rejected_qty - stipend_eligible_rejected)
+                extra_note = f", ಮಿತಿ ಮೀರಿದ {excess} ಕ್ಕೆ ₹0" if excess > 0 else ""
+                parts.append(
+                    f"ತಿರಸ್ಕೃತ ಭತ್ಯೆ (10% ಗರಿಷ್ಠ {rejection_allowance_cap}): {stipend_eligible_rejected}/{rejected_qty} x ₹{stipend_rate_per_unit} = ₹{rej_pay}{extra_note}"
+                )
+            parts.append(f"ಈಗ ಪಾವತಿಸಬೇಕಾದ ಮೊತ್ತ: ₹{net_payout} (ಹಂತ: {stage})")
+            return ". ".join(parts) + "."
         parts = [
             f"{member_name}: Accepted (Grade A) {accepted_qty} x ₹{piece_rate} (100%) = ₹{ga_pay}",
         ]
@@ -5404,8 +5420,8 @@ class UnnatiDatabase:
             raise DomainValidationError("SHG group name is required.")
         if not clean_leader:
             raise DomainValidationError("Leader name is required.")
-        if payload.preferred_language not in {"en", "mr", "hi"}:
-            raise DomainValidationError("Preferred language must be en, mr, or hi.")
+        if payload.preferred_language not in {"en", "mr", "hi", "kn"}:
+            raise DomainValidationError("Preferred language must be en, mr, hi, or kn.")
         phone_e164, phone_10 = normalize_indian_mobile(payload.phone)
 
         with self._lock:
@@ -5634,8 +5650,8 @@ class UnnatiDatabase:
             raise DomainValidationError("Invite code is required.")
         if not clean_name:
             raise DomainValidationError("Member name is required.")
-        if preferred_language not in {"en", "mr", "hi"}:
-            raise DomainValidationError("Preferred language must be en, mr, or hi.")
+        if preferred_language not in {"en", "mr", "hi", "kn"}:
+            raise DomainValidationError("Preferred language must be en, mr, hi, or kn.")
         phone_e164, phone_10 = normalize_indian_mobile(phone)
 
         with self._lock:
@@ -5770,8 +5786,8 @@ class UnnatiDatabase:
         clean_name = (member_name or "").strip()
         if not clean_name:
             raise DomainValidationError("Member name is required.")
-        if preferred_language not in {"en", "mr", "hi"}:
-            raise DomainValidationError("Preferred language must be en, mr, or hi.")
+        if preferred_language not in {"en", "mr", "hi", "kn"}:
+            raise DomainValidationError("Preferred language must be en, mr, hi, or kn.")
         phone_e164, phone_10 = normalize_indian_mobile(phone)
 
         with self._lock:

@@ -341,7 +341,7 @@ export function analyzeMultiOrderCapacity(params: {
   requiredSkill?: string;
   excludeOrderId?: string;
   commitments?: ConcurrentOrderCommitment[];
-  locale?: "en" | "mr" | "hi";
+  locale?: "en" | "mr" | "hi" | "kn";
 }): MultiOrderCapacitySummary {
   const commitments = params.commitments ?? SEEDED_CONCURRENT_COMMITMENTS;
   const overlapping = commitments.filter(
@@ -403,6 +403,8 @@ export function analyzeMultiOrderCapacity(params: {
             ? "सक्रिय ऑर्डर वाटप"
             : params.locale === "hi"
             ? "सक्रिय ऑर्डर कार्य"
+            : params.locale === "kn"
+            ? "ಸಕ್ರಿಯ ಆರ್ಡರ್ ಬದ್ಧತೆಗಳು"
             : "Active Order Commitments",
         dueDate: params.targetDueDate,
         units: m.currentAssignedLoad,
@@ -438,6 +440,10 @@ export function analyzeMultiOrderCapacity(params: {
         suggestion = alt
           ? `अन्य ऑर्डर के साथ ${overflow} इकाई अधिक हैं — ${alt.member.name} को ${overflow} इकाई सौंपें (${alt.spare} खाली क्षमता).`
           : `अन्य ऑर्डर के साथ ${overflow} इकाई अधिक हैं — अंतिम तिथि बढ़ाएं या भार कम करें।`;
+      } else if (loc === "kn") {
+        suggestion = alt
+          ? `ಇತರ ಆರ್ಡರ್‌ಗಳೊಂದಿಗೆ ${overflow} ಘಟಕಗಳು ಹೆಚ್ಚಾಗಿವೆ — ${alt.member.name} ಅವರಿಗೆ ${overflow} ಘಟಕಗಳನ್ನು ವರ್ಗಾಯಿಸಿ (${alt.spare} ಖಾಲಿ ಸಾಮರ್ಥ್ಯ).`
+          : `ಇತರ ಆರ್ಡರ್‌ಗಳೊಂದಿಗೆ ${overflow} ಘಟಕಗಳು ಹೆಚ್ಚಾಗಿವೆ — ಅಂತಿಮ ದಿನಾಂಕವನ್ನು ವಿಸ್ತರಿಸಿ ಅಥವಾ ಹೊರೆಯನ್ನು ಕಡಿಮೆ ಮಾಡಿ.`;
       } else {
         suggestion = alt
           ? `Overbooked by ${overflow} units across overlapping orders — shift ${overflow} units to ${alt.member.name} (${alt.spare} spare).`

@@ -83,7 +83,14 @@ function formatAnnouncementTimestamp(iso: string, locale: string): string {
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) return iso;
   try {
-    const loc = locale === "mr" ? "mr-IN" : locale === "hi" ? "hi-IN" : "en-IN";
+    const loc =
+      locale === "mr"
+        ? "mr-IN"
+        : locale === "hi"
+        ? "hi-IN"
+        : locale === "kn"
+        ? "kn-IN"
+        : "en-IN";
     return parsed.toLocaleString(loc, {
       dateStyle: "medium",
       timeStyle: "short",
@@ -226,6 +233,11 @@ export default function AnnouncementsPage() {
         latest ? ` ताज़ा सूचना: ${latest.title}। ${latest.message}` : ""
       }`;
     }
+    if (locale === "kn") {
+      return `${copy.title}. ಒಟ್ಟು ${count} ಗುಂಪಿನ ಪ್ರಕಟಣೆಗಳಿವೆ.${
+        latest ? ` ಇತ್ತೀಚಿನದು: ${latest.title}. ${latest.message}` : ""
+      }`;
+    }
     return `${copy.title}. ${count} group announcements.${
       latest ? ` Latest: ${latest.title}. ${latest.message}` : ""
     }`;
@@ -348,6 +360,8 @@ export default function AnnouncementsPage() {
                 ? "ताजे करा"
                 : locale === "hi"
                 ? "रीफ़्रेश"
+                : locale === "kn"
+                ? "ರಿಫ್ರೆಶ್"
                 : "Refresh"}
             </span>
           </Button>
@@ -567,7 +581,14 @@ export default function AnnouncementsPage() {
                   : "border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
               }`}
             >
-              {locale === "mr" ? "सर्व" : locale === "hi" ? "सभी" : "All"} (
+              {locale === "mr"
+                ? "सर्व"
+                : locale === "hi"
+                ? "सभी"
+                : locale === "kn"
+                ? "ಎಲ್ಲಾ"
+                : "All"}{" "}
+              (
               {announcements.length})
             </button>
             {ANNOUNCEMENT_CATEGORIES.map((cat) => (

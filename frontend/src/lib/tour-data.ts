@@ -325,6 +325,70 @@ export const PRELOGIN_INTRO_COPY: Record<
       },
     ],
   },
+  kn: {
+    skip: "ಬಿಟ್ಟುಬಿಡಿ",
+    back: "ಹಿಂದೆ",
+    next: "ಮುಂದೆ →",
+    getStarted: "ಪ್ರಾರಂಭಿಸಿ → ಲಾಗಿನ್",
+    slideCounter: (idx, total) => `${idx} / ${total}`,
+    listenSlide: "ಕೇಳಿ",
+    stopListening: "ನಿಲ್ಲಿಸಿ",
+    inviteFlowMemCode: "UNNATI-MEM-...",
+    inviteFlowQcCode: "UNNATI-QC-...",
+    slides: [
+      {
+        id: "intro-1",
+        badge: "ಸ್ವಾಗತ",
+        title: "ಉನ್ನತಿಗೆ ಸ್ವಾಗತ",
+        description:
+          "ಮಹಿಳಾ ಸ್ವ-ಸಹಾಯ ಗುಂಪುಗಳಿಗೆ ಬೃಹತ್ ಆರ್ಡರ್‌ಗಳು, ನ್ಯಾಯಯುತ ಕೆಲಸ ಮತ್ತು ಪಾರದರ್ಶಕ ಪಾವತಿ.",
+        highlights: [
+          "ಧ್ವನಿ ಮತ್ತು ಕೀಪ್ಯಾಡ್ ಮೂಲಕ ಕೆಲಸದ ದಾಖಲೆ",
+          "ಆಹ್ವಾನ ಕೋಡ್‌ಗಳು ಅಥವಾ ಕೀಪ್ಯಾಡ್ SMS",
+          "English · मराठी · हिंदी · ಕನ್ನಡ",
+        ],
+      },
+      {
+        id: "intro-2",
+        badge: "ಲಾಗಿನ್ ಆಯ್ಕೆಗಳು",
+        title: "ಪ್ರವೇಶಿಸುವ ವಿಧಾನವನ್ನು ಆಯ್ಕೆಮಾಡಿ",
+        description: "1 ಕ್ಲಿಕ್‌ನಲ್ಲಿ ಡೆಮೋ ಆಯ್ಕೆಮಾಡಿ, ಅಥವಾ ನಿಮ್ಮದೇ ಸ್ವ-ಸಹಾಯ ಗುಂಪನ್ನು ರಚಿಸಿ.",
+        loginOptions: [
+          {
+            id: "demo",
+            badge: "ಡೆಮೋ / OTP",
+            title: "ಕಾರ್ಯಕ್ಷೇತ್ರ ತೆರೆಯಿರಿ",
+            description:
+              "1 ಕ್ಲಿಕ್‌ನಲ್ಲಿ ಉನ್ನತಿ ಪ್ರಯತ್ನಿಸಿ, ಅಥವಾ ನಿಮ್ಮ 10-ಅಂಕಿಯ ಮೊಬೈಲ್ ಸಂಖ್ಯೆಯೊಂದಿಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ.",
+          },
+          {
+            id: "create",
+            badge: "ಗುಂಪಿನ ನಾಯಕಿ",
+            title: "ಹೊಸ SHG ರಚಿಸಿ",
+            description:
+              "ಹೊಸ ಸೇರ್ಪಡೆ ಕೋಡ್‌ಗಳೊಂದಿಗೆ ಬ್ರಾಂಡ್-ಹೊಸ ಸ್ವ-ಸಹಾಯ ಗುಂಪಿನ ಕಾರ್ಯಕ್ಷೇತ್ರವನ್ನು ಪ್ರಾರಂಭಿಸಿ.",
+          },
+        ],
+        highlights: [
+          "ಖಾಲಿ ಮೊಬೈಲ್ = 1-ಕ್ಲಿಕ್ ಡೆಮೋ",
+          "10-ಅಂಕಿಯ ಮೊಬೈಲ್ = SMS OTP",
+          "ನಾಯಕಿ ಗುಂಪಿನ ಕೋಡ್‌ಗಳನ್ನು ರಚಿಸುತ್ತಾರೆ",
+        ],
+      },
+      {
+        id: "intro-3",
+        badge: "ತಂಡ ಸೇರ್ಪಡೆ",
+        title: "ಸದಸ್ಯರು ಮತ್ತು ಪರೀಕ್ಷಕರು ಹೇಗೆ ಸೇರುತ್ತಾರೆ",
+        description:
+          "ನಾಯಕಿ ಆಹ್ವಾನ ಕೋಡ್ ಹಂಚಿಕೊಳ್ಳುತ್ತಾರೆ, ಇದರಿಂದ ಸದಸ್ಯರು ಮತ್ತು ಗುಣಮಟ್ಟ ಪರೀಕ್ಷಕರು ನೇರವಾಗಿ ಸೇರುತ್ತಾರೆ.",
+        highlights: [
+          "UNNATI-MEM-... ಸದಸ್ಯರಾಗಿ ಸೇರುತ್ತದೆ",
+          "UNNATI-QC-... ಪರೀಕ್ಷಕರಾಗಿ ಸೇರುತ್ತದೆ",
+          "ಲಾಗಿನ್‌ನಲ್ಲಿ ಆಹ್ವಾನ ಕೋಡ್‌ನಿಂದ ಸೇರಿ ಒತ್ತಿರಿ",
+        ],
+      },
+    ],
+  },
 };
 
 export const LOGIN_SPOTLIGHT_STEPS: LoginSpotlightStep[] = [
@@ -347,6 +411,11 @@ export const LOGIN_SPOTLIGHT_STEPS: LoginSpotlightStep[] = [
         badgeLabel: "कदम 1 · भूमिका",
         title: "अपनी भूमिका चुनें",
         description: "प्रमुख, सदस्य या गुणवत्ता निरीक्षक चुनें।",
+      },
+      kn: {
+        badgeLabel: "ಹಂತ 1 · ಪಾತ್ರ",
+        title: "ನಿಮ್ಮ ಪಾತ್ರವನ್ನು ಆಯ್ಕೆಮಾಡಿ",
+        description: "ನಾಯಕಿ, ಸದಸ್ಯೆ ಅಥವಾ ಗುಣಮಟ್ಟ ಪರೀಕ್ಷಕರನ್ನು ಆಯ್ಕೆಮಾಡಿ.",
       },
     },
   },
@@ -375,6 +444,12 @@ export const LOGIN_SPOTLIGHT_STEPS: LoginSpotlightStep[] = [
         description:
           "1-क्लिक डेमो के लिए खाली छोड़ें, या अपना 10 अंकों का मोबाइल नंबर डालें।",
       },
+      kn: {
+        badgeLabel: "ಹಂತ 2 · ಡೆಮೋ / OTP",
+        title: "ಕಾರ್ಯಕ್ಷೇತ್ರ ತೆರೆಯಿರಿ (ಡೆಮೋ ಅಥವಾ OTP)",
+        description:
+          "1-ಕ್ಲಿಕ್ ಡೆಮೋಗಾಗಿ ಖಾಲಿ ಬಿಡಿ, ಅಥವಾ ನಿಮ್ಮ 10-ಅಂಕಿಯ ಮೊಬೈಲ್ ಸಂಖ್ಯೆಯನ್ನು ನಮೂದಿಸಿ.",
+      },
     },
   },
   {
@@ -401,6 +476,12 @@ export const LOGIN_SPOTLIGHT_STEPS: LoginSpotlightStep[] = [
         description:
           "नया समूह शुरू कर रहे हैं? Create New SHG दबाएं और सदस्य व निरीक्षक के लिए इनवाइट कोड पाएं।",
       },
+      kn: {
+        badgeLabel: "ಹಂತ 3 · ಹೊಸ SHG",
+        title: "ಹೊಸ SHG ರಚಿಸಿ",
+        description:
+          "ಹೊಸ ಗುಂಪು ಪ್ರಾರಂಭಿಸುತ್ತಿದ್ದೀರಾ? ನಿಮ್ಮ SHG ನೋಂದಾಯಿಸಲು ಮತ್ತು ಸದಸ್ಯ ಹಾಗೂ ಗುಣಮಟ್ಟ ಪರೀಕ್ಷಕರ ಆಹ್ವಾನ ಕೋಡ್‌ಗಳನ್ನು ಪಡೆಯಲು ಹೊಸ SHG ರಚಿಸಿ ಒತ್ತಿರಿ.",
+      },
     },
   },
   {
@@ -426,6 +507,12 @@ export const LOGIN_SPOTLIGHT_STEPS: LoginSpotlightStep[] = [
         title: "1 टैप में प्रवेश करें",
         description:
           "प्रवेश करने के लिए आगे बढ़ें दबाएं; सदस्य और निरीक्षक प्रमुख के इनवाइट कोड से जुड़ सकते हैं।",
+      },
+      kn: {
+        badgeLabel: "ಹಂತ 4 · ಪ್ರವೇಶ",
+        title: "1 ಟ್ಯಾಪ್‌ನಲ್ಲಿ ಪ್ರವೇಶಿಸಿ",
+        description:
+          "ತಕ್ಷಣ ಪ್ರವೇಶಿಸಲು ಮುಂದುವರಿಸಿ ಒತ್ತಿರಿ—ಮತ್ತು ಸದಸ್ಯರು ಅಥವಾ ಗುಣಮಟ್ಟ ಪರೀಕ್ಷಕರು ತಮ್ಮ ನಾಯಕಿಯ ಆಹ್ವಾನ ಕೋಡ್ ಬಳಸಿ ಸೇರಬಹುದು.",
       },
     },
   },
@@ -477,6 +564,17 @@ export const LOGIN_TOUR_HELP_COPY: Record<
     next: "आगे →",
     done: "समझ गई ✓",
     skip: "छोड़ें",
+  },
+  kn: {
+    howToLoginBtn: "ಲಾಗಿನ್ ಮಾಡುವುದು ಹೇಗೆ?",
+    needHelpTourBtn: "ಲಾಗಿನ್ ಮಾಡಲು ಸಹಾಯ ಬೇಕೇ? (ಪ್ರವಾಸ)",
+    stepBadge: (idx, total) => `${idx} / ${total}`,
+    listen: "ಕೇಳಿ",
+    stop: "ನಿಲ್ಲಿಸಿ",
+    back: "ಹಿಂದೆ",
+    next: "ಮುಂದೆ →",
+    done: "ತಿಳಿಯಿತು ✓",
+    skip: "ಬಿಟ್ಟುಬಿಡಿ",
   },
 };
 
@@ -587,6 +685,33 @@ export const TOUR_CHROME_COPY: Record<
       checker: "निरीक्षक",
     },
   },
+  kn: {
+    tourTriggerLabel: "ಪ್ರವಾಸ",
+    welcomeTitle: (roleLabel) => `ಸ್ವಾಗತ, ${roleLabel}!`,
+    welcomeSubtitle: "ನಿಮ್ಮ ಪಾತ್ರಕ್ಕಾಗಿ 2-ನಿಮಿಷದ ಧ್ವನಿ-ಸ್ನೇಹಿ ಮಾರ್ಗದರ್ಶಿ.",
+    welcomeVoiceLabel: "ಹಂತಗಳನ್ನು ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಗಟ್ಟಿಯಾಗಿ ಓದಿ",
+    welcomeStartBtn: "ಮಾರ್ಗದರ್ಶಿ ಪ್ರವಾಸ ಪ್ರಾರಂಭಿಸಿ",
+    welcomeVisualBtn: "ದೃಶ್ಯ ಪಯಣ ತೆರೆಯಿರಿ",
+    welcomeExploreBtn: "ನಾನೇ ಸ್ವತಃ ನೋಡುತ್ತೇನೆ",
+    stepBadge: (step, total) => `${step} / ${total}`,
+    listenStep: "ಕೇಳಿ",
+    stopStep: "ನಿಲ್ಲಿಸಿ",
+    skipTour: "ಬಿಟ್ಟುಬಿಡಿ",
+    backStep: "ಹಿಂದೆ",
+    nextStep: "ಮುಂದೆ →",
+    finishTour: "ಪೂರ್ಣ ✓",
+    companionPill: (done, total) => `ಮಾರ್ಗದರ್ಶಿ · ${done}/${total}`,
+    companionResume: "ಮಾರ್ಗದರ್ಶಿ ಪ್ರವಾಸ ಮುಂದುವರಿಸಿ",
+    companionRestart: "ಪಾತ್ರ ಪ್ರವಾಸ ಮರುಪ್ರಾರಂಭಿಸಿ",
+    companionOpenVisual: "ದೃಶ್ಯ ಪಯಣ ತೆರೆಯಿರಿ",
+    companionReplayIntro: "ಪರಿಚಯ ಮತ್ತು ಪ್ರವಾಸ ಮತ್ತೆ ನೋಡಿ",
+    companionHeaderTitle: "ಉನ್ನತಿ ಮಾರ್ಗದರ್ಶಿ",
+    roleLabels: {
+      leader: "ನಾಯಕಿ",
+      member: "ಸದಸ್ಯೆ",
+      checker: "ಗುಣಮಟ್ಟ ಪರೀಕ್ಷಕಿ",
+    },
+  },
 };
 
 export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> = {
@@ -620,6 +745,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           description: "समूह नाम, गाँव, UPI ID और खुद काम करने का विकल्प चुनें।",
           handoffShort: "आगे: टीम आमंत्रण कोड भेजें",
         },
+        kn: {
+          pageLabel: "ಪ್ರೊಫೈಲ್",
+          areaLabel: "ಸಹಾಯ ಪಟ್ಟಿ",
+          title: "SHG ಪ್ರೊಫೈಲ್ ಮತ್ತು UPI ಹೊಂದಿಸಿ",
+          description: "SHG ಹೆಸರು, ಗ್ರಾಮ, ಗುಂಪಿನ UPI ID ಮತ್ತು ನೀವೂ ಉತ್ಪಾದಿಸುತ್ತೀರಾ ಎಂಬುದನ್ನು ಹೊಂದಿಸಿ.",
+          handoffShort: "ಮುಂದೆ: ತಂಡದ ಆಹ್ವಾನ ಕೋಡ್‌ಗಳನ್ನು ಹಂಚಿಕೊಳ್ಳಿ",
+        },
       },
     },
     {
@@ -651,6 +783,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           description: "WhatsApp या SMS से कोड भेजें और कीपैड सदस्य जोड़ें।",
           handoffShort: "आगे: नया ऑर्डर दर्ज करें",
         },
+        kn: {
+          pageLabel: "ಮುಖಪುಟ ಮತ್ತು ಆಹ್ವಾನ",
+          areaLabel: "ಮುಖ್ಯ ಮೆನು",
+          title: "ಸದಸ್ಯ ಮತ್ತು ಪರೀಕ್ಷಕ ಕೋಡ್‌ಗಳನ್ನು ಹಂಚಿಕೊಳ್ಳಿ",
+          description: "WhatsApp ಅಥವಾ SMS ಮೂಲಕ ಆಹ್ವಾನ ಕೋಡ್‌ಗಳನ್ನು ಕಳುಹಿಸಿ ಮತ್ತು ಕೀಪ್ಯಾಡ್ ಸದಸ್ಯರನ್ನು ನಿರ್ವಹಿಸಿ.",
+          handoffShort: "ಮುಂದೆ: ಖರೀದಿದಾರರ ಬೃಹತ್ ಆರ್ಡರ್‌ಗಳನ್ನು ದಾಖಲಿಸಿ",
+        },
       },
     },
     {
@@ -681,6 +820,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           title: "नया ऑर्डर दर्ज करें",
           description: "थोक ऑर्डर जोड़ें, तैयारी देखें और खरीदार लिंक साझा करें।",
           handoffShort: "आगे: दाम व मजदूरी जांचें",
+        },
+        kn: {
+          pageLabel: "ಆರ್ಡರ್‌ಗಳು",
+          areaLabel: "ಮುಖ್ಯ ಮೆನು",
+          title: "ಖರೀದಿದಾರರ ಆರ್ಡರ್‌ಗಳನ್ನು ದಾಖಲಿಸಿ",
+          description: "ಫಾರ್ಮ್ ಮೂಲಕ ಬೃಹತ್ ಆರ್ಡರ್‌ಗಳನ್ನು ದಾಖಲಿಸಿ, ಸಿದ್ಧತೆಯನ್ನು ಗಮನಿಸಿ ಮತ್ತು ಖರೀದಿದಾರರ ಲಿಂಕ್‌ಗಳನ್ನು ಹಂಚಿಕೊಳ್ಳಿ.",
+          handoffShort: "ಮುಂದೆ: ಬೆಲೆ ಮತ್ತು ಕನಿಷ್ಠ ಕೂಲಿ ಪರಿಶೀಲಿಸಿ",
         },
       },
     },
@@ -717,6 +863,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           description: "सामग्री, श्रम व शुल्क भरें ताकि सही दिहाड़ी सुरक्षित रहे।",
           handoffShort: "आगे: प्रस्ताव में कोटेशन जांचें",
         },
+        kn: {
+          pageLabel: "ವೆಚ್ಚ",
+          areaLabel: "ಇನ್ನಷ್ಟು ಮೆನು",
+          title: "₹480/ದಿನ ಕನಿಷ್ಠ ಕೂಲಿ ರಕ್ಷಣೆ",
+          description: "ಪ್ರತಿ ಕೆಲಸಗಾರರಿಗೆ ಕನಿಷ್ಠ ಕೂಲಿ ಕಾನೂನು ಪಾಲನೆಯಾಗಲು ಕಚ್ಚಾ ವಸ್ತುಗಳು, ಶ್ರಮ ಮತ್ತು ಶುಲ್ಕಗಳನ್ನು ನಮೂದಿಸಿ.",
+          handoffShort: "ಮುಂದೆ: ದರಗಳು ಮತ್ತು ಪ್ರಸ್ತಾಪಗಳನ್ನು ಪರಿಶೀಲಿಸಿ",
+        },
       },
     },
     {
@@ -747,6 +900,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           title: "मुनाफा व ऑफर जांचें",
           description: "समूह मुनाफा, लागत पिल्स और कम मार्जिन की चेतावनी देखें।",
           handoffShort: "आगे: काम बंटवारे का तरीका चुनें",
+        },
+        kn: {
+          pageLabel: "ಪ್ರಸ್ತಾಪಗಳು",
+          areaLabel: "ಮುಖ್ಯ ಮೆನು",
+          title: "ಲಾಭ ಮತ್ತು ಕೊಡುಗೆಗಳನ್ನು ಪರಿಶೀಲಿಸಿ",
+          description: "ಗುಂಪಿನ ಲಾಭ, ವೆಚ್ಚದ ವಿವರಗಳು ಮತ್ತು ಕಡಿಮೆ ಲಾಭಾಂಶದ ಎಚ್ಚರಿಕೆಗಳನ್ನು ಪರಿಶೀಲಿಸಿ.",
+          handoffShort: "ಮುಂದೆ: ನಿಮ್ಮ ಕೆಲಸ ಹಂಚಿಕೆ ವಿಧಾನವನ್ನು ಆರಿಸಿ",
         },
       },
     },
@@ -783,6 +943,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           description: "बराबर हिस्सा, स्मार्ट संतुलन या तेज़ डिलीवरी विकल्प चुनें।",
           handoffShort: "आगे: क्षमता व कच्चा माल देखें",
         },
+        kn: {
+          pageLabel: "ಕೆಲಸ ಹಂಚಿಕೆ",
+          areaLabel: "ಇನ್ನಷ್ಟು ಮೆನು",
+          title: "ನ್ಯಾಯಯುತ ಕೆಲಸ-ಹಂಚಿಕೆ ವಿಧಾನ ಆರಿಸಿ",
+          description: "ನಿಮ್ಮ ಗುಂಪಿಗಾಗಿ ಸಮಾನ ಹಂಚಿಕೆ, ಸ್ಮಾರ್ಟ್ ಸಮತೋಲನ ಅಥವಾ ತುರ್ತು ವಿತರಣೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ.",
+          handoffShort: "ಮುಂದೆ: ಸಾಮರ್ಥ್ಯ ಮತ್ತು ಕಚ್ಚಾ ವಸ್ತು ದಾಸ್ತಾನು ಪರಿಶೀಲಿಸಿ",
+        },
       },
     },
     {
@@ -817,6 +984,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           title: "क्षमता व कच्चा माल स्टॉक",
           description: "अन्य ऑर्डर के टकराव और कच्चे माल का स्टॉक जांचें।",
           handoffShort: "आगे: समूह वोट लें",
+        },
+        kn: {
+          pageLabel: "ಸಾಮರ್ಥ್ಯ ಮತ್ತು ದಾಸ್ತಾನು",
+          areaLabel: "ಇನ್ನಷ್ಟು ಮೆನು",
+          title: "ಸಾಮರ್ಥ್ಯ ಮತ್ತು ಕಚ್ಚಾ ವಸ್ತು ದಾಸ್ತಾನು",
+          description: "ಬಹು-ಆರ್ಡರ್ ದಿನಾಂಕ ಘರ್ಷಣೆಗಳನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಕಚ್ಚಾ ವಸ್ತುಗಳ ದಾಸ್ತಾನು ಗಮನಿಸಿ.",
+          handoffShort: "ಮುಂದೆ: YES / NO ಮತಗಳನ್ನು ಸಂಗ್ರಹಿಸಿ",
         },
       },
     },
@@ -853,6 +1027,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           description: "ऐप या साधारण SMS से पारदर्शी बहुमत वोट इकट्ठा करें।",
           handoffShort: "आगे: बैच व पैकिंग फोटो डालें",
         },
+        kn: {
+          pageLabel: "ಅನುಮೋದನೆಗಳು",
+          areaLabel: "ಇನ್ನಷ್ಟು ಮೆನು",
+          title: "YES / NO ಮತಗಳನ್ನು ಸಂಗ್ರಹಿಸಿ",
+          description: "ಆ್ಯಪ್ ಅಥವಾ ಕೀಪ್ಯಾಡ್ SMS ಮೂಲಕ ಪಾರದರ್ಶಕ YES/NO ಬಹುಮತ ಮತಗಳನ್ನು ಸಂಗ್ರಹಿಸಿ.",
+          handoffShort: "ಮುಂದೆ: ಬ್ಯಾಚ್ ಮತ್ತು ಪ್ಯಾಕಿಂಗ್ ಫೋಟೋಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ",
+        },
       },
     },
     {
@@ -887,6 +1068,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           title: "बैच व डिस्पैच फोटो",
           description: "कम डेटा वाली पैकिंग और डिस्पैच रसीद फोटो अपलोड करें।",
           handoffShort: "आगे: UPI QR या नकद भुगतान करें",
+        },
+        kn: {
+          pageLabel: "ಪುರಾವೆಗಳು",
+          areaLabel: "ಇನ್ನಷ್ಟು ಮೆನು",
+          title: "ಬ್ಯಾಚ್ ಮತ್ತು ರವಾನೆ ಫೋಟೋಗಳು",
+          description: "ಸ್ವಯಂ-ಸಂಕುಚಿತ ಪ್ಯಾಕಿಂಗ್ ಮತ್ತು ರವಾನೆ ರಶೀದಿ ಫೋಟೋಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.",
+          handoffShort: "ಮುಂದೆ: UPI QR ಅಥವಾ ನಗದು ಮೂಲಕ ಪಾವತಿಸಿ",
         },
       },
     },
@@ -923,6 +1111,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           description: "सदस्य का UPI QR स्कैन करें, UTR भरें या नकद पुष्टि दर्ज करें।",
           handoffShort: "आगे: पूरे समूह को सूचना भेजें",
         },
+        kn: {
+          pageLabel: "ಪಾವತಿಗಳು",
+          areaLabel: "ಮುಖ್ಯ ಮೆನು",
+          title: "UPI QR ಅಥವಾ ನಗದು ಬಿಡುಗಡೆ ಮಾಡಿ",
+          description: "ಸದಸ್ಯರ UPI QR ಕೋಡ್‌ಗಳನ್ನು ಸ್ಕ್ಯಾನ್ ಮಾಡಿ, UTR ನಮೂದಿಸಿ ಅಥವಾ 2-ಹಂತದ ನಗದು ಹಸ್ತಾಂತರ ದಾಖಲಿಸಿ.",
+          handoffShort: "ಮುಂದೆ: ಗುಂಪಿನ ಸೂಚನೆಗಳನ್ನು ಪ್ರಸಾರ ಮಾಡಿ",
+        },
       },
     },
     {
@@ -958,6 +1153,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           description: "सभी सदस्यों व निरीक्षकों के लिए शीर्ष बैनर पर तुरंत सूचना भेजें।",
           handoffShort: "आगे: अर्ली-वॉर्निंग स्कैन चलाएं",
         },
+        kn: {
+          pageLabel: "ಸೂಚನೆಗಳು",
+          areaLabel: "ಇನ್ನಷ್ಟು ಮೆನು",
+          title: "ಗುಂಪಿನ ಸೂಚನೆಗಳನ್ನು ಪ್ರಸಾರ ಮಾಡಿ",
+          description: "ಸದಸ್ಯರು ಮತ್ತು ಪರೀಕ್ಷಕರಿಗೆ ಮೇಲಿನ ಬ್ಯಾನರ್‌ನಲ್ಲಿ ಸ್ಪಷ್ಟವಾಗಿ ಕಾಣುವ ಎಚ್ಚರಿಕೆಗಳನ್ನು ಕಳುಹಿಸಿ.",
+          handoffShort: "ಮುಂದೆ: ಮುಂಚಿತ ಎಚ್ಚರಿಕೆ ಸ್ಕ್ಯಾನ್‌ಗಳನ್ನು ನಡೆಸಿ",
+        },
       },
     },
     {
@@ -988,6 +1190,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           title: "अर्ली-वॉर्निंग स्कैन चलाएं",
           description: "देरी, कम मार्जिन या वोट की रुकावट एक क्लिक में पकड़ें।",
           handoffShort: "आगे: भाषा बदलें व बोलकर सुनें",
+        },
+        kn: {
+          pageLabel: "ಏಜೆಂಟ್‌ಗಳು",
+          areaLabel: "ಮುಖ್ಯ ಮೆನು",
+          title: "ಮುಂಚಿತ-ಎಚ್ಚರಿಕೆ ಸ್ಕ್ಯಾನ್‌ಗಳನ್ನು ನಡೆಸಿ",
+          description: "ವಿಳಂಬಗಳು, ಕೋರಮ್ ತಡೆಗಳು ಅಥವಾ ಕಡಿಮೆ ಲಾಭಾಂಶದ ಅಪಾಯಗಳನ್ನು ಒಂದೇ ಟ್ಯಾಪ್‌ನಲ್ಲಿ ಪತ್ತೆಹಚ್ಚಿ.",
+          handoffShort: "ಮುಂದೆ: ಭಾಷೆ ಬದಲಿಸಿ ಮತ್ತು ಗಟ್ಟಿಯಾಗಿ ಓದುವುದನ್ನು ಕೇಳಿ",
         },
       },
     },
@@ -1024,6 +1233,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           description: "EN / मराठी / हिंदी बदलें और किसी भी स्क्रीन को बोलकर सुनें।",
           handoffShort: "आगे: पॉलिसी मदद व विज़ुअल टूर",
         },
+        kn: {
+          pageLabel: "ಧ್ವನಿ ಮತ್ತು ಭಾಷೆ",
+          areaLabel: "ಸಹಾಯ ಪಟ್ಟಿ",
+          title: "ಭಾಷೆ ಮತ್ತು ಗಟ್ಟಿಯಾಗಿ ಓದುವುದು",
+          description: "EN / मराठी / हिंदी / ಕನ್ನಡ ನಡುವೆ ಬದಲಿಸಿ ಮತ್ತು ಯಾವುದೇ ಪರದೆಯಲ್ಲಿ ಗಟ್ಟಿಯಾಗಿ ಕೇಳಿ.",
+          handoffShort: "ಮುಂದೆ: ನೀತಿ ಸಹಾಯ ಮತ್ತು ದೃಶ್ಯ ಪ್ರವಾಸ",
+        },
       },
     },
     {
@@ -1059,6 +1275,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           description: "मजदूरी व नियमों पर सवाल पूछें या अभ्यास के लिए विज़ुअल टूर खोलें।",
           handoffShort: "प्रमुख टूर पूरा हुआ!",
         },
+        kn: {
+          pageLabel: "ಸಹಾಯ ಮತ್ತು ಪ್ರವಾಸ",
+          areaLabel: "ಸಹಾಯ ಪಟ್ಟಿ",
+          title: "ನೀತಿ ಸಹಾಯ ಮತ್ತು ದೃಶ್ಯ ಪ್ರವಾಸ",
+          description: "ನೀತಿ, ಕೂಲಿ ಅಥವಾ ಕೋರಮ್ ಪ್ರಶ್ನೆಗಳನ್ನು ಕೇಳಿ ಅಥವಾ /tour ಅಭ್ಯಾಸ ಪುಟವನ್ನು ತೆರೆಯಿರಿ.",
+          handoffShort: "ನಾಯಕಿಯ ಪ್ರವಾಸ ಪೂರ್ಣಗೊಂಡಿದೆ!",
+        },
       },
     },
   ],
@@ -1092,6 +1315,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           description: "सही काम पाने के लिए अपने कौशल, रोज़ के घंटे और UPI ID भरें।",
           handoffShort: "आगे: होम पर ऑर्डर तैयारी देखें",
         },
+        kn: {
+          pageLabel: "ಪ್ರೊಫೈಲ್",
+          areaLabel: "ಸಹಾಯ ಪಟ್ಟಿ",
+          title: "ಕೌಶಲ್ಯಗಳು, ಗಂಟೆಗಳು ಮತ್ತು UPI ಆರಿಸಿ",
+          description: "ಹೊಂದಾಣಿಕೆಯ ಕೆಲಸಕ್ಕಾಗಿ ನಿಮ್ಮ ಕರಕುಶಲ ಕೌಶಲ್ಯಗಳು, ದೈನಂದಿನ ಗಂಟೆಗಳು ಮತ್ತು UPI ID ಆಯ್ಕೆಮಾಡಿ.",
+          handoffShort: "ಮುಂದೆ: ಮುಖಪುಟದಲ್ಲಿ ಆರ್ಡರ್ ಸಿದ್ಧತೆ ಗಮನಿಸಿ",
+        },
       },
     },
     {
@@ -1122,6 +1352,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           title: "ऑर्डर प्रगति व तेज़ लिंक",
           description: "चालू ऑर्डर की तैयारी देखें और सीधे काम लॉग खोलें।",
           handoffShort: "आगे: काम के प्रस्ताव स्वीकार करें",
+        },
+        kn: {
+          pageLabel: "ಮುಖಪುಟ",
+          areaLabel: "ಮುಖ್ಯ ಮೆನು",
+          title: "ಆರ್ಡರ್ ಪ್ರಗತಿ ಮತ್ತು ತ್ವರಿತ ಲಿಂಕ್‌ಗಳು",
+          description: "ಸಕ್ರಿಯ SHG ಆರ್ಡರ್‌ಗಳನ್ನು ನೋಡಿ ಮತ್ತು ನೇರವಾಗಿ ನಿಮ್ಮ ಕೆಲಸವನ್ನು ದಾಖಲಿಸಲು ಹೋಗಿ.",
+          handoffShort: "ಮುಂದೆ: ಹೊಂದಾಣಿಕೆಯ ಕೆಲಸದ ಕೊಡುಗೆಗಳನ್ನು ಸ್ವೀಕರಿಸಿ",
         },
       },
     },
@@ -1158,6 +1395,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           description: "अपने कौशल से जुड़े काम देखें और एक क्लिक में स्वीकार करें।",
           handoffShort: "आगे: रोज़ किया काम दर्ज करें",
         },
+        kn: {
+          pageLabel: "ಕೆಲಸದ ಕೊಡುಗೆಗಳು",
+          areaLabel: "ಇನ್ನಷ್ಟು ಮೆನು",
+          title: "ಹೊಂದಾಣಿಕೆಯ ಕೆಲಸ ಸ್ವೀಕರಿಸಿ",
+          description: "ನಿಮ್ಮ ಕೌಶಲ್ಯಗಳಿಗೆ ನಿಯೋಜಿಸಲಾದ ಕಾರ್ಯಗಳನ್ನು ನೋಡಿ ಮತ್ತು ಒಂದೇ ಕ್ಲಿಕ್‌ನಲ್ಲಿ ಸ್ವೀಕರಿಸಿ ಒತ್ತಿರಿ.",
+          handoffShort: "ಮುಂದೆ: ಪ್ರತಿದಿನ ಪೂರ್ಣಗೊಂಡ ವಸ್ತುಗಳನ್ನು ದಾಖಲಿಸಿ",
+        },
       },
     },
     {
@@ -1193,6 +1437,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           description: "अपनी भाषा में बोलें या कीपैड दबाएं; ऑफलाइन काम भी सेव होता है।",
           handoffShort: "आगे: समूह मंजूरी वोट दें",
         },
+        kn: {
+          pageLabel: "ಕೆಲಸದ ದಾಖಲೆ",
+          areaLabel: "ಮುಖ್ಯ ಮೆನು",
+          title: "ಮಾತನಾಡಿ ಅಥವಾ ವಸ್ತುಗಳನ್ನು ಟ್ಯಾಪ್ ಮಾಡಿ",
+          description: "ನಿಮ್ಮ ಭಾಷೆಯಲ್ಲಿ ಮಾತನಾಡಿ ಅಥವಾ ಕೀಪ್ಯಾಡ್ ಬಳಸಿ; ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿಯೂ ದಾಖಲೆಗಳು ಸಿಂಕ್ ಆಗುತ್ತವೆ.",
+          handoffShort: "ಮುಂದೆ: ಅನುಮೋದನೆಗಳಿಗೆ YES / NO ಮತ ನೀಡಿ",
+        },
       },
     },
     {
@@ -1227,6 +1478,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           title: "हाँ या नहीं वोट दें",
           description: "भाव सुनकर और पढ़कर अपना निजी समूह वोट दर्ज करें।",
           handoffShort: "आगे: अपनी निजी कमाई देखें",
+        },
+        kn: {
+          pageLabel: "ಅನುಮೋದನೆಗಳು",
+          areaLabel: "ಮುಖ್ಯ ಮೆನು",
+          title: "ಹೌದು ಅಥವಾ ಇಲ್ಲ ಮತ ನೀಡಿ",
+          description: "ದರ ವಿವರಗಳನ್ನು ಪರಿಶೀಲಿಸಿ, ಕೇಳಿ ಒತ್ತಿರಿ ಮತ್ತು ನಿಮ್ಮ ಖಾಸಗಿ ಗುಂಪಿನ ಮತವನ್ನು ಚಲಾಯಿಸಿ.",
+          handoffShort: "ಮುಂದೆ: ನಿಮ್ಮ ವೈಯಕ್ತಿಕ ಗಳಿಕೆಯನ್ನು ಪರಿಶೀಲಿಸಿ",
         },
       },
     },
@@ -1264,6 +1522,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           description: "अपने हर रुपये का हिसाब देखें, नकद पुष्टि करें या विवाद दर्ज करें।",
           handoffShort: "आगे: समूह सूचनाएं सुनें",
         },
+        kn: {
+          pageLabel: "ಪಾವತಿಗಳು",
+          areaLabel: "ಮುಖ್ಯ ಮೆನು",
+          title: "ನಿಮ್ಮ ಪಾವತಿಯನ್ನು ಮಾತ್ರ ಪರಿಶೀಲಿಸಿ",
+          description: "ಪ್ರತಿ ರೂಪಾಯಿ ಏಕೆ ಬಂದಿತು ಎಂಬುದನ್ನು ನೋಡಿ, ಪಡೆದ ನಗದನ್ನು ದೃಢೀಕರಿಸಿ ಅಥವಾ ಆಕ್ಷೇಪಣೆ ಸಲ್ಲಿಸಿ.",
+          handoffShort: "ಮುಂದೆ: ಗುಂಪಿನ ಸೂಚನೆಗಳನ್ನು ಕೇಳಿ",
+        },
       },
     },
     {
@@ -1299,6 +1564,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           description: "पिकअप व डेडलाइन की सभी सूचनाएं ऊपर बैनर और यहाँ सुनें।",
           handoffShort: "आगे: स्वचालित अलर्ट देखें",
         },
+        kn: {
+          pageLabel: "ಸೂಚನೆಗಳು",
+          areaLabel: "ಇನ್ನಷ್ಟು ಮೆನು",
+          title: "ಗುಂಪಿನ ಸೂಚನೆಗಳನ್ನು ಕೇಳಿ",
+          description: "ಪಿಕಪ್ ಎಚ್ಚರಿಕೆಗಳು, ಅಂತಿಮ ದಿನಾಂಕಗಳು ಮತ್ತು ಮೇಲಿನ ಬ್ಯಾನರ್ ಸೂಚನೆಗಳನ್ನು ಓದಿ ಅಥವಾ ಕೇಳಿ.",
+          handoffShort: "ಮುಂದೆ: ಸ್ವಯಂಚಾಲಿತ ಎಚ್ಚರಿಕೆಗಳನ್ನು ಪರಿಶೀಲಿಸಿ",
+        },
       },
     },
     {
@@ -1329,6 +1601,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           title: "टीम रिमाइंडर देखें",
           description: "ऑर्डर की तारीख व वोट समय से जुड़े अलर्ट यहाँ देखें।",
           handoffShort: "आगे: भाषा बदलें व बोलकर सुनें",
+        },
+        kn: {
+          pageLabel: "ಏಜೆಂಟ್‌ಗಳು",
+          areaLabel: "ಇನ್ನಷ್ಟು ಮೆನು",
+          title: "ತಂಡದ ಜ್ಞಾಪನೆಗಳನ್ನು ಗಮನಿಸಿ",
+          description: "ಆರ್ಡರ್ ಗಡುವುಗಳು ಮತ್ತು ಮತದಾನದ ಸಮಯಗಳಿಗಾಗಿ ಸ್ವಯಂಚಾಲಿತ ಎಚ್ಚರಿಕೆಗಳನ್ನು ನೋಡಿ.",
+          handoffShort: "ಮುಂದೆ: ಭಾಷೆ ಬದಲಿಸಿ ಮತ್ತು ಗಟ್ಟಿಯಾಗಿ ಓದುವುದನ್ನು ಕೇಳಿ",
         },
       },
     },
@@ -1365,6 +1644,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           description: "EN / मराठी / हिंदी बदलें और किसी भी स्क्रीन को बोलकर सुनें।",
           handoffShort: "आगे: पॉलिसी मदद व विज़ुअल टूर",
         },
+        kn: {
+          pageLabel: "ಧ್ವನಿ ಮತ್ತು ಭಾಷೆ",
+          areaLabel: "ಸಹಾಯ ಪಟ್ಟಿ",
+          title: "ಭಾಷೆ ಮತ್ತು ಗಟ್ಟಿಯಾಗಿ ಓದುವುದು",
+          description: "EN / मराठी / हिंदी / ಕನ್ನಡ ನಡುವೆ ಬದಲಿಸಿ ಮತ್ತು ಯಾವುದೇ ಪರದೆಯಲ್ಲಿ ಗಟ್ಟಿಯಾಗಿ ಕೇಳಿ.",
+          handoffShort: "ಮುಂದೆ: ನೀತಿ ಸಹಾಯ ಮತ್ತು ದೃಶ್ಯ ಪ್ರವಾಸ",
+        },
       },
     },
     {
@@ -1400,6 +1686,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           description: "नियम या भुगतान से जुड़े सवाल पूछें या अभ्यास टूर खोलें।",
           handoffShort: "सदस्य टूर पूरा हुआ!",
         },
+        kn: {
+          pageLabel: "ಸಹಾಯ ಮತ್ತು ಪ್ರವಾಸ",
+          areaLabel: "ಸಹಾಯ ಪಟ್ಟಿ",
+          title: "ನೀತಿ ಸಹಾಯ ಮತ್ತು ದೃಶ್ಯ ಪ್ರವಾಸ",
+          description: "ನೀತಿ ಅಥವಾ ಪಾವತಿ ಪ್ರಶ್ನೆಗಳನ್ನು ಕೇಳಿ ಅಥವಾ /tour ಅಭ್ಯಾಸ ಪುಟವನ್ನು ತೆರೆಯಿರಿ.",
+          handoffShort: "ಸದಸ್ಯರ ಪ್ರವಾಸ ಪೂರ್ಣಗೊಂಡಿದೆ!",
+        },
       },
     },
   ],
@@ -1433,6 +1726,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           description: "अपनी जांच श्रेणियाँ और निजी UPI ID यहाँ चुनें।",
           handoffShort: "आगे: होम पर तैयारी देखें",
         },
+        kn: {
+          pageLabel: "ಪ್ರೊಫೈಲ್",
+          areaLabel: "ಸಹಾಯ ಪಟ್ಟಿ",
+          title: "ಪರಿಶೀಲನಾ ವಿಭಾಗಗಳನ್ನು ಆರಿಸಿ",
+          description: "ಆಹಾರ, ಕರಕುಶಲ ಅಥವಾ ಹೊಲಿಗೆ ತಪಾಸಣೆಗಳು ಹಾಗೂ ನಿಮ್ಮ ವೈಯಕ್ತಿಕ UPI ID ಆಯ್ಕೆಮಾಡಿ.",
+          handoffShort: "ಮುಂದೆ: ಮುಖಪುಟದಲ್ಲಿ ಆರ್ಡರ್ ಸಿದ್ಧತೆ ಗಮನಿಸಿ",
+        },
       },
     },
     {
@@ -1464,6 +1764,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           description: "देखें कौन से ऑर्डर गुणवत्ता जांच के लिए तैयार हैं।",
           handoffShort: "आगे: खरीदार गुणवत्ता नियम देखें",
         },
+        kn: {
+          pageLabel: "ಮುಖಪುಟ",
+          areaLabel: "ಮುಖ್ಯ ಮೆನು",
+          title: "ಬ್ಯಾಚ್ ಸಿದ್ಧತೆಯನ್ನು ಗಮನಿಸಿ",
+          description: "ಯಾವ ಆರ್ಡರ್‌ಗಳು ದಾಖಲಾಗಿವೆ ಮತ್ತು ಗುಣಮಟ್ಟದ ಶ್ರೇಣೀಕರಣಕ್ಕೆ ಸಿದ್ಧವಾಗಿವೆ ಎಂಬುದನ್ನು ನೋಡಿ.",
+          handoffShort: "ಮುಂದೆ: ಖರೀದಿದಾರರ ಗುಣಮಟ್ಟದ ನಿಯಮಗಳನ್ನು ಪರಿಶೀಲಿಸಿ",
+        },
       },
     },
     {
@@ -1494,6 +1801,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           title: "खरीदार गुणवत्ता नियम देखें",
           description: "जांच शुरू करने से पहले खरीदार की चेकलिस्ट देखें।",
           handoffShort: "आगे: सदस्य के अनुसार जांच करें",
+        },
+        kn: {
+          pageLabel: "ಆರ್ಡರ್‌ಗಳು",
+          areaLabel: "ಮುಖ್ಯ ಮೆನು",
+          title: "ಖರೀದಿದಾರರ ಗುಣಮಟ್ಟ ನಿಯಮಗಳನ್ನು ಪರಿಶೀಲಿಸಿ",
+          description: "ಗುಣಮಟ್ಟ ತಪಾಸಣೆ ತೆರೆಯುವ ಮೊದಲು ಗುಣಮಟ್ಟ ಪರಿಶೀಲನಾ ಪಟ್ಟಿಗಳನ್ನು ಪರಿಶೀಲಿಸಿ.",
+          handoffShort: "ಮುಂದೆ: ಸದಸ್ಯರ ಪ್ರಕಾರ ಬ್ಯಾಚ್‌ಗಳನ್ನು ಶ್ರೇಣೀಕರಿಸಿ",
         },
       },
     },
@@ -1530,6 +1844,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           description: "हर सदस्य के पीस निष्पक्ष गिनें (पैसे की जानकारी यहाँ गोपनीय रहती है)।",
           handoffShort: "आगे: बैच फोटो अपलोड करें",
         },
+        kn: {
+          pageLabel: "ಗುಣಮಟ್ಟ",
+          areaLabel: "ಮುಖ್ಯ ಮೆನು",
+          title: "ಗ್ರೇಡ್ A / ಸರಿಪಡಿಸಬೇಕು / ತಿರಸ್ಕೃತ",
+          description: "ರೂಪಾಯಿ ದರಗಳನ್ನು ನೋಡದೆ ಪ್ರತಿ ಸದಸ್ಯರನ್ನು ವಸ್ತುಗಳ ಸಂಖ್ಯೆಯಿಂದ ನಿಷ್ಪಕ್ಷಪಾತವಾಗಿ ಪರಿಶೀಲಿಸಿ.",
+          handoffShort: "ಮುಂದೆ: ಸಂಕುಚಿತ ಬ್ಯಾಚ್ ಪುರಾವೆ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ",
+        },
       },
     },
     {
@@ -1564,6 +1885,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           title: "बैच फोटो अपलोड करें",
           description: "जांचे गए बैच की कम डेटा फोटो समूह व खरीदार के लिए सहेजें।",
           handoffShort: "आगे: अपना जांच शुल्क देखें",
+        },
+        kn: {
+          pageLabel: "ಪುರಾವೆಗಳು",
+          areaLabel: "ಇನ್ನಷ್ಟು ಮೆನು",
+          title: "ಬ್ಯಾಚ್ ಫೋಟೋಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ",
+          description: "ನಿಮ್ಮ ಗುಂಪು ಮತ್ತು ಖರೀದಿದಾರರಿಗೆ ಕಾಣುವಂತೆ ಸಂಕುಚಿತ ಪ್ಯಾಕಿಂಗ್ ಫೋಟೋಗಳನ್ನು ಉಳಿಸಿ.",
+          handoffShort: "ಮುಂದೆ: ನಿಮ್ಮ ತಪಾಸಣೆ ಶುಲ್ಕವನ್ನು ಗಮನಿಸಿ",
         },
       },
     },
@@ -1601,6 +1929,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           description: "सिर्फ अपना जांच शुल्क देखें और नकद प्राप्ति की पुष्टि करें।",
           handoffShort: "आगे: समूह सूचनाएं सुनें",
         },
+        kn: {
+          pageLabel: "ಪಾವತಿಗಳು",
+          areaLabel: "ಮುಖ್ಯ ಮೆನು",
+          title: "ನಿಮ್ಮ ತಪಾಸಣೆ ಶುಲ್ಕವನ್ನು ಗಮನಿಸಿ",
+          description: "ಪ್ರತಿ ಆರ್ಡರ್‌ಗೆ ನಿಮ್ಮ ಸ್ವಂತ ತಪಾಸಣೆ ಶುಲ್ಕವನ್ನು ಮಾತ್ರ ನೋಡಿ ಮತ್ತು ನಗದು ಸ್ವೀಕೃತಿಗಳನ್ನು ದೃಢೀಕರಿಸಿ.",
+          handoffShort: "ಮುಂದೆ: ರವಾನೆ ಸೂಚನೆಗಳನ್ನು ಕೇಳಿ",
+        },
       },
     },
     {
@@ -1636,6 +1971,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           description: "डिस्पैच की तारीखें और ज़रूरी गुणवत्ता सूचनाएं सुनें।",
           handoffShort: "आगे: अलर्ट मॉनिटर देखें",
         },
+        kn: {
+          pageLabel: "ಸೂಚನೆಗಳು",
+          areaLabel: "ಇನ್ನಷ್ಟು ಮೆನು",
+          title: "ರವಾನೆ ಸೂಚನೆಗಳನ್ನು ಕೇಳಿ",
+          description: "ರವಾನೆ ದಿನಾಂಕಗಳು ಮತ್ತು ತುರ್ತು ಗುಣಮಟ್ಟ ಎಚ್ಚರಿಕೆಗಳನ್ನು ಓದಿ ಅಥವಾ ಕೇಳಿ.",
+          handoffShort: "ಮುಂದೆ: ಮುಂಚಿತ-ಎಚ್ಚರಿಕೆಗಳನ್ನು ಪರಿಶೀಲಿಸಿ",
+        },
       },
     },
     {
@@ -1666,6 +2008,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           title: "देरी व रुकावट अलर्ट देखें",
           description: "रीवर्क, स्टॉक की कमी या देरी की चेतावनी यहाँ देखें।",
           handoffShort: "आगे: भाषा बदलें व बोलकर सुनें",
+        },
+        kn: {
+          pageLabel: "ಏಜೆಂಟ್‌ಗಳು",
+          areaLabel: "ಮುಖ್ಯ ಮೆನು",
+          title: "ವಿಳಂಬ ಎಚ್ಚರಿಕೆಗಳನ್ನು ಗಮನಿಸಿ",
+          description: "ಸ್ವಯಂಚಾಲಿತ ಅಡಚಣೆ, ದಾಸ್ತಾನು ಮತ್ತು ಮರುಕೆಲಸ ಎಚ್ಚರಿಕೆಗಳನ್ನು ಮುಂಚಿತವಾಗಿ ನೋಡಿ.",
+          handoffShort: "ಮುಂದೆ: ಭಾಷೆ ಬದಲಿಸಿ ಮತ್ತು ಗಟ್ಟಿಯಾಗಿ ಓದುವುದನ್ನು ಕೇಳಿ",
         },
       },
     },
@@ -1702,6 +2051,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           description: "EN / मराठी / हिंदी बदलें और किसी भी स्क्रीन को बोलकर सुनें।",
           handoffShort: "आगे: पॉलिसी मदद व विज़ुअल टूर",
         },
+        kn: {
+          pageLabel: "ಧ್ವನಿ ಮತ್ತು ಭಾಷೆ",
+          areaLabel: "ಸಹಾಯ ಪಟ್ಟಿ",
+          title: "ಭಾಷೆ ಮತ್ತು ಗಟ್ಟಿಯಾಗಿ ಓದುವುದು",
+          description: "EN / मराठी / हिंदी / ಕನ್ನಡ ನಡುವೆ ಬದಲಿಸಿ ಮತ್ತು ಯಾವುದೇ ಪರದೆಯಲ್ಲಿ ಗಟ್ಟಿಯಾಗಿ ಕೇಳಿ.",
+          handoffShort: "ಮುಂದೆ: ನೀತಿ ಸಹಾಯ ಮತ್ತು ದೃಶ್ಯ ಪ್ರವಾಸ",
+        },
       },
     },
     {
@@ -1737,6 +2093,13 @@ export const ROLE_SPOTLIGHT_STEPS: Record<CanonicalRole, TourStepDefinition[]> =
           description: "गुणवत्ता मानकों पर सवाल पूछें या अभ्यास टूर खोलें।",
           handoffShort: "निरीक्षक टूर पूरा हुआ!",
         },
+        kn: {
+          pageLabel: "ಸಹಾಯ ಮತ್ತು ಪ್ರವಾಸ",
+          areaLabel: "ಸಹಾಯ ಪಟ್ಟಿ",
+          title: "ನೀತಿ ಸಹಾಯ ಮತ್ತು ದೃಶ್ಯ ಪ್ರವಾಸ",
+          description: "ಖರೀದಿದಾರರ ನಿಯಮ ಮತ್ತು ಗುಣಮಟ್ಟದ ಪ್ರಶ್ನೆಗಳನ್ನು ಕೇಳಿ ಅಥವಾ /tour ಅಭ್ಯಾಸ ಪುಟವನ್ನು ತೆರೆಯಿರಿ.",
+          handoffShort: "ಪರೀಕ್ಷಕರ ಪ್ರವಾಸ ಪೂರ್ಣಗೊಂಡಿದೆ!",
+        },
       },
     },
   ],
@@ -1766,6 +2129,12 @@ function mapStepToDirectoryCard(step: TourStepDefinition): TourQuickJumpCard {
         areaLabel: step.copy.hi.areaLabel,
         cta: "खोलें →",
       },
+      kn: {
+        tabName: step.copy.kn.pageLabel,
+        summary: step.copy.kn.description,
+        areaLabel: step.copy.kn.areaLabel,
+        cta: "ತೆರೆಯಿರಿ →",
+      },
     },
   };
 }
@@ -1786,6 +2155,7 @@ export const ORDER_JOURNEY_STRIP: OrderJourneyStage[] = [
       en: { shortLabel: "1. Order", sampleStat: "100 Sets" },
       mr: { shortLabel: "१. ऑर्डर", sampleStat: "१०० सेट" },
       hi: { shortLabel: "1. ऑर्डर", sampleStat: "100 सेट" },
+      kn: { shortLabel: "1. ಆರ್ಡರ್", sampleStat: "100 ಸೆಟ್‌ಗಳು" },
     },
   },
   {
@@ -1797,6 +2167,7 @@ export const ORDER_JOURNEY_STRIP: OrderJourneyStage[] = [
       en: { shortLabel: "2. Price", sampleStat: "₹20,400" },
       mr: { shortLabel: "२. दर", sampleStat: "₹२०,४००" },
       hi: { shortLabel: "2. दाम", sampleStat: "₹20,400" },
+      kn: { shortLabel: "2. ಬೆಲೆ", sampleStat: "₹20,400" },
     },
   },
   {
@@ -1808,6 +2179,7 @@ export const ORDER_JOURNEY_STRIP: OrderJourneyStage[] = [
       en: { shortLabel: "3. Split", sampleStat: "40 / 30 / 30" },
       mr: { shortLabel: "३. वाटप", sampleStat: "४० / ३० / ३०" },
       hi: { shortLabel: "3. बंटवारा", sampleStat: "40 / 30 / 30" },
+      kn: { shortLabel: "3. ಹಂಚಿಕೆ", sampleStat: "40 / 30 / 30" },
     },
   },
   {
@@ -1819,6 +2191,7 @@ export const ORDER_JOURNEY_STRIP: OrderJourneyStage[] = [
       en: { shortLabel: "4. Work", sampleStat: "100 Logged" },
       mr: { shortLabel: "४. काम", sampleStat: "१०० नोंद" },
       hi: { shortLabel: "4. काम", sampleStat: "100 दर्ज" },
+      kn: { shortLabel: "4. ಕೆಲಸ", sampleStat: "100 ದಾಖಲಾಗಿದೆ" },
     },
   },
   {
@@ -1830,6 +2203,7 @@ export const ORDER_JOURNEY_STRIP: OrderJourneyStage[] = [
       en: { shortLabel: "5. Quality", sampleStat: "96 Grade A" },
       mr: { shortLabel: "५. तपासणी", sampleStat: "९६ Grade A" },
       hi: { shortLabel: "5. जांच", sampleStat: "96 Grade A" },
+      kn: { shortLabel: "5. ಗುಣಮಟ್ಟ", sampleStat: "96 ಗ್ರೇಡ್ A" },
     },
   },
   {
@@ -1841,6 +2215,7 @@ export const ORDER_JOURNEY_STRIP: OrderJourneyStage[] = [
       en: { shortLabel: "6. Vote", sampleStat: "4 / 6 YES" },
       mr: { shortLabel: "६. मतदान", sampleStat: "४ / ६ होय" },
       hi: { shortLabel: "6. वोट", sampleStat: "4 / 6 हाँ" },
+      kn: { shortLabel: "6. ಮತ", sampleStat: "4 / 6 ಹೌದು" },
     },
   },
   {
@@ -1852,6 +2227,7 @@ export const ORDER_JOURNEY_STRIP: OrderJourneyStage[] = [
       en: { shortLabel: "7. Payout", sampleStat: "₹70 / set" },
       mr: { shortLabel: "७. पेमेंट", sampleStat: "₹७० / सेट" },
       hi: { shortLabel: "7. भुगतान", sampleStat: "₹70 / सेट" },
+      kn: { shortLabel: "7. ಪಾವತಿ", sampleStat: "₹70 / ಸೆಟ್" },
     },
   },
 ];

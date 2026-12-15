@@ -114,6 +114,7 @@ interface RecordedInspectionEntry {
 const VOICE_LOCALE_MAP: Record<Locale, string> = {
   mr: "mr-IN",
   hi: "hi-IN",
+  kn: "kn-IN",
   en: "en-IN",
 };
 
@@ -286,6 +287,8 @@ export default function QualityPage() {
             ? "बॅकएंडवरून ऑर्डर्स आणि गुणवत्ता स्थिती लोड करता आली नाही."
             : locale === "hi"
             ? "बैकएंड से ऑर्डर और गुणवत्ता स्थिति लोड नहीं हो सकी।"
+            : locale === "kn"
+            ? "ಬ್ಯಾಕೆಂಡ್‌ನಿಂದ ಆರ್ಡರ್‌ಗಳು ಮತ್ತು ಗುಣಮಟ್ಟದ ಸ್ಥಿತಿಯನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
             : "Could not load orders and quality status from backend."
         );
       });
@@ -316,6 +319,8 @@ export default function QualityPage() {
           ? "बॅकएंडवरून ऑर्डर्स आणि गुणवत्ता स्थिती लोड करता आली नाही."
           : locale === "hi"
           ? "बैकएंड से ऑर्डर और गुणवत्ता स्थिति लोड नहीं हो सकी।"
+          : locale === "kn"
+          ? "ಬ್ಯಾಕೆಂಡ್‌ನಿಂದ ಆರ್ಡರ್‌ಗಳು ಮತ್ತು ಗುಣಮಟ್ಟದ ಸ್ಥಿತಿಯನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
           : "Could not load orders and quality status from backend."
       );
     } finally {
@@ -575,6 +580,8 @@ export default function QualityPage() {
             ? `${pendingUnits} दुरुस्त नग पुन्हा तपासून मंजूर केले.`
             : locale === "hi"
             ? `${pendingUnits} सुधारित नग पुनः जांच में पास किए गए।`
+            : locale === "kn"
+            ? `${pendingUnits} ಸರಿಪಡಿಸಿದ ಘಟಕಗಳ ಮರು-ಪರಿಶೀಲನೆಯನ್ನು ಪಾಸ್ ಮಾಡಲಾಗಿದೆ.`
             : `Passed follow-up check for ${pendingUnits} reworked units.`,
       });
     } catch (err) {
@@ -763,6 +770,8 @@ export default function QualityPage() {
                 ? "तपासणीसाठी अद्याप कोणतीही ऑर्डर नाही"
                 : locale === "hi"
                 ? "जांच के लिए अभी कोई ऑर्डर नहीं है"
+                : locale === "kn"
+                ? "ತಪಾಸಣೆಗೆ ಇನ್ನೂ ಯಾವುದೇ ಆರ್ಡರ್‌ಗಳು ಲಭ್ಯವಿಲ್ಲ"
                 : "No orders available for inspection yet"}
             </CardTitle>
             <CardDescription className="text-ink-body">
@@ -770,6 +779,8 @@ export default function QualityPage() {
                 ? "ऑर्डर्स तयार झाल्यानंतर येथे सदस्यनिहाय गुणवत्ता तपासणी करता येईल."
                 : locale === "hi"
                 ? "ऑर्डर बनने के बाद यहां सदस्य-वार गुणवत्ता जांच की जा सकेगी।"
+                : locale === "kn"
+                ? "ಆರ್ಡರ್ ರಚಿಸಿ ನಿಯೋಜಿಸಿದ ನಂತರ, ಸದಸ್ಯ-ವಾರು ಗುಣಮಟ್ಟ ತಪಾಸಣೆಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ."
                 : "Once an order is created and assigned, member-wise quality checks appear here."}
             </CardDescription>
           </CardHeader>
@@ -858,7 +869,13 @@ export default function QualityPage() {
           >
             <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} />
             <span>
-              {locale === "mr" ? "ताजे करा" : locale === "hi" ? "रीफ़्रेश" : "Refresh"}
+              {locale === "mr"
+                ? "ताजे करा"
+                : locale === "hi"
+                ? "रीफ़्रेश"
+                : locale === "kn"
+                ? "ರಿಫ್ರೆಶ್"
+                : "Refresh"}
             </span>
           </Button>
         </div>
@@ -975,6 +992,8 @@ export default function QualityPage() {
               ? "पुन्हा प्रयत्न करा"
               : locale === "hi"
               ? "पुनः प्रयास करें"
+              : locale === "kn"
+              ? "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ"
               : "Retry"}
           </Button>
         </div>
@@ -1009,6 +1028,8 @@ export default function QualityPage() {
                     ? "ऑर्डर निवडा"
                     : locale === "hi"
                     ? "ऑर्डर चुनें"
+                    : locale === "kn"
+                    ? "ಆರ್ಡರ್ ಆಯ್ಕೆಮಾಡಿ"
                     : "Select Order"}
                 </SelectValue>
               </SelectTrigger>
@@ -1073,6 +1094,8 @@ export default function QualityPage() {
                 ? "प्रलंबित दुरुस्ती बॅचेस"
                 : locale === "hi"
                 ? "लंबित सुधार बैच"
+                : locale === "kn"
+                ? "ಸರಿಪಡಿಸುವಿಕೆ ಅಗತ್ಯವಿದೆ — ಮರು-ಪರಿಶೀಲನೆಗೆ ಕಾಯುತ್ತಿದೆ"
                 : "Needs Fix — Waiting Re-Check"}
             </CardTitle>
             <CardDescription className="text-xs text-[#8C531E]">
@@ -1080,6 +1103,8 @@ export default function QualityPage() {
                 ? "दुरुस्ती पूर्ण झाल्यावर पुन्हा तपासून मंजूर करा म्हणजे डिस्पॅच तयार होईल."
                 : locale === "hi"
                 ? "सुधार पूरा होने पर पुनः जांच कर पास करें ताकि डिस्पैच तैयार हो सके।"
+                : locale === "kn"
+                ? "ರವಾನೆ ಸಿದ್ಧತೆಯನ್ನು ಅನ್‌ಲಾಕ್ ಮಾಡಲು ಸರಿಪಡಿಸಿದ ಘಟಕಗಳು ದುರಸ್ತಿಯಾದ ನಂತರ ಅನುಸರಣಾ ತಪಾಸಣೆಯನ್ನು ಪಾಸ್ ಮಾಡಿ."
                 : "Pass follow-up inspection once reworked units are fixed to unlock dispatch readiness."}
             </CardDescription>
           </CardHeader>
@@ -1121,6 +1146,8 @@ export default function QualityPage() {
                           ? "दुरुस्ती मंजूर करा"
                           : locale === "hi"
                           ? "सुधार पास करें"
+                          : locale === "kn"
+                          ? "ದುರಸ್ತಿ ಪರಿಶೀಲನೆ ಪಾಸ್ ಮಾಡಿ"
                           : "Pass Fix Check"}
                       </span>
                     </Button>
@@ -1754,6 +1781,8 @@ export default function QualityPage() {
                         ? "तपासलेली बॅच"
                         : locale === "hi"
                         ? "जांचा गया बैच"
+                        : locale === "kn"
+                        ? "ನಿಯೋಜಿತ ತಪಾಸಣೆ"
                         : "Assigned Checked"
                     } (${liveMemberPayout.assignedQty - liveMemberPayout.uninspectedQty}/${
                       liveMemberPayout.assignedQty
@@ -2037,6 +2066,8 @@ export default function QualityPage() {
                               ? `मंजूर ${entry.accepted} • दुरुस्ती ${entry.rework} • नाकारलेले ${entry.rejected} • ${entry.timestamp}`
                               : locale === "hi"
                               ? `स्वीकृत ${entry.accepted} • सुधार ${entry.rework} • अस्वीकृत ${entry.rejected} • ${entry.timestamp}`
+                              : locale === "kn"
+                              ? `ಸ್ವೀಕೃತ ${entry.accepted} • ದುರಸ್ತಿ ಅಗತ್ಯ ${entry.rework} • ತಿರಸ್ಕೃತ ${entry.rejected} • ${entry.timestamp}`
                               : `Accepted ${entry.accepted} • Needs Fix ${entry.rework} • Rejected ${entry.rejected} • ${entry.timestamp}`}
                             {entry.inspectorName
                               ? ` • ${profileCopy.ordersIntegration.qcInspectorTag}: ${entry.inspectorName}`
@@ -2050,6 +2081,8 @@ export default function QualityPage() {
                                 ? "ऑफलाइन रांगेत"
                                 : locale === "hi"
                                 ? "ऑफ़लाइन कतार"
+                                : locale === "kn"
+                                ? "ಆಫ್‌ಲೈನ್ ಸರತಿಯಲ್ಲಿದೆ"
                                 : "Queued Offline"}
                             </Badge>
                           )}
@@ -2067,6 +2100,8 @@ export default function QualityPage() {
                               ? "थांबवले"
                               : locale === "hi"
                               ? "रुका हुआ"
+                              : locale === "kn"
+                              ? "ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ"
                               : "BLOCKED"}
                           </Badge>
                         </div>

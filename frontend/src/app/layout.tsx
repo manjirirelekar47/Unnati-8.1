@@ -4,7 +4,9 @@ import { Suspense } from "react";
 import {
   Lora,
   Noto_Sans_Devanagari,
+  Noto_Sans_Kannada,
   Noto_Serif_Devanagari,
+  Noto_Serif_Kannada,
   Plus_Jakarta_Sans,
 } from "next/font/google";
 import { AppShell } from "@/components/layout/AppShell";
@@ -39,7 +41,21 @@ const devanagariSerif = Noto_Serif_Devanagari({
   display: "swap",
 });
 
-const LOCALE_INIT_SCRIPT = `(function(){try{var l=window.localStorage.getItem("unnati_locale");if(l==="mr"||l==="hi"||l==="en"){document.documentElement.lang=l;}}catch(e){}})();`;
+const kannadaSans = Noto_Sans_Kannada({
+  subsets: ["kannada"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-kannada-sans",
+  display: "swap",
+});
+
+const kannadaSerif = Noto_Serif_Kannada({
+  subsets: ["kannada"],
+  weight: ["500", "600", "700"],
+  variable: "--font-kannada-serif",
+  display: "swap",
+});
+
+const LOCALE_INIT_SCRIPT = `(function(){try{var l=window.localStorage.getItem("unnati_locale");if(l==="mr"||l==="hi"||l==="kn"||l==="en"){document.documentElement.lang=l;}}catch(e){}})();`;
 
 export const metadata: Metadata = {
   title: "UNNATI — Universal SHG Order Platform",
@@ -70,7 +86,7 @@ export default function RootLayout({
       lang="en"
       data-scroll-behavior="smooth"
       suppressHydrationWarning
-      className={`${sans.variable} ${serif.variable} ${devanagariSans.variable} ${devanagariSerif.variable} h-full`}
+      className={`${sans.variable} ${serif.variable} ${devanagariSans.variable} ${devanagariSerif.variable} ${kannadaSans.variable} ${kannadaSerif.variable} h-full`}
     >
       <body className="min-h-full bg-canvas-peach text-ink-body">
         <Script id="unnati-locale-init" strategy="beforeInteractive">

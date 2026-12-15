@@ -11,6 +11,7 @@ export function resolveTtsEndpoint(): string {
 export const TTS_LOCALE_MAP: Record<Locale, string> = {
   mr: "mr-IN",
   hi: "hi-IN",
+  kn: "kn-IN",
   en: "en-IN",
 };
 
@@ -50,6 +51,15 @@ export function sanitizeTextForTts(text: string, locale: Locale): string {
     );
     cleaned = toDevanagariDigits(cleaned);
     cleaned = cleaned.replace(/[•·]/g, ",");
+  } else if (locale === "kn") {
+    cleaned = cleaned.replace(
+      /\bORD-(?:\d{4}-)?(\d+)\b/gi,
+      (_match, numStr: string) => {
+        const normalizedNum = String(Number.parseInt(numStr, 10));
+        return `ಆರ್ಡರ್ ${normalizedNum}`;
+      }
+    );
+    cleaned = cleaned.replace(/[•·]/g, ",");
   }
 
   return cleaned.replace(/\s+/g, " ").trim();
@@ -80,6 +90,9 @@ export function selectFallbackSpeechVoice<T extends SpeechVoiceLike>(
   }
   if (locale === "hi") {
     return findByPrefix("hi-in", "hi");
+  }
+  if (locale === "kn") {
+    return findByPrefix("kn-in", "kn");
   }
   return findByPrefix("en-in", "en");
 }
@@ -154,6 +167,7 @@ export function stripTextForSpeech(text: string, locale: Locale): string {
     }
     if (locale === "mr") return `${num} रुपये`;
     if (locale === "hi") return `${num} रुपए`;
+    if (locale === "kn") return `${num} ರೂಪಾಯಿ`;
     return `${num} rupees`;
   });
   return sanitizeTextForTts(cleaned, locale);

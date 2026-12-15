@@ -561,7 +561,7 @@ export type CreateMemberPayload = {
   skills?: string[];
   availableCapacity?: number;
   isAvailable?: boolean;
-  language?: "en" | "mr" | "hi";
+  language?: "en" | "mr" | "hi" | "kn";
 };
 
 export type UpdateMemberPayload = {
@@ -572,12 +572,12 @@ export type UpdateMemberPayload = {
   availableCapacity?: number;
   isAvailable?: boolean;
   isActive?: boolean;
-  language?: "en" | "mr" | "hi";
+  language?: "en" | "mr" | "hi" | "kn";
 };
 
 export type GroupRegisterPayload = {
   groupName: string;
-  primaryLanguage: "en" | "mr" | "hi";
+  primaryLanguage: "en" | "mr" | "hi" | "kn";
   leaderName: string;
   leaderMobile: string;
 };
@@ -586,7 +586,7 @@ export type GroupRegisterResponse = {
   group: {
     id: string;
     name: string;
-    primaryLanguage: "en" | "mr" | "hi";
+    primaryLanguage: "en" | "mr" | "hi" | "kn";
     createdAt: string;
     leaderMemberId?: string | null;
     accessToken?: string | null;
@@ -634,7 +634,7 @@ export type KeypadMember = {
   memberName: string;
   phone: string;
   phoneE164: string;
-  preferredLanguage: "en" | "mr" | "hi";
+  preferredLanguage: "en" | "mr" | "hi" | "kn";
   createdAt: ISODateTimeString;
 };
 
@@ -651,7 +651,7 @@ export type JoinInviteRequest = {
   invite_code: string;
   member_name: string;
   phone: string;
-  preferred_language: "en" | "mr" | "hi";
+  preferred_language: "en" | "mr" | "hi" | "kn";
   expected_role?: "member" | "quality_checker" | "checker";
 };
 
@@ -662,7 +662,7 @@ export type JoinInviteResponse = {
   member_name: string;
   role: InviteCodeRole;
   canonical_role: "checker" | "member";
-  preferred_language: "en" | "mr" | "hi";
+  preferred_language: "en" | "mr" | "hi" | "kn";
   phone: string;
   profile_completed?: boolean;
   accessToken: string;
@@ -673,14 +673,14 @@ export type JoinInviteResponse = {
 export type CreateKeypadMemberInput = {
   member_name: string;
   phone: string;
-  preferred_language: "en" | "mr" | "hi";
+  preferred_language: "en" | "mr" | "hi" | "kn";
 };
 
 export type CreateShgGroupRequest = {
   group_name: string;
   leader_name: string;
   phone: string;
-  preferred_language: "en" | "mr" | "hi";
+  preferred_language: "en" | "mr" | "hi" | "kn";
 };
 
 export type CreateShgGroupResponse = {
@@ -689,7 +689,7 @@ export type CreateShgGroupResponse = {
   leader_id: UUID;
   leader_name: string;
   role: "leader";
-  preferred_language: "en" | "mr" | "hi";
+  preferred_language: "en" | "mr" | "hi" | "kn";
   phone: string;
   profile_completed?: boolean;
   invites: Record<string, string>;

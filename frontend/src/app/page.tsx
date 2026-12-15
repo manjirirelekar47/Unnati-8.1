@@ -476,6 +476,8 @@ export default function LandingPage() {
                       ? "पुन्हा प्रयत्न करा"
                       : locale === "hi"
                       ? "पुनः प्रयास करें"
+                      : locale === "kn"
+                      ? "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ"
                       : "Retry"}
                   </button>
                 </div>

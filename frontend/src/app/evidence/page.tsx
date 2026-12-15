@@ -139,6 +139,7 @@ function fallbackThumbnailForProof(proofType: EvidenceProofCategory): string {
 const VOICE_LOCALE_MAP: Record<Locale, string> = {
   mr: "mr-IN",
   hi: "hi-IN",
+  kn: "kn-IN",
   en: "en-IN",
 };
 
@@ -364,6 +365,8 @@ export default function EvidencePage() {
             ? "बॅकएंडवरून पुरावे व ऑर्डर्स लोड करता आले नाहीत."
             : locale === "hi"
             ? "बैकएंड से प्रमाण और ऑर्डर लोड नहीं हो सके।"
+            : locale === "kn"
+            ? "ಬ್ಯಾಕೆಂಡ್‌ನಿಂದ ಪುರಾವೆ ಮತ್ತು ಆರ್ಡರ್‌ಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
             : "Could not load evidence and orders from backend."
         );
       });
@@ -422,6 +425,8 @@ export default function EvidencePage() {
           ? "बॅकएंडवरून पुरावे व ऑर्डर्स लोड करता आले नाहीत."
           : locale === "hi"
           ? "बैकएंड से प्रमाण और ऑर्डर लोड नहीं हो सके।"
+          : locale === "kn"
+          ? "ಬ್ಯಾಕೆಂಡ್‌ನಿಂದ ಪುರಾವೆ ಮತ್ತು ಆರ್ಡರ್‌ಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
           : "Could not load evidence and orders from backend."
       );
     } finally {
@@ -680,7 +685,13 @@ export default function EvidencePage() {
           >
             <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} />
             <span>
-              {locale === "mr" ? "ताजे करा" : locale === "hi" ? "रीफ़्रेश" : "Refresh"}
+              {locale === "mr"
+                ? "ताजे करा"
+                : locale === "hi"
+                ? "रीफ़्रेश"
+                : locale === "kn"
+                ? "ರಿಫ್ರೆಶ್"
+                : "Refresh"}
             </span>
           </Button>
         </div>
@@ -736,6 +747,8 @@ export default function EvidencePage() {
               ? "पुन्हा प्रयत्न करा"
               : locale === "hi"
               ? "पुनः प्रयास करें"
+              : locale === "kn"
+              ? "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ"
               : "Retry"}
           </Button>
         </div>
@@ -754,6 +767,8 @@ export default function EvidencePage() {
                 ? `${totalProofCount} पडताळलेले फोटो पुरावे`
                 : locale === "hi"
                 ? `${totalProofCount} सत्यापित फोटो प्रमाण`
+                : locale === "kn"
+                ? `${totalProofCount} ಪರಿಶೀಲಿಸಿದ ದೃಶ್ಯ ದಾಖಲೆಗಳು`
                 : `${totalProofCount} Verified Visual Records`}
             </Badge>
             <h2 className="text-xl font-bold text-ink-plum">
@@ -866,6 +881,8 @@ export default function EvidencePage() {
                         ? "ऑर्डर निवडा"
                         : locale === "hi"
                         ? "ऑर्डर चुनें"
+                        : locale === "kn"
+                        ? "ಆರ್ಡರ್ ಆಯ್ಕೆಮಾಡಿ"
                         : "Select Order"}
                     </SelectValue>
                   </SelectTrigger>
@@ -1160,6 +1177,8 @@ export default function EvidencePage() {
                     ? "अद्याप कोणताही फोटो पुरावा अपलोड केलेला नाही. डावीकडून फोटो जोडा."
                     : locale === "hi"
                     ? "अभी तक कोई फ़ोटो प्रमाण अपलोड नहीं हुआ है। बाईं ओर से फ़ोटो जोड़ें।"
+                    : locale === "kn"
+                    ? "ಇನ್ನೂ ಯಾವುದೇ ಉಳಿಸಿದ ಫೋಟೋ ಪುರಾವೆಗಳಿಲ್ಲ. ಎಡಭಾಗದ ಪ್ಯಾನೆಲ್‌ನಿಂದ ಪುರಾವೆ ಫೋಟೋ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ."
                     : "No saved photo proofs yet. Upload a proof photo from the panel on the left."}
                 </p>
               )}

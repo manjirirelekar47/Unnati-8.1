@@ -25,71 +25,85 @@ const AGENT_NAMES: Record<string, Record<Locale, string>> = {
     en: "Order Coordinator",
     mr: "ऑर्डर समन्वयक",
     hi: "ऑर्डर समन्वयक",
+    kn: "ಆರ್ಡರ್ ಸಂಯೋಜಕ",
   },
   monitor: {
     en: "Deadline & Risk Watch",
     mr: "वेळ व धोका तपासणी",
     hi: "समय और जोखिम जांच",
+    kn: "ಗಡುವು ಮತ್ತು ಅಪಾಯ ನಿಗಾ",
   },
   critic: {
     en: "Safety & Number Checker",
     mr: "सुरक्षा व आकडे तपासणी",
     hi: "सुरक्षा और संख्या जांच",
+    kn: "ಸುರಕ್ಷತೆ ಮತ್ತು ಅಂಕಿಅಂಶ ತಪಾಸಕ",
   },
   pricing: {
     en: "Pricing Helper",
     mr: "किंमत सहाय्यक",
     hi: "मूल्य सहायक",
+    kn: "ಬೆಲೆ ಸಹಾಯಕ",
   },
   allocation: {
     en: "Work Distribution Helper",
     mr: "काम वाटप सहाय्यक",
     hi: "कार्य वितरण सहायक",
+    kn: "ಕೆಲಸ ಹಂಚಿಕೆ ಸಹಾಯಕ",
   },
   quality: {
     en: "Quality Helper",
     mr: "गुणवत्ता तपासणी",
     hi: "गुणवत्ता जांच सहायक",
+    kn: "ಗುಣಮಟ್ಟ ಸಹಾಯಕ",
   },
   "quality monitor": {
     en: "Quality Helper",
     mr: "गुणवत्ता तपासणी",
     hi: "गुणवत्ता जांच सहायक",
+    kn: "ಗುಣಮಟ್ಟ ಸಹಾಯಕ",
   },
   payout: {
     en: "Payout Explainer",
     mr: "मोबदला स्पष्टीकरण",
     hi: "भुगतान विवरण",
+    kn: "ಪಾವತಿ ವಿವರಣೆಗಾರ",
   },
   intake: {
     en: "Voice & Order Helper",
     mr: "आवाज व नोंद सहाय्यक",
     hi: "आवाज़ और ऑर्डर सहायक",
+    kn: "ಧ್ವನಿ ಮತ್ತು ಆರ್ಡರ್ ಸಹಾಯಕ",
   },
   "proposal gate": {
     en: "Group Approval",
     mr: "गट मंजुरी",
     hi: "समूह मंजूरी",
+    kn: "ಗುಂಪು ಅನುಮೋದನೆ",
   },
   "approval helper": {
     en: "Group Approval",
     mr: "गट मंजुरी",
     hi: "समूह मंजूरी",
+    kn: "ಗುಂಪು ಅನುಮೋದನೆ",
   },
   "costing helper": {
     en: "Pricing Helper",
     mr: "किंमत सहाय्यक",
     hi: "मूल्य सहायक",
+    kn: "ಬೆಲೆ ಸಹಾಯಕ",
   },
   "order monitor": {
     en: "Deadline & Risk Watch",
     mr: "वेळ व धोका तपासणी",
     hi: "समय और जोखिम जांच",
+    kn: "ಗಡುವು ಮತ್ತು ಅಪಾಯ ನಿಗಾ",
   },
   "payout helper": {
     en: "Payout Explainer",
     mr: "मोबदला स्पष्टीकरण",
     hi: "भुगतान विवरण",
+    kn: "ಪಾವತಿ ವಿವರಣೆಗಾರ",
   },
 };
 
@@ -144,6 +158,14 @@ function extractNumbers(text: string): string[] {
 
 function hasDevanagari(text: string): boolean {
   return /[\u0900-\u097F]/.test(text);
+}
+
+function hasKannada(text: string): boolean {
+  return /[\u0C80-\u0CFF]/.test(text);
+}
+
+function hasNonEnglishIndic(text: string): boolean {
+  return hasDevanagari(text) || hasKannada(text);
 }
 
 function isDeveloperJargon(text: string): boolean {
@@ -220,6 +242,11 @@ export function presentAgentEvent(
       explanation = isMonitor
         ? "सक्रिय ऑर्डर्सची नियमित तपासणी सुरू केली आहे."
         : "ऑर्डर तपशील आणि गट नोंदी तपासण्यास सुरुवात केली.";
+    } else if (locale === "kn") {
+      title = isMonitor ? "ನಿಯಮಿತ ತಪಾಸಣೆ ಪ್ರಾರಂಭಿಸಲಾಗಿದೆ" : "ಆರ್ಡರ್ ಸಹಾಯಕವನ್ನು ಪ್ರಾರಂಭಿಸಲಾಗಿದೆ";
+      explanation = isMonitor
+        ? "ಸಕ್ರಿಯ ಆರ್ಡರ್‌ಗಳ ನಿಯಮಿತ ತಪಾಸಣೆಯನ್ನು ಪ್ರಾರಂಭಿಸಲಾಗಿದೆ."
+        : "ಆರ್ಡರ್ ವಿವರಗಳು ಮತ್ತು ಗುಂಪಿನ ದಾಖಲೆಗಳ ಪರಿಶೀಲನೆಯನ್ನು ಪ್ರಾರಂಭಿಸಲಾಗಿದೆ.";
     } else {
       title = isMonitor ? "नियमित जांच शुरू की" : "ऑर्डर समीक्षा शुरू की";
       explanation = isMonitor
@@ -237,6 +264,9 @@ export function presentAgentEvent(
     } else if (locale === "mr") {
       title = "ऑर्डर व क्षमता तपासली";
       explanation = "सक्रिय ऑर्डर आणि सदस्यांची उपलब्ध क्षमता तपासली.";
+    } else if (locale === "kn") {
+      title = "ಆರ್ಡರ್‌ಗಳು ಮತ್ತು ಸಾಮರ್ಥ್ಯ ಪರಿಶೀಲಿಸಲಾಗಿದೆ";
+      explanation = "ಸಕ್ರಿಯ ಆರ್ಡರ್‌ಗಳು ಮತ್ತು ಸದಸ್ಯರ ಲಭ್ಯವಿರುವ ಸಾಮರ್ಥ್ಯವನ್ನು ಪರಿಶೀಲಿಸಲಾಗಿದೆ.";
     } else {
       title = "ऑर्डर और क्षमता जांची";
       explanation = "सक्रिय ऑर्डर और सदस्यों की उपलब्ध क्षमता जांची गई।";
@@ -252,6 +282,9 @@ export function presentAgentEvent(
     } else if (locale === "mr") {
       title = "वेळ व ग्राहक देयके तपासली";
       explanation = "वितरण तारीख आणि प्रलंबित ग्राहक देयके तपासली.";
+    } else if (locale === "kn") {
+      title = "ಗಡುವು ಮತ್ತು ಪಾವತಿಗಳನ್ನು ಪರಿಶೀಲಿಸಲಾಗಿದೆ";
+      explanation = "ವಿತರಣಾ ಗಡುವು ಮತ್ತು ಬಾಕಿ ಇರುವ ಖರೀದಿದಾರರ ಪಾವತಿಗಳನ್ನು ಪರಿಶೀಲಿಸಲಾಗಿದೆ.";
     } else {
       title = "समयसीमा और भुगतान जांचे";
       explanation = "डिलीवरी की अंतिम तिथि और बकाया खरीदार भुगतान जांचे गए।";
@@ -273,6 +306,11 @@ export function presentAgentEvent(
       explanation = ok
         ? "सर्व आकडे नोंदींशी पडताळले आहेत — दाखवण्यास सुरक्षित."
         : "अप्रमाणित आकडा आढळल्याने अचूक नोंदी वापरल्या आहेत.";
+    } else if (locale === "kn") {
+      title = ok ? "ಅಂಕಿಅಂಶಗಳು ಮತ್ತು ನಿಯಮಗಳನ್ನು ದೃಢೀಕರಿಸಲಾಗಿದೆ" : "ಅಂಕಿಅಂಶಗಳನ್ನು ಮರುಪರಿಶೀಲಿಸಲಾಗಿದೆ";
+      explanation = ok
+        ? "ಎಲ್ಲಾ ಅಂಕಿಅಂಶಗಳನ್ನು ದಾಖಲೆಗಳೊಂದಿಗೆ ದೃಢೀಕರಿಸಲಾಗಿದೆ — ತೋರಿಸಲು ಸುರಕ್ಷಿತವಾಗಿದೆ."
+        : "ಪರಿಶೀಲಿಸದ ಅಂಕಿ ಕಂಡುಬಂದಿದ್ದರಿಂದ ದೃಢೀಕೃತ ದಾಖಲೆಗಳನ್ನು ಬಳಸಲಾಗಿದೆ.";
     } else {
       title = ok ? "आंकड़े और नियम सत्यापित" : "आंकड़ों की पुनः जांच की";
       explanation = ok
@@ -301,6 +339,9 @@ export function presentAgentEvent(
       } else if (locale === "mr") {
         title = "सर्व ऑर्डर वेळेवर आहेत";
         explanation = `${ordersChecked} सक्रिय ऑर्डर तपासले — सर्व वेळेवर आहेत (कमी धोका).`;
+      } else if (locale === "kn") {
+        title = "ಎಲ್ಲಾ ಆರ್ಡರ್‌ಗಳು ಸಮಯಕ್ಕೆ ಸರಿಯಾಗಿವೆ";
+        explanation = `${ordersChecked} ಸಕ್ರಿಯ ಆರ್ಡರ್‌ಗಳನ್ನು ಪರಿಶೀಲಿಸಲಾಗಿದೆ — ಎಲ್ಲವೂ ಸರಿಯಾದ ಹಾದಿಯಲ್ಲಿವೆ (ಕಡಿಮೆ ಅಪಾಯ).`;
       } else {
         title = "सभी ऑर्डर समय पर हैं";
         explanation = `${ordersChecked} सक्रिय ऑर्डर जांचे गए — सभी समय पर हैं (कम जोखिम)।`;
@@ -312,6 +353,9 @@ export function presentAgentEvent(
       } else if (locale === "mr") {
         title = "वेळ किंवा देयक सूचना";
         explanation = `${ordersChecked} सक्रिय ऑर्डर तपासले — त्वरित लक्ष देण्याची गरज आहे (धोका गुण ${riskScore}).`;
+      } else if (locale === "kn") {
+        title = "ಗಡುವು ಅಥವಾ ಪಾವತಿ ಎಚ್ಚರಿಕೆ";
+        explanation = `${ordersChecked} ಸಕ್ರಿಯ ಆರ್ಡರ್‌ಗಳನ್ನು ಪರಿಶೀಲಿಸಲಾಗಿದೆ — ಗುರುತಿಸಿದ ಅಂಶಗಳಿಗೆ ಪರಿಶೀಲನೆ ಅಗತ್ಯವಿದೆ (ಅಪಾಯದ ಅಂಕ ${riskScore}).`;
       } else {
         title = "डिलीवरी या भुगतान चेतावनी";
         explanation = `${ordersChecked} सक्रिय ऑर्डर जांचे गए — तुरंत ध्यान देने की आवश्यकता है (जोखिम स्कोर ${riskScore})।`;
@@ -333,7 +377,7 @@ export function presentAgentEvent(
       explanation =
         totalCost && recPrice
           ? `Total cost ${formatInrAmount(totalCost)}, suggested group price ${formatInrAmount(recPrice)}.`
-          : rawMsg && !hasDevanagari(rawMsg) && !isDeveloperJargon(rawMsg)
+          : rawMsg && !hasNonEnglishIndic(rawMsg) && !isDeveloperJargon(rawMsg)
           ? formatInrAmountsInText(rawMsg)
           : "Calculated material, labour, and fair-price totals.";
     } else if (locale === "mr") {
@@ -342,6 +386,12 @@ export function presentAgentEvent(
         totalCost && recPrice
           ? `एकूण खर्च ${formatInrAmount(totalCost)}, शिफारस गट किंमत ${formatInrAmount(recPrice)}.`
           : "कच्चा माल, मजुरी आणि रास्त किमतीची बेरीज काढली.";
+    } else if (locale === "kn") {
+      title = "ನ್ಯಾಯಯುತ ವೆಚ್ಚ ಮತ್ತು ಬೆಲೆ ಲೆಕ್ಕಹಾಕಲಾಗಿದೆ";
+      explanation =
+        totalCost && recPrice
+          ? `ಒಟ್ಟು ವೆಚ್ಚ ${formatInrAmount(totalCost)}, ಶಿಫಾರಸು ಮಾಡಿದ ಗುಂಪಿನ ಬೆಲೆ ${formatInrAmount(recPrice)}.`
+          : "ಸಾಮಗ್ರಿ, ಕೂಲಿ ಮತ್ತು ನ್ಯಾಯಯುತ ಬೆಲೆಯ ಒಟ್ಟು ಮೊತ್ತವನ್ನು ಲೆಕ್ಕಹಾಕಲಾಗಿದೆ.";
     } else {
       title = "उचित लागत और मूल्य निकाला";
       explanation =
@@ -360,6 +410,9 @@ export function presentAgentEvent(
     } else if (locale === "mr") {
       title = "किमान मजुरी तपासली";
       explanation = "मजुरी किमान आधार दरापेक्षा कमी नाही ना हे तपासले.";
+    } else if (locale === "kn") {
+      title = "ನ್ಯಾಯಯುತ ದೈನಂದಿನ ಕೂಲಿ ಪರಿಶೀಲಿಸಲಾಗಿದೆ";
+      explanation = "ಅಧಿಕೃತ ಕನಿಷ್ಠ ದೈನಂದಿನ ಕೂಲಿ ಮಿತಿಗೆ ಅನುಗುಣವಾಗಿ ಕೂಲಿ ಪಾವತಿಯನ್ನು ಪರಿಶೀಲಿಸಲಾಗಿದೆ.";
     } else {
       title = "न्यूनतम दैनिक मजदूरी जांची";
       explanation = "श्रम भुगतान की न्यूनतम मजदूरी सीमा से तुलना की गई।";
@@ -375,6 +428,9 @@ export function presentAgentEvent(
     } else if (locale === "mr") {
       title = "वितरण व मोबदला तयारी तपासली";
       explanation = "उत्पादन संख्या, गुणवत्ता आणि ग्राहक देयक स्थिती तपासली.";
+    } else if (locale === "kn") {
+      title = "ರವಾನೆ ಸಿದ್ಧತೆ ಪರಿಶೀಲಿಸಲಾಗಿದೆ";
+      explanation = "ಪಾವತಿಗೆ ಮುನ್ನ ಉತ್ಪಾದನಾ ಸಂಖ್ಯೆ, ಗುಣಮಟ್ಟದ ಸ್ಥಿತಿ ಮತ್ತು ಖರೀದಿದಾರರ ಪಾವತಿಯನ್ನು ಪರಿಶೀಲಿಸಲಾಗಿದೆ.";
     } else {
       title = "तैयारी और भुगतान जांच की";
       explanation = "भुगतान से पहले उत्पादन संख्या, गुणवत्ता और खरीदार भुगतान की जांच की गई।";
@@ -390,6 +446,9 @@ export function presentAgentEvent(
       } else if (locale === "mr") {
         title = "गुणवत्ता तपासणी नोंद";
         explanation = `${accepted} नग तपासणीत उत्तीर्ण; ${pending} नग तपासणीसाठी बाकी आहेत.`;
+      } else if (locale === "kn") {
+        title = "ಗುಣಮಟ್ಟ ತಪಾಸಣೆ ನವೀಕರಣ";
+        explanation = `${accepted} ಘಟಕಗಳು ತಪಾಸಣೆಯಲ್ಲಿ ಉತ್ತೀರ್ಣವಾಗಿವೆ; ${pending} ಘಟಕಗಳು ಪರಿಶೀಲನೆಗೆ ಬಾಕಿ ಇವೆ.`;
       } else {
         title = "गुणवत्ता जांच अपडेट";
         explanation = `${accepted} इकाइयां जांच में पास हुईं; ${pending} इकाइयां सत्यापन के लिए लंबित हैं।`;
@@ -401,6 +460,9 @@ export function presentAgentEvent(
       } else if (locale === "mr") {
         title = "गुणवत्ता व तयारी तपासली";
         explanation = "बॅच गुणवत्ता यादी आणि माल पाठवण्याची तयारी तपासली.";
+      } else if (locale === "kn") {
+        title = "ಗುಣಮಟ್ಟ ಮತ್ತು ಸಿದ್ಧತೆ ಪರಿಶೀಲಿಸಲಾಗಿದೆ";
+        explanation = "ಬ್ಯಾಚ್ ಗುಣಮಟ್ಟದ ಪರಿಶೀಲನಾ ಪಟ್ಟಿ ಮತ್ತು ರವಾನೆ ಸಿದ್ಧತೆಯನ್ನು ಪರಿಶೀಲಿಸಲಾಗಿದೆ.";
       } else {
         title = "गुणवत्ता और तैयारी जांची";
         explanation = "बैच गुणवत्ता सूची और डिस्पैच तैयारी की जांच की गई।";
@@ -418,6 +480,9 @@ export function presentAgentEvent(
     } else if (locale === "mr") {
       title = "कामाचे समतोल वाटप केले";
       explanation = "सदस्यांचे कौशल्य व उपलब्ध क्षमतेनुसार कामाची शिफारस केली.";
+    } else if (locale === "kn") {
+      title = "ನ್ಯಾಯಯುತ ಕೆಲಸದ ಹಂಚಿಕೆ ಯೋಜಿಸಲಾಗಿದೆ";
+      explanation = "ಸದಸ್ಯರ ಕೌಶಲ್ಯಗಳು ಮತ್ತು ಉಳಿದ ಸಾಮರ್ಥ್ಯಕ್ಕೆ ಅನುಗುಣವಾಗಿ ಕೆಲಸದ ಕಾರ್ಯಗಳನ್ನು ನ್ಯಾಯಯುತವಾಗಿ ಹೊಂದಿಸಲಾಗಿದೆ.";
     } else {
       title = "उचित कार्य वितरण बनाया";
       explanation = "सदस्यों के कौशल और शेष क्षमता के अनुसार कार्य आवंटन तैयार किया गया।";
@@ -431,12 +496,15 @@ export function presentAgentEvent(
     if (locale === "en") {
       title = "Prepared Payout Breakdown";
       explanation =
-        rawMsg && !hasDevanagari(rawMsg) && !isDeveloperJargon(rawMsg)
+        rawMsg && !hasNonEnglishIndic(rawMsg) && !isDeveloperJargon(rawMsg)
           ? formatInrAmountsInText(rawMsg)
           : "Calculated member earnings strictly from accepted units.";
     } else if (locale === "mr") {
       title = "मोबदला हिशोब तयार केला";
       explanation = "फक्त स्वीकारलेल्या नगांवरून सदस्यांचा मोबदला काढला.";
+    } else if (locale === "kn") {
+      title = "ಪಾವತಿ ವಿವರವನ್ನು ಸಿದ್ಧಪಡಿಸಲಾಗಿದೆ";
+      explanation = "ಅಂಗೀಕರಿಸಲ್ಪಟ್ಟ ಘಟಕಗಳಿಂದಲೇ ಕಟ್ಟುನಿಟ್ಟಾಗಿ ಸದಸ್ಯರ ಗಳಿಕೆಯನ್ನು ಲೆಕ್ಕಹಾಕಲಾಗಿದೆ.";
     } else {
       title = "भुगतान विवरण तैयार किया";
       explanation = "केवल स्वीकृत इकाइयों के आधार पर सदस्यों की कमाई की गणना की गई।";
@@ -450,12 +518,15 @@ export function presentAgentEvent(
     if (locale === "en") {
       title = "Waiting for Group Approval";
       explanation =
-        rawMsg && !hasDevanagari(rawMsg) && !isDeveloperJargon(rawMsg)
+        rawMsg && !hasNonEnglishIndic(rawMsg) && !isDeveloperJargon(rawMsg)
           ? formatInrAmountsInText(rawMsg)
           : "Prepared a new suggestion waiting for your group’s decision.";
     } else if (locale === "mr") {
       title = "गट मंजुरीसाठी प्रतीक्षेत";
       explanation = "तुमच्या गटाच्या निर्णयासाठी नवीन प्रस्ताव तयार केला आहे.";
+    } else if (locale === "kn") {
+      title = "ಗುಂಪು ಅನುಮೋದನೆಗಾಗಿ ಕಾಯುತ್ತಿದೆ";
+      explanation = "ನಿಮ್ಮ ಗುಂಪಿನ ನಿರ್ಧಾರಕ್ಕಾಗಿ ಕಾಯುತ್ತಿರುವ ಹೊಸ ಸಲಹೆಯನ್ನು ಸಿದ್ಧಪಡಿಸಲಾಗಿದೆ.";
     } else {
       title = "समूह मंजूरी की प्रतीक्षा में";
       explanation = "आपके समूह के निर्णय के लिए एक नया प्रस्ताव तैयार किया गया है।";
@@ -465,12 +536,15 @@ export function presentAgentEvent(
     if (locale === "en") {
       title = "Group Decision Recorded";
       explanation =
-        rawMsg && !hasDevanagari(rawMsg) && !isDeveloperJargon(rawMsg)
+        rawMsg && !hasNonEnglishIndic(rawMsg) && !isDeveloperJargon(rawMsg)
           ? formatInrAmountsInText(rawMsg)
           : "Recorded member approval response and updated the order workflow.";
     } else if (locale === "mr") {
       title = "गटाचा निर्णय नोंदवला";
       explanation = "सदस्यांचे मत नोंदवून ऑर्डरची स्थिती अद्ययावत केली.";
+    } else if (locale === "kn") {
+      title = "ಗುಂಪಿನ ನಿರ್ಧಾರವನ್ನು ದಾಖಲಿಸಲಾಗಿದೆ";
+      explanation = "ಸದಸ್ಯರ ಅನುಮೋದನೆ ಪ್ರತಿಕ್ರಿಯೆಯನ್ನು ದಾಖಲಿಸಿ ಆರ್ಡರ್ ಕಾರ್ಯಪ್ರವಾಹವನ್ನು ನವೀಕರಿಸಲಾಗಿದೆ.";
     } else {
       title = "समूह निर्णय दर्ज किया गया";
       explanation = "सदस्य का निर्णय दर्ज कर ऑर्डर की स्थिति अपडेट की गई।";
@@ -483,6 +557,9 @@ export function presentAgentEvent(
     } else if (locale === "mr") {
       title = "नियम व खरेदीदार तपशील तपासले";
       explanation = "मार्गदर्शनासाठी उन्नती नियम आणि खरेदीदार तपशील तपासले.";
+    } else if (locale === "kn") {
+      title = "ನೀತಿ ಮತ್ತು ಖರೀದಿದಾರರ ವಿವರಗಳನ್ನು ಪರಿಶೀಲಿಸಲಾಗಿದೆ";
+      explanation = "ಮಾರ್ಗದರ್ಶನಕ್ಕಾಗಿ ಉನ್ನತಿ ನೀತಿ ನಿಯಮಗಳು ಮತ್ತು ಖರೀದಿದಾರರ ಮಾನದಂಡಗಳನ್ನು ಪರಿಶೀಲಿಸಲಾಗಿದೆ.";
     } else {
       title = "नीति और खरीदार विवरण जांचे";
       explanation = "मार्गदर्शन के लिए उन्नति नियम और खरीदार विवरण खोजे गए।";
@@ -495,6 +572,9 @@ export function presentAgentEvent(
     } else if (locale === "mr") {
       title = "आवाज / मजकूर नोंद तपासली";
       explanation = "आवाज किंवा मजकुरातून ऑर्डर व कामाचा तपशील तयार केला.";
+    } else if (locale === "kn") {
+      title = "ಧ್ವನಿ / ಪಠ್ಯ ನಮೂದನ್ನು ಪ್ರಕ್ರಿಯೆಗೊಳಿಸಲಾಗಿದೆ";
+      explanation = "ಧ್ವನಿ ಅಥವಾ ಪಠ್ಯ ಇನ್‌ಪುಟ್‌ನಿಂದ ವ್ಯವಸ್ಥಿತ ಆರ್ಡರ್ ಮತ್ತು ಕೆಲಸದ ವಿವರಗಳನ್ನು ಪಡೆಯಲಾಗಿದೆ.";
     } else {
       title = "आवाज़ / पाठ प्रविष्टि संभाली";
       explanation = "आवाज़ या पाठ से ऑर्डर और काम का विवरण निकाला गया।";
@@ -504,19 +584,22 @@ export function presentAgentEvent(
     if (locale === "en") {
       title = "Checked Order Records";
       explanation =
-        rawMsg && !hasDevanagari(rawMsg) && !isDeveloperJargon(rawMsg)
+        rawMsg && !hasNonEnglishIndic(rawMsg) && !isDeveloperJargon(rawMsg)
           ? formatInrAmountsInText(rawMsg)
           : "Checked order progress and group records.";
     } else if (locale === "mr") {
       title = "ऑर्डर नोंदी तपासल्या";
       explanation = "ऑर्डरची प्रगती आणि गटाच्या नोंदी तपासल्या.";
+    } else if (locale === "kn") {
+      title = "ಆರ್ಡರ್ ದಾಖಲೆಗಳನ್ನು ಪರಿಶೀಲಿಸಲಾಗಿದೆ";
+      explanation = "ಆರ್ಡರ್ ಪ್ರಗತಿ ಮತ್ತು ಗುಂಪಿನ ದಾಖಲೆಗಳನ್ನು ಪರಿಶೀಲಿಸಲಾಗಿದೆ.";
     } else {
       title = "ऑर्डर रिकॉर्ड जांचे";
       explanation = "ऑर्डर की प्रगति और समूह रिकॉर्ड की जांच की गई।";
     }
   } else {
     // Enforce target language and plain language even on custom/unmapped mock or backend events
-    if (locale === "en" && (hasDevanagari(explanation) || isDeveloperJargon(explanation))) {
+    if (locale === "en" && (hasNonEnglishIndic(explanation) || isDeveloperJargon(explanation))) {
       title = "Checked Order Update";
       explanation = "Checked active order status and updated group timeline.";
     } else if (locale === "mr" && (!hasDevanagari(explanation) || isDeveloperJargon(explanation))) {
@@ -525,6 +608,9 @@ export function presentAgentEvent(
     } else if (locale === "hi" && (!hasDevanagari(explanation) || isDeveloperJargon(explanation))) {
       title = "ऑर्डर अपडेट जांचा गया";
       explanation = "सक्रिय ऑर्डर की स्थिति जांचकर समूह समयरेखा अपडेट की गई।";
+    } else if (locale === "kn" && (!hasKannada(explanation) || isDeveloperJargon(explanation))) {
+      title = "ಆರ್ಡರ್ ನವೀಕರಣವನ್ನು ಪರಿಶೀಲಿಸಲಾಗಿದೆ";
+      explanation = "ಸಕ್ರಿಯ ಆರ್ಡರ್ ಸ್ಥಿತಿಯನ್ನು ಪರಿಶೀಲಿಸಿ ಗುಂಪಿನ ಟೈಮ್‌ಲೈನ್ ನವೀಕರಿಸಲಾಗಿದೆ.";
     }
   }
 
@@ -655,6 +741,49 @@ export function getAgentsPageCopy(locale: Locale) {
         waiting_human: "समूह मंजूरी बाकी",
         running: "प्रगति में",
         failed: "ध्यान आवश्यक",
+      } as Record<AgentEventStatus, string>,
+    };
+  }
+  if (locale === "kn") {
+    return {
+      pageTitle: "ಚಟುವಟಿಕೆ ಟೈಮ್‌ಲೈನ್",
+      pageSubtitle:
+        "ವೆಚ್ಚ ಪರಿಶೀಲನೆಗಳು, ಗುಣಮಟ್ಟ ವಿಮರ್ಶೆಗಳು ಮತ್ತು ಗುಂಪು ಅನುಮೋದನೆಗಾಗಿ ಕಾಯುತ್ತಿರುವ ಹಂತಗಳ ಸರಳ-ಭಾಷೆಯ ಲಾಗ್.",
+      liveDemoOn: "ಡೆಮೊ ಲೈವ್ ನವೀಕರಣಗಳು ಆನ್",
+      liveStreamOn: "ಲೈವ್ ಸ್ಟ್ರೀಮ್ ಸಂಪರ್ಕಿತವಾಗಿದೆ",
+      updatesPaused: "ನವೀಕರಣಗಳನ್ನು ವಿರಾಮಗೊಳಿಸಲಾಗಿದೆ",
+      pause: "ವಿರಾಮ",
+      resume: "ಮುಂದುವರಿಸಿ",
+      refresh: "ರಿಫ್ರೆಶ್",
+      runMonitorScan: "ಮಾನಿಟರ್ ಸ್ಕ್ಯಾನ್ ಚಲಾಯಿಸಿ",
+      runningMonitorScan: "ಸ್ಕ್ಯಾನ್ ಆಗುತ್ತಿದೆ…",
+      monitorSuccess: (scannedCount: number, riskLevel: string, hasProposal: boolean) =>
+        `ಮಾನಿಟರ್ ${scannedCount} ಆರ್ಡರ್‌(ಗಳನ್ನು) ಸ್ಕ್ಯಾನ್ ಮಾಡಿದೆ (ಗರಿಷ್ಠ ಅಪಾಯ: ${riskLevel.toUpperCase()}).${
+          hasProposal ? " ಹೊಸ ರಕ್ಷಣಾ ಪ್ರಸ್ತಾವನೆಯನ್ನು ರಚಿಸಲಾಗಿದೆ." : ""
+        }`,
+      monitorError: "ಈಗ ಮಾನಿಟರ್ ಸ್ಕ್ಯಾನ್ ಚಲಾಯಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.",
+      emptyTitle: "ಇನ್ನೂ ಯಾವುದೇ ಚಟುವಟಿಕೆ ದಾಖಲಾಗಿಲ್ಲ",
+      emptyDesc:
+        "ವೆಚ್ಚ ಪರಿಶೀಲನೆಗಳು, ಗುಣಮಟ್ಟ ಜ್ಞಾಪನೆಗಳು ಮತ್ತು ಅನುಮೋದನೆ ವಿನಂತಿಗಳು ಇಲ್ಲಿ ನೈಜ ಸಮಯದಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.",
+      emptyFilterDesc: "ಈ ಫಿಲ್ಟರ್‌ಗೆ ಇನ್ನೂ ಯಾವುದೇ ಅಂಶಗಳು ಹೊಂದಿಕೆಯಾಗುತ್ತಿಲ್ಲ.",
+      reviewProposals: "ಪ್ರಸ್ತಾವನೆಗಳಲ್ಲಿ ಪರಿಶೀಲಿಸಿ",
+      technicalDetails: "ತಾಂತ್ರಿಕ ವಿವರಗಳು",
+      showTechnicalDetails: "ತಾಂತ್ರಿಕ ವಿವರಗಳನ್ನು ತೋರಿಸಿ",
+      hideTechnicalDetails: "ತಾಂತ್ರಿಕ ವಿವರಗಳನ್ನು ಮರೆಮಾಡಿ",
+      tryAgain: "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
+      streamPausedWarn: "ಲೈವ್ ನವೀಕರಣ ಸಂಪರ್ಕ ವಿರಾಮಗೊಂಡಿದೆ — ಮತ್ತೆ ಪರಿಶೀಲಿಸಲು ರಿಫ್ರೆಶ್ ಕ್ಲಿಕ್ ಮಾಡಿ.",
+      loadError: "ಈಗ ಇತ್ತೀಚಿನ ಚಟುವಟಿಕೆಯನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.",
+      filters: {
+        all: "ಎಲ್ಲಾ",
+        approval: "ಅನುಮೋದನೆ ಅಗತ್ಯವಿದೆ",
+        orders: "ಆರ್ಡರ್‌ಗಳು ಮತ್ತು ಹಣ",
+        routine: "ನಿಯಮಿತ ತಪಾಸಣೆಗಳು",
+      } as Record<AgentFilterCategory, string>,
+      statuses: {
+        completed: "ಪೂರ್ಣಗೊಂಡಿದೆ",
+        waiting_human: "ಗುಂಪು ಅನುಮೋದನೆಗಾಗಿ ಕಾಯುತ್ತಿದೆ",
+        running: "ಪ್ರಗತಿಯಲ್ಲಿದೆ",
+        failed: "ಗಮನ ಅಗತ್ಯವಿದೆ",
       } as Record<AgentEventStatus, string>,
     };
   }

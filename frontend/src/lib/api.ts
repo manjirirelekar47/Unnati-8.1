@@ -1733,9 +1733,9 @@ export const apiClient = {
   ): Promise<MonitorRunResponse> => {
     if (isMockModeEnabled()) {
       const lang =
-        params?.language === "mr" || params?.language === "hi"
+        params?.language === "mr" || params?.language === "hi" || params?.language === "kn"
           ? params.language
-          : opts?.locale === "mr" || opts?.locale === "hi"
+          : opts?.locale === "mr" || opts?.locale === "hi" || opts?.locale === "kn"
           ? opts.locale
           : "en";
       return {
@@ -1751,6 +1751,8 @@ export const apiClient = {
             ? "सर्व सक्रिय ऑर्डर्सची प्रगती आणि खरेदीदार पेमेंट स्थिती तपासली."
             : lang === "hi"
             ? "सभी सक्रिय ऑर्डर की प्रगति और खरीदार भुगतान स्थिति जांची गई।"
+            : lang === "kn"
+            ? "ಎಲ್ಲಾ ಸಕ್ರಿಯ ಆರ್ಡರ್‌ಗಳ ಪ್ರಗತಿ ಮತ್ತು ಖರೀದಿದಾರರ ಪಾವತಿ ಸ್ಥಿತಿಯನ್ನು ಪರಿಶೀಲಿಸಲಾಗಿದೆ."
             : "Scanned active orders for deadline risk and payment status.",
         ],
         rescueActions: [],
@@ -1761,9 +1763,9 @@ export const apiClient = {
       body: {
         ...(params?.orderId ? { orderId: params.orderId } : {}),
         language:
-          params?.language === "mr" || params?.language === "hi"
+          params?.language === "mr" || params?.language === "hi" || params?.language === "kn"
             ? params.language
-            : opts?.locale === "mr" || opts?.locale === "hi"
+            : opts?.locale === "mr" || opts?.locale === "hi" || opts?.locale === "kn"
             ? opts.locale
             : "en",
       },
@@ -1982,7 +1984,7 @@ export const apiClient = {
       query: string;
       topK?: number;
       docType?: string;
-      language?: "en" | "mr" | "hi";
+      language?: "en" | "mr" | "hi" | "kn";
     },
     opts?: { role?: string; locale?: string }
   ): Promise<RagQueryResponse> => {
@@ -2020,7 +2022,7 @@ export const apiClient = {
       docId?: string;
       title: string;
       docType: string;
-      language?: "en" | "mr" | "hi";
+      language?: "en" | "mr" | "hi" | "kn";
       content: string;
     },
     opts?: { role?: string; locale?: string }
@@ -2041,7 +2043,7 @@ export const apiClient = {
       fileName: string;
       title?: string;
       docType: string;
-      language?: "en" | "mr" | "hi";
+      language?: "en" | "mr" | "hi" | "kn";
     },
     opts?: { role?: string; locale?: string }
   ): Promise<RagIngestResponse> => {
@@ -2086,17 +2088,17 @@ export const apiClient = {
       const numMatch = cleaned.match(/\b(\d+)\b/);
       const qty = numMatch ? Number(numMatch[1]) : null;
       const lower = cleaned.toLowerCase();
-      const unit = /jar|बरण|डिब्ब/.test(lower)
+      const unit = /jar|बरण|डिब्ब|ಜಾರ್/.test(lower)
         ? "jars"
-        : /kg|किलो/.test(lower)
+        : /kg|किलो|ಕೆ\.?ಜಿ|ಕಿಲೋ/.test(lower)
         ? "kg"
-        : /bag|थैल|पिशव/.test(lower)
+        : /bag|थैल|पिशव|ಬ್ಯಾಗ್|ಚೀಲ/.test(lower)
         ? "bags"
-        : /packet|पाकीट/.test(lower)
+        : /packet|पाकीट|ಪ್ಯಾಕೆಟ್/.test(lower)
         ? "packets"
         : "pieces";
-      const hasDoneCue = /\b(completed|finished|stitched|packed|rolled)\b|शिवल्या|लाटले|भरल्या|सिले/.test(lower);
-      const hasOrderCue = /\b(new order|create order|order|need \d+|want \d+|in \d+ days)\b|ऑर्डर|हवे|पाहिजे|चाहिए/.test(lower);
+      const hasDoneCue = /\b(completed|finished|stitched|packed|rolled)\b|शिवल्या|लाटले|भरल्या|सिले|ಹೊಲಿದ|ಪ್ಯಾಕ್ ಮಾಡಿದ|ಲಟ್ಟಿಸಿದ|ತುಂಬಿದ|ಪೂರ್ಣಗೊಳಿಸಿದ/.test(lower);
+      const hasOrderCue = /\b(new order|create order|order|need \d+|want \d+|in \d+ days)\b|ऑर्डर|हवे|पाहिजे|चाहिए|ಆರ್ಡರ್|ಬೇಕು/.test(lower);
       const intent = hasOrderCue && !hasDoneCue ? "create_order" : qty !== null ? "work_log" : "general_query";
       return {
         transcript: cleaned,
@@ -2150,6 +2152,11 @@ export const apiClient = {
           { text: "आज 40 पापड़ बेले", taskName: "papad_rolling", qty: 40, unit: "pieces" },
           { text: "आज 12 अचार के डिब्बे पैक किए", taskName: "pickle_packaging", qty: 12, unit: "jars" },
         ],
+        kn: [
+          { text: "ಇಂದು ನಾನು 15 ಹತ್ತಿ ಬ್ಯಾಗ್‌ಗಳನ್ನು ಹೊಲಿದಿದ್ದೇನೆ", taskName: "cotton_bag_stitching", qty: 15, unit: "bags" },
+          { text: "ಇಂದು 40 ಹಪ್ಪಳಗಳನ್ನು ಲಟ್ಟಿಸಿದ್ದೇನೆ", taskName: "papad_rolling", qty: 40, unit: "pieces" },
+          { text: "ಇಂದು 12 ಉಪ್ಪಿನಕಾಯಿ ಜಾರ್‌ಗಳನ್ನು ಪ್ಯಾಕ್ ಮಾಡಿದ್ದೇನೆ", taskName: "pickle_packaging", qty: 12, unit: "jars" },
+        ],
         en: [
           { text: "Completed 15 cotton bags today", taskName: "cotton_bag_stitching", qty: 15, unit: "bags" },
           { text: "Rolled 40 papads today", taskName: "papad_rolling", qty: 40, unit: "pieces" },
@@ -2191,7 +2198,7 @@ export const apiClient = {
 
   translateTexts: async (
     texts: string[],
-    targetLocale: "en" | "mr" | "hi"
+    targetLocale: "en" | "mr" | "hi" | "kn"
   ): Promise<Record<string, string>> => {
     if (isMockModeEnabled() || targetLocale === "en" || texts.length === 0) {
       return Object.fromEntries(texts.map((t) => [t, t]));

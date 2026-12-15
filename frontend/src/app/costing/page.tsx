@@ -128,6 +128,25 @@ const CUSTOM_PAY_UI_COPY = {
     rowTotalLabel: "भुगतान (₹)",
     autoSyncedBadge: "भुगतान सूची से स्वतः जोड़ा गया",
   },
+  kn: {
+    skillCustomOption: "ಕಸ್ಟಮ್ ದರ (₹/ದಿನ)",
+    customDailyRateLabel: "ಕಸ್ಟಮ್ ದೈನಂದಿನ ದರ / ಕನಿಷ್ಠ ಕೂಲಿ (₹/ದಿನ)",
+    customFloorSubtitle: (rate: string) => `ಕಸ್ಟಮ್ SHG ದೈನಂದಿನ ದರ: ₹${rate}/ದಿನ`,
+    wageFloorConfigurableNote:
+      "ಡೀಫಾಲ್ಟ್: ₹480/ದಿನ (ಮಹಾರಾಷ್ಟ್ರ SHG ಮಾನದಂಡ — ರಾಜ್ಯ ಅಥವಾ ಕೆಲಸಕ್ಕೆ ತಕ್ಕಂತೆ ಬದಲಾಯಿಸಬಹುದು)",
+    editFloorBtn: "₹/ದಿನ ಬದಲಿಸಿ",
+    applyRateToLabour: "ದರ × ದಿನಗಳನ್ನು ಅನ್ವಯಿಸಿ",
+    teamPaymentsTitle: "ಎಲ್ಲರಿಗೂ ಪಾವತಿ ವಿವರಗಳು (ಸದಸ್ಯರು / ಪಾತ್ರಗಳು)",
+    teamPaymentsHint:
+      "ಪ್ರತಿ ಸದಸ್ಯರು, ಸಹಾಯಕರು, ಮುಖ್ಯಸ್ಥರು ಅಥವಾ Q.C. ಗಾಗಿ ಪಾವತಿ ಸಾಲುಗಳನ್ನು ಸೇರಿಸಿ — ಒಟ್ಟು ಕೂಲಿ ಮತ್ತು ವ್ಯಕ್ತಿ-ದಿನಗಳು ಸ್ವಯಂಚಾಲಿತವಾಗಿ ನವೀಕರಣಗೊಳ್ಳುತ್ತವೆ.",
+    addPaymentBtn: "ವ್ಯಕ್ತಿ / ಪಾವತಿ ಸೇರಿಸಿ",
+    personRoleLabel: "ಸದಸ್ಯರು / ಪಾತ್ರ",
+    personRolePlaceholder: "ಉದಾ. ಸದಸ್ಯರು / ಸಹಾಯಕರು",
+    daysQtyLabel: "ದಿನಗಳು / ಪ್ರಮಾಣ",
+    dailyRateLabel: "ದರ (₹)",
+    rowTotalLabel: "ಪಾವತಿ (₹)",
+    autoSyncedBadge: "ತಂಡದ ಪಾವತಿಗಳಿಂದ ಸ್ವಯಂ-ಒಟ್ಟುಗೂಡಿಸಲಾಗಿದೆ",
+  },
 } as const;
 
 const EMPTY_PRESET: CostCalculatorInput = {
@@ -476,6 +495,8 @@ export default function CostingPage() {
           ? "कृपया ऑर्डरचे नाव आणि किमान १ प्रमाण भरा."
           : locale === "hi"
           ? "कृपया ऑर्डर का नाम और कम से कम 1 मात्रा दर्ज करें।"
+          : locale === "kn"
+          ? "ಉಳಿಸುವ ಮೊದಲು ದಯವಿಟ್ಟು ಆರ್ಡರ್ ಹೆಸರು ಮತ್ತು ಕನಿಷ್ಠ 1 ಪ್ರಮಾಣವನ್ನು ನಮೂದಿಸಿ."
           : "Please enter an order title and quantity of at least 1 before saving."
       );
       return;
@@ -612,6 +633,8 @@ export default function CostingPage() {
           ? "कृपया ऑर्डरचे नाव आणि किमान १ प्रमाण भरा."
           : locale === "hi"
           ? "कृपया ऑर्डर का नाम और कम से कम 1 मात्रा दर्ज करें।"
+          : locale === "kn"
+          ? "ಪ್ರಸ್ತಾವನೆ ರಚಿಸುವ ಮೊದಲು ದಯವಿಟ್ಟು ಆರ್ಡರ್ ಹೆಸರು ಮತ್ತು ಕನಿಷ್ಠ 1 ಪ್ರಮಾಣವನ್ನು ನಮೂದಿಸಿ."
           : "Please enter an order title and quantity of at least 1 before creating a proposal."
       );
       return;
@@ -1858,6 +1881,8 @@ export default function CostingPage() {
                     ? "अद्याप कोणताही अंदाज जतन केलेला नाही."
                     : locale === "hi"
                     ? "अभी तक कोई अनुमान स्नैपशॉट सहेजा नहीं गया है।"
+                    : locale === "kn"
+                    ? "ಇನ್ನೂ ಯಾವುದೇ ಅಂದಾಜು ಸ್ನ್ಯಾಪ್‌ಶಾಟ್‌ಗಳನ್ನು ಉಳಿಸಲಾಗಿಲ್ಲ."
                     : "No saved estimate snapshots yet."}
                 </p>
               ) : (
