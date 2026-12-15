@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import calendar
 import hashlib
 import hmac
 import json
@@ -10,7 +11,7 @@ import secrets
 import sqlite3
 import threading
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any
@@ -118,6 +119,7 @@ from app.schemas.api import (
     MaterialStockItemSchema,
     MaterialStockPatchInput,
     MaterialStockUpsertInput,
+    MemberProgressResponse,
     MemberQualityInspectionItem,
     MemberQualityPayoutBreakdown,
     MemberQualitySummaryRow,
@@ -136,6 +138,14 @@ from app.schemas.api import (
     PayoutSettlementActionResponse,
     ProfileMeResponse,
     ProfileMeUpdateInput,
+    ProgressDayTaskDetail,
+    ProgressHeatmapDay,
+    ProgressMemberOption,
+    ProgressMemberProfile,
+    ProgressPaymentHistoryItem,
+    ProgressShgOverview,
+    ProgressSummaryCards,
+    ProgressWorkHistoryItem,
     Proposal,
     ProposalDecisionInput,
     QualityCheckCreateInput,
@@ -508,6 +518,8 @@ class UnnatiDatabase:
         cols = {str(row["name"]) for row in cur.execute("PRAGMA table_info(members)").fetchall()}
         if "phone" not in cols:
             cur.execute("ALTER TABLE members ADD COLUMN phone TEXT")
+        if "photo_url" not in cols:
+            cur.execute("ALTER TABLE members ADD COLUMN photo_url TEXT")
         self._conn.commit()
         group_rows = cur.execute("SELECT id FROM groups").fetchall()
         for gr in group_rows:
@@ -5938,6 +5950,11 @@ class UnnatiDatabase:
                     member_row["inspection_specialties_json"] or "[]"
                 ),
                 invite_codes=invite_codes,
+                photo_url=(
+                    str(member_row["photo_url"])
+                    if "photo_url" in member_row.keys() and member_row["photo_url"]
+                    else None
+                ),
                 updated_at=str(
                     member_row["consent_recorded_at"] or member_row["created_at"]
                 ),
@@ -6006,6 +6023,16 @@ class UnnatiDatabase:
                 if (canonical_role == "leader" and payload.does_production is not None)
                 else bool(member_row["does_production"])
             )
+            existing_photo = (
+                str(member_row["photo_url"])
+                if "photo_url" in member_row.keys() and member_row["photo_url"]
+                else None
+            )
+            next_photo_url = (
+                (payload.photo_url.strip() or None)
+                if payload.photo_url is not None
+                else existing_photo
+            )
             next_specialties = (
                 list(
                     dict.fromkeys(
@@ -6064,6 +6091,7 @@ class UnnatiDatabase:
                     upi_id = ?,
                     does_production = ?,
                     inspection_specialties_json = ?,
+                    photo_url = ?,
                     profile_completed = 1,
                     consent_recorded_at = ?
                 WHERE id = ? AND group_id = ?
@@ -6079,6 +6107,7 @@ class UnnatiDatabase:
                     next_upi,
                     1 if next_does_production else 0,
                     json.dumps(next_specialties),
+                    next_photo_url,
                     now,
                     ctx.user_id,
                     ctx.group_id,
@@ -10115,6 +10144,594 @@ class UnnatiDatabase:
             )
             self._conn.commit()
             return True
+
+    @staticmethod
+    def _ist_date_str(iso_ts: str | None) -> str:
+        raw = (iso_ts or "").strip()
+        if not raw:
+            return datetime.now(timezone(timedelta(hours=5, minutes=30))).date().isoformat()
+        try:
+            dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            ist_dt = dt.astimezone(timezone(timedelta(hours=5, minutes=30)))
+            return ist_dt.date().isoformat()
+        except ValueError:
+            return raw[:10] if len(raw) >= 10 else datetime.now(timezone.utc).date().isoformat()
+
+    @staticmethod
+    def _matches_year_month(date_str: str, year: int | None, month: int | None) -> bool:
+        if len(date_str) < 10:
+            return False
+        if year is not None and not date_str.startswith(f"{year:04d}-"):
+            return False
+        if month is not None:
+            try:
+                if int(date_str[5:7]) != month:
+                    return False
+            except ValueError:
+                return False
+        return True
+
+    def _compute_member_progress_locked(
+        self,
+        *,
+        member_row: Any,
+        group_id: str,
+        orders: list[Order],
+        order_summaries: dict[str, OrderPayoutSummary],
+        year: int | None,
+        month: int | None,
+        all_years_acc: set[int],
+    ) -> tuple[
+        ProgressSummaryCards,
+        list[ProgressHeatmapDay],
+        list[ProgressWorkHistoryItem],
+        list[ProgressPaymentHistoryItem],
+    ]:
+        target_id = str(member_row["id"])
+        order_by_id = {o.id: o for o in orders}
+
+        wl_rows = self._conn.execute(
+            """
+            SELECT * FROM work_logs
+            WHERE group_id = ? AND member_id = ?
+            ORDER BY created_at DESC
+            """,
+            (group_id, target_id),
+        ).fetchall()
+
+        wl_qc_rows = self._conn.execute(
+            """
+            SELECT work_log_id,
+                   COALESCE(SUM(accepted_quantity), 0) AS acc,
+                   COALESCE(SUM(rework_quantity), 0) AS rew,
+                   COALESCE(SUM(rejected_quantity), 0) AS rej
+            FROM quality_checks
+            WHERE group_id = ? AND work_log_id IS NOT NULL
+            GROUP BY work_log_id
+            """,
+            (group_id,),
+        ).fetchall()
+        qc_by_wl: dict[str, tuple[int, int, int]] = {
+            str(r["work_log_id"]): (int(r["acc"] or 0), int(r["rew"] or 0), int(r["rej"] or 0))
+            for r in wl_qc_rows
+        }
+
+        payout_item_rows = self._conn.execute(
+            """
+            SELECT order_id, status, updated_at
+            FROM payout_items
+            WHERE group_id = ? AND member_id = ?
+            """,
+            (group_id, target_id),
+        ).fetchall()
+        payout_item_by_order: dict[str, tuple[str, str]] = {
+            str(r["order_id"]): (str(r["status"] or "pending"), str(r["updated_at"] or ""))
+            for r in payout_item_rows
+        }
+
+        wl_by_order: dict[str, list[Any]] = {}
+        for r in wl_rows:
+            wl_by_order.setdefault(str(r["order_id"]), []).append(r)
+
+        per_order_approved: dict[str, bool] = {}
+        per_order_member_item: dict[str, PayoutMemberItem | None] = {}
+        per_order_fee_item: dict[str, PayoutFeeItem | None] = {}
+        per_order_date: dict[str, str] = {}
+
+        for ord_obj in orders:
+            summary = order_summaries.get(ord_obj.id)
+            if not summary:
+                continue
+            mem_item = next((m for m in summary.members if m.memberId == target_id), None)
+            fee_item: PayoutFeeItem | None = None
+            if summary.leaderFeeItem and summary.leaderFeeItem.recipientId == target_id:
+                fee_item = summary.leaderFeeItem
+            elif summary.qcFeeItem and summary.qcFeeItem.recipientId == target_id:
+                fee_item = summary.qcFeeItem
+
+            if not mem_item and not fee_item:
+                continue
+
+            pi_status, pi_updated = payout_item_by_order.get(ord_obj.id, ("pending", ""))
+            is_approved = bool(ord_obj.quorumApproved or pi_status == "approved")
+            per_order_approved[ord_obj.id] = is_approved
+            per_order_member_item[ord_obj.id] = mem_item
+            per_order_fee_item[ord_obj.id] = fee_item
+
+            settle_ts = (
+                (fee_item.confirmedAt or fee_item.paidAt)
+                if fee_item
+                else (mem_item.confirmedAt or mem_item.paidAt if mem_item else None)
+            )
+            order_logs = wl_by_order.get(ord_obj.id, [])
+            latest_log_ts = str(order_logs[0]["created_at"]) if order_logs else None
+            eff_date = self._ist_date_str(
+                settle_ts or pi_updated or latest_log_ts or ord_obj.updatedAt or ord_obj.createdAt
+            )
+            per_order_date[ord_obj.id] = eff_date
+            try:
+                all_years_acc.add(int(eff_date[:4]))
+            except ValueError:
+                pass
+
+        for r in wl_rows:
+            d_str = self._ist_date_str(str(r["created_at"]))
+            try:
+                all_years_acc.add(int(d_str[:4]))
+            except ValueError:
+                pass
+
+        effective_year = year
+        if month is not None and effective_year is None:
+            effective_year = (
+                max(all_years_acc)
+                if all_years_acc
+                else datetime.now(timezone(timedelta(hours=5, minutes=30))).year
+            )
+
+        # Allocate per-log quality & earnings proportionally to order outcomes
+        work_history: list[ProgressWorkHistoryItem] = []
+        heatmap_buckets: dict[str, dict[str, Any]] = {}
+        total_work_completed = 0
+        total_accepted_units = 0
+
+        for ord_obj in orders:
+            logs_for_ord = wl_by_order.get(ord_obj.id, [])
+            if not logs_for_ord:
+                continue
+            mem_item = per_order_member_item.get(ord_obj.id)
+            is_approved = per_order_approved.get(ord_obj.id, False)
+            ord_logged_total = max(
+                1,
+                sum(int(lr["units_completed"] or 0) for lr in logs_for_ord),
+            )
+            ord_net_total = (
+                Decimal(mem_item.totalPayableNow or mem_item.netAmount or "0.00")
+                if mem_item
+                else Decimal("0.00")
+            )
+            ord_acc_total = int(mem_item.acceptedQuantity) if mem_item else 0
+            ord_rew_total = int(mem_item.reworkQuantity) if mem_item else 0
+            ord_rej_total = int(mem_item.rejectedQuantity) if mem_item else 0
+
+            product_name = (
+                ord_obj.items[0].productName if ord_obj.items else ord_obj.title
+            )
+            piece_rate_dec = Decimal(
+                (mem_item.pieceRate if mem_item else None)
+                or ord_obj.laborRatePerUnit
+                or ord_obj.pieceRate
+                or "0.00"
+            )
+
+            for lr in logs_for_ord:
+                wl_id = str(lr["id"])
+                wl_units = max(0, int(lr["units_completed"] or 0))
+                d_str = self._ist_date_str(str(lr["created_at"]))
+
+                if wl_id in qc_by_wl:
+                    acc_q, rew_q, rej_q = qc_by_wl[wl_id]
+                else:
+                    ratio = Decimal(wl_units) / Decimal(ord_logged_total)
+                    acc_q = min(wl_units, int((Decimal(ord_acc_total) * ratio).to_integral_value(rounding=ROUND_HALF_UP)))
+                    rew_q = min(max(0, wl_units - acc_q), int((Decimal(ord_rew_total) * ratio).to_integral_value(rounding=ROUND_HALF_UP)))
+                    rej_q = min(max(0, wl_units - acc_q - rew_q), int((Decimal(ord_rej_total) * ratio).to_integral_value(rounding=ROUND_HALF_UP)))
+
+                if ord_net_total > Decimal("0.00"):
+                    log_earn_dec = round_money(
+                        ord_net_total * (Decimal(wl_units) / Decimal(ord_logged_total))
+                    )
+                else:
+                    log_earn_dec = round_money(Decimal(acc_q) * piece_rate_dec)
+
+                if rej_q > 0 and acc_q == 0 and rew_q == 0:
+                    q_status: str = "rejected"
+                elif rew_q > 0:
+                    q_status = "rework_pending"
+                elif ord_obj.qualityPassed or (acc_q > 0 and acc_q + rej_q >= wl_units):
+                    q_status = "approved"
+                elif acc_q > 0:
+                    q_status = "approved"
+                else:
+                    q_status = "pending_check"
+
+                if self._matches_year_month(d_str, effective_year, month):
+                    total_work_completed += wl_units
+                    total_accepted_units += acc_q
+                    work_history.append(
+                        ProgressWorkHistoryItem(
+                            id=wl_id,
+                            orderId=ord_obj.id,
+                            orderCode=ord_obj.code,
+                            orderTitle=ord_obj.title,
+                            productName=product_name,
+                            category=ord_obj.categoryLabel or ord_obj.category,
+                            date=d_str,
+                            createdAt=str(lr["created_at"]),
+                            loggedQuantity=wl_units,
+                            acceptedQuantity=acc_q,
+                            reworkQuantity=rew_q,
+                            rejectedQuantity=rej_q,
+                            unitLabel=str(lr["unit"] or ord_obj.unit or "units"),
+                            qualityStatus=q_status,  # type: ignore[arg-type]
+                            estimatedEarnings=format_inr(log_earn_dec),
+                            payoutApproved=is_approved,
+                        )
+                    )
+
+                    bucket = heatmap_buckets.setdefault(
+                        d_str,
+                        {
+                            "units": 0,
+                            "accepted": 0,
+                            "earnings": Decimal("0.00"),
+                            "approved_earnings": Decimal("0.00"),
+                            "tasks": [],
+                        },
+                    )
+                    bucket["units"] += wl_units
+                    bucket["accepted"] += acc_q
+                    bucket["earnings"] += log_earn_dec
+                    if is_approved:
+                        bucket["approved_earnings"] += log_earn_dec
+                    bucket["tasks"].append(
+                        ProgressDayTaskDetail(
+                            orderId=ord_obj.id,
+                            orderCode=ord_obj.code,
+                            orderTitle=ord_obj.title,
+                            productName=product_name,
+                            unitsCompleted=wl_units,
+                            acceptedQuantity=acc_q,
+                            unitLabel=str(lr["unit"] or ord_obj.unit or "units"),
+                            earnings=format_inr(log_earn_dec),
+                            approved=is_approved,
+                        )
+                    )
+
+        work_history.sort(key=lambda item: item.createdAt, reverse=True)
+
+        # Approved Earnings vs Verified Payments vs Payment History
+        approved_earnings_dec = Decimal("0.00")
+        unapproved_est_dec = Decimal("0.00")
+        verified_paid_dec = Decimal("0.00")
+        payment_history: list[ProgressPaymentHistoryItem] = []
+
+        for ord_id, eff_date in per_order_date.items():
+            ord_obj = order_by_id[ord_id]
+            if not self._matches_year_month(eff_date, effective_year, month):
+                continue
+            mem_item = per_order_member_item.get(ord_id)
+            fee_item = per_order_fee_item.get(ord_id)
+            is_approved = per_order_approved.get(ord_id, False)
+
+            # Use fee_item if leader/checker fee item applies without double-counting leader production
+            if fee_item is not None and (
+                fee_item.recipientRole == "leader"
+                or mem_item is None
+            ):
+                amount_dec = round_money(Decimal(fee_item.amount or "0.00"))
+                if fee_item.recipientRole == "quality_checker" and mem_item is not None:
+                    amount_dec = round_money(
+                        amount_dec + Decimal(mem_item.totalPayableNow or mem_item.netAmount or "0.00")
+                    )
+                s_status = fee_item.settlementStatus
+                pmode = fee_item.paymentMode
+                upi_id = fee_item.upiId
+                utr = fee_item.utrReference
+                paid_at = fee_item.paidAt
+                conf_at = fee_item.confirmedAt
+            elif mem_item is not None:
+                amount_dec = round_money(
+                    Decimal(mem_item.totalPayableNow or mem_item.netAmount or "0.00")
+                )
+                s_status = mem_item.settlementStatus
+                pmode = mem_item.paymentMode
+                upi_id = mem_item.upiId
+                utr = mem_item.utrReference
+                paid_at = mem_item.paidAt
+                conf_at = mem_item.confirmedAt
+            else:
+                continue
+
+            if is_approved:
+                approved_earnings_dec += amount_dec
+                if s_status == "verified_paid":
+                    verified_paid_dec += amount_dec
+                    tx_status: str = "verified_paid"
+                elif s_status == "awaiting_cash_confirm":
+                    tx_status = "awaiting_cash_confirm"
+                else:
+                    tx_status = "pending"
+            else:
+                unapproved_est_dec += amount_dec
+                tx_status = "awaiting_group_approval"
+
+            payment_history.append(
+                ProgressPaymentHistoryItem(
+                    id=f"pay-{ord_id}-{target_id}",
+                    orderId=ord_id,
+                    orderCode=ord_obj.code,
+                    orderTitle=ord_obj.title,
+                    date=eff_date,
+                    paidAt=paid_at,
+                    confirmedAt=conf_at,
+                    amount=format_inr(amount_dec),
+                    paymentMode=pmode,
+                    upiId=upi_id,
+                    utrReference=utr,
+                    status=tx_status,  # type: ignore[arg-type]
+                    payoutApproved=is_approved,
+                )
+            )
+
+        payment_history.sort(
+            key=lambda p: (p.confirmedAt or p.paidAt or p.date), reverse=True
+        )
+
+        pending_dec = max(
+            Decimal("0.00"), round_money(approved_earnings_dec - verified_paid_dec)
+        )
+        summary_cards = ProgressSummaryCards(
+            totalWorkCompleted=total_work_completed,
+            totalAcceptedUnits=total_accepted_units,
+            totalApprovedEarnings=format_inr(round_money(approved_earnings_dec)),
+            totalAmountReceived=format_inr(round_money(verified_paid_dec)),
+            pendingBalance=format_inr(pending_dec),
+            unapprovedEstimatedEarnings=format_inr(round_money(unapproved_est_dec)),
+        )
+
+        # Build calendar range for GitHub-style heatmap
+        ist_today = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
+        if effective_year is not None and month is not None:
+            last_dom = calendar.monthrange(effective_year, month)[1]
+            start_day = date(effective_year, month, 1)
+            end_day = date(effective_year, month, last_dom)
+        elif effective_year is not None:
+            start_day = date(effective_year, 1, 1)
+            end_day = date(effective_year, 12, 31)
+        else:
+            max_log_day = ist_today
+            for d_str in heatmap_buckets:
+                try:
+                    parsed_d = date.fromisoformat(d_str)
+                    if parsed_d > max_log_day:
+                        max_log_day = parsed_d
+                except ValueError:
+                    pass
+            end_day = max_log_day
+            start_day = end_day - timedelta(days=364)
+
+        max_units = max(
+            (int(b["units"]) for b in heatmap_buckets.values()),
+            default=0,
+        )
+        heatmap_days: list[ProgressHeatmapDay] = []
+        cursor_day = start_day
+        while cursor_day <= end_day:
+            iso_d = cursor_day.isoformat()
+            b = heatmap_buckets.get(iso_d)
+            if not b or int(b["units"]) <= 0:
+                heatmap_days.append(ProgressHeatmapDay(date=iso_d, level=0))
+            else:
+                u_cnt = int(b["units"])
+                ratio = (u_cnt / max_units) if max_units > 0 else 1.0
+                if ratio >= 0.75:
+                    lvl: Literal[0, 1, 2, 3, 4] = 4
+                elif ratio >= 0.50:
+                    lvl = 3
+                elif ratio >= 0.25:
+                    lvl = 2
+                else:
+                    lvl = 1
+                heatmap_days.append(
+                    ProgressHeatmapDay(
+                        date=iso_d,
+                        unitsCompleted=u_cnt,
+                        acceptedQuantity=int(b["accepted"]),
+                        earnings=format_inr(round_money(b["earnings"])),
+                        approvedEarnings=format_inr(round_money(b["approved_earnings"])),
+                        level=lvl,
+                        tasks=list(b["tasks"]),
+                    )
+                )
+            cursor_day += timedelta(days=1)
+
+        return summary_cards, heatmap_days, work_history, payment_history
+
+    def get_member_progress(
+        self,
+        *,
+        ctx: RequestContext,
+        member_id: str | None = None,
+        year: int | None = None,
+        month: int | None = None,
+        language: str = "en",
+    ) -> MemberProgressResponse:
+        with self._lock:
+            grp_row = self._conn.execute(
+                "SELECT * FROM groups WHERE id = ?",
+                (ctx.group_id,),
+            ).fetchone()
+            if not grp_row:
+                raise DomainValidationError("SHG group not found.")
+
+            if ctx.role != "leader":
+                if member_id and member_id != ctx.user_id:
+                    raise RolePermissionError(
+                        "Members and quality checkers may only access their own progress dashboard."
+                    )
+                target_id = ctx.user_id
+            else:
+                target_id = (member_id or ctx.user_id).strip()
+
+            target_row = self._conn.execute(
+                "SELECT * FROM members WHERE id = ?",
+                (target_id,),
+            ).fetchone()
+            if not target_row:
+                raise DomainValidationError("Member not found in this SHG group.")
+            if str(target_row["group_id"]) != ctx.group_id:
+                raise CrossGroupAccessError(
+                    "Cannot view member progress outside your own SHG group."
+                )
+
+            orders = self.list_orders(group_id=ctx.group_id)
+            order_summaries: dict[str, OrderPayoutSummary] = {}
+            for o in orders:
+                s = self.get_payout_summary(
+                    o.id,
+                    group_id=ctx.group_id,
+                    language=language,
+                    caller_role="leader",
+                    caller_user_id=target_id,
+                )
+                if s:
+                    order_summaries[o.id] = s
+
+            all_years_set: set[int] = set()
+            summary_cards, heatmap_days, work_history, payment_history = (
+                self._compute_member_progress_locked(
+                    member_row=target_row,
+                    group_id=ctx.group_id,
+                    orders=orders,
+                    order_summaries=order_summaries,
+                    year=year,
+                    month=month,
+                    all_years_acc=all_years_set,
+                )
+            )
+
+            # Build profile
+            skills_raw = json.loads(target_row["skills_json"] or "[]")
+            skill_profiles = self._parse_skill_profiles(
+                target_row["skills_profile_json"],
+                skills_raw,
+            )
+            canonical_role = normalize_role(str(target_row["role"]))
+            photo_val = (
+                str(target_row["photo_url"])
+                if "photo_url" in target_row.keys() and target_row["photo_url"]
+                else None
+            )
+            profile_obj = ProgressMemberProfile(
+                memberId=str(target_row["id"]),
+                groupId=str(target_row["group_id"]),
+                name=str(target_row["name"]),
+                role=canonical_role,  # type: ignore[arg-type]
+                shgName=str(grp_row["name"]),
+                villageArea=str(grp_row["village_area"] or ""),
+                photoUrl=photo_val,
+                skills=skill_profiles,
+                dailyHours=float(target_row["daily_hours"] or 4.5),
+                availableForOrders=bool(target_row["available_for_orders"]),
+                upiId=target_row["upi_id"],
+            )
+
+            group_members_opts: list[ProgressMemberOption] = []
+            shg_overview: ProgressShgOverview | None = None
+            if ctx.role == "leader":
+                member_rows = self._conn.execute(
+                    """
+                    SELECT * FROM members
+                    WHERE group_id = ? AND COALESCE(is_active, 1) = 1
+                    ORDER BY CASE WHEN role = 'leader' THEN 0 WHEN role = 'checker' THEN 1 ELSE 2 END, name ASC
+                    """,
+                    (ctx.group_id,),
+                ).fetchall()
+                shg_work = 0
+                shg_acc = 0
+                shg_app_dec = Decimal("0.00")
+                shg_rec_dec = Decimal("0.00")
+                for mr in member_rows:
+                    mr_skills = json.loads(mr["skills_json"] or "[]")
+                    mr_photo = (
+                        str(mr["photo_url"])
+                        if "photo_url" in mr.keys() and mr["photo_url"]
+                        else None
+                    )
+                    group_members_opts.append(
+                        ProgressMemberOption(
+                            memberId=str(mr["id"]),
+                            name=str(mr["name"]),
+                            role=normalize_role(str(mr["role"])),  # type: ignore[arg-type]
+                            photoUrl=mr_photo,
+                            skills=[str(x) for x in mr_skills],
+                        )
+                    )
+                    m_cards, _, _, _ = self._compute_member_progress_locked(
+                        member_row=mr,
+                        group_id=ctx.group_id,
+                        orders=orders,
+                        order_summaries=order_summaries,
+                        year=year,
+                        month=month,
+                        all_years_acc=all_years_set,
+                    )
+                    shg_work += m_cards.totalWorkCompleted
+                    shg_acc += m_cards.totalAcceptedUnits
+                    shg_app_dec += Decimal(m_cards.totalApprovedEarnings)
+                    shg_rec_dec += Decimal(m_cards.totalAmountReceived)
+
+                shg_pend_dec = max(
+                    Decimal("0.00"), round_money(shg_app_dec - shg_rec_dec)
+                )
+                shg_overview = ProgressShgOverview(
+                    activeMembersCount=len(member_rows),
+                    totalWorkCompleted=shg_work,
+                    totalAcceptedUnits=shg_acc,
+                    totalApprovedEarnings=format_inr(round_money(shg_app_dec)),
+                    totalAmountReceived=format_inr(round_money(shg_rec_dec)),
+                    pendingBalance=format_inr(shg_pend_dec),
+                )
+
+            current_yr = datetime.now(timezone(timedelta(hours=5, minutes=30))).year
+            all_years_set.add(current_yr)
+            avail_years = sorted(all_years_set, reverse=True)
+            resolved_year = year if year is not None else (
+                max(all_years_set) if month is not None else None
+            )
+            viewer_ui_role: Literal["leader", "member", "quality_checker"] = (
+                "quality_checker"
+                if ctx.role in ("checker", "quality_checker")
+                else ("leader" if ctx.role == "leader" else "member")
+            )
+
+            return MemberProgressResponse(
+                profile=profile_obj,
+                summary=summary_cards,
+                heatmapDays=heatmap_days,
+                workHistory=work_history,
+                paymentHistory=payment_history,
+                availableYears=avail_years,
+                selectedYear=resolved_year,
+                selectedMonth=month,
+                viewerRole=viewer_ui_role,
+                canInspectGroup=(ctx.role == "leader"),
+                groupMembers=group_members_opts,
+                shgOverview=shg_overview,
+            )
 
 
 _DB_INSTANCE: UnnatiDatabase | None = None

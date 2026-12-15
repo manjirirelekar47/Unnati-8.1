@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS members (
     profile_completed INTEGER NOT NULL DEFAULT 0,
     language TEXT NOT NULL DEFAULT 'mr',
     phone TEXT,
+    photo_url TEXT,
     consent_recorded INTEGER NOT NULL DEFAULT 1,
     consent_recorded_at TEXT,
     created_at TEXT NOT NULL

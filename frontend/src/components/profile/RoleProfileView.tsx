@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
@@ -29,6 +30,7 @@ import {
   ShoppingBag,
   ShoppingBasket,
   Sparkles,
+  TrendingUp,
   UserRound,
   Users,
   UtensilsCrossed,
@@ -97,7 +99,7 @@ const STANDARD_SKILL_SET = new Set<string>(PROFILE_SKILL_IDS);
 
 export function RoleProfileView() {
   const router = useRouter();
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const { role, demoAccountName, groupName, setUserProfile } = useRole();
   const copy = useMemo(() => getProfilePageCopy(locale), [locale]);
 
@@ -798,6 +800,16 @@ export function RoleProfileView() {
               <p className="text-sm leading-snug text-ink-body">
                 {bannerConfig.subtitle}
               </p>
+              <div className="pt-1">
+                <Link
+                  href="/progress"
+                  data-testid="profile-my-progress-link"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[#D4978C] bg-[#FFFBF8] px-3.5 py-1.5 text-xs font-bold text-[#7A3533] shadow-2xs transition hover:bg-[#FDF0EB] sm:min-h-9"
+                >
+                  <TrendingUp className="size-3.5 shrink-0" />
+                  <span>{t.nav.progress}</span>
+                </Link>
+              </div>
             </div>
 
             <div
