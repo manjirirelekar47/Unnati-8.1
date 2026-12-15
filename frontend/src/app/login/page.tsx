@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Coins,
+  Compass,
   HelpCircle,
   KeyRound,
   Loader2,
@@ -24,7 +25,6 @@ import { cn } from "cn";
 import {
   apiClient,
   getApiUrl,
-  isMockModeEnabled,
   isOfflineOrTransientError,
   isValidIndianMobile10,
   normalizeIndianMobile,
@@ -167,12 +167,6 @@ export default function DemoLoginPage() {
   const [accounts, setAccounts] =
     useState<DemoAccountSummary[]>(FALLBACK_ACCOUNTS);
   const envMockRaw = process.env.NEXT_PUBLIC_MOCK_MODE?.trim().toLowerCase();
-  const envMockEnabled =
-    !envMockRaw || (envMockRaw !== "false" && envMockRaw !== "0" && envMockRaw !== "no");
-  const [serverMockMode, setServerMockMode] = useState<boolean>(envMockEnabled);
-  const liveOtpRequired = mounted
-    ? !isMockModeEnabled() || !serverMockMode
-    : !envMockEnabled || !serverMockMode;
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [isResetting, setIsResetting] = useState(false);
@@ -180,6 +174,7 @@ export default function DemoLoginPage() {
     kind: "success" | "error";
     text: string;
   } | null>(null);
+  const [serverWaking, setServerWaking] = useState(false);
   const [showLeaderHelp, setShowLeaderHelp] = useState(false);
   const [isSpotlightActive, setIsSpotlightActive] = useState(false);
 
@@ -210,14 +205,38 @@ export default function DemoLoginPage() {
   };
 
   useEffect(() => {
+    if (envMockRaw === "true") return;
+    let active = true;
+    const controller = new AbortController();
+    const wakeTimer = window.setTimeout(() => {
+      if (active) setServerWaking(true);
+    }, 2500);
+
+    fetch(`${getApiUrl()}/api/health`, {
+      method: "GET",
+      signal: controller.signal,
+    })
+      .catch(() => {
+        // Ignore cold-start ping failures; demo fallback handles offline gracefully
+      })
+      .finally(() => {
+        window.clearTimeout(wakeTimer);
+        if (active) setServerWaking(false);
+      });
+
+    return () => {
+      active = false;
+      window.clearTimeout(wakeTimer);
+      controller.abort();
+    };
+  }, [envMockRaw]);
+
+  useEffect(() => {
     let active = true;
     apiClient
       .getDemoAccounts()
       .then((res) => {
         if (!active || !res) return;
-        if (typeof res.mockMode === "boolean") {
-          setServerMockMode(res.mockMode);
-        }
         if (!res.accounts?.length) return;
         const normalized: DemoAccountSummary[] = res.accounts.map((acc) => ({
           memberId: acc.memberId,
@@ -483,7 +502,7 @@ export default function DemoLoginPage() {
   };
 
   const handleResetDemo = async () => {
-    if (liveOtpRequired || isResetting || isRedirecting) return;
+    if (isResetting || isRedirecting) return;
     setIsResetting(true);
     setResetStatus(null);
     try {
@@ -506,6 +525,7 @@ export default function DemoLoginPage() {
         );
       }
       setResetStatus({ kind: "success", text: copy.resetDemoSuccess });
+      router.refresh();
     } catch {
       setResetStatus({ kind: "error", text: copy.resetDemoError });
     } finally {
@@ -533,7 +553,7 @@ export default function DemoLoginPage() {
       <section
         className={cn(
           "relative flex min-h-[calc(100vh-4.25rem)] flex-col justify-between overflow-x-clip bg-gradient-to-br from-[#FBF4EE] via-[#F7EAE1] to-[#F3DDD0]",
-          isSpotlightActive && "pb-64 md:pb-0"
+          isSpotlightActive ? "pb-64 md:pb-0" : "pb-20 sm:pb-6"
         )}
       >
         {/* Layered warm diagonal/wave backdrop matching editorial reference */}
@@ -798,6 +818,21 @@ export default function DemoLoginPage() {
                       />
                       <span>{loginHelpCopy.howToLoginBtn}</span>
                     </button>
+                  )}
+
+                  {mounted && serverWaking && (
+                    <span
+                      role="status"
+                      aria-live="polite"
+                      data-testid="login-server-waking-pill"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#E5C59E] bg-[#FFF6E8] px-2.5 py-0.5 text-[11px] font-medium text-[#7D4B16]"
+                    >
+                      <Loader2
+                        className="size-3 animate-spin motion-reduce:animate-none"
+                        aria-hidden="true"
+                      />
+                      <span>{copy.serverWakingNotice}</span>
+                    </span>
                   )}
                 </div>
               </div>
@@ -1405,7 +1440,7 @@ export default function DemoLoginPage() {
                       {copy.footerAction}
                     </button>
                   </p>
-                  {mounted && !liveOtpRequired && (
+                  {mounted && (
                     <>
                       <span
                         className="hidden text-border-warm sm:inline"
@@ -1466,6 +1501,25 @@ export default function DemoLoginPage() {
           </motion.div>
         </div>
       </section>
+
+      {mounted && !isSpotlightActive && (
+        <div className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 sm:right-6 sm:bottom-6 print:hidden">
+          <button
+            type="button"
+            onClick={() => {
+              if (typeof window !== "undefined") {
+                window.dispatchEvent(new CustomEvent("unnati:open-login-intro"));
+              }
+            }}
+            data-testid="login-guide-pill"
+            aria-label={loginHelpCopy.howToLoginBtn}
+            className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-border-warm bg-surface-ivory px-3.5 py-1.5 text-xs font-bold text-ink-plum shadow-[0_8px_24px_-6px_rgba(78,26,43,0.18)] transition-colors hover:bg-canvas-peach focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum"
+          >
+            <Compass className="size-3.5 shrink-0 text-accent-terracotta" aria-hidden="true" />
+            <span>{loginHelpCopy.guidePill}</span>
+          </button>
+        </div>
+      )}
     </MotionConfig>
   );
 }
