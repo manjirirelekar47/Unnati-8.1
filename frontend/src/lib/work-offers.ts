@@ -212,20 +212,24 @@ export function getRequiredSkillsForOrder(order: Order, locale: Locale): string[
   if (isGarments) {
     if (locale === "mr") return ["शिलाई", "कटिंग", "फिनिशिंग"];
     if (locale === "hi") return ["सिलाई", "कटिंग", "फ़िनिशिंग"];
+    if (locale === "kn") return ["ಹೊಲಿಗೆ", "ಕಟಿಂಗ್", "ಫಿನಿಶಿಂಗ್"];
     return ["Stitching", "Cutting", "Finishing"];
   }
   if (isFood) {
     if (locale === "mr") return ["निवड व मसाला", "बरणी भरणे व सील", "लेबलिंग"];
     if (locale === "hi") return ["छंटाई व मसाला", "जार पैकिंग व सील", "लेबलिंग"];
+    if (locale === "kn") return ["ವಿಂಗಡಣೆ ಮತ್ತು ಮಿಶ್ರಣ", "ತುಂಬುವಿಕೆ ಮತ್ತು ಸೀಲಿಂಗ್", "ಲೇಬಲಿಂಗ್"];
     return ["Sorting & Mixing", "Filling & Sealing", "Labelling"];
   }
   if (isCrafts) {
     if (locale === "mr") return ["मातीकाम / आकार", "हात रंगकाम", "सुरक्षित पॅकिंग"];
     if (locale === "hi") return ["आकार देना", "हाथ से पेंटिंग", "सुरक्षित पैकिंग"];
+    if (locale === "kn") return ["ಆಕಾರ ನೀಡುವುದು", "ಕೈಯಿಂದ ಬಣ್ಣ ಹಚ್ಚುವುದು", "ಸುರಕ್ಷಿತ ಪ್ಯಾಕಿಂಗ್"];
     return ["Shaping", "Hand Painting", "Protective Packing"];
   }
   if (locale === "mr") return ["तयारी", "उत्पादन", "पॅकिंग"];
   if (locale === "hi") return ["तैयारी", "उत्पादन", "पैकिंग"];
+  if (locale === "kn") return ["ತಯಾರಿ", "ಉತ್ಪಾದನೆ", "ಫಿನಿಶಿಂಗ್"];
   return ["Preparation", "Production", "Finishing"];
 }
 
@@ -243,6 +247,9 @@ export function getQualityParametersForOrder(
   if (locale === "hi") {
     return ["पहले 5 पीस पायलट जांच", "साफ़ किनारे और एकसमान फ़िनिश"];
   }
+  if (locale === "kn") {
+    return ["ಮೊದಲ 5 ಪೀಸ್‌ಗಳ ಪೈಲಟ್ ಪರಿಶೀಲನೆ", "ಸ್ವಚ್ಛ ಅಂಚುಗಳು ಮತ್ತು ಏಕರೂಪದ ಫಿನಿಶ್"];
+  }
   return ["First-5 pilot check", "Clean edges and consistent finish"];
 }
 
@@ -250,7 +257,14 @@ export function formatOfferDeadline(isoDate: string, locale: Locale): string {
   const parsed = new Date(isoDate);
   if (Number.isNaN(parsed.getTime())) return isoDate;
   try {
-    const loc = locale === "mr" ? "mr-IN" : locale === "hi" ? "hi-IN" : "en-IN";
+    const loc =
+      locale === "mr"
+        ? "mr-IN"
+        : locale === "hi"
+        ? "hi-IN"
+        : locale === "kn"
+        ? "kn-IN"
+        : "en-IN";
     return parsed.toLocaleDateString(loc, {
       day: "numeric",
       month: "short",
@@ -421,6 +435,46 @@ export const WORK_OFFERS_COPY: Record<Locale, WorkOffersCopy> = {
       "इस ब्राउज़र में स्पीच सिंथेसिस उपलब्ध नहीं है — कृपया ऊपर लिखा विवरण पढ़ें।",
     emptyOffers: "अभी कोई समूह ऑर्डर उपलब्ध नहीं है।",
   },
+  kn: {
+    eyebrow: "ಸದಸ್ಯರ ಕೆಲಸದ ಅವಕಾಶಗಳು",
+    title: "ಕೆಲಸದ ಅವಕಾಶಗಳು",
+    subtitle:
+      "ಸಕ್ರಿಯ ಗುಂಪು ಆರ್ಡರ್‌ಗಳನ್ನು ಪರಿಶೀಲಿಸಿ, ಕೊನೆಯ ದಿನಾಂಕದ ಮೊದಲು ನೀವು ಪೂರ್ಣಗೊಳಿಸಬಹುದಾದ ಘಟಕಗಳನ್ನು ಒಪ್ಪಿಕೊಳ್ಳಿ ಮತ್ತು ಒಪ್ಪಿಕೊಂಡ ನಂತರ ನಿಮ್ಮ ದೈನಂದಿನ ಕೆಲಸದ ದಾಖಲೆ, ಪಾವತಿಗಳು ಅಥವಾ ಖರೀದಿದಾರರ ಲಿಂಕ್‌ಗಳನ್ನು ತೆರೆಯಿರಿ.",
+    refreshButton: "ರಿಫ್ರೆಶ್",
+    retryButton: "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
+    defaultLeaderName: "ಮಂಗಳತಾಯಿ (ಗುಂಪು ನಾಯಕಿ)",
+    assignedByLabel: "ನಿಯೋಜಿಸಿದವರು",
+    buyerLabel: "ಖರೀದಿದಾರರು",
+    duePrefix: "ಕೊನೆಯ ದಿನಾಂಕ",
+    orderValueLabel: "ಆರ್ಡರ್ ಮೌಲ್ಯ",
+    qualityParamsLabel: "ಗುಣಮಟ್ಟದ ಮಾನದಂಡಗಳು",
+    skillsLabel: "ಅಗತ್ಯ ಕೌಶಲ್ಯಗಳು",
+    pendingBadge: "ಬಾಕಿ ಇದೆ",
+    acceptedBadge: "ಒಪ್ಪಿಕೊಳ್ಳಲಾಗಿದೆ",
+    declinedBadge: "ನಿರಾಕರಿಸಲಾಗಿದೆ",
+    unitsToCommitLabel: "ನೀವು ಪೂರ್ಣಗೊಳಿಸುವ ಘಟಕಗಳು",
+    acceptButton: "ಅವಕಾಶ ಒಪ್ಪಿಕೊಳ್ಳಿ",
+    declineButton: "ನಿರಾಕರಿಸಿ",
+    adjustUnitsButton: "ಘಟಕಗಳನ್ನು ಬದಲಿಸಿ",
+    saveUpdatedUnitsButton: "ಒಪ್ಪಿಗೆ ನವೀಕರಿಸಿ",
+    cancelButton: "ರದ್ದುಮಾಡಿ",
+    committedSummary: (units, unitLabel) => `ಒಪ್ಪಿಕೊಂಡಿದ್ದು: ${units} ${unitLabel}`,
+    logCompletedWorkButton: "ಪೂರ್ಣಗೊಂಡ ಕೆಲಸ ದಾಖಲಿಸಿ",
+    viewPayoutStatusButton: "ಪಾವತಿ ಸ್ಥಿತಿ ನೋಡಿ",
+    shareQuoteButton: "ದರಪಟ್ಟಿ ಹಂಚಿಕೊಳ್ಳಿ",
+    buyerMilestoneLinkButton: "ಖರೀದಿದಾರರ ಹಂತದ ಲಿಂಕ್",
+    openBuyerPortal: "ಖರೀದಿದಾರರ ಪೋರ್ಟಲ್ ತೆರೆಯಿರಿ",
+    sendLinkViaSms: "SMS ಮೂಲಕ ಲಿಂಕ್ ಕಳುಹಿಸಿ",
+    copyBuyerLink: "ಖರೀದಿದಾರರ ಲಿಂಕ್ ನಕಲಿಸಿ",
+    linkCopiedToast: "ಖರೀದಿದಾರರ ಹಂತದ ಲಿಂಕ್ ಕ್ಲಿಪ್‌ಬೋರ್ಡ್‌ಗೆ ನಕಲಿಸಲಾಗಿದೆ.",
+    smsReadyToast: "SMS ಸಂದೇಶ ಸಿದ್ಧವಾಗಿದೆ — ನಿಮ್ಮ ಮೆಸೇಜಿಂಗ್ ಆ್ಯಪ್ ಅಥವಾ ಕ್ಲಿಪ್‌ಬೋರ್ಡ್ ಪರಿಶೀಲಿಸಿ.",
+    updateNotice: "ಈ ಆರ್ಡರ್‌ಗಾಗಿ ನಿಮ್ಮ ಪ್ರತಿಕ್ರಿಯೆಯನ್ನು ಉಳಿಸಲಾಗಿದೆ.",
+    listenButton: "ಗಟ್ಟಿಯಾಗಿ ಓದಿ",
+    stopListeningButton: "ಓದುವುದನ್ನು ನಿಲ್ಲಿಸಿ",
+    ttsUnavailable:
+      "ಇಲ್ಲಿ ಧ್ವನಿ ಓದುವಿಕೆ ಲಭ್ಯವಿಲ್ಲ — ದಯವಿಟ್ಟು ಮೇಲಿನ ವಿವರಗಳನ್ನು ಪರಿಶೀಲಿಸಿ.",
+    emptyOffers: "ಇನ್ನೂ ಯಾವುದೇ ಗುಂಪು ಆರ್ಡರ್‌ಗಳು ಲಭ್ಯವಿಲ್ಲ.",
+  },
 };
 
 export function buildWorkOfferReadbackSentence(params: {
@@ -455,6 +509,9 @@ export function buildWorkOfferReadbackSentence(params: {
   }
   if (locale === "hi") {
     return `${order.code}: ${orderTitle}. खरीदार ${buyerName}, आवंटनकर्ता ${assignedBy}. कुल ${totalUnits} ${unitLabel}, शेष ${remainingUnits} ${unitLabel}. अंतिम तारीख ${deadlineLabel}. आवश्यक कौशल: ${skillSummary}. गुणवत्ता नियम: ${qualitySummary}.`;
+  }
+  if (locale === "kn") {
+    return `${order.code}: ${orderTitle}. ಖರೀದಿದಾರರು ${buyerName}, ನಿಯೋಜಿಸಿದವರು ${assignedBy}. ಒಟ್ಟು ${totalUnits} ${unitLabel}, ${deadlineLabel} ಒಳಗೆ ${remainingUnits} ${unitLabel} ಬಾಕಿ ಇವೆ. ಅಗತ್ಯ ಕೌಶಲ್ಯಗಳು: ${skillSummary}. ಗುಣಮಟ್ಟದ ಪರಿಶೀಲನೆಗಳು: ${qualitySummary}.`;
   }
   return `${order.code}: ${orderTitle}. Buyer ${buyerName}, assigned by ${assignedBy}. ${totalUnits} total ${unitLabel}, ${remainingUnits} remaining before ${deadlineLabel}. Required skills: ${skillSummary}. Quality checks: ${qualitySummary}.`;
 }

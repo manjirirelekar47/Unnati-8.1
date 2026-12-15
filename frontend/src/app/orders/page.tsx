@@ -570,6 +570,8 @@ export default function OrdersPage() {
                       ? "आवाज किंवा मजकुराद्वारे ऑर्डर भरा"
                       : locale === "hi"
                       ? "आवाज़ या टेक्स्ट से ऑर्डर भरें"
+                      : locale === "kn"
+                      ? "ಧ್ವನಿ / ತ್ವರಿತ ಪಠ್ಯ ಆರ್ಡರ್ ನಮೂದು"
                       : "Voice / Quick Text Order Intake"}
                   </span>
                   {voiceOrderHint && (
@@ -588,6 +590,8 @@ export default function OrdersPage() {
                         ? "उदा. Need 300 cotton bags in 10 days किंवा ३०० कापडी पिशव्या ऑर्डर"
                         : locale === "hi"
                         ? "जैसे Need 300 cotton bags in 10 days या 300 कपड़े के बैग ऑर्डर"
+                        : locale === "kn"
+                        ? "ಉದಾ. Need 300 cotton bags in 10 days ಅಥವಾ 300 ಹತ್ತಿ ಚೀಲಗಳ ಆರ್ಡರ್"
                         : "e.g. Need 300 cotton bags in 10 days from Janseva Store"
                     }
                     className="h-10 min-w-[220px] flex-1 rounded-xl border border-input bg-white px-3 text-xs text-ink-body"
@@ -604,7 +608,14 @@ export default function OrdersPage() {
                         const parsed = await apiClient.parseVoiceIntake(
                           {
                             transcript: voiceOrderText.trim(),
-                            locale: locale === "mr" ? "mr-IN" : locale === "hi" ? "hi-IN" : "en-IN",
+                            locale:
+                              locale === "mr"
+                                ? "mr-IN"
+                                : locale === "hi"
+                                ? "hi-IN"
+                                : locale === "kn"
+                                ? "kn-IN"
+                                : "en-IN",
                           },
                           { role, locale }
                         );
@@ -636,6 +647,8 @@ export default function OrdersPage() {
                             ? "फॉर्म मसुदा भरला — कृपया तपशील तपासा."
                             : locale === "hi"
                             ? "फ़ॉर्म भर दिया गया — कृपया विवरण जांचें।"
+                            : locale === "kn"
+                            ? "ಇನ್‌ಟೇಕ್‌ನಿಂದ ಕರಡು ತುಂಬಲಾಗಿದೆ — ದಯವಿಟ್ಟು ಕೆಳಗಿನ ವಿವರಗಳನ್ನು ಪರಿಶೀಲಿಸಿ."
                             : "Draft filled from intake — please review fields below."
                         );
                       } finally {
@@ -648,6 +661,8 @@ export default function OrdersPage() {
                       ? "ऑर्डर मसुदा भरा"
                       : locale === "hi"
                       ? "ऑर्डर ड्राफ्ट भरें"
+                      : locale === "kn"
+                      ? "ಆರ್ಡರ್ ಕರಡು ತುಂಬಿಸಿ"
                       : "Fill Order Draft"}
                   </Button>
                 </div>
@@ -1164,6 +1179,8 @@ export default function OrdersPage() {
                             ? "काम नोंदवा"
                             : locale === "hi"
                             ? "काम दर्ज करें"
+                            : locale === "kn"
+                            ? "ಪೂರ್ಣಗೊಂಡ ಕೆಲಸವನ್ನು ದಾಖಲಿಸಿ"
                             : "Log Completed Work"}
                         </Button>
                       )}
@@ -1321,6 +1338,8 @@ export default function OrdersPage() {
                   ? "बचत गट सदस्य व मोबाईल नोंदणी"
                   : locale === "hi"
                   ? "समूह सदस्य और मोबाइल पंजीकरण"
+                  : locale === "kn"
+                  ? "SHG ತಂಡದ ಪಟ್ಟಿ ಮತ್ತು ಫೋನ್ ನೋಂದಣಿ"
                   : "SHG Team Roster & Phone Onboarding"}
               </CardTitle>
               <CardDescription className="text-xs text-ink-body">
@@ -1328,6 +1347,8 @@ export default function OrdersPage() {
                   ? "SMS OTP प्रवेशासाठी सदस्यांचे मोबाईल नंबर जोडा, क्षमता पहा किंवा रजा नोंदवा."
                   : locale === "hi"
                   ? "SMS OTP लॉगिन के लिए सदस्यों के मोबाइल नंबर जोड़ें, क्षमता देखें या छुट्टी अपडेट करें।"
+                  : locale === "kn"
+                  ? "ಪರಿಶೀಲಿತ SMS OTP ಲಾಗಿನ್‌ಗಾಗಿ ಸದಸ್ಯರ ಮೊಬೈಲ್ ಸಂಖ್ಯೆಗಳನ್ನು ಸೇರಿಸಿ, ಉಳಿದ ಸಾಮರ್ಥ್ಯವನ್ನು ಟ್ರ್ಯಾಕ್ ಮಾಡಿ ಅಥವಾ ರಜೆ ಗುರುತಿಸಿ."
                   : "Add member mobile numbers for verified SMS OTP login, track remaining capacity, or mark leave."}
               </CardDescription>
             </div>
@@ -1345,6 +1366,8 @@ export default function OrdersPage() {
                   ? "नवीन सदस्य जोडा"
                   : locale === "hi"
                   ? "नया सदस्य जोड़ें"
+                  : locale === "kn"
+                  ? "ಸದಸ್ಯರನ್ನು ಸೇರಿಸಿ"
                   : "Add Member"}
               </span>
             </Button>
@@ -1382,6 +1405,8 @@ export default function OrdersPage() {
                         ? `${created.name} यांची बचत गट यादीत नोंद झाली.`
                         : locale === "hi"
                         ? `${created.name} को समूह सूची में जोड़ा गया।`
+                        : locale === "kn"
+                        ? `${created.name} ಅವರನ್ನು SHG ಪಟ್ಟಿಗೆ ಸೇರಿಸಲಾಗಿದೆ.`
                         : `Added ${created.name} to SHG roster.`
                     );
                   } catch (err) {
@@ -1392,6 +1417,8 @@ export default function OrdersPage() {
                         ? "सदस्य जोडता आला नाही."
                         : locale === "hi"
                         ? "सदस्य जोड़ा नहीं जा सका।"
+                        : locale === "kn"
+                        ? "ಸದಸ್ಯರನ್ನು ಸೇರಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
                         : "Could not add member."
                     );
                   } finally {
@@ -1410,6 +1437,8 @@ export default function OrdersPage() {
                       ? "सदस्याचे नाव"
                       : locale === "hi"
                       ? "सदस्य का नाम"
+                      : locale === "kn"
+                      ? "ಸದಸ್ಯರ ಹೆಸರು"
                       : "Member name"
                   }
                   className="h-11 rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum sm:h-9"
@@ -1424,6 +1453,8 @@ export default function OrdersPage() {
                       ? "१०-अंकी मोबाईल नंबर"
                       : locale === "hi"
                       ? "10 अंकों का मोबाइल नंबर"
+                      : locale === "kn"
+                      ? "10-ಅಂಕಿಯ ಮೊಬೈಲ್"
                       : "10-digit mobile"
                   }
                   className="h-11 rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum sm:h-9"
@@ -1436,17 +1467,19 @@ export default function OrdersPage() {
                   className="h-11 w-full rounded-xl border border-border-warm bg-white px-2.5 text-xs text-ink-plum sm:h-9"
                 >
                   <option value="member">
-                    {locale === "mr" ? "सदस्य" : locale === "hi" ? "सदस्य" : "Member"}
+                    {locale === "mr" ? "सदस्य" : locale === "hi" ? "सदस्य" : locale === "kn" ? "ಸದಸ್ಯ" : "Member"}
                   </option>
                   <option value="checker">
                     {locale === "mr"
                       ? "गुणवत्ता तपासनीस"
                       : locale === "hi"
                       ? "गुणवत्ता जांचकर्ता"
+                      : locale === "kn"
+                      ? "ಗುಣಮಟ್ಟ ಪರಿಶೀಲಕರು"
                       : "Quality Checker"}
                   </option>
                   <option value="leader">
-                    {locale === "mr" ? "गट प्रमुख" : locale === "hi" ? "समूह प्रमुख" : "Leader"}
+                    {locale === "mr" ? "गट प्रमुख" : locale === "hi" ? "समूह प्रमुख" : locale === "kn" ? "ನಾಯಕಿ" : "Leader"}
                   </option>
                 </select>
                 <input
@@ -1458,6 +1491,8 @@ export default function OrdersPage() {
                       ? "कौशल्ये (स्वल्पविरामाने विभक्त)"
                       : locale === "hi"
                       ? "कौशल (कॉमा से अलग)"
+                      : locale === "kn"
+                      ? "ಕೌಶಲ್ಯಗಳು (ಕಾಮಾದಿಂದ ಬೇರ್ಪಡಿಸಿ)"
                       : "Skills (comma separated)"
                   }
                   className="h-11 rounded-xl border border-border-warm bg-white px-3 text-xs text-ink-plum sm:h-9"
@@ -1473,6 +1508,8 @@ export default function OrdersPage() {
                         ? "दैनिक क्षमता"
                         : locale === "hi"
                         ? "दैनिक क्षमता"
+                        : locale === "kn"
+                        ? "ದೈನಂದಿನ ಸಾಮರ್ಥ್ಯ"
                         : "Daily capacity"
                     }
                     className="h-11 w-20 rounded-xl border border-border-warm bg-white px-2.5 text-xs text-ink-plum sm:h-9"
@@ -1483,7 +1520,7 @@ export default function OrdersPage() {
                     disabled={memberSaving}
                     className="h-11 flex-1 rounded-full bg-accent-terracotta text-xs text-white sm:h-9"
                   >
-                    {locale === "mr" ? "जतन करा" : locale === "hi" ? "सहेजें" : "Save"}
+                    {locale === "mr" ? "जतन करा" : locale === "hi" ? "सहेजें" : locale === "kn" ? "ಉಳಿಸಿ" : "Save"}
                   </Button>
                 </div>
               </form>
@@ -1507,17 +1544,23 @@ export default function OrdersPage() {
                           ? "गट प्रमुख"
                           : locale === "hi"
                           ? "समूह प्रमुख"
+                          : locale === "kn"
+                          ? "ನಾಯಕಿ"
                           : "Leader"
                         : m.role === "checker"
                         ? locale === "mr"
                           ? "गुणवत्ता तपासनीस"
                           : locale === "hi"
                           ? "गुणवत्ता जांचकर्ता"
+                          : locale === "kn"
+                          ? "ಗುಣಮಟ್ಟ ಪರಿಶೀಲಕರು"
                           : "Quality Checker"
                         : locale === "mr"
                         ? "सदस्य"
                         : locale === "hi"
                         ? "सदस्य"
+                        : locale === "kn"
+                        ? "ಸದಸ್ಯ"
                         : "Member"}{" "}
                       ·{" "}
                       {m.mobileNumber ??
@@ -1525,12 +1568,16 @@ export default function OrdersPage() {
                           ? "फोन नाही"
                           : locale === "hi"
                           ? "फ़ोन नहीं"
+                          : locale === "kn"
+                          ? "ಫೋನ್ ಇಲ್ಲ"
                           : "No phone")}{" "}
                       ·{" "}
                       {locale === "mr"
                         ? "क्षमता"
                         : locale === "hi"
                         ? "क्षमता"
+                        : locale === "kn"
+                        ? "ಸಾಮರ್ಥ್ಯ"
                         : "Cap"}{" "}
                       {m.remainingCapacity}/{m.availableCapacity}
                     </p>
@@ -1561,11 +1608,15 @@ export default function OrdersPage() {
                           ? "कामावर उपलब्ध"
                           : locale === "hi"
                           ? "ड्यूटी पर"
+                          : locale === "kn"
+                          ? "ಕರ್ತವ್ಯದಲ್ಲಿ"
                           : "On Duty"
                         : locale === "mr"
                         ? "रजेवर"
                         : locale === "hi"
                         ? "छुट्टी पर"
+                        : locale === "kn"
+                        ? "ರಜೆಯಲ್ಲಿ"
                         : "On Leave"}
                     </Button>
                     {m.role !== "leader" && (
@@ -1579,6 +1630,8 @@ export default function OrdersPage() {
                             ? `${m.name} निष्क्रिय करा`
                             : locale === "hi"
                             ? `${m.name} को निष्क्रिय करें`
+                            : locale === "kn"
+                            ? `${m.name} ಅವರನ್ನು ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಿ`
                             : `Deactivate ${m.name}`
                         }
                         onClick={async () => {

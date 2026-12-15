@@ -456,6 +456,7 @@ export function GroupInviteRosterCard() {
                   >
                     <option value="mr">मराठी</option>
                     <option value="hi">हिंदी</option>
+                    <option value="kn">ಕನ್ನಡ</option>
                     <option value="en">English</option>
                   </select>
                 </div>

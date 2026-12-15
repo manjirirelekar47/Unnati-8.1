@@ -133,6 +133,24 @@ const ALLOCATION_TABS_COPY = {
     onLeaveBadge: "छुट्टी पर",
     unitsRemaining: "इकाई शेष",
   },
+  kn: {
+    workSplitTab: "ಕೆಲಸ ಹಂಚಿಕೆ ಮತ್ತು ಕಾರ್ಯಗಳು",
+    capacityTab: "ಸಾಮರ್ಥ್ಯ ಮತ್ತು ಘರ್ಷಣೆಗಳು",
+    stockTab: "ಕಚ್ಚಾ ಸಾಮಗ್ರಿ ದಾಸ್ತಾನು",
+    unitsBadge: (alloc: number, req: number) => `${alloc}/${req} ಘಟಕಗಳು`,
+    conflictsBadge: (n: number) => (n > 0 ? `${n} ಘರ್ಷಣೆ` : "ಎಲ್ಲಾ ಸರಿ"),
+    lowStockBadge: (n: number) => `${n} ಕಡಿಮೆ`,
+    teamAuditTitle: "ತಂಡ ಮತ್ತು ಲೆಕ್ಕ ಪರಿಶೀಲನೆ",
+    teamAuditSubtitle: "ಲಭ್ಯತೆ, ನಿರ್ಬಂಧಿತ ನಿಯಮಗಳು ಮತ್ತು ಕೈಯಾರೆ ಬದಲಾವಣೆಗಳನ್ನು ನಿರ್ವಹಿಸಿ.",
+    availabilitySubTab: "ಲಭ್ಯತೆ",
+    excludedSubTab: "ಹೊರಗಿಟ್ಟವರು",
+    auditSubTab: "ತಿದ್ದುಪಡಿ ದಾಖಲೆ",
+    availabilityHint:
+      "ರಜೆ ಅಥವಾ ಲಭ್ಯತೆಯ ಸ್ಥಿತಿಯನ್ನು ಬದಲಾಯಿಸಿದ ತಕ್ಷಣ ನ್ಯಾಯಯುತ ಕೆಲಸ ಹಂಚಿಕೆ ಮರುಲೆಕ್ಕಾಚಾರವಾಗುತ್ತದೆ.",
+    availableBadge: "ಲಭ್ಯವಿದೆ",
+    onLeaveBadge: "ರಜೆಯಲ್ಲಿದ್ದಾರೆ",
+    unitsRemaining: "ಘಟಕಗಳು ಬಾಕಿ",
+  },
 } as const;
 
 const AVAILABLE_SKILLS = [
@@ -256,7 +274,7 @@ export default function AllocationPage() {
               typeof m.availableForOrders === "boolean"
                 ? m.availableForOrders
                 : Boolean(m.isAvailable),
-            language: m.language === "hi" || m.language === "en" ? m.language : "mr",
+            language: m.language === "hi" || m.language === "en" || m.language === "kn" ? m.language : "mr",
           };
         });
         setMembers(mapped);
@@ -1097,11 +1115,15 @@ export default function AllocationPage() {
                               ? "रजा नोंदवा"
                               : locale === "hi"
                               ? "छुट्टी चिह्नित करें"
+                              : locale === "kn"
+                              ? "ರಜೆ ಗುರುತಿಸಿ"
                               : "Mark Leave"
                             : locale === "mr"
                             ? "उपलब्ध करा"
                             : locale === "hi"
                             ? "उपलब्ध करें"
+                            : locale === "kn"
+                            ? "ಲಭ್ಯವಿದೆ ಎಂದು ಗುರುತಿಸಿ"
                             : "Mark Available"}
                         </Button>
                       </div>
@@ -1157,6 +1179,8 @@ export default function AllocationPage() {
                           ? "अद्याप कोणतेही बदल केलेले नाहीत. नोंद ठेवण्यासाठी कोणत्याही कार्डवरील संख्या बदला."
                           : locale === "hi"
                           ? "अभी कोई बदलाव नहीं किया गया है। ऑडिट लॉग के लिए किसी कार्ड की संख्या बदलें।"
+                          : locale === "kn"
+                          ? "ಇನ್ನೂ ಯಾವುದೇ ಹಸ್ತಚಾಲಿತ ಬದಲಾವಣೆಗಳಿಲ್ಲ. ಆಡಿಟ್ ನಮೂದನ್ನು ದಾಖಲಿಸಲು ಯಾವುದೇ ಕಾರ್ಡ್‌ನ ಪ್ರಮಾಣವನ್ನು ತಿದ್ದುಪಡಿ ಮಾಡಿ."
                           : "No manual overrides yet. Edit any card quantity to record an audit entry."}
                       </p>
                     </div>

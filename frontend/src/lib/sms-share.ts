@@ -12,10 +12,20 @@ const DEVANAGARI_DIGITS_MAP: Record<string, string> = {
   "७": "7",
   "८": "8",
   "९": "9",
+  "೦": "0",
+  "೧": "1",
+  "೨": "2",
+  "೩": "3",
+  "೪": "4",
+  "೫": "5",
+  "೬": "6",
+  "೭": "7",
+  "೮": "8",
+  "೯": "9",
 };
 
 function toAsciiDigits(raw: string): string {
-  return raw.replace(/[०-९]/g, (ch) => DEVANAGARI_DIGITS_MAP[ch] ?? ch);
+  return raw.replace(/[०-९೦-೯]/g, (ch) => DEVANAGARI_DIGITS_MAP[ch] ?? ch);
 }
 
 /**
@@ -185,6 +195,20 @@ export function buildQuoteSmsText(
         .join("\n")
     );
   }
+  if (locale === "kn") {
+    return stripMarkdownForSms(
+      [
+        `ಉನ್ನತಿ ಆರ್ಡರ್ ದರಪಟ್ಟಿ: ${idPart}${params.title}`,
+        params.buyerName ? `ಖರೀದಿದಾರರು: ${params.buyerName}` : "",
+        `ಪ್ರಮಾಣ: ${params.quantitySummary}`,
+        `ಒಟ್ಟು ಮೊತ್ತ: ${params.totalAmountInr}`,
+        params.dueDate ? `ಕೊನೆಯ ದಿನಾಂಕ: ${params.dueDate}` : "",
+        `ಅನುಮೋದಿಸಲು YES ಅಥವಾ ನಿರಾಕರಿಸಲು NO ಎಂದು ಕಳುಹಿಸಿ.`,
+      ]
+        .filter(Boolean)
+        .join("\n")
+    );
+  }
   return stripMarkdownForSms(
     [
       `UNNATI Order Quote: ${idPart}${params.title}`,
@@ -231,6 +255,17 @@ export function buildBuyerLinkSmsText(
         .join("\n")
     );
   }
+  if (locale === "kn") {
+    return stripMarkdownForSms(
+      [
+        `ಉನ್ನತಿ ಆರ್ಡರ್ ಪ್ರಗತಿ ಮತ್ತು ಪಾವತಿ ಲಿಂಕ್: ${idPart}${params.title}`,
+        params.buyerName ? `ನಮಸ್ಕಾರ ${params.buyerName},` : "",
+        `ಪ್ರಗತಿ ಪರಿಶೀಲಿಸಲು ಮತ್ತು ಪಾವತಿ ದೃಢೀಕರಿಸಲು ಇಲ್ಲಿ ನೋಡಿ: ${params.url}`,
+      ]
+        .filter(Boolean)
+        .join("\n")
+    );
+  }
   return stripMarkdownForSms(
     [
       `UNNATI Order Milestone & Payment Link: ${idPart}${params.title}`,
@@ -253,7 +288,15 @@ export function buildTaskAssignmentSmsText(
   },
   locale: Locale
 ): string {
-  const unit = params.unitLabel?.trim() || (locale === "mr" ? "नग" : locale === "hi" ? "इकाइयां" : "units");
+  const unit =
+    params.unitLabel?.trim() ||
+    (locale === "mr"
+      ? "नग"
+      : locale === "hi"
+      ? "इकाइयां"
+      : locale === "kn"
+      ? "ಘಟಕಗಳು"
+      : "units");
   if (locale === "mr") {
     return stripMarkdownForSms(
       [
@@ -277,6 +320,20 @@ export function buildTaskAssignmentSmsText(
         `लक्ष्य मात्रा: ${params.quantity} ${unit}`,
         params.dueDate ? `अंतिम तिथि: ${params.dueDate}` : "",
         `पूरा होने पर कार्य दर्ज करें।`,
+      ]
+        .filter(Boolean)
+        .join("\n")
+    );
+  }
+  if (locale === "kn") {
+    return stripMarkdownForSms(
+      [
+        `ನಮಸ್ಕಾರ ${params.memberName}, ಉನ್ನತಿ ಕೆಲಸ ಹಂಚಿಕೆ:`,
+        `ಆರ್ಡರ್: ${params.orderTitle}`,
+        `ಕೆಲಸ: ${params.taskName}`,
+        `ಗುರಿ ಪ್ರಮಾಣ: ${params.quantity} ${unit}`,
+        params.dueDate ? `ಕೊನೆಯ ದಿನಾಂಕ: ${params.dueDate}` : "",
+        `ಸಿದ್ಧವಾದ ನಂತರ ಪೂರ್ಣಗೊಂಡ ಘಟಕಗಳನ್ನು ದಾಖಲಿಸಿ.`,
       ]
         .filter(Boolean)
         .join("\n")
@@ -312,6 +369,8 @@ export function buildQuorumReminderSmsText(
         ? `सध्याची मते: ${params.yesCount}/${params.requiredApprovals}`
         : locale === "hi"
         ? `वर्तमान सहमति: ${params.yesCount}/${params.requiredApprovals}`
+        : locale === "kn"
+        ? `ಪ್ರಸ್ತುತ ಮತಗಳು: ${params.yesCount}/${params.requiredApprovals}`
         : `Current votes: ${params.yesCount}/${params.requiredApprovals}`
       : "";
   if (locale === "mr") {
@@ -335,6 +394,19 @@ export function buildQuorumReminderSmsText(
         tallyLine,
         `अंतिम समय: ${params.deadline}`,
         `मंजूरी के लिए YES या अस्वीकृति के लिए NO लिखकर भेजें।`,
+      ]
+        .filter(Boolean)
+        .join("\n")
+    );
+  }
+  if (locale === "kn") {
+    return stripMarkdownForSms(
+      [
+        `ಉನ್ನತಿ ಗುಂಪು ಅನುಮೋದನೆ ಜ್ಞಾಪನೆ: ${params.proposalTitle}`,
+        params.summary,
+        tallyLine,
+        `ಕೊನೆಯ ಗಡುವು: ${params.deadline}`,
+        `ಅನುಮೋದಿಸಲು YES ಅಥವಾ ನಿರಾಕರಿಸಲು NO ಎಂದು ಉತ್ತರಿಸಿ.`,
       ]
         .filter(Boolean)
         .join("\n")
@@ -387,6 +459,17 @@ export function buildMemberPayoutSmsText(
       ].join("\n")
     );
   }
+  if (locale === "kn") {
+    return stripMarkdownForSms(
+      [
+        `ಉನ್ನತಿ ಪಾವತಿ ಮಾಹಿತಿ - ${params.memberName}`,
+        `ಆರ್ಡರ್: ${params.orderTitle}`,
+        `ಗ್ರೇಡ್ A ಅಂಗೀಕೃತ: ${params.acceptedUnits} ${params.unitLabel} x ${params.pieceRateInr}`,
+        `ನಿವ್ವಳ ಪಾವತಿ: ${params.netPayoutInr}`,
+        `ಸ್ಥಿತಿ: ${params.statusLabel}`,
+      ].join("\n")
+    );
+  }
   return stripMarkdownForSms(
     [
       `UNNATI Payout Update - ${params.memberName}`,
@@ -427,6 +510,17 @@ export function buildReworkSmsText(
         `सुधार मात्रा: ${params.reworkQuantity} ${params.unitLabel}`,
         `विवरण: ${params.defectNote}`,
         `कृपया सुधार करके दोबारा जांच के लिए दें।`,
+      ].join("\n")
+    );
+  }
+  if (locale === "kn") {
+    return stripMarkdownForSms(
+      [
+        `ಉನ್ನತಿ ಗುಣಮಟ್ಟ ದುರಸ್ತಿ ಸೂಚನೆ - ${params.memberName}`,
+        `ಆರ್ಡರ್: ${params.orderTitle}`,
+        `ದುರಸ್ತಿ ಪ್ರಮಾಣ: ${params.reworkQuantity} ${params.unitLabel}`,
+        `ಟಿಪ್ಪಣಿ: ${params.defectNote}`,
+        `ದಯವಿಟ್ಟು ಸರಿಪಡಿಸಿ ಮರು-ಪರಿಶೀಲನೆಗೆ ಸಲ್ಲಿಸಿ.`,
       ].join("\n")
     );
   }
@@ -551,6 +645,22 @@ export function buildInviteShareSmsText(
     );
   }
 
+  if (locale === "kn") {
+    const roleLabel =
+      params.role === "quality_checker" ? "ಗುಣಮಟ್ಟ ಪರಿಶೀಲಕರು" : "ಸ್ವಸಹಾಯ ಸಂಘದ ಸದಸ್ಯರು";
+    return stripMarkdownForSms(
+      [
+        `ಉನ್ನತಿ ಗುಂಪು ಆಹ್ವಾನ (${group})`,
+        `ಪಾತ್ರ: ${roleLabel}`,
+        `ಆಹ್ವಾನ ಕೋಡ್: ${params.inviteCode}`,
+        urlLine ? `ಲಾಗಿನ್ ಲಿಂಕ್: ${urlLine}` : "",
+        `ಉನ್ನತಿ ಲಾಗಿನ್ ತೆರೆದು "ಗುಂಪು ಆಹ್ವಾನ ಕೋಡ್‌ನೊಂದಿಗೆ ಸೇರಿ" ಅಡಿಯಲ್ಲಿ ಈ ಕೋಡ್ ನಮೂದಿಸಿ.`,
+      ]
+        .filter(Boolean)
+        .join("\n")
+    );
+  }
+
   const roleLabel =
     params.role === "quality_checker" ? "Quality Checker" : "SHG Member";
   return stripMarkdownForSms(
@@ -601,6 +711,20 @@ export function buildInviteShareWhatsAppText(
       `आमंत्रण कोड: *${params.inviteCode}*`,
       urlLine ? `लॉगिन: ${urlLine}` : "",
       `लॉगिन पेज पर यह कोड डालकर समूह से जुड़ें।`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
+
+  if (locale === "kn") {
+    const roleLabel =
+      params.role === "quality_checker" ? "ಗುಣಮಟ್ಟ ಪರಿಶೀಲಕರು" : "ಸ್ವಸಹಾಯ ಸಂಘದ ಸದಸ್ಯರು";
+    return [
+      `*ಉನ್ನತಿ ಸ್ವಸಹಾಯ ಸಂಘದ ಆಹ್ವಾನ — ${group}*`,
+      `ಪಾತ್ರ: ${roleLabel}`,
+      `ಆಹ್ವಾನ ಕೋಡ್: *${params.inviteCode}*`,
+      urlLine ? `ಲಾಗಿನ್: ${urlLine}` : "",
+      `ಕಾರ್ಯಕ್ಷೇತ್ರಕ್ಕೆ ಸೇರಲು ಉನ್ನತಿ ಲಾಗಿನ್ ತೆರೆದು ಈ ಕೋಡ್ ನಮೂದಿಸಿ.`,
     ]
       .filter(Boolean)
       .join("\n");

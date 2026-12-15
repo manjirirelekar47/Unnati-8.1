@@ -18,7 +18,7 @@ from typing import Any, Awaitable, Callable, Literal
 
 logger = logging.getLogger(__name__)
 
-TtsLanguage = Literal["en", "mr", "hi"]
+TtsLanguage = Literal["en", "mr", "hi", "kn"]
 
 GEMINI_TTS_MODEL = "gemini-3.8-flash-lite-tts"
 GEMINI_TTS_VOICE = "Kore"
@@ -29,6 +29,7 @@ _DEFAULT_CACHE_DIR = Path(__file__).resolve().parents[2] / ".tts_cache"
 EDGE_TTS_VOICES: dict[TtsLanguage, str] = {
     "mr": "mr-IN-AarohiNeural",
     "hi": "hi-IN-SwaraNeural",
+    "kn": "kn-IN-SapnaNeural",
     "en": "en-IN-NeerjaNeural",
 }
 
@@ -71,12 +72,14 @@ def clear_tts_cache() -> None:
 
 
 def normalize_tts_language(lang_or_code: str | None) -> TtsLanguage:
-    """Resolve explicit language code or BCP-47 locale into 'en', 'mr', or 'hi'."""
+    """Resolve explicit language code or BCP-47 locale into 'en', 'mr', 'hi', or 'kn'."""
     cleaned = (lang_or_code or "").strip().lower()
     if cleaned.startswith("mr"):
         return "mr"
     if cleaned.startswith("hi"):
         return "hi"
+    if cleaned.startswith("kn"):
+        return "kn"
     return "en"
 
 
@@ -109,6 +112,11 @@ def prepare_tts_transcript(text: str, lang_or_code: str) -> str:
             lambda m: f"ऑर्डर {int(m.group(1))}",
             cleaned,
         )
+    elif language == "kn":
+        cleaned = _ORDER_CODE_RE.sub(
+            lambda m: f"ಆರ್ಡರ್ {int(m.group(1))}",
+            cleaned,
+        )
     else:
         cleaned = _ORDER_CODE_RE.sub(
             lambda m: f"Order {int(m.group(1))}",
@@ -121,6 +129,8 @@ def prepare_tts_transcript(text: str, lang_or_code: str) -> str:
             return f"{num} रुपये"
         if language == "hi":
             return f"{num} रुपए"
+        if language == "kn":
+            return f"{num} ರೂಪಾಯಿ"
         return f"{num} rupees"
 
     cleaned = _RUPEE_AMOUNT_RE.sub(_replace_rupee_amount, cleaned)
@@ -136,6 +146,12 @@ def prepare_tts_transcript(text: str, lang_or_code: str) -> str:
         cleaned = re.sub(r"\bSHG\b", "स्वयं सहायता समूह", cleaned, flags=re.IGNORECASE)
         cleaned = re.sub(r"\bUPI\b", "यूपीआई", cleaned, flags=re.IGNORECASE)
         cleaned = re.sub(r"\bhrs\b", "घंटे", cleaned, flags=re.IGNORECASE)
+    elif language == "kn":
+        cleaned = cleaned.replace("₹", "ರೂಪಾಯಿ ")
+        cleaned = re.sub(r"\bQ\.?C\.?\b", "ಗುಣಮಟ್ಟ ಪರಿಶೀಲನೆ", cleaned, flags=re.IGNORECASE)
+        cleaned = re.sub(r"\bSHG\b", "ಸ್ವಸಹಾಯ ಸಂಘ", cleaned, flags=re.IGNORECASE)
+        cleaned = re.sub(r"\bUPI\b", "ಯುಪಿಐ", cleaned, flags=re.IGNORECASE)
+        cleaned = re.sub(r"\bhrs\b", "ಗಂಟೆಗಳು", cleaned, flags=re.IGNORECASE)
     else:
         cleaned = cleaned.replace("₹", "rupees ")
         cleaned = re.sub(r"\bQ\.?C\.?\b", "quality check", cleaned, flags=re.IGNORECASE)

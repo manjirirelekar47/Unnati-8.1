@@ -281,6 +281,9 @@ export default function DemoLoginPage() {
     if (locale === "hi") {
       return `${apiUrl} पर लोकल बैकएंड सर्वर उपलब्ध नहीं है। लाइव SMS OTP के लिए uvicorn चालू करें, या 1-क्लिक डेमो लॉगिन के लिए मोबाइल खाली छोड़ें।`;
     }
+    if (locale === "kn") {
+      return `${apiUrl} ನಲ್ಲಿರುವ ಸ್ಥಳೀಯ ಬ್ಯಾಕೆಂಡ್ ಸರ್ವರ್ ತಲುಪಲು ಸಾಧ್ಯವಾಗುತ್ತಿಲ್ಲ. ಲೈವ್ SMS OTP ಪರಿಶೀಲಿಸಲು uvicorn ಪ್ರಾರಂಭಿಸಿ, ಅಥವಾ 1-ಕ್ಲಿಕ್ ಡೆಮೊ ಲಾಗಿನ್‌ಗಾಗಿ ಮೊಬೈಲ್ ಖಾಲಿ ಬಿಡಿ.`;
+    }
     return `Cannot reach backend server at ${apiUrl}. Start uvicorn to verify live SMS OTP, or leave mobile blank for 1-click Demo Login.`;
   };
 
@@ -319,6 +322,8 @@ export default function DemoLoginPage() {
               ? "SMS OTP पाठवता आला नाही. कृपया मोबाईल नंबर तपासा."
               : locale === "hi"
               ? "SMS OTP भेजा नहीं जा सका। कृपया मोबाइल नंबर जांचें।"
+              : locale === "kn"
+              ? "SMS OTP ಕಳುಹಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ನಿಮ್ಮ ಮೊಬೈಲ್ ಸಂಖ್ಯೆಯನ್ನು ಪರಿಶೀಲಿಸಿ."
               : "Could not send SMS OTP. Please check your mobile number.")
         );
       }
@@ -387,6 +392,8 @@ export default function DemoLoginPage() {
               ? "सध्या लॉगिन करता आले नाही. कृपया पुन्हा प्रयत्न करा."
               : locale === "hi"
               ? "अभी लॉगिन नहीं हो सका। कृपया पुनः प्रयास करें।"
+              : locale === "kn"
+              ? "ಈಗ ಸೈನ್ ಇನ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ನಿಮ್ಮ ಮಾಹಿತಿಯನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
               : "Could not sign in right now. Please check your input and try again.")
         );
       }

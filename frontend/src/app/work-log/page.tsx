@@ -287,6 +287,8 @@ export default function WorkLogPage() {
             ? "बॅकएंडवरून ऑर्डर्स लोड करता आल्या नाहीत."
             : locale === "hi"
             ? "बैकएंड से ऑर्डर लोड नहीं हो सके।"
+            : locale === "kn"
+            ? "ಬ್ಯಾಕೆಂಡ್‌ನಿಂದ ಆರ್ಡರ್‌ಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
             : "Could not load orders from backend."
         );
       });
@@ -679,6 +681,9 @@ export default function WorkLogPage() {
     if (locale === "hi") {
       return `${copy.title}। ${activeTitle ? `वर्तमान ऑर्डर: ${activeTitle}। ` : ""}आवाज़ या कीपैड बटन से पूरा किया गया काम दर्ज करें। ${extracted.readback}। आज इस सत्र में ${todayUnits} इकाइयां दर्ज की गई हैं।`;
     }
+    if (locale === "kn") {
+      return `${copy.title}. ${activeTitle ? `ಆಯ್ಕೆಮಾಡಿದ ಆರ್ಡರ್: ${activeTitle}. ` : ""}ಧ್ವನಿ ಅಥವಾ 1-ಟ್ಯಾಪ್ ಕೀಪ್ಯಾಡ್ ಮೂಲಕ ಪೂರ್ಣಗೊಂಡ ಕೆಲಸವನ್ನು ದಾಖಲಿಸಿ. ${extracted.readback}. ಇಂದು ದಾಖಲಾದ ಒಟ್ಟು ಘಟಕಗಳು: ${todayUnits}.`;
+    }
     return `${copy.title}. ${activeTitle ? `Selected order: ${activeTitle}. ` : ""}Log completed work by voice or 1-tap keypad. ${extracted.readback}. Total units logged today: ${todayUnits}.`;
   }, [copy.title, extracted.readback, locale, recentLogs, selectedOrder, tx]);
 
@@ -878,6 +883,8 @@ export default function WorkLogPage() {
               ? "पुन्हा प्रयत्न करा"
               : locale === "hi"
               ? "पुनः प्रयास करें"
+              : locale === "kn"
+              ? "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ"
               : "Retry"}
           </Button>
         </div>
@@ -924,6 +931,8 @@ export default function WorkLogPage() {
                     ? `नेमलेले काम: ${matched.assignedQuantity} ${localizeUnitName(matched.unit, locale)}`
                     : locale === "hi"
                     ? `सौंपा गया कार्य: ${matched.assignedQuantity} ${localizeUnitName(matched.unit, locale)}`
+                    : locale === "kn"
+                    ? `ನಿಯೋಜಿತ ಪ್ರಮಾಣ: ${matched.assignedQuantity} ${localizeUnitName(matched.unit, locale)}`
                     : `Assigned lot: ${matched.assignedQuantity} ${localizeUnitName(matched.unit, locale)}`;
                 })()}
               </p>
@@ -952,6 +961,8 @@ export default function WorkLogPage() {
                   ? "ऑर्डर निवडा"
                   : locale === "hi"
                   ? "ऑर्डर चुनें"
+                  : locale === "kn"
+                  ? "ಆರ್ಡರ್ ಆಯ್ಕೆಮಾಡಿ"
                   : "Select Order"}
               </SelectValue>
             </SelectTrigger>
@@ -1321,11 +1332,15 @@ export default function WorkLogPage() {
                         ? "होय"
                         : locale === "hi"
                         ? "हाँ"
+                        : locale === "kn"
+                        ? "ಹೌದು"
                         : "Yes"
                       : locale === "mr"
                       ? "नाही"
                       : locale === "hi"
                       ? "नहीं"
+                      : locale === "kn"
+                      ? "ಇಲ್ಲ"
                       : "No"}
                   </p>
                 </div>
@@ -1341,6 +1356,8 @@ export default function WorkLogPage() {
                       ? "ही नवीन ऑर्डर नोंदणीची विनंती वाटते. थेट ऑर्डर्स पृष्ठावर ऑर्डर तयार करा."
                       : locale === "hi"
                       ? "यह नया बल्क ऑर्डर दर्ज करने जैसा लगता है। सीधे ऑर्डर पेज पर ऑर्डर बनाएं।"
+                      : locale === "kn"
+                      ? "ಇದು ಹೊಸ ಬಲ್ಕ್ ಆರ್ಡರ್ ವಿನಂತಿಯಂತೆ ತೋರುತ್ತದೆ. ಆರ್ಡರ್‌ಗಳ ಪುಟದಲ್ಲಿ ಆರ್ಡರ್ ರಚಿಸಿ."
                       : "This sounds like a new bulk order request. Create the order on the Orders page."}
                   </span>
                   <Link
@@ -1351,6 +1368,8 @@ export default function WorkLogPage() {
                       ? "ऑर्डर्स उघडा →"
                       : locale === "hi"
                       ? "ऑर्डर खोलें →"
+                      : locale === "kn"
+                      ? "ಆರ್ಡರ್‌ಗಳನ್ನು ತೆರೆಯಿರಿ →"
                       : "Open Orders →"}
                   </Link>
                 </div>

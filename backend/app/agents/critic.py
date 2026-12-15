@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from .tools import RecordedToolResult
 
-SUPPORTED_LANGUAGES: frozenset[str] = frozenset({"en", "mr", "hi"})
+SUPPORTED_LANGUAGES: frozenset[str] = frozenset({"en", "mr", "hi", "kn"})
 MAX_SUMMARY_CHARS = 450
 MAX_EXPLANATION_CHARS = 900
 MAX_TOTAL_PROSE_CHARS = 1800
@@ -24,6 +24,7 @@ _ORDER_CODE_RE = re.compile(r"\bORD-\d{4}-[A-Z0-9]+\b")
 _NOTIFICATION_ID_RE = re.compile(r"\b[A-Z]+-\d{4}-[A-Z0-9]+\b")
 _NUMBER_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_.-])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?")
 _DEVANAGARI_CHAR_RE = re.compile(r"[\u0900-\u097F]")
+_KANNADA_CHAR_RE = re.compile(r"[\u0C80-\u0CFF]")
 _LATIN_WORD_RE = re.compile(r"[A-Za-z]{2,}")
 
 # Forbidden autonomous-money / unapproved-write phrases.
@@ -55,7 +56,7 @@ class IntakeSpecialistOutput(BaseModel):
     readback: str = Field(..., min_length=5)
     summary: str = Field(..., min_length=8)
     plain_explanation: str = ""
-    language: Literal["en", "mr", "hi"] = "en"
+    language: Literal["en", "mr", "hi", "kn"] = "en"
     requires_approval: bool = False
     injection_detected: bool = False
 
@@ -71,7 +72,7 @@ class PricingSpecialistOutput(BaseModel):
     buyer_offer: str | None = None
     warnings: list[str] = Field(default_factory=list)
     proposal_id: str | None = None
-    language: Literal["en", "mr", "hi"] = "en"
+    language: Literal["en", "mr", "hi", "kn"] = "en"
     requires_approval: bool = True
 
 
@@ -85,7 +86,7 @@ class AllocationSpecialistOutput(BaseModel):
     allocated_quantity: int = Field(..., ge=0)
     shortfall_quantity: int = Field(..., ge=0)
     proposal_id: str | None = None
-    language: Literal["en", "mr", "hi"] = "en"
+    language: Literal["en", "mr", "hi", "kn"] = "en"
     requires_approval: bool = True
 
 
@@ -100,7 +101,7 @@ class QualitySpecialistOutput(BaseModel):
     citations: list[str] = Field(default_factory=list)
     block_reasons: list[str] = Field(default_factory=list)
     proposal_id: str | None = None
-    language: Literal["en", "mr", "hi"] = "en"
+    language: Literal["en", "mr", "hi", "kn"] = "en"
     requires_approval: bool = False
 
 
@@ -113,7 +114,7 @@ class PayoutExplainerOutput(BaseModel):
     total_net_payout: str
     member_explanations: dict[str, str] = Field(default_factory=dict)
     proposal_id: str | None = None
-    language: Literal["en", "mr", "hi"] = "en"
+    language: Literal["en", "mr", "hi", "kn"] = "en"
     requires_approval: bool = True
 
 
@@ -126,7 +127,7 @@ class MonitorSpecialistOutput(BaseModel):
     alerts: list[str] = Field(default_factory=list)
     rescue_actions: list[str] = Field(default_factory=list)
     proposal_id: str | None = None
-    language: Literal["en", "mr", "hi"] = "en"
+    language: Literal["en", "mr", "hi", "kn"] = "en"
     requires_approval: bool = False
 
 
@@ -440,6 +441,11 @@ def verify_specialist_output(
     ):
         reasons.append(f"Language '{expected_lang}' output must use natural Marathi/Hindi script.")
 
+    if expected_lang == "kn" and not _KANNADA_CHAR_RE.search(
+        str(validated.get("summary", "")) + " " + str(validated.get("plain_explanation", "")) + " " + str(validated.get("readback", ""))
+    ):
+        reasons.append("Language 'kn' output must use natural Kannada script.")
+
     if expected_lang == "en" and not _LATIN_WORD_RE.search(prose):
         reasons.append("English output must contain readable English text.")
 
@@ -493,6 +499,11 @@ def _format_payout_explanation_line(
         if rework > 0:
             base += f" {rework} यूनिट रीवर्क के लिए लंबित हैं।"
         return base
+    if lang == "kn":
+        base = f"{name}: ಅಂಗೀಕೃತ {accepted} ಘಟಕಗಳಿಗೆ ₹{rate} ದರದಲ್ಲಿ ₹{net} ಪಾವತಿ (ಬೋನಸ್ ₹{bonus}, ಕಡಿತಗಳು ₹{deductions}, ಹಂತ: {stage})."
+        if rework > 0:
+            base += f" {rework} ಘಟಕಗಳು ಮರುಕೆಲಸಕ್ಕೆ ಬಾಕಿ ಇವೆ."
+        return base
 
     base = f"{name}: ₹{net} for {accepted} accepted units at ₹{rate}/unit (bonus ₹{bonus}, deductions ₹{deductions}, stage: {stage})."
     if rework > 0:
@@ -530,6 +541,8 @@ def build_verified_fallback(
                 if lang == "mr"
                 else "कृपया कार्य विवरण दोबारा बताएं।"
                 if lang == "hi"
+                else "ದಯವಿಟ್ಟು ಕೆಲಸದ ಹೆಸರು ಮತ್ತು ಪ್ರಮಾಣವನ್ನು ಮತ್ತೊಮ್ಮೆ ಹೇಳಿ."
+                if lang == "kn"
                 else "Please repeat the task name and quantity."
             )
 
@@ -547,6 +560,13 @@ def build_verified_fallback(
                 else f"कार्य विवरण अधूरा है: {task_name}."
             )
             expl = parsed.get("clarification_reason") or "पुष्टि के बाद ही कार्य लॉग दर्ज किया जाएगा।"
+        elif lang == "kn":
+            summary = (
+                f"ಕೆಲಸದ ವಿವರ: {task_name} ({qty} {unit})."
+                if qty is not None
+                else f"ಕೆಲಸದ ವಿವರ ಅಪೂರ್ಣವಾಗಿದೆ: {task_name}."
+            )
+            expl = parsed.get("clarification_reason") or "ದೃಢೀಕರಿಸಿದ ನಂತರವೇ ಕೆಲಸದ ದಾಖಲೆಯನ್ನು ಉಳಿಸಲಾಗುತ್ತದೆ."
         else:
             summary = (
                 f"Parsed work entry: {task_name} ({qty} {unit})."
@@ -597,7 +617,11 @@ def build_verified_fallback(
         elif lang == "hi":
             title = "लागत और उचित दर प्रस्ताव"
             summary = f"{qty} यूनिट के लिए कुल लागत ₹{total_cost}, अनुशंसित दर ₹{price_per_unit}/यूनिट (कुल ₹{rec_price})."
-            expl = f"न्यूनतम उचित दर ₹{floor_rate}/यूनिट है; अंतिम निर्णय के लिए समूह की मंजूरी आवश्यक है।"
+            expl = f"न्यूनतम उचित दर ₹{floor_unit if 'floor_unit' in locals() else floor_rate}/यूनिट है; अंतिम निर्णय के लिए समूह की मंजूरी आवश्यक है।"
+        elif lang == "kn":
+            title = "ವೆಚ್ಚ ಮತ್ತು ನ್ಯಾಯಯುತ ದರ ಪ್ರಸ್ತಾವನೆ"
+            summary = f"{qty} ಘಟಕಗಳಿಗೆ ಒಟ್ಟು ವೆಚ್ಚ ₹{total_cost}, ಶಿಫಾರಸು ಮಾಡಿದ ದರ ₹{price_per_unit}/ಘಟಕ (ಒಟ್ಟು ₹{rec_price})."
+            expl = f"ಕನಿಷ್ಠ ನ್ಯಾಯಯುತ ಕೂಲಿ ₹{floor_rate}/ಘಟಕ; ದೃಢೀಕರಿಸುವ ಮೊದಲು ಗುಂಪಿನ ಅನುಮೋದನೆ ಅಗತ್ಯವಿದೆ."
         else:
             title = "Fair Pricing Proposal"
             summary = f"For {qty} units: total cost ₹{total_cost}, recommended ₹{price_per_unit}/unit (₹{rec_price} total)."
@@ -639,6 +663,10 @@ def build_verified_fallback(
             title = "कार्य आवंटन सुझाव"
             summary = f"{task_name} के लिए {count} सदस्यों को {allocated} यूनिट आवंटित (कमी: {shortfall})."
             expl = "कौशल, उपलब्धता और संतुलन के आधार पर आवंटन बनाया गया है; समूह की मंजूरी आवश्यक है।"
+        elif lang == "kn":
+            title = "ಕೆಲಸ ಹಂಚಿಕೆ ಶಿಫಾರಸು"
+            summary = f"{task_name} ಗಾಗಿ {count} ಸದಸ್ಯರಿಗೆ {allocated} ಘಟಕಗಳನ್ನು ಹಂಚಲಾಗಿದೆ (ಕೊರತೆ: {shortfall})."
+            expl = "ಕೌಶಲ್ಯ ಮತ್ತು ಉಳಿದ ಸಾಮರ್ಥ್ಯದ ಆಧಾರದ ಮೇಲೆ ಹಂಚಿಕೆ ಮಾಡಲಾಗಿದೆ; ಗುಂಪಿನ ಅನುಮೋದನೆಗೆ ಬಾಕಿ ಇದೆ."
         else:
             title = "Work Allocation Recommendation"
             summary = f"Allocated {allocated} units of {task_name} across {count} members (shortfall: {shortfall})."
@@ -688,6 +716,14 @@ def build_verified_fallback(
                 "गुणवत्ता और लक्ष्य मात्रा पूरी होने तक डिस्पैच रुका रहेगा।"
                 if not dispatch_ready
                 else "सभी गुणवत्ता जांच पूरी हैं और ऑर्डर भेजने के लिए तैयार है।"
+            )
+        elif lang == "kn":
+            title = "ಗುಣಮಟ್ಟ ಪರಿಶೀಲನೆ ಮತ್ತು ಸಿದ್ಧತೆ"
+            summary = f"ಅಂಗೀಕೃತ: {accepted}, ಮರುಕೆಲಸ: {rework}, ಪರಿಶೀಲನಾ ಅಂಶಗಳು: {checklist_count}."
+            expl = (
+                "ಮರುಕೆಲಸ ಮತ್ತು ಗುಣಮಟ್ಟದ ಪರಿಶೀಲನೆ ಪೂರ್ಣಗೊಳ್ಳುವವರೆಗೆ ರವಾನೆ ತಡೆಹಿಡಿಯಲಾಗಿದೆ."
+                if not dispatch_ready
+                else "ಎಲ್ಲಾ ಗುಣಮಟ್ಟ ಪರಿಶೀಲನೆಗಳು ಪೂರ್ಣಗೊಂಡಿವೆ; ಆರ್ಡರ್ ರವಾನೆಗೆ ಸಿದ್ಧವಾಗಿದೆ."
             )
         else:
             title = "Quality Check & Dispatch Readiness"
@@ -740,6 +776,14 @@ def build_verified_fallback(
                 if not release_allowed
                 else "सभी शर्तें पूरी हैं; समूह की अंतिम मंजूरी के बाद भुगतान जारी किया जाएगा।"
             )
+        elif lang == "kn":
+            title = "ಪಾವತಿ ವಿವರಣೆ ಮತ್ತು ಹಂಚಿಕೆ"
+            summary = f"ಒಟ್ಟು ನಿವ್ವಳ ಪಾವತಿ ₹{total_net} (ಹಂತ: {stage})."
+            expl = (
+                "ಗುಣಮಟ್ಟ ತೇರ್ಗಡೆ, ಖರೀದಿದಾರರ ಪಾವತಿ ಮತ್ತು ಗುಂಪಿನ ಅನುಮೋದನೆಯ ನಂತರವೇ ಪಾವತಿ ಬಿಡುಗಡೆಯಾಗುತ್ತದೆ."
+                if not release_allowed
+                else "ಎಲ್ಲಾ ಷರತ್ತುಗಳು ಪೂರ್ಣಗೊಂಡಿವೆ; ಗುಂಪಿನ ಅಂತಿಮ ಅನುಮೋದನೆಗಾಗಿ ಕಾಯುತ್ತಿದೆ."
+            )
         else:
             title = "Payout Breakdown & Explanation"
             summary = f"Total net payout is ₹{total_net} (stage: {stage})."
@@ -779,6 +823,10 @@ def build_verified_fallback(
         title = "ऑर्डर जोखिम जांच"
         summary = f"{scanned} ऑर्डर जांचे गए; उच्चतम जोखिम स्तर {risk_level} (स्कोर {risk_score})."
         expl = "देरी या अटके कार्यों के समाधान के लिए मानवीय मंजूरी हेतु सुझाव तैयार है।"
+    elif lang == "kn":
+        title = "ಆರ್ಡರ್ ಅಪಾಯ ಮತ್ತು ಪರಿಹಾರ ಪರಿಶೀಲನೆ"
+        summary = f"{scanned} ಆರ್ಡರ್‌ಗಳನ್ನು ಪರಿಶೀಲಿಸಲಾಗಿದೆ; ಗರಿಷ್ಠ ಅಪಾಯ ಮಟ್ಟ {risk_level} (ಅಂಕ {risk_score})."
+        expl = "ಕಾರ್ಯ ಹಂಚಿಕೆಯನ್ನು ಬದಲಾಯಿಸುವ ಮೊದಲು ಗುಂಪಿನ ಪರಿಶೀಲನೆ ಅಗತ್ಯವಿದೆ."
     else:
         title = "Order Risk & Rescue Scan"
         summary = f"Scanned {scanned} orders; highest risk level {risk_level} (score {risk_score})."

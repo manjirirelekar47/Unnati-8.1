@@ -186,6 +186,12 @@ export function getSwitchAccountCopy(
         shortLabel: "लॉगआउट",
       };
     }
+    if (locale === "kn") {
+      return {
+        menuLabel: "ಲಾಗ್‌ಔಟ್ / ಪಾತ್ರ ಬದಲಿಸಿ",
+        shortLabel: "ಲಾಗ್‌ಔಟ್",
+      };
+    }
     return {
       menuLabel: "Logout / Switch Role",
       shortLabel: "Logout",
@@ -201,6 +207,12 @@ export function getSwitchAccountCopy(
     return {
       menuLabel: "खाता बदलें / लॉगिन",
       shortLabel: "लॉगिन",
+    };
+  }
+  if (locale === "kn") {
+    return {
+      menuLabel: "ಖಾತೆ ಬದಲಿಸಿ / ಲಾಗಿನ್",
+      shortLabel: "ಲಾಗಿನ್",
     };
   }
   return {
@@ -236,6 +248,19 @@ export function getRouteGuardCopy(locale: Locale) {
       switchRoleCta: "भूमिका बदलें",
     };
   }
+  if (locale === "kn") {
+    return {
+      badge: "ಪಾತ್ರ-ಆಧಾರಿತ ಪ್ರವೇಶ",
+      title: "ಈ ಪರದೆಯು ಬೇರೆ ಪಾತ್ರಕ್ಕೆ ಸೇರಿದೆ",
+      subtitle:
+        "ಒಂದೇ ಲೈವ್ ಗುಂಪಿನ ಮಾಹಿತಿಯನ್ನು ಹಂಚಿಕೊಳ್ಳುತ್ತಲೇ, ನಿಮ್ಮ ಸಕ್ರಿಯ ಪಾತ್ರವು ತನ್ನ ದೈನಂದಿನ ಕಾರ್ಯಕ್ಷೇತ್ರದ ಮೇಲೆ ಕೇಂದ್ರೀಕೃತವಾಗಿರುತ್ತದೆ.",
+      currentRoleLabel: "ಪ್ರಸ್ತುತ ಪಾತ್ರ:",
+      allowedRolesLabel: "ಇವರಿಗೆ ಲಭ್ಯವಿದೆ:",
+      requestedScreenLabel: "ಕೋರಿದ ಪರದೆ:",
+      workspaceCta: "ನನ್ನ ಕಾರ್ಯಕ್ಷೇತ್ರಕ್ಕೆ ಹೋಗಿ",
+      switchRoleCta: "ಪಾತ್ರ ಬದಲಿಸಿ",
+    };
+  }
   return {
     badge: "Role-Scoped Access",
     title: "This screen belongs to another role",
@@ -264,6 +289,9 @@ export function getLoginHeaderTagline(locale: Locale): string {
   }
   if (locale === "hi") {
     return "महिला स्वयं सहायता समूहों के लिए साझा कार्यक्षेत्र";
+  }
+  if (locale === "kn") {
+    return "ಮಹಿಳಾ ಸ್ವಸಹಾಯ ಗುಂಪುಗಳಿಗಾಗಿ ಹಂಚಿಕೆಯ ಕಾರ್ಯಕ್ಷೇತ್ರ";
   }
   return "A Workspace for Women’s Self-Help Groups";
 }
@@ -465,6 +493,107 @@ export function getLoginPageCopy(locale: Locale) {
             "तैयार उत्पादों की जांच करें, गुणवत्ता ग्रेड दें और डिस्पैच तैयारी पक्की करें",
           cta: "निरीक्षक के रूप में जारी रखें",
           workspaceBadge: "गुणवत्ता",
+        },
+      } as Record<CanonicalRole, RoleLoginCardCopy>,
+    };
+  }
+  if (locale === "kn") {
+    return {
+      workspaceHeaderTagline: "ಮಹಿಳಾ ಸ್ವಸಹಾಯ ಗುಂಪುಗಳಿಗಾಗಿ ಹಂಚಿಕೆಯ ಕಾರ್ಯಕ್ಷೇತ್ರ",
+      heroLine1: "ಒಟ್ಟಾಗಿ ನಾವು",
+      heroLine2: "ಕೆಲಸ ಮಾಡೋಣ, ಬೆಳೆಯೋಣ",
+      heroLine3Prefix: "ಮತ್ತು ಗಳಿಸೋಣ ",
+      heroHighlight: "ನ್ಯಾಯಯುತ ಆದಾಯ.",
+      heroSubtitle:
+        "ಆರ್ಡರ್‌ಗಳನ್ನು ಯೋಜಿಸಿ, ಕೆಲಸವನ್ನು ವ್ಯವಸ್ಥಿತಗೊಳಿಸಿ, ಗುಣಮಟ್ಟವನ್ನು ಖಚಿತಪಡಿಸಿ ಮತ್ತು ಪಾರದರ್ಶಕ ಪಾವತಿ ಪಡೆಯಿರಿ — ಎಲ್ಲವೂ ಒಂದೇ ಸ್ಥಳದಲ್ಲಿ.",
+      pillars: [
+        { id: "orders", label: "ಆರ್ಡರ್‌ಗಳು" },
+        { id: "distribution", label: "ಕೆಲಸದ ಹಂಚಿಕೆ" },
+        { id: "quality", label: "ಗುಣಮಟ್ಟ ತಪಾಸಣೆ" },
+        { id: "payouts", label: "ಪಾವತಿಗಳು" },
+      ],
+      illustrationAlt:
+        "ಮಡಚಿದ ಕೈಮಗ್ಗದ ಬಟ್ಟೆಗಳು, ಗಾಜಿನ ಮಸಾಲೆ ಜಾರ್‌ಗಳು ಮತ್ತು ಹೆಣೆದ ಬುಟ್ಟಿಯೊಂದಿಗೆ ಲ್ಯಾಪ್‌ಟಾಪ್ ಸುತ್ತಲೂ ಕೆಲಸ ಮಾಡುತ್ತಿರುವ ಮೂವರು ಸ್ವಸಹಾಯ ಗುಂಪಿನ ಮಹಿಳೆಯರು",
+      welcomePrefix: "ಸ್ವಾಗತ",
+      welcomeBrand: "ಉನ್ನತಿ",
+      welcomeSubtitle: "ನಿಮ್ಮ ಗುಂಪಿನ ಕಾರ್ಯಕ್ಷೇತ್ರಕ್ಕೆ ಮುಂದುವರಿಯಿರಿ",
+      demoModeBadge: "ಡೆಮೊ ಮೋಡ್ · ಲೈವ್ ಮಾದರಿ ಡೇಟಾ",
+      selectRoleLabel: "ನಿಮ್ಮ ಪಾತ್ರವನ್ನು ಆಯ್ಕೆಮಾಡಿ",
+      mobileLabel: "ಮೊಬೈಲ್ ಸಂಖ್ಯೆ",
+      mobileOptionalHint: "ಡೆಮೊದಲ್ಲಿ ಐಚ್ಛಿಕ",
+      mobileRequiredHint: "SMS OTP ಗಾಗಿ ಅಗತ್ಯ",
+      mobileOtpHelper:
+        "ತಕ್ಷಣದ 1-ಕ್ಲಿಕ್ ಡೆಮೊ ಪ್ರವೇಶಕ್ಕಾಗಿ ಖಾಲಿ ಬಿಡಿ, ಅಥವಾ SMS OTP ಪರಿಶೀಲನೆಯನ್ನು ಪರೀಕ್ಷಿಸಲು 10-ಅಂಕಿಯ ಮೊಬೈಲ್ ಸಂಖ್ಯೆಯನ್ನು ನಮೂದಿಸಿ.",
+      mobilePlaceholder: "ಉದಾ. 9823011223 ಅಥವಾ +91 9823011223",
+      invalidMobileError:
+        "ದಯವಿಟ್ಟು ಮಾನ್ಯವಾದ 10-ಅಂಕಿಯ ಭಾರತೀಯ ಮೊಬೈಲ್ ಸಂಖ್ಯೆಯನ್ನು ನಮೂದಿಸಿ (ಅಥವಾ ಖಾಲಿ ಬಿಡಿ).",
+      mobileRequiredLiveError:
+        "SMS OTP ಮೂಲಕ ಸೈನ್ ಇನ್ ಮಾಡಲು ದಯವಿಟ್ಟು ನಿಮ್ಮ 10-ಅಂಕಿಯ ಭಾರತೀಯ ಮೊಬೈಲ್ ಸಂಖ್ಯೆಯನ್ನು ನಮೂದಿಸಿ.",
+      continueCta: "ಮುಂದುವರಿಸಿ",
+      continuingCta: "ಕಾರ್ಯಕ್ಷೇತ್ರ ತೆರೆಯುತ್ತಿದೆ...",
+      sendOtpCta: "SMS OTP ಕಳುಹಿಸಿ",
+      sendingOtpCta: "OTP ಕಳುಹಿಸಲಾಗುತ್ತಿದೆ...",
+      otpLabel: "6-ಅಂಕಿಯ SMS OTP ನಮೂದಿಸಿ",
+      otpPlaceholder: "6-ಅಂಕಿಯ OTP",
+      verifyOtpCta: "OTP ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಮುಂದುವರಿಸಿ",
+      verifyingOtpCta: "OTP ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ...",
+      resendOtpCta: "OTP ಮರುಕಳುಹಿಸಿ",
+      changeNumberCta: "ಸಂಖ್ಯೆ ಬದಲಿಸಿ",
+      otpSentNote: (masked: string) => `${masked} ಗೆ SMS OTP ಕಳುಹಿಸಲಾಗಿದೆ.`,
+      otpMockNote: (code: string) => `ಡೆಮೊ ಮೋಡ್ SMS ಸಿಮ್ಯುಲೇಶನ್ · OTP: ${code}`,
+      footerPrompt: "ಉನ್ನತಿಗೆ ಹೊಸಬರೇ?",
+      footerAction: "ನಿಮ್ಮ ಗುಂಪಿನ ನಾಯಕರನ್ನು ಸಂಪರ್ಕಿಸಿ",
+      footerHelpNote:
+        "ಡೆಮೊ ಸೂಚನೆ: ಎಲ್ಲಾ ಮೂರು ಕಾಲ್ಪನಿಕ ಡೆಮೊ ಖಾತೆಗಳು ಪಾಸ್‌ವರ್ಡ್ ಇಲ್ಲದೆ ತಕ್ಷಣ ತೆರೆಯುತ್ತವೆ — ಮೇಲೆ ಯಾವುದೇ ಪಾತ್ರವನ್ನು ಆರಿಸಿ ಮುಂದುವರಿಸಿ ಒತ್ತಿರಿ.",
+      resetDemoCta: "ಡೆಮೋ ಡೇಟಾ ಮರುಹೊಂದಿಸಿ",
+      resettingDemoCta: "ಡೆಮೋ ಡೇಟಾ ಮರುಹೊಂದಿಸಲಾಗುತ್ತಿದೆ...",
+      resetDemoSuccess: "ಡೆಮೋ ಡೇಟಾ ಮತ್ತು ಪ್ರವಾಸ ಪ್ರಗತಿಯನ್ನು ಶುದ್ಧ ಆರಂಭಿಕ ಸ್ಥಿತಿಗೆ ಮರುಸ್ಥಾಪಿಸಲಾಗಿದೆ.",
+      resetDemoError: "ಈಗ ಡೆಮೋ ಡೇಟಾವನ್ನು ಮರುಹೊಂದಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.",
+      serverWakingNotice: "ಕಾರ್ಯಕ್ಷೇತ್ರ ಸರ್ವರ್ ಪ್ರಾರಂಭವಾಗುತ್ತಿದೆ… (~20 ಸೆಕೆಂಡು)",
+      registerGroupToggle: "ಹೊಸ SHG ಗುಂಪನ್ನು ನೋಂದಾಯಿಸಿ",
+      registerGroupTitle: "ಹೊಸ SHG ಕಾರ್ಯಕ್ಷೇತ್ರವನ್ನು ರಚಿಸಿ",
+      registerGroupNameLabel: "SHG ಗುಂಪಿನ ಹೆಸರು",
+      registerLeaderNameLabel: "ನಾಯಕರ ಹೆಸರು",
+      registerLeaderMobileLabel: "ನಾಯಕರ 10-ಅಂಕಿಯ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ",
+      registerGroupCta: "SHG ರಚಿಸಿ ಮತ್ತು ಮುಂದುವರಿಸಿ",
+      registeringGroupCta: "ಗುಂಪನ್ನು ರಚಿಸಲಾಗುತ್ತಿದೆ...",
+      eyebrow: "ಹಂಚಿಕೆಯ SHG ಕಾರ್ಯಕ್ಷೇತ್ರ • ಡೆಮೊ ಸೈನ್-ಇನ್",
+      pageTitle: "ಉನ್ನತಿ ಡೆಮೊ ಲಾಗಿನ್",
+      pageSubtitle:
+        "ಆ ಪಾತ್ರದ ಕೇಂದ್ರೀಕೃತ ಕಾರ್ಯಕ್ಷೇತ್ರದ ಮೂಲಕ ಅದೇ ಲೈವ್ ಗುಂಪಿನ ಡೇಟಾವನ್ನು ಅನ್ವೇಷಿಸಲು ಒಂದು ಕ್ಲಿಕ್‌ನಲ್ಲಿ ಪಾತ್ರವನ್ನು ಆಯ್ಕೆಮಾಡಿ. ಇವು ಕಾಲ್ಪನಿಕ ಡೆಮೊ ಖಾತೆಗಳು — ನಿಜವಾದ ಪಾಸ್‌ವರ್ಡ್ ಅಗತ್ಯವಿಲ್ಲ.",
+      demoDisclaimerBadge: "ಕಾಲ್ಪನಿಕ ಡೆಮೊ ಲಾಗಿನ್‌ಗಳು • ಪಾಸ್‌ವರ್ಡ್ ಅಗತ್ಯವಿಲ್ಲ",
+      activeBadge: "ಸಕ್ರಿಯ",
+      sharedGroupNote:
+        "ಎಲ್ಲಾ ಮೂರು ಪಾತ್ರಗಳು ಒಂದೇ ಲೈವ್ SHG ಆರ್ಡರ್, ಪ್ರಸ್ತಾವನೆ, ಕೆಲಸದ ಲಾಗ್ ಮತ್ತು ಪಾವತಿ ದಾಖಲೆಗಳನ್ನು ಹಂಚಿಕೊಳ್ಳುತ್ತವೆ.",
+      backHome: "ಮುಖಪುಟ ಅವಲೋಕನ ನೋಡಿ",
+      offlineFallbackNote: "ಅಂತರ್ನಿರ್ಮಿತ ಆಫ್‌ಲೈನ್ ಡೆಮೊ ಖಾತೆಗಳನ್ನು ಬಳಸಲಾಗುತ್ತಿದೆ.",
+      roleCards: {
+        leader: {
+          title: "ನಾಯಕಿ",
+          subtitle: "ಗುಂಪಿನ ಸಂಯೋಜಕಿ",
+          roleLabelFull: "ನಾಯಕಿ (ಗುಂಪಿನ ಸಂಯೋಜಕಿ)",
+          description:
+            "ಆರ್ಡರ್‌ಗಳು, ವೆಚ್ಚ ಲೆಕ್ಕಾಚಾರ, ಕೆಲಸದ ಹಂಚಿಕೆ, ಪ್ರಸ್ತಾವನೆಗಳು ಮತ್ತು ಪಾವತಿಗಳನ್ನು ನಿರ್ವಹಿಸಿ",
+          cta: "ನಾಯಕಿಯಾಗಿ ಮುಂದುವರಿಸಿ",
+          workspaceBadge: "ಆರ್ಡರ್‌ಗಳು",
+        },
+        member: {
+          title: "ಸದಸ್ಯೆ",
+          subtitle: "SHG ಕೊಡುಗೆದಾರರು",
+          roleLabelFull: "ಸದಸ್ಯೆ (SHG ಕೊಡುಗೆದಾರರು)",
+          description:
+            "ನಿಮ್ಮ ಕೆಲಸವನ್ನು ದಾಖಲಿಸಿ, ಪ್ರಗತಿಯನ್ನು ಟ್ರ್ಯಾಕ್ ಮಾಡಿ ಮತ್ತು ನಿಮ್ಮ ಗಳಿಕೆಯನ್ನು ನೋಡಿ",
+          cta: "ಸದಸ್ಯೆಯಾಗಿ ಮುಂದುವರಿಸಿ",
+          workspaceBadge: "ಕೆಲಸದ ಲಾಗ್",
+        },
+        checker: {
+          title: "ಗುಣಮಟ್ಟ ತಪಾಸಕಿ",
+          subtitle: "ರವಾನೆ-ಪೂರ್ವ ತಪಾಸಕಿ",
+          roleLabelFull: "ಗುಣಮಟ್ಟ ತಪಾಸಕಿ (ರವಾನೆ-ಪೂರ್ವ ತಪಾಸಕಿ)",
+          description:
+            "ಸಿದ್ಧ ಉತ್ಪನ್ನಗಳನ್ನು ಪರಿಶೀಲಿಸಿ, ಗುಣಮಟ್ಟ ಶ್ರೇಣಿ ನೀಡಿ ಮತ್ತು ರವಾನೆ ಸಿದ್ಧತೆಯನ್ನು ದೃಢೀಕರಿಸಿ",
+          cta: "ಗುಣಮಟ್ಟ ತಪಾಸಕಿಯಾಗಿ ಮುಂದುವರಿಸಿ",
+          workspaceBadge: "ಗುಣಮಟ್ಟ",
         },
       } as Record<CanonicalRole, RoleLoginCardCopy>,
     };

@@ -106,7 +106,7 @@ interface ApprovalsLayoutCopy {
   demoToolsHint: string;
 }
 
-const LAYOUT_COPY: Record<"en" | "mr" | "hi", ApprovalsLayoutCopy> = {
+const LAYOUT_COPY: Record<"en" | "mr" | "hi" | "kn", ApprovalsLayoutCopy> = {
   en: {
     votingRulesLabel: (req, total) =>
       `Voting Rules · ${req}/${total} Majority Required`,
@@ -157,6 +157,23 @@ const LAYOUT_COPY: Record<"en" | "mr" | "hi", ApprovalsLayoutCopy> = {
     demoToolsLabel: "डेमो टूल",
     demoToolsHint:
       "इस प्रस्ताव के लिए ऑफ़लाइन वोटिंग कतार या समय-सीमा समाप्ति जांचें।",
+  },
+  kn: {
+    votingRulesLabel: (req, total) =>
+      `ಮತದಾನ ನಿಯಮಗಳು · ${total} ರಲ್ಲಿ ${req} ಬಹುಮತ ಅಗತ್ಯ`,
+    votingRulesHint: "ಗುಂಪಿನ ಮತದಾನ ನಿಯಮಗಳನ್ನು ನೋಡಲು ಟ್ಯಾಪ್ ಮಾಡಿ",
+    filterNeedsVote: "ಮತದಾನ ಬಾಕಿ",
+    filterApproved: "ಅನುಮೋದಿತ",
+    filterAll: "ಎಲ್ಲಾ",
+    emptyFilterMessage: "ಈ ಫಿಲ್ಟರ್‌ನಲ್ಲಿ ಸದ್ಯಕ್ಕೆ ಯಾವುದೇ ಪ್ರಸ್ತಾವನೆಗಳಿಲ್ಲ.",
+    showAllFilterCta: "ಎಲ್ಲಾ ಪ್ರಸ್ತಾವನೆಗಳನ್ನು ತೋರಿಸಿ",
+    myVoteInlinePrefix: "ನಿಮ್ಮ ಮತ",
+    pendingVoteLabel: "ಇನ್ನೂ ಮತ ನೀಡಿಲ್ಲ",
+    approvedVoteLabel: "ಹೌದು · ಅನುಮೋದಿತ",
+    rejectedVoteLabel: "ಇಲ್ಲ · ತಿರಸ್ಕೃತ",
+    demoToolsLabel: "ಡೆಮೊ ಪರಿಕರಗಳು",
+    demoToolsHint:
+      "ಈ ಪ್ರಸ್ತಾವನೆಗೆ ಆಫ್‌ಲೈನ್ ಮತದಾನ ಸರತಿ ಅಥವಾ ಅವಧಿ ಮುಗಿಯುವ ನಿಯಮವನ್ನು ಪರೀಕ್ಷಿಸಿ.",
   },
 };
 
@@ -493,6 +510,9 @@ export default function ApprovalsPage() {
       if (locale === "hi") {
         return "समूह मंजूरी स्क्रीन। अभी मतदान के लिए कोई प्रस्ताव उपलब्ध नहीं है।";
       }
+      if (locale === "kn") {
+        return "ಗುಂಪು ಅನುಮೋದನೆಗಳ ಪರದೆ. ಸದ್ಯಕ್ಕೆ ಗುಂಪು ಮತದಾನಕ್ಕಾಗಿ ಯಾವುದೇ ಪ್ರಸ್ತಾವನೆಗಳು ಕಾಯುತ್ತಿಲ್ಲ.";
+      }
       return "Group approvals screen. No proposals are currently waiting for group voting.";
     }
     return buildApprovalListenSentence(selectedProposal, quorum, locale);
@@ -738,7 +758,13 @@ export default function ApprovalsPage() {
           >
             <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} />
             <span>
-              {locale === "mr" ? "ताजे करा" : locale === "hi" ? "रीफ़्रेश" : "Refresh"}
+              {locale === "mr"
+                ? "ताजे करा"
+                : locale === "hi"
+                ? "रीफ़्रेश"
+                : locale === "kn"
+                ? "ರಿಫ್ರೆಶ್"
+                : "Refresh"}
             </span>
           </Button>
         </div>
@@ -920,6 +946,8 @@ export default function ApprovalsPage() {
                         ? `मुदत ${formatShortDate(proposal.expiresAt, locale)}`
                         : locale === "hi"
                         ? `अंतिम तिथि ${formatShortDate(proposal.expiresAt, locale)}`
+                        : locale === "kn"
+                        ? `ಕೊನೆಯ ದಿನಾಂಕ ${formatShortDate(proposal.expiresAt, locale)}`
                         : `Due ${formatShortDate(proposal.expiresAt, locale)}`}
                     </p>
 
@@ -929,6 +957,8 @@ export default function ApprovalsPage() {
                           ? `${evalSummary.yesCount} / ${evalSummary.requiredApprovals} होकार (${evalSummary.totalEligibleMembers} सदस्य)`
                           : locale === "hi"
                           ? `${evalSummary.yesCount} / ${evalSummary.requiredApprovals} हाँ (${evalSummary.totalEligibleMembers} सदस्य)`
+                          : locale === "kn"
+                          ? `${evalSummary.yesCount} / ${evalSummary.requiredApprovals} ಹೌದು (${evalSummary.totalEligibleMembers} ಸದಸ್ಯರು)`
                           : `${evalSummary.yesCount} / ${evalSummary.requiredApprovals} YES (${evalSummary.totalEligibleMembers} members)`}
                       </span>
                       {proposal.recommendedPrice && (
@@ -1264,6 +1294,8 @@ export default function ApprovalsPage() {
                         ? `${quorum.totalEligibleMembers} पैकी ${quorum.requiredApprovals} सदस्यांची संमती आवश्यक (>५०% बहुमत)`
                         : locale === "hi"
                         ? `${quorum.totalEligibleMembers} में से ${quorum.requiredApprovals} सदस्यों की सहमति आवश्यक (>50% बहुमत)`
+                        : locale === "kn"
+                        ? `${quorum.totalEligibleMembers} ರಲ್ಲಿ ${quorum.requiredApprovals} ಸದಸ್ಯರ ಒಪ್ಪಿಗೆ ಅಗತ್ಯ (>50% ಬಹುಮತ)`
                         : `${quorum.requiredApprovals} of ${quorum.totalEligibleMembers} members required (>50% majority)`}
                     </strong>
                   </CardDescription>

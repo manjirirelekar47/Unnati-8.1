@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useEffect, useMemo } from "react";
 import { usePersistedSetting } from "@/lib/persisted-store";
 
-export type Locale = "en" | "mr" | "hi";
+export type Locale = "en" | "mr" | "hi" | "kn";
 
 export interface LocaleOption {
   code: Locale;
@@ -15,6 +15,7 @@ export const LOCALE_OPTIONS: LocaleOption[] = [
   { code: "en", shortLabel: "EN", nativeLabel: "English" },
   { code: "mr", shortLabel: "मराठी", nativeLabel: "मराठी" },
   { code: "hi", shortLabel: "हिंदी", nativeLabel: "हिंदी" },
+  { code: "kn", shortLabel: "ಕನ್ನಡ", nativeLabel: "ಕನ್ನಡ" },
 ];
 
 const dictionaries = {
@@ -151,7 +152,7 @@ const dictionaries = {
       readinessQuality: "Quality Passed",
       readinessPayout: "Group Approval Progress",
       footerTrust:
-        "Human approval at every money decision · Plain-language pay explanations · English, मराठी & हिंदी",
+        "Human approval at every money decision · Plain-language pay explanations · English, मराठी, हिंदी & ಕನ್ನಡ",
       footerMotto: "Together We Rise.",
     },
     placeholder: {
@@ -294,7 +295,7 @@ const dictionaries = {
       readinessQuality: "गुणवत्ता तपासणी पास",
       readinessPayout: "गट मंजुरी प्रगती",
       footerTrust:
-        "प्रत्येक आर्थिक निर्णयावर मानवी संमती · सोप्या भाषेत पेमेंट हिशोब · English, मराठी व हिंदी",
+        "प्रत्येक आर्थिक निर्णयावर मानवी संमती · सोप्या भाषेत पेमेंट हिशोब · English, मराठी, हिंदी व ಕನ್ನಡ",
       footerMotto: "एकत्र येऊन प्रगती करूया.",
     },
     placeholder: {
@@ -437,7 +438,7 @@ const dictionaries = {
       readinessQuality: "गुणवत्ता पास",
       readinessPayout: "समूह स्वीकृति प्रगति",
       footerTrust:
-        "हर पैसों के फैसले पर मानवीय मंजूरी · सरल भाषा में भुगतान विवरण · English, मराठी व हिंदी",
+        "हर पैसों के फैसले पर मानवीय मंजूरी · सरल भाषा में भुगतान विवरण · English, मराठी, हिंदी व ಕನ್ನಡ",
       footerMotto: "साथ बढ़ें, आगे बढ़ें।",
     },
     placeholder: {
@@ -448,6 +449,149 @@ const dictionaries = {
       comingSoonBody:
         "यह पेज साझा उन्नति थीम, भाषा स्विचर, भूमिका स्विचर और API क्लाइंट से जुड़ा है।",
       backToOverview: "मुख्य पृष्ठ पर जाएं",
+    },
+  },
+  kn: {
+    brandName: "ಉನ್ನತಿ",
+    brandTagline: "ಮಹಿಳಾ ಸ್ವಸಹಾಯ ಸಂಘಗಳಿಗಾಗಿ ಸಂಘಟಿತ ಬೃಹತ್ ಆರ್ಡರ್‌ಗಳ ವೇದಿಕೆ",
+    mockModeBadge: "ಡೆಮೋ ಮೋಡ್",
+    liveModeBadge: "ಲೈವ್",
+    languageLabel: "ಭಾಷೆ",
+    roleLabel: "ಡೆಮೋ ಪಾತ್ರ",
+    menuButtonLabel: "ಮೆನು",
+    moreLabel: "ಇತರೆ",
+    tourLabel: "ಮಾರ್ಗದರ್ಶಿ",
+    closeLabel: "ಮುಚ್ಚಿ",
+    buyerViewBadge: "ಖರೀದಿದಾರರ ಹಂತದ ನೋಟ",
+    roles: {
+      leader: "ನಾಯಕಿ",
+      member: "ಸದಸ್ಯೆ",
+      quality_checker: "ಗುಣಮಟ್ಟ ಪರಿಶೀಲಕಿ",
+    },
+    roleDescriptions: {
+      leader: "ಬೃಹತ್ ಆರ್ಡರ್‌ಗಳನ್ನು ಪರಿಶೀಲಿಸುತ್ತಾರೆ, ದರಗಳನ್ನು ದೃಢೀಕರಿಸುತ್ತಾರೆ ಮತ್ತು ಗುಂಪಿನ ಪಾವತಿ ಅನುಮೋದನೆಯನ್ನು ತೆರೆಯುತ್ತಾರೆ.",
+      member: "ದೈನಂದಿನ ಕೆಲಸದ ಉತ್ಪಾದನೆಯನ್ನು ದಾಖಲಿಸುತ್ತಾರೆ ಮತ್ತು ಸರಳ ಭಾಷೆಯಲ್ಲಿ ಪಾವತಿ ವಿವರಗಳನ್ನು ಪರಿಶೀಲಿಸುತ್ತಾರೆ.",
+      quality_checker: "ಪ್ರತಿ ಆರ್ಡರ್‌ನ ಸ್ವಂತ ಪರಿಶೀಲನಾ ಪಟ್ಟಿಯನ್ನು ಬಳಸಿ ಸಿದ್ಧಪಡಿಸಿದ ಬ್ಯಾಚ್‌ಗಳನ್ನು ಪರಿಶೀಲಿಸುತ್ತಾರೆ.",
+    },
+    navGroups: {
+      core: "ಆರ್ಡರ್ ಮತ್ತು ಪಾವತಿ ಕೇಂದ್ರ",
+      planning: "ಬೆಲೆ ಮತ್ತು ಕೆಲಸ ಹಂಚಿಕೆ",
+      execution: "ದೈನಂದಿನ ಕೆಲಸ ಮತ್ತು ಪರಿಶೀಲನೆ",
+    },
+    nav: {
+      dashboard: "ಮುಖಪುಟ",
+      orders: "ಆರ್ಡರ್‌ಗಳು",
+      proposals: "ಪ್ರಸ್ತಾವನೆಗಳು",
+      payouts: "ಪಾವತಿಗಳು",
+      agents: "ಚಟುವಟಿಕೆಗಳು",
+      costing: "ವೆಚ್ಚ ಲೆಕ್ಕಾಚಾರ",
+      allocation: "ಕೆಲಸ ಹಂಚಿಕೆ",
+      workLog: "ಕೆಲಸದ ದಾಖಲೆ",
+      quality: "ಗುಣಮಟ್ಟ",
+      approvals: "ಅನುಮೋದನೆಗಳು",
+      evidence: "ಪುರಾವೆಗಳು",
+      profile: "ಪ್ರೊಫೈಲ್",
+      tour: "ಮಾರ್ಗದರ್ಶಿ ಪ್ರವಾಸ",
+      announcements: "ಪ್ರಕಟಣೆಗಳು",
+      workOffers: "ಕೆಲಸದ ಅವಕಾಶಗಳು",
+    },
+    landing: {
+      eyebrow: "ಮಹಿಳಾ ಸ್ವಸಹಾಯ ಸಂಘಗಳ ಸಬಲೀಕರಣ",
+      heroTitle: "ಬೃಹತ್ ಆರ್ಡರ್‌ಗಳು. ಸಂಘಟಿತ ಕೆಲಸ. ನ್ಯಾಯಯುತ ಗಳಿಕೆ.",
+      heroSubtitle:
+        "ಬಟ್ಟೆ, ಆಹಾರ ಉತ್ಪನ್ನಗಳು, ಕೈಕಸುಬುಗಳು ಮತ್ತು ಇತರ ಸ್ಥಳೀಯ ವಸ್ತುಗಳನ್ನು ತಯಾರಿಸುವ ಸ್ವಸಹಾಯ ಸಂಘಗಳಿಗಾಗಿ ಹಂಚಿದ ವೇದಿಕೆ. ನ್ಯಾಯಯುತ ಬೆಲೆ ನಿರ್ಧರಿಸಿ, ದೈನಂದಿನ ಕೆಲಸವನ್ನು ದಾಖಲಿಸಿ ಮತ್ತು ಗುಂಪಿನ ಒಪ್ಪಿಗೆಯೊಂದಿಗೆ ಪಾರದರ್ಶಕ ಪಾವತಿ ಪಡೆಯಿರಿ.",
+      primaryCta: "ಆರ್ಡರ್‌ಗಳನ್ನು ನೋಡಿ",
+      memberPrimaryCta: "ಕೆಲಸದ ಅವಕಾಶಗಳನ್ನು ನೋಡಿ",
+      secondaryCta: "ಪ್ರಸ್ತಾವನೆಗಳನ್ನು ಪರಿಶೀಲಿಸಿ",
+      examplesTitle: "ಪ್ರತಿ ರೀತಿಯ ಸ್ವಸಹಾಯ ಸಂಘದ ಕೆಲಸಕ್ಕೆ ಸೂಕ್ತ",
+      examplesSubtitle:
+        "ನಿಮ್ಮ ಸಂಘವು ಬಟ್ಟೆ, ಪ್ಯಾಕ್ ಮಾಡಿದ ಆಹಾರ ಅಥವಾ ಕೈಕಸುಬುಗಳನ್ನು ತಯಾರಿಸಿದರೂ — ಪ್ರತಿ ಆರ್ಡರ್ ತನ್ನದೇ ಆದ ಘಟಕಗಳು ಮತ್ತು ಗುಣಮಟ್ಟದ ಪರಿಶೀಲನಾ ಪಟ್ಟಿಯನ್ನು ಹೊಂದಿರುತ್ತದೆ.",
+      andMoreLabel: "ಮತ್ತು ಇತರ ಸ್ಥಳೀಯ ವಸ್ತುಗಳು",
+      andMoreShort: "ಮತ್ತು ಇತರೆ",
+      categoryPills: {
+        garments: "ಬಟ್ಟೆಗಳು",
+        food: "ಆಹಾರ ಉತ್ಪನ್ನಗಳು",
+        crafts: "ಕೈಕಸುಬುಗಳು",
+        more: "ಮತ್ತು ಇತರೆ",
+      },
+      andMoreDesc:
+        "ನಿಮ್ಮ ಗುಂಪು ತಯಾರಿಸುವ ಯಾವುದೇ ಉತ್ಪನ್ನ — ಕೆ.ಜಿ, ಲೀಟರ್, ಜಾರ್, ಪ್ಯಾಕ್, ಸೆಟ್ ಅಥವಾ ಪೀಸ್‌ಗಳಂತಹ ಸುಲಭ ಘಟಕಗಳೊಂದಿಗೆ.",
+      howTitle: "ಉನ್ನತಿ ಹೇಗೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ",
+      howSubtitle: "ಖರೀದಿದಾರರ ವಿಚಾರಣೆಯಿಂದ ಗುಂಪು ಅನುಮೋದಿಸಿದ ಪಾವತಿಯವರೆಗೆ ನಾಲ್ಕು ಸರಳ ಹಂತಗಳು.",
+      steps: [
+        {
+          step: "01",
+          title: "ಆರ್ಡರ್ ದಾಖಲಿಸಿ",
+          description:
+            "ಖರೀದಿದಾರರಿಗೆ ಏನು ಬೇಕು, ನಿಮ್ಮ ಉತ್ಪನ್ನದ ಘಟಕಗಳಲ್ಲಿ ಪ್ರಮಾಣ, ಕೊನೆಯ ದಿನಾಂಕ ಮತ್ತು ಪರಿಶೀಲಿಸಬೇಕಾದ ಅಂಶಗಳನ್ನು ಉಳಿಸಿ.",
+        },
+        {
+          step: "02",
+          title: "ನ್ಯಾಯಯುತ ಬೆಲೆ ಮತ್ತು ಸಾಮರ್ಥ್ಯ ಯೋಜಿಸಿ",
+          description:
+            "ನಿಜವಾದ ಕಚ್ಚಾ ಸಾಮಗ್ರಿ ವೆಚ್ಚ, ನ್ಯಾಯಯುತ ದೈನಂದಿನ ಕೂಲಿ ಮತ್ತು ನಿಮ್ಮ ಸಂಘವು ಸುಲಭವಾಗಿ ನಿಭಾಯಿಸಬಹುದಾದ ಕೆಲಸವನ್ನು ಪರಿಶೀಲಿಸಿ.",
+        },
+        {
+          step: "03",
+          title: "ಕೆಲಸ ಮತ್ತು ಗುಣಮಟ್ಟವನ್ನು ಸಂಯೋಜಿಸಿ",
+          description:
+            "ಸದಸ್ಯರಿಗೆ ಕೆಲಸವನ್ನು ನ್ಯಾಯಯುತವಾಗಿ ಹಂಚಿ, ದೈನಂದಿನ ಉತ್ಪಾದನೆಯನ್ನು ಸುಲಭವಾಗಿ ದಾಖಲಿಸಿ ಮತ್ತು ಪ್ರತಿ ಆರ್ಡರ್‌ನ ಗುಣಮಟ್ಟವನ್ನು ದೃಢೀಕರಿಸಿ.",
+        },
+        {
+          step: "04",
+          title: "ಲೆಕ್ಕ ವಿವರಿಸಿ ಪಾವತಿ ಅನುಮೋದಿಸಿ",
+          description:
+            "ಪ್ರತಿ ಸದಸ್ಯರಿಗೆ ಅವರ ಮೊತ್ತ ಹೇಗೆ ಬಂದಿತು ಎಂದು ಸರಳ ಪದಗಳಲ್ಲಿ ತೋರಿಸಿ ಮತ್ತು ಗುಂಪಿನ ಅನುಮೋದನೆಯ ನಂತರವೇ ಪಾವತಿ ಬಿಡುಗಡೆ ಮಾಡಿ.",
+        },
+      ],
+      pillarsTitle: "ಉನ್ನತಿಯ ನಾಲ್ಕು ಆಧಾರಸ್ತಂಭಗಳು",
+      pillarsSubtitle: "ಸೂಚಿಸಿದ ಬೆಲೆ ಮತ್ತು ಯೋಜನೆಗಳು ಪಾರದರ್ಶಕವಾಗಿರುತ್ತವೆ — ಅಂತಿಮ ನಿರ್ಧಾರ ಯಾವಾಗಲೂ ನಿಮ್ಮ ಸಂಘದ್ದಾಗಿರುತ್ತದೆ.",
+      pillars: [
+        {
+          id: "price",
+          title: "ಬುದ್ಧಿವಂತಿಕೆಯಿಂದ ಬೆಲೆ ನಿಗದಿಪಡಿಸಿ",
+          subtitle: "ಒಪ್ಪಿಕೊಳ್ಳುವ ಮೊದಲು ಕಚ್ಚಾ ಸಾಮಗ್ರಿ ವೆಚ್ಚ, ನ್ಯಾಯಯುತ ಕೂಲಿ ಮತ್ತು ಸ್ಪಷ್ಟ ದರವನ್ನು ಲೆಕ್ಕಹಾಕಿ.",
+          href: "/costing",
+        },
+        {
+          id: "record",
+          title: "ಸರಳವಾಗಿ ದಾಖಲಿಸಿ",
+          subtitle: "ಸಂಕೀರ್ಣ ಫಾರ್ಮ್‌ಗಳಿಲ್ಲದೆ ದೈನಂದಿನ ಕೆಲಸ ಮತ್ತು ಗುಣಮಟ್ಟದ ಪರಿಶೀಲನೆಗಳನ್ನು ದಾಖಲಿಸಿ.",
+          href: "/work-log",
+        },
+        {
+          id: "distribute",
+          title: "ನ್ಯಾಯಯುತವಾಗಿ ಹಂಚಿ",
+          subtitle: "ಸದಸ್ಯರ ಕೌಶಲ್ಯ, ಬಿಡುವಿನ ಸಮಯ ಮತ್ತು ಸಮತೋಲಿತ ಕೆಲಸದ ಆಧಾರದ ಮೇಲೆ ಹಂಚಿಕೆ ಮಾಡಿ.",
+          href: "/allocation",
+        },
+        {
+          id: "pay",
+          title: "ಪಾರದರ್ಶಕವಾಗಿ ಪಾವತಿಸಿ",
+          subtitle: "ಪ್ರತಿ ಸದಸ್ಯರ ಗಳಿಕೆಯನ್ನು ಲೆಕ್ಕಹಾಕಿ ವಿವರಿಸಿ ಮತ್ತು ಗುಂಪಿನ ಅನುಮೋದನೆ ಪಡೆಯಿರಿ.",
+          href: "/payouts",
+        },
+      ],
+      readinessTitle: "ಆರ್ಡರ್ ಸಿದ್ಧತಾ ಸ್ಥಿತಿ",
+      readinessSubtitle: "ಪ್ರಸ್ತುತ ಆರ್ಡರ್‌ಗಳಿಂದ ನೇರ ಪ್ರಗತಿ, ಪರಿಶೀಲನಾ ಫಲಿತಾಂಶಗಳು ಮತ್ತು ಪಾವತಿ ಸ್ಥಿತಿ.",
+      readinessDemoNote: "ಡೆಮೋ ಮೋಡ್ ಸಕ್ರಿಯವಾಗಿದೆ · ಮಾದರಿ ಆರ್ಡರ್ ತೋರಿಸಲಾಗುತ್ತಿದೆ.",
+      readinessOfflineNote: "ಈಗ ಲೈವ್ ಬ್ಯಾಕೆಂಡ್ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. API ಸರ್ವರ್ ಪರಿಶೀಲಿಸಿ ಅಥವಾ ಮರುಪ್ರಯತ್ನಿಸಿ.",
+      readinessEmpty: "ಇನ್ನೂ ಯಾವುದೇ ಸಕ್ರಿಯ ಆರ್ಡರ್‌ಗಳಿಲ್ಲ. ಪ್ರಗತಿಯನ್ನು ಇಲ್ಲಿ ನೋಡಲು ಆರ್ಡರ್ ಸೇರಿಸಿ.",
+      readinessProduction: "ಪೂರ್ಣಗೊಂಡ ಕೆಲಸ",
+      readinessQuality: "ಗುಣಮಟ್ಟ ತೇರ್ಗಡೆ",
+      readinessPayout: "ಗುಂಪು ಅನುಮೋದನೆ ಪ್ರಗತಿ",
+      footerTrust:
+        "ಪ್ರತಿ ಹಣಕಾಸಿನ ನಿರ್ಧಾರದಲ್ಲೂ ಮಾನವ ಅನುಮೋದನೆ · ಸರಳ ಭಾಷೆಯಲ್ಲಿ ಪಾವತಿ ವಿವರಣೆ · English, मराठी, हिंदी & ಕನ್ನಡ",
+      footerMotto: "ಒಟ್ಟಾಗಿ ಬೆಳೆಯೋಣ, ಮುಂದೆ ಸಾಗೋಣ.",
+    },
+    placeholder: {
+      ownerLabel: "ವಿಭಾಗದ ಮುಖ್ಯಸ್ಥರು",
+      routeLabel: "ಮಾರ್ಗ",
+      statusBadge: "ಸಿದ್ಧವಾಗಿದೆ",
+      comingSoonTitle: "ಸಂಯೋಜನೆಗೆ ಸಿದ್ಧವಾಗಿದೆ",
+      comingSoonBody:
+        "ಈ ಪುಟವು ಉನ್ನತಿ ವಿನ್ಯಾಸ, ಭಾಷೆ ಬದಲಾವಣೆ, ಪಾತ್ರ ಬದಲಾವಣೆ ಮತ್ತು API ಕ್ಲೈಂಟ್‌ನೊಂದಿಗೆ ಸಂಪರ್ಕ ಹೊಂದಿದೆ.",
+      backToOverview: "ಮುಖಪುಟಕ್ಕೆ ಹಿಂತಿರುಗಿ",
     },
   },
 } as const;
@@ -463,7 +607,7 @@ interface I18nContextValue {
 const STORAGE_KEY = "unnati_locale";
 
 function isValidLocale(value: string): value is Locale {
-  return value === "en" || value === "mr" || value === "hi";
+  return value === "en" || value === "mr" || value === "hi" || value === "kn";
 }
 
 const I18nContext = createContext<I18nContextValue | undefined>(undefined);

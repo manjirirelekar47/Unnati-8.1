@@ -66,7 +66,7 @@ export function WelcomeTourModal() {
                 <Sparkles className="size-3 text-accent-terracotta" aria-hidden="true" />
                 <span>
                   {roleLabel} · {totalSteps}{" "}
-                  {locale === "mr" ? "पायऱ्या" : locale === "hi" ? "कदम" : "Steps"}
+                  {locale === "mr" ? "पायऱ्या" : locale === "hi" ? "कदम" : locale === "kn" ? "ಹಂತಗಳು" : "Steps"}
                 </span>
               </span>
               <h2

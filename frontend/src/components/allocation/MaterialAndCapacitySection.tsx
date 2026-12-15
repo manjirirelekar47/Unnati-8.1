@@ -233,6 +233,46 @@ const MATERIAL_CAPACITY_COPY: Record<Locale, MaterialCapacityCopy> = {
     plusUsedBtn: "+5 उपयोग",
     plusBoughtBtn: "+10 खरीद",
   },
+  kn: {
+    calendarTitle: "ಬಹು-ಆರ್ಡರ್ ಸಾಮರ್ಥ್ಯ ಕ್ಯಾಲೆಂಡರ್ ಮತ್ತು ಒತ್ತಡ ಮೇಲ್ವಿಚಾರಣೆ",
+    calendarSubtitle: (d) =>
+      `${d} ಕೊನೆಯ ದಿನಾಂಕದ ಸುತ್ತಲಿನ ಬಲ್ಕ್ ಆರ್ಡರ್‌ಗಳನ್ನು ಪರಿಶೀಲಿಸಿ ಸದಸ್ಯರ ಹೆಚ್ಚುವರಿ ಕೆಲಸದ ಹೊಣೆಯನ್ನು ತೋರಿಸುತ್ತದೆ.`,
+    conflictBadge: (count) => `${count} ಸಾಮರ್ಥ್ಯ ಸಂಘರ್ಷ(ಗಳು)`,
+    noConflictBadge: "ಯಾವುದೇ ಅತಿಕ್ರಮಣ ಸಂಘರ್ಷಗಳಿಲ್ಲ",
+    showAllMembers: "ಎಲ್ಲಾ ಸದಸ್ಯರನ್ನು ತೋರಿಸಿ",
+    filterConflicts: "ಸಂಘರ್ಷಗಳು / ಮಿತಿಗೆ ಹತ್ತಿರವಿರುವವರನ್ನು ಫಿಲ್ಟರ್ ಮಾಡಿ",
+    unitsWord: "ಘಟಕಗಳು",
+    otherOrdersLabel: "ಇತರ ಆರ್ಡರ್‌ಗಳು",
+    thisDraftLabel: "ಈ ಕರಡು",
+    stockTitle: "ಕಚ್ಚಾ ಸಾಮಗ್ರಿ ದಾಸ್ತಾನು (ಖರೀದಿ vs ಬಳಕೆ)",
+    stockSubtitle:
+      "ಪ್ರತಿ ಬಲ್ಕ್ ಆರ್ಡರ್‌ಗೆ ಖರೀದಿಸಿದ, ಬಳಸಿದ ಮತ್ತು ಉಳಿದಿರುವ ಸಾಮಗ್ರಿಗಳನ್ನು ಟ್ರ್ಯಾಕ್ ಮಾಡಿ.",
+    selectOrderAria: "ಸಾಮಗ್ರಿ ದಾಸ್ತಾನಿಗಾಗಿ ಆರ್ಡರ್ ಆಯ್ಕೆಮಾಡಿ",
+    addMaterialBtn: "ಸಾಮಗ್ರಿ ಖರೀದಿ ಸೇರಿಸಿ",
+    shortfallBanner: (count) =>
+      `${count} ಸಾಮಗ್ರಿ ಬ್ಯಾಚ್‌ಗಳು ಖರೀದಿಸಿದ ದಾಸ್ತಾನಿಗಿಂತ ಹೆಚ್ಚು ಬಳಕೆಯಾಗಿವೆ — ಮುಂದಿನ ಬ್ಯಾಚ್‌ಗೆ ಮೊದಲು ಮರುಭರ್ತಿ ಮಾಡಬೇಕಾಗಿದೆ.`,
+    materialNameLabel: "ಸಾಮಗ್ರಿಯ ಹೆಸರು",
+    materialNamePlaceholder: "ಉದಾ. ಕಾಟನ್ ಕ್ಯಾನ್ವಾಸ್ 240 GSM",
+    unitLabel: "ಘಟಕ",
+    purchasedQtyLabel: "ಖರೀದಿಸಿದ ಪ್ರಮಾಣ",
+    consumedQtyLabel: "ಬಳಸಿದ ಪ್ರಮಾಣ",
+    unitCostLabel: "ಘಟಕ ವೆಚ್ಚ (₹)",
+    supplierLabel: "ಪೂರೈಕೆದಾರರು",
+    supplierPlaceholder: "ಉದಾ. ಪುಣೆ ಪ್ಯಾಕ್ ಟ್ರೇಡರ್ಸ್",
+    saveLotBtn: "ಬ್ಯಾಚ್ ಉಳಿಸಿ",
+    loadingStock: "ಸಾಮಗ್ರಿ ದಾಸ್ತಾನು ಲೋಡ್ ಆಗುತ್ತಿದೆ…",
+    emptyStock:
+      'ಈ ಆರ್ಡರ್‌ಗೆ ಇನ್ನೂ ಯಾವುದೇ ಸಾಮಗ್ರಿ ದಾಸ್ತಾನು ದಾಖಲಾಗಿಲ್ಲ. ಕಚ್ಚಾ ಸಾಮಗ್ರಿಗಳನ್ನು ದಾಖಲಿಸಲು "ಸಾಮಗ್ರಿ ಖರೀದಿ ಸೇರಿಸಿ" ಕ್ಲಿಕ್ ಮಾಡಿ.',
+    deficitPrefix: "ಕೊರತೆ",
+    lowStockPrefix: "ಕಡಿಮೆ ದಾಸ್ತಾನು",
+    leftWord: "ಬಾಕಿ",
+    supplierPrefix: "ಪೂರೈಕೆದಾರರು",
+    unitCostPrefix: "ಘಟಕ ವೆಚ್ಚ",
+    purchasedPrefix: "ಖರೀದಿ",
+    consumedPrefix: "ಬಳಕೆ",
+    plusUsedBtn: "+5 ಬಳಸಲಾಗಿದೆ",
+    plusBoughtBtn: "+10 ಖರೀದಿಸಲಾಗಿದೆ",
+  },
 };
 
 export function MaterialAndCapacitySection({

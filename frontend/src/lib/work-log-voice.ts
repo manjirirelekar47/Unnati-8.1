@@ -24,6 +24,7 @@ export interface QuickTaskOption {
 export const VOICE_LOCALE_MAP: Record<Locale, string> = {
   mr: "mr-IN",
   hi: "hi-IN",
+  kn: "kn-IN",
   en: "en-IN",
 };
 
@@ -35,11 +36,13 @@ export const QUICK_TASK_OPTIONS: QuickTaskOption[] = [
       en: "Pickle Jars",
       mr: "लोणच्याच्या बरण्या",
       hi: "अचार के जार",
+      kn: "ಉಪ್ಪಿನಕಾಯಿ ಜಾರ್‌ಗಳು",
     },
     samplePhrase: {
       en: "Packed 15 pickle jars today",
       mr: "आज १५ लोणच्याच्या बरण्या भरल्या",
       hi: "आज 15 अचार के जार पैक किए",
+      kn: "ಇಂದು 15 ಉಪ್ಪಿನಕಾಯಿ ಜಾರ್‌ಗಳನ್ನು ಪ್ಯಾಕ್ ಮಾಡಿದ್ದೇನೆ",
     },
   },
   {
@@ -49,11 +52,13 @@ export const QUICK_TASK_OPTIONS: QuickTaskOption[] = [
       en: "Cotton Bags",
       mr: "कापडी पिशव्या",
       hi: "कपड़े के थैले",
+      kn: "ಹತ್ತಿ ಬ್ಯಾಗ್‌ಗಳು",
     },
     samplePhrase: {
       en: "Stitched 20 cotton bags today",
       mr: "आज २० कापडी पिशव्या शिवल्या",
       hi: "आज 20 कपड़े के थैले सिले",
+      kn: "ಇಂದು 20 ಹತ್ತಿ ಬ್ಯಾಗ್‌ಗಳನ್ನು ಹೊಲಿದಿದ್ದೇನೆ",
     },
   },
   {
@@ -63,11 +68,13 @@ export const QUICK_TASK_OPTIONS: QuickTaskOption[] = [
       en: "Papads",
       mr: "पापड",
       hi: "पापड़",
+      kn: "ಹಪ್ಪಳಗಳು",
     },
     samplePhrase: {
       en: "Rolled 40 papads today",
       mr: "आज ४० पापड लाटले",
       hi: "आज 40 पापड़ बेले",
+      kn: "ಇಂದು 40 ಹಪ್ಪಳಗಳನ್ನು ಲಟ್ಟಿಸಿದ್ದೇನೆ",
     },
   },
   {
@@ -77,11 +84,13 @@ export const QUICK_TASK_OPTIONS: QuickTaskOption[] = [
       en: "Masala Packs",
       mr: "मसाला पाकीटे",
       hi: "मसाला पैकेट",
+      kn: "ಮಸಾಲಾ ಪ್ಯಾಕೆಟ್‌ಗಳು",
     },
     samplePhrase: {
       en: "Packed 10 masala packets today",
       mr: "आज १० मसाल्याची पाकीटे भरली",
       hi: "आज 10 मसाला पैकेट बनाए",
+      kn: "ಇಂದು 10 ಮಸಾಲಾ ಪ್ಯಾಕೆಟ್‌ಗಳನ್ನು ಪ್ಯಾಕ್ ಮಾಡಿದ್ದೇನೆ",
     },
   },
   {
@@ -91,11 +100,13 @@ export const QUICK_TASK_OPTIONS: QuickTaskOption[] = [
       en: "Painted Diyas",
       mr: "रंगवलेल्या पणत्या",
       hi: "रंगे हुए दीये",
+      kn: "ಬಣ್ಣ ಹಚ್ಚಿದ ದೀಪಗಳು",
     },
     samplePhrase: {
       en: "Painted 30 clay diyas today",
       mr: "आज ३० पणत्या रंगवल्या",
       hi: "आज 30 दीये रंगे",
+      kn: "ಇಂದು 30 ಮಣ್ಣಿನ ದೀಪಗಳಿಗೆ ಬಣ್ಣ ಹಚ್ಚಿದ್ದೇನೆ",
     },
   },
   {
@@ -105,11 +116,13 @@ export const QUICK_TASK_OPTIONS: QuickTaskOption[] = [
       en: "Bamboo Baskets",
       mr: "बांबूच्या टोपल्या",
       hi: "बांस की टोकरी",
+      kn: "ಬಿದಿರಿನ ಬುಟ್ಟಿಗಳು",
     },
     samplePhrase: {
       en: "Wove 6 bamboo baskets today",
       mr: "आज ६ बांबूच्या टोपल्या विणल्या",
       hi: "आज 6 टोकरी बुनी",
+      kn: "ಇಂದು 6 ಬಿದಿರಿನ ಬುಟ್ಟಿಗಳನ್ನು ಹೆಣೆದಿದ್ದೇನೆ",
     },
   },
   {
@@ -119,11 +132,13 @@ export const QUICK_TASK_OPTIONS: QuickTaskOption[] = [
       en: "Tote Bag Stitching",
       mr: "टोट बॅग शिवणकाम",
       hi: "टोट बैग सिलाई",
+      kn: "ಟೋಟ್ ಬ್ಯಾಗ್ ಹೊಲಿಗೆ",
     },
     samplePhrase: {
       en: "Stitched 15 tote bag sets today",
       mr: "आज १५ टोट बॅग सेट्स शिवले",
       hi: "आज 15 टोट बैग सेट सिले",
+      kn: "ಇಂದು 15 ಟೋಟ್ ಬ್ಯಾಗ್ ಸೆಟ್‌ಗಳನ್ನು ಹೊಲಿದಿದ್ದೇನೆ",
     },
   },
   {
@@ -133,11 +148,13 @@ export const QUICK_TASK_OPTIONS: QuickTaskOption[] = [
       en: "Terracotta Finishing",
       mr: "टेराकोटा फिनिशिंग",
       hi: "टेराकोटा फिनिशिंग",
+      kn: "ಟೆರಾಕೋಟಾ ಫಿನಿಶಿಂಗ್",
     },
     samplePhrase: {
       en: "Finished 15 terracotta planters today",
       mr: "आज १५ टेराकोटा कुंड्या पूर्ण केल्या",
       hi: "आज 15 टेराकोटा गमले तैयार किए",
+      kn: "ಇಂದು 15 ಟೆರಾಕೋಟಾ ಕುಂಡಗಳನ್ನು ಪೂರ್ಣಗೊಳಿಸಿದ್ದೇನೆ",
     },
   },
 ];
@@ -153,6 +170,16 @@ const DEVANAGARI_DIGITS: Record<string, string> = {
   "७": "7",
   "८": "8",
   "९": "9",
+  "೦": "0",
+  "೧": "1",
+  "೨": "2",
+  "೩": "3",
+  "೪": "4",
+  "೫": "5",
+  "೬": "6",
+  "೭": "7",
+  "೮": "8",
+  "೯": "9",
 };
 
 const INJECTION_PATTERNS: RegExp[] = [
@@ -204,6 +231,23 @@ const NUMBER_WORDS: Record<string, number> = {
   चाळीस: 40,
   पचास: 50,
   पन्नास: 50,
+  ಒಂದು: 1,
+  ಎರಡು: 2,
+  ಮೂರು: 3,
+  ನಾಲ್ಕು: 4,
+  ಐದು: 5,
+  ಆರು: 6,
+  ಏಳು: 7,
+  ಎಂಟು: 8,
+  ಒಂಬತ್ತು: 9,
+  ಹತ್ತು: 10,
+  ಹನ್ನೆರಡು: 12,
+  ಹದಿನೈದು: 15,
+  ಇಪ್ಪತ್ತು: 20,
+  ಇಪ್ಪತ್ತೈದು: 25,
+  ಮೂವತ್ತು: 30,
+  ನಲವತ್ತು: 40,
+  ಐವತ್ತು: 50,
 };
 
 const TASK_SPECS: Array<{ taskName: string; defaultUnit: string; keywords: string[] }> = [
@@ -221,6 +265,9 @@ const TASK_SPECS: Array<{ taskName: string; defaultUnit: string; keywords: strin
       "टोट बॅग",
       "टोट बैग सेट",
       "टोट बैग",
+      "ಟೋಟ್ ಬ್ಯಾಗ್ ಸೆಟ್‌ಗಳು",
+      "ಟೋಟ್ ಬ್ಯಾಗ್ ಸೆಟ್",
+      "ಟೋಟ್ ಬ್ಯಾಗ್",
     ],
   },
   {
@@ -235,6 +282,9 @@ const TASK_SPECS: Array<{ taskName: string; defaultUnit: string; keywords: strin
       "टेराकोटा कुंड्या",
       "टेराकोटा गमले",
       "टेराकोटा",
+      "ಟೆರಾಕೋಟಾ ಫಿನಿಶಿಂಗ್",
+      "ಟೆರಾಕೋಟಾ ಕುಂಡಗಳು",
+      "ಟೆರಾಕೋಟಾ",
     ],
   },
   {
@@ -258,12 +308,18 @@ const TASK_SPECS: Array<{ taskName: string; defaultUnit: string; keywords: strin
       "थैले",
       "थैला",
       "बैग",
+      "ಹತ್ತಿ ಬ್ಯಾಗ್‌ಗಳು",
+      "ಹತ್ತಿ ಬ್ಯಾಗ್",
+      "ಬ್ಯಾಗ್‌ಗಳು",
+      "ಬ್ಯಾಗ್",
+      "ಚೀಲಗಳು",
+      "ಚೀಲ",
     ],
   },
   {
     taskName: "papad_rolling",
     defaultUnit: "pieces",
-    keywords: ["papads", "papad", "पापड", "पापड़"],
+    keywords: ["papads", "papad", "पापड", "पापड़", "ಹಪ್ಪಳಗಳು", "ಹಪ್ಪಳ"],
   },
   {
     taskName: "pickle_packaging",
@@ -279,6 +335,8 @@ const TASK_SPECS: Array<{ taskName: string; defaultUnit: string; keywords: strin
       "लोणचे",
       "लोणचं",
       "अचार",
+      "ಉಪ್ಪಿನಕಾಯಿ ಜಾರ್‌ಗಳು",
+      "ಉಪ್ಪಿನಕಾಯಿ",
     ],
   },
   {
@@ -296,6 +354,10 @@ const TASK_SPECS: Array<{ taskName: string; defaultUnit: string; keywords: strin
       "मसाले",
       "हळद",
       "हल्दी",
+      "ಮಸಾಲಾ ಪ್ಯಾಕೆಟ್‌ಗಳು",
+      "ಮಸಾಲಾ",
+      "ಮಸಾಲೆ",
+      "ಅರಿಶಿನ",
     ],
   },
   {
@@ -314,17 +376,20 @@ const TASK_SPECS: Array<{ taskName: string; defaultUnit: string; keywords: strin
       "दिये",
       "दीया",
       "दिया",
+      "ಮಣ್ಣಿನ ದೀಪಗಳು",
+      "ದೀಪಗಳು",
+      "ದೀಪ",
     ],
   },
   {
     taskName: "candle_making",
     defaultUnit: "pieces",
-    keywords: ["candles", "candle", "मेणबत्त्या", "मेणबत्ती", "मोमबत्तियां", "मोमबत्ती"],
+    keywords: ["candles", "candle", "मेणबत्त्या", "मेणबत्ती", "मोमबत्तियां", "मोमबत्ती", "ಮೇಣದಬತ್ತಿಗಳು", "ಮೇಣದಬತ್ತಿ"],
   },
   {
     taskName: "incense_rolling",
     defaultUnit: "packets",
-    keywords: ["incense", "agarbatti", "अगरबत्त्या", "अगरबत्ती", "अगरबत्तियां", "धूप"],
+    keywords: ["incense", "agarbatti", "अगरबत्त्या", "अगरबत्ती", "अगरबत्तियां", "धूप", "ಅಗರಬತ್ತಿ", "ಊದಿನಕಡ್ಡಿ"],
   },
   {
     taskName: "basket_weaving",
@@ -338,29 +403,32 @@ const TASK_SPECS: Array<{ taskName: string; defaultUnit: string; keywords: strin
       "टोपली",
       "टोकरियां",
       "टोकरी",
+      "ಬಿದಿರಿನ ಬುಟ್ಟಿಗಳು",
+      "ಬುಟ್ಟಿಗಳು",
+      "ಬುಟ್ಟಿ",
     ],
   },
   {
     taskName: "embroidery_work",
     defaultUnit: "pieces",
-    keywords: ["embroidery", "blouse", "blouses", "saree", "sarees", "भरतकाम", "कढ़ाई", "कढाई"],
+    keywords: ["embroidery", "blouse", "blouses", "saree", "sarees", "भरतकाम", "कढ़ाई", "कढाई", "ಕಸೂತಿ"],
   },
   {
     taskName: "soap_making",
     defaultUnit: "pieces",
-    keywords: ["handmade soaps", "soaps", "soap", "साबण", "साबुन"],
+    keywords: ["handmade soaps", "soaps", "soap", "साबण", "साबुन", "ಸಾಬೂನು"],
   },
 ];
 
 const UNIT_KEYWORDS: Array<{ unit: string; keywords: string[] }> = [
-  { unit: "kg", keywords: ["kilograms", "kilogram", "kgs", "kg", "किलोग्राम", "किलो"] },
-  { unit: "grams", keywords: ["grams", "gram", "gms", "gm", "ग्राम"] },
-  { unit: "packets", keywords: ["packets", "packet", "packs", "pack", "पाकीटे", "पॅकेट", "पैकेट"] },
-  { unit: "jars", keywords: ["jars", "jar", "बरण्या", "बरणी", "जार"] },
-  { unit: "boxes", keywords: ["boxes", "box", "डब्बे", "बॉक्स"] },
-  { unit: "sets", keywords: ["sets", "set", "सेट्स", "सेट"] },
-  { unit: "bags", keywords: ["bags", "bag", "पिशव्या", "पिशवी", "थैले", "थैला", "बैग"] },
-  { unit: "pieces", keywords: ["pieces", "piece", "pcs", "नग"] },
+  { unit: "kg", keywords: ["kilograms", "kilogram", "kgs", "kg", "किलोग्राम", "किलो", "ಕಿಲೋಗ್ರಾಂ", "ಕಿಲೋ", "ಕೆ.ಜಿ"] },
+  { unit: "grams", keywords: ["grams", "gram", "gms", "gm", "ग्राम", "ಗ್ರಾಂ"] },
+  { unit: "packets", keywords: ["packets", "packet", "packs", "pack", "पाकीटे", "पॅकेट", "पैकेट", "ಪ್ಯಾಕೆಟ್‌ಗಳು", "ಪ್ಯಾಕೆಟ್"] },
+  { unit: "jars", keywords: ["jars", "jar", "बरण्या", "बरणी", "जार", "ಜಾರ್‌ಗಳು", "ಜಾರ್"] },
+  { unit: "boxes", keywords: ["boxes", "box", "डब्बे", "बॉक्स", "ಬಾಕ್ಸ್‌ಗಳು", "ಬಾಕ್ಸ್"] },
+  { unit: "sets", keywords: ["sets", "set", "सेट्स", "सेट", "ಸೆಟ್‌ಗಳು", "ಸೆಟ್"] },
+  { unit: "bags", keywords: ["bags", "bag", "पिशव्या", "पिशवी", "थैले", "थैला", "बैग", "ಬ್ಯಾಗ್‌ಗಳು", "ಬ್ಯಾಗ್", "ಚೀಲಗಳು", "ಚೀಲ"] },
+  { unit: "pieces", keywords: ["pieces", "piece", "pcs", "नग", "ಪೀಸ್‌ಗಳು", "ಪೀಸ್", "ನಗ"] },
 ];
 
 const TASK_LABELS: Record<string, Record<Locale, string>> = {
@@ -368,79 +436,91 @@ const TASK_LABELS: Record<string, Record<Locale, string>> = {
     en: "tote bag stitching",
     hi: "टोट बैग सिलाई",
     mr: "टोट बॅग शिवणकाम",
+    kn: "ಟೋಟ್ ಬ್ಯಾಗ್ ಹೊಲಿಗೆ",
   },
   terracotta_finishing: {
     en: "terracotta finishing",
     hi: "टेराकोटा फिनिशिंग",
     mr: "टेराकोटा फिनिशिंग",
+    kn: "ಟೆರಾಕೋಟಾ ಫಿನಿಶಿಂಗ್",
   },
   cotton_bag_stitching: {
     en: "cotton bag stitching",
     hi: "कपड़े के थैले की सिलाई",
     mr: "कापडी पिशवी शिवणकाम",
+    kn: "ಹತ್ತಿ ಬ್ಯಾಗ್ ಹೊಲಿಗೆ",
   },
   papad_rolling: {
     en: "papad rolling",
     hi: "पापड़ बनाना",
     mr: "पापड लाटणे",
+    kn: "ಹಪ್ಪಳ ಲಟ್ಟಿಸುವಿಕೆ",
   },
   pickle_packaging: {
     en: "pickle packaging",
     hi: "अचार पैकिंग",
     mr: "लोणचे पॅकिंग",
+    kn: "ಉಪ್ಪಿನಕಾಯಿ ಪ್ಯಾಕಿಂಗ್",
   },
   masala_grinding: {
     en: "masala grinding",
     hi: "मसाला पिसाई",
     mr: "मसाला दळणे",
+    kn: "ಮಸಾಲಾ ಪುಡಿ ಮಾಡುವುದು",
   },
   diya_painting: {
     en: "diya painting",
     hi: "दीया रंगाई",
     mr: "पणती रंगकाम",
+    kn: "ದೀಪ ಬಣ್ಣಗಾರಿಕೆ",
   },
   candle_making: {
     en: "candle making",
     hi: "मोमबत्ती बनाना",
     mr: "मेणबत्ती बनवणे",
+    kn: "ಮೇಣದಬತ್ತಿ ತಯಾರಿಕೆ",
   },
   incense_rolling: {
     en: "incense rolling",
     hi: "अगरबत्ती बनाना",
     mr: "अगरबत्ती वळणे",
+    kn: "ಅಗರಬತ್ತಿ ತಯಾರಿಕೆ",
   },
   basket_weaving: {
     en: "basket weaving",
     hi: "टोकरी बुनाई",
     mr: "टोपली विणकाम",
+    kn: "ಬುಟ್ಟಿ ಹೆಣಿಗೆ",
   },
   embroidery_work: {
     en: "embroidery work",
     hi: "कढ़ाई का काम",
     mr: "भरतकाम",
+    kn: "ಕಸೂತಿ ಕೆಲಸ",
   },
   soap_making: {
     en: "soap making",
     hi: "साबुन बनाना",
     mr: "साबण बनवणे",
+    kn: "ಸಾಬೂನು ತಯಾರಿಕೆ",
   },
 };
 
 const UNIT_LABELS: Record<string, Record<Locale, string>> = {
-  bags: { en: "bags", hi: "थैले", mr: "पिशव्या" },
-  pieces: { en: "pieces", hi: "नग", mr: "नग" },
-  jars: { en: "jars", hi: "जार", mr: "बरण्या" },
-  packets: { en: "packets", hi: "पैकेट", mr: "पाकीटे" },
-  packs: { en: "packs", hi: "पैकेट", mr: "पाकीटे" },
-  sets: { en: "sets", hi: "सेट", mr: "सेट" },
-  kg: { en: "kg", hi: "किलो", mr: "किलो" },
-  grams: { en: "grams", hi: "ग्राम", mr: "ग्रॅम" },
-  boxes: { en: "boxes", hi: "डिब्बे", mr: "डब्बे" },
-  units: { en: "units", hi: "इकाइयां", mr: "नग" },
+  bags: { en: "bags", hi: "थैले", mr: "पिशव्या", kn: "ಬ್ಯಾಗ್‌ಗಳು" },
+  pieces: { en: "pieces", hi: "नग", mr: "नग", kn: "ಪೀಸ್‌ಗಳು" },
+  jars: { en: "jars", hi: "जार", mr: "बरण्या", kn: "ಜಾರ್‌ಗಳು" },
+  packets: { en: "packets", hi: "पैकेट", mr: "पाकीटे", kn: "ಪ್ಯಾಕೆಟ್‌ಗಳು" },
+  packs: { en: "packs", hi: "पैकेट", mr: "पाकीटे", kn: "ಪ್ಯಾಕ್‌ಗಳು" },
+  sets: { en: "sets", hi: "सेट", mr: "सेट", kn: "ಸೆಟ್‌ಗಳು" },
+  kg: { en: "kg", hi: "किलो", mr: "किलो", kn: "ಕೆ.ಜಿ" },
+  grams: { en: "grams", hi: "ग्राम", mr: "ग्रॅम", kn: "ಗ್ರಾಂ" },
+  boxes: { en: "boxes", hi: "डिब्बे", mr: "डब्बे", kn: "ಬಾಕ್ಸ್‌ಗಳು" },
+  units: { en: "units", hi: "इकाइयां", mr: "नग", kn: "ಘಟಕಗಳು" },
 };
 
 function toAsciiDigits(input: string): string {
-  return input.replace(/[०-९]/g, (ch) => DEVANAGARI_DIGITS[ch] ?? ch);
+  return input.replace(/[०-९೦-೯]/g, (ch) => DEVANAGARI_DIGITS[ch] ?? ch);
 }
 
 export function sanitizeWorkLogTranscript(raw: string): {
@@ -496,6 +576,8 @@ export function getDefaultWorkLogPresetForOrder(
           ? "आज १५ लोणच्याच्या बरण्या भरल्या"
           : locale === "hi"
           ? "आज 15 अचार के जार पैक किए"
+          : locale === "kn"
+          ? "ಇಂದು 15 ಉಪ್ಪಿನಕಾಯಿ ಜಾರ್‌ಗಳನ್ನು ಪ್ಯಾಕ್ ಮಾಡಿದ್ದೇನೆ"
           : "Packed 15 pickle jars today",
     };
   }
@@ -513,6 +595,8 @@ export function getDefaultWorkLogPresetForOrder(
           ? "आज १५ टेराकोटा कुंड्या पूर्ण केल्या"
           : locale === "hi"
           ? "आज 15 टेराकोटा गमले तैयार किए"
+          : locale === "kn"
+          ? "ಇಂದು 15 ಟೆರಾಕೋಟಾ ಕುಂಡಗಳನ್ನು ಪೂರ್ಣಗೊಳಿಸಿದ್ದೇನೆ"
           : "Finished 15 terracotta planters today",
     };
   }
@@ -526,6 +610,8 @@ export function getDefaultWorkLogPresetForOrder(
         ? "आज १५ टोट बॅग सेट्स शिवले"
         : locale === "hi"
         ? "आज 15 टोट बैग सेट सिले"
+        : locale === "kn"
+        ? "ಇಂದು 15 ಟೋಟ್ ಬ್ಯಾಗ್ ಸೆಟ್‌ಗಳನ್ನು ಹೊಲಿದಿದ್ದೇನೆ"
         : "Stitched 15 tote bag sets today",
   };
 }
@@ -551,6 +637,9 @@ export function buildWorkLogReadback(
       if (locale === "hi") {
         return `मुझे ${qty} ${unitLabel} समझ आया है। कृपया बताएं कि आपने कौन सा काम किया।`;
       }
+      if (locale === "kn") {
+        return `ನನಗೆ ${qty} ${unitLabel} ಎಂದು ಕೇಳಿಸಿತು. ದಯವಿಟ್ಟು ನೀವು ಯಾವ ಕೆಲಸ ಮಾಡಿದ್ದೀರಿ ಎಂದು ತಿಳಿಸಿ.`;
+      }
       return `I heard ${qty} ${unitLabel}. Could you please tell me which item you worked on?`;
     }
 
@@ -559,6 +648,9 @@ export function buildWorkLogReadback(
     }
     if (locale === "hi") {
       return "माफ़ कीजिए, कृपया काम का नाम और मात्रा दोबारा साफ़ बताएं।";
+    }
+    if (locale === "kn") {
+      return "ಕ್ಷಮಿಸಿ, ನನಗೆ ಸ್ಪಷ್ಟವಾಗಿ ಕೇಳಿಸಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಕೆಲಸದ ಹೆಸರು ಮತ್ತು ಪ್ರಮಾಣವನ್ನು ಮತ್ತೊಮ್ಮೆ ಹೇಳಿ.";
     }
     return "Sorry, I did not catch everything clearly. Could you please repeat the item and quantity?";
   }
@@ -570,6 +662,9 @@ export function buildWorkLogReadback(
   }
   if (locale === "hi") {
     return `धन्यवाद! मैंने ${taskLabel} के लिए ${qty} ${unitLabel} दर्ज किए हैं। क्या यह सही है?`;
+  }
+  if (locale === "kn") {
+    return `ಧನ್ಯವಾದಗಳು! ${taskLabel} ಗಾಗಿ ${qty} ${unitLabel} ದಾಖಲಿಸಿದ್ದೇನೆ. ಇದು ಸರಿಯಾಗಿದೆಯೇ?`;
   }
   return `Thank you! I recorded ${qty} ${unitLabel} for ${taskLabel}. Is that correct?`;
 }
@@ -969,5 +1064,64 @@ export const WORK_LOG_COPY: Record<Locale, WorkLogScreenCopy> = {
       `ऑडियो लिख लिया गया (${sizeKb} KB, ${mimeType})। नीचे जांचें और जमा करें।`,
     micQuickFallbackNotice: (sizeKb, mimeType) =>
       `ऑडियो सहेजा गया (${sizeKb} KB, ${mimeType}); त्वरित वाक्य विकल्प लागू किया गया।`,
+  },
+  kn: {
+    eyebrow: "ಸದಸ್ಯರ ದೈನಂದಿನ ಹಾಜರಾತಿ",
+    title: "ನಿಮ್ಮ ದೈನಂದಿನ ಕೆಲಸವನ್ನು ದಾಖಲಿಸಿ",
+    subtitle:
+      "ಸದಸ್ಯರು ಧ್ವನಿ ಅಥವಾ ಕೀಪ್ಯಾಡ್ ಮೂಲಕ ಪೂರ್ಣಗೊಂಡ ಕೆಲಸವನ್ನು ದಾಖಲಿಸುತ್ತಾರೆ → ಗುಣಮಟ್ಟ ಪರಿಶೀಲನೆಗೆ ಕಳುಹಿಸಲಾಗುತ್ತದೆ.",
+    languageTitle: "ಧ್ವನಿ ಮತ್ತು ಓದುವ ಭಾಷೆ",
+    orderLabel: "ಸಕ್ರಿಯ ಸ್ವಸಹಾಯ ಸಂಘದ ಆರ್ಡರ್",
+    modeVoice: "ಧ್ವನಿ ಮೈಕ್",
+    modeKeypad: "1-ಟ್ಯಾಪ್ ಕೀಪ್ಯಾಡ್",
+    micStart: "ಕೆಲಸದ ವಿವರ ಹೇಳಲು ಟ್ಯಾಪ್ ಮಾಡಿ",
+    micStop: "ಕೇಳುವುದನ್ನು ನಿಲ್ಲಿಸಿ",
+    micListening: "ಈಗ ಕೇಳಿಸಿಕೊಳ್ಳುತ್ತಿದೆ… ನಿಮ್ಮ ವಸ್ತು ಮತ್ತು ಸಂಖ್ಯೆಯನ್ನು ಹೇಳಿ",
+    micAudioCapturing: "ಆಡಿಯೋ ರೆಕಾರ್ಡ್ ಆಗುತ್ತಿದೆ… ಮುಗಿದ ಮೇಲೆ ಮತ್ತೆ ಟ್ಯಾಪ್ ಮಾಡಿ",
+    micHint: "ಉದಾಹರಣೆ: “ಇಂದು 15 ಉಪ್ಪಿನಕಾಯಿ ಜಾರ್‌ಗಳನ್ನು ಪ್ಯಾಕ್ ಮಾಡಿದ್ದೇನೆ” ಅಥವಾ “20 ಹತ್ತಿ ಬ್ಯಾಗ್‌ಗಳನ್ನು ಹೊಲಿದಿದ್ದೇನೆ”",
+    transcriptLabel: "ಗುರುತಿಸಿದ ಅಥವಾ ಟೈಪ್ ಮಾಡಿದ ಕೆಲಸದ ಟಿಪ್ಪಣಿ",
+    transcriptPlaceholder: "ಮೇಲೆ ಮಾತನಾಡಿ, ತ್ವರಿತ ವಾಕ್ಯವನ್ನು ಟ್ಯಾಪ್ ಮಾಡಿ, ಅಥವಾ ಇಲ್ಲಿ ಟೈಪ್ ಮಾಡಿ…",
+    quickPhrasesLabel: "ತ್ವರಿತ 1-ಟ್ಯಾಪ್ ಧ್ವನಿ ವಾಕ್ಯಗಳು",
+    keypadTitle: "1-ಟ್ಯಾಪ್ ಸಂಖ್ಯೆ ಕೀಪ್ಯಾಡ್ ಮತ್ತು ವಸ್ತು ಆಯ್ಕೆ",
+    keypadQuantityLabel: "ಪೂರ್ಣಗೊಂಡ ಪ್ರಮಾಣ",
+    keypadTaskLabel: "ನೀವು ಏನು ತಯಾರಿಸಿದ್ದೀರಿ?",
+    keypadClear: "ಅಳಿಸಿ",
+    extractedTitle: "ನೇರ ವ್ಯವಸ್ಥಿತ ಕೆಲಸದ ದಾಖಲೆ",
+    extractedSubtitle: "ನಿಮ್ಮ ಧ್ವನಿ ಅಥವಾ ಕೀಪ್ಯಾಡ್ ಇನ್‌ಪುಟ್‌ನಿಂದ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಪಡೆಯಲಾಗಿದೆ",
+    fieldTask: "ಕೆಲಸದ ಪ್ರಕಾರ",
+    fieldQuantity: "ಪ್ರಮಾಣ",
+    fieldUnit: "ಘಟಕ",
+    fieldClarification: "ಸ್ಪಷ್ಟನೆ ಅಗತ್ಯವಿದೆ",
+    clarificationNeededBadge: "ಸ್ಪಷ್ಟನೆ ಅಗತ್ಯವಿದೆ",
+    readyBadge: "ದೃಢೀಕರಿಸಲು ಸಿದ್ಧವಾಗಿದೆ",
+    injectionNotice:
+      "ಮಾತಿನಲ್ಲಿರುವ ಸೂಚನೆ-ರೀತಿಯ ಪಠ್ಯವನ್ನು ಸುರಕ್ಷಿತವಾಗಿ ನಿರ್ಲಕ್ಷಿಸಲಾಗಿದೆ; ಕೇವಲ ಕೆಲಸದ ದಾಖಲೆ ವಿವರವನ್ನು ಮಾತ್ರ ಬಳಸಲಾಗಿದೆ.",
+    sourceBackendBadge: "ಲೈವ್ API ವಿಂಗಡಣೆ",
+    sourceFallbackBadge: "ಸ್ಥಳೀಯ / ಡೆಮೋ ವಿಂಗಡಣೆ",
+    readbackTitle: "ಕೇಳಿ ದೃಢೀಕರಿಸಿ (Text-to-Speech)",
+    readbackButton: "ಕೇಳಲು ಟ್ಯಾಪ್ ಮಾಡಿ",
+    readbackPlayingLabel: "ಓದುತ್ತಿದೆ...",
+    readbackStopButton: "ಓದುವುದನ್ನು ನಿಲ್ಲಿಸಿ",
+    ttsUnsupportedNotice:
+      "ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಧ್ವನಿ ವಾಚನ ಲಭ್ಯವಿಲ್ಲ — ದಯವಿಟ್ಟು ಮೇಲಿನ ವಾಕ್ಯವನ್ನು ಓದಿ ಪರಿಶೀಲಿಸಿ.",
+    submitOnline: "ದೃಢೀಕರಿಸಿ ಮತ್ತು ಕೆಲಸದ ದಾಖಲೆ ಉಳಿಸಿ",
+    submitOffline: "ಆಫ್‌ಲೈನ್ ಸರದಿಯಲ್ಲಿ ಉಳಿಸಿ",
+    submittingLabel: "ಉಳಿಸಲಾಗುತ್ತಿದೆ…",
+    recentLogsTitle: "ಇಂದು ದಾಖಲಾದ ಕೆಲಸದ ದಾಖಲೆಗಳು",
+    emptyLogs: "ಇಂದು ಇನ್ನೂ ಯಾವುದೇ ಕೆಲಸ ದಾಖಲಾಗಿಲ್ಲ. ನಿಮ್ಮ ಉತ್ಪಾದನೆಯನ್ನು ದಾಖಲಿಸಲು ಮೇಲೆ ಮಾತನಾಡಿ ಅಥವಾ ಕೀಪ್ಯಾಡ್ ಟ್ಯಾಪ್ ಮಾಡಿ.",
+    savedOnlineMessage: "ಕೆಲಸದ ದಾಖಲೆ ಉಳಿಸಲಾಗಿದೆ! ನಿಮ್ಮ ಕೊಡುಗೆಯನ್ನು ದಾಖಲಿಸಲಾಗಿದೆ.",
+    savedOfflineMessage: "ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ — ನೀವು ಆನ್‌ಲೈನ್ ಆದ ತಕ್ಷಣ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಸಿಂಕ್ ಆಗುತ್ತದೆ.",
+    clarificationWarning:
+      "ಸಲ್ಲಿಸುವ ಮೊದಲು ದಯವಿಟ್ಟು ಒಂದು ವಸ್ತು ಮತ್ತು ಧನಾತ್ಮಕ ಪ್ರಮಾಣವನ್ನು ಆಯ್ಕೆಮಾಡಿ (ಅಥವಾ ಸ್ಪಷ್ಟವಾಗಿ ಪುನರಾವರ್ತಿಸಿ).",
+    micUnavailableNotice:
+      "ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಧ್ವನಿ ರೆಕಾರ್ಡಿಂಗ್ ಲಭ್ಯವಿಲ್ಲ. ಕೆಳಗಿನ ತ್ವರಿತ ವಾಕ್ಯವನ್ನು ಟ್ಯಾಪ್ ಮಾಡಿ ಅಥವಾ 1-ಟ್ಯಾಪ್ ಕೀಪ್ಯಾಡ್ ಬಳಸಿ.",
+    micPermissionDeniedNotice:
+      "ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿ ನಿರಾಕರಿಸಲಾಗಿದೆ. ಕೆಳಗಿನ ತ್ವರಿತ ವಾಕ್ಯವನ್ನು ಟ್ಯಾಪ್ ಮಾಡಿ ಅಥವಾ 1-ಟ್ಯಾಪ್ ಕೀಪ್ಯಾಡ್‌ಗೆ ಬದಲಿಸಿ.",
+    micOfflineSampleNotice: (sizeKb, mimeType) =>
+      `ಆಫ್‌ಲೈನ್ ಆಡಿಯೋ ಉಳಿಸಲಾಗಿದೆ (${sizeKb} KB, ${mimeType}). ಕೆಳಗಿನ ಪಠ್ಯವನ್ನು ಪರಿಶೀಲಿಸಿ ಅಥವಾ ಬದಲಾಯಿಸಿ.`,
+    micTranscribedNotice: (sizeKb, mimeType) =>
+      `ಆಡಿಯೋ ಲಿಪ್ಯಂತರಣಗೊಂಡಿದೆ (${sizeKb} KB, ${mimeType}). ಕೆಳಗೆ ಪರಿಶೀಲಿಸಿ ಸಲ್ಲಿಸಿ.`,
+    micQuickFallbackNotice: (sizeKb, mimeType) =>
+      `ಆಡಿಯೋ ಕ್ಲಿಪ್ ಉಳಿಸಲಾಗಿದೆ (${sizeKb} KB, ${mimeType}); ತ್ವರಿತ ವಾಕ್ಯ ಪರ್ಯಾಯಕ್ಕೆ ಬದಲಾಯಿಸಲಾಗಿದೆ.`,
   },
 };

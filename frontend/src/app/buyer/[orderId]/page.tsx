@@ -176,6 +176,43 @@ const BUYER_COPY: Record<
     confirmError: "भुगतान की पुष्टि नहीं हो सकी।",
     backHome: "उन्नति होमपेज देखें",
   },
+  kn: {
+    portalTitle: "ಖರೀದಿದಾರರ ಆರ್ಡರ್ ಮೈಲಿಗಲ್ಲು ಮತ್ತು ಪಾವತಿ ದೃಢೀಕರಣ",
+    portalSubtitle:
+      "ಮಹಿಳಾ ಸ್ವ-ಸಹಾಯ ಗುಂಪಿನ ಉತ್ಪಾದನಾ ಪ್ರಗತಿ, ಗುಣಮಟ್ಟ ತಪಾಸಣೆ ಮತ್ತು ಪಾವತಿ ದೃಢೀಕರಣದ ಸುರಕ್ಷಿತ ನೇರ ನೋಟ.",
+    loading: "ಆರ್ಡರ್ ಮೈಲಿಗಲ್ಲುಗಳನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ…",
+    notFound: "ಈ ಆರ್ಡರ್ ಲಿಂಕ್ ಸಿಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು SHG ಸಂಯೋಜಕರೊಂದಿಗೆ ಆರ್ಡರ್ ID ಪರಿಶೀಲಿಸಿ.",
+    orderValue: "ಒಟ್ಟು ಆರ್ಡರ್ ಮೌಲ್ಯ",
+    milestonesTitle: "ಆರ್ಡರ್ ಪ್ರಗತಿ ಮೈಲಿಗಲ್ಲುಗಳು",
+    stepOrder: "ಆರ್ಡರ್ ದಾಖಲಾಗಿದೆ",
+    stepProd: "ಉತ್ಪಾದನಾ ಪ್ರಗತಿ",
+    stepQuality: "ಗುಣಮಟ್ಟ ತಪಾಸಣೆ",
+    stepPayment: "ಖರೀದಿದಾರರ ಪಾವತಿ",
+    progressTitle: "ನೇರ ಉತ್ಪಾದನೆ ಮತ್ತು ಗುಣಮಟ್ಟ ಸಿದ್ಧತೆ",
+    workLogged: "ದಾಖಲಿಸಿದ ಘಟಕಗಳು",
+    qualityAccepted: "ಗುಣಮಟ್ಟ ಸ್ವೀಕೃತ",
+    qualityChecksTitle: "ಉತ್ಪನ್ನ ಗುಣಮಟ್ಟ ಪರಿಶೀಲನಾ ಪಟ್ಟಿ ಮತ್ತು ತಪಾಸಣೆ ಪುರಾವೆ",
+    paymentTitle: "ಖರೀದಿದಾರರ ಪಾವತಿಯನ್ನು ದೃಢೀಕರಿಸಿ",
+    paymentSubtitle:
+      "ಪಾವತಿಯನ್ನು ದೃಢೀಕರಿಸುವುದರಿಂದ 'ಖರೀದಿದಾರರು ಪಾವತಿಸಿದ್ದಾರೆ' ಹಂತವು ಅನ್‌ಲಾಕ್ ಆಗುತ್ತದೆ ಮತ್ತು SHG ಗುಂಪು-ಅನುಮೋದಿತ ಸದಸ್ಯರ ಪಾವತಿಗಳನ್ನು ಮುಂದುವರಿಸಬಹುದು.",
+    payerLabel: "ಖರೀದಿದಾರರು / ಸಂಸ್ಥೆಯ ಹೆಸರು",
+    refLabel: "ಪಾವತಿ / UTR ಉಲ್ಲೇಖ",
+    refPlaceholder: "ಉದಾ. UTR-43289102 ಅಥವಾ NEFT ಉಲ್ಲೇಖ",
+    amountLabel: "ಪಾವತಿಸಿದ ಮೊತ್ತ (INR)",
+    notesLabel: "ಪಾವತಿ ಟಿಪ್ಪಣಿ (ಐಚ್ಛಿಕ)",
+    confirmBtn: "ಪಾವತಿ ಕಳುಹಿಸಿದನ್ನು ದೃಢೀಕರಿಸಿ",
+    confirmingBtn: "ದೃಢೀಕರಣವನ್ನು ದಾಖಲಿಸಲಾಗುತ್ತಿದೆ…",
+    confirmedTitle: "ಖರೀದಿದಾರರ ಪಾವತಿ ದೃಢೀಕರಿಸಲಾಗಿದೆ",
+    confirmedBody:
+      "ಧನ್ಯವಾದಗಳು! ಈ ಆರ್ಡರ್‌ಗಾಗಿ 'ಖರೀದಿದಾರರು ಪಾವತಿಸಿದ್ದಾರೆ' ಹಂತವು ಈಗ ಪರಿಶೀಲಿಸಲ್ಪಟ್ಟಿದೆ.",
+    refPrefix: "ಪಾವತಿ ಉಲ್ಲೇಖ",
+    payerPrefix: "ಪಾವತಿಸಿದವರು",
+    confirmedAtPrefix: "ದೃಢೀಕರಿಸಿದ ಸಮಯ",
+    viewPayoutStepper: "SHG ಪಾವತಿ ಹಂತಗಳನ್ನು ನೋಡಿ",
+    invalidAmountError: "ದಯವಿಟ್ಟು ಮಾನ್ಯವಾದ ಧನಾತ್ಮಕ INR ಪಾವತಿ ಮೊತ್ತವನ್ನು ನಮೂದಿಸಿ.",
+    confirmError: "ಪಾವತಿಯನ್ನು ದೃಢೀಕರಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.",
+    backHome: "UNNATI ಮುಖಪುಟವನ್ನು ನೋಡಿ",
+  },
 };
 
 export default function BuyerOrderMilestonePage() {
@@ -278,6 +315,8 @@ function BuyerOrderMilestoneContent() {
           ? "कृपया वैध UTR / बँक संदर्भ क्रमांक टाका (किमान ४ अक्षरे आणि २ अंक)."
           : locale === "hi"
           ? "कृपया मान्य UTR / बैंक संदर्भ संख्या दर्ज करें (कम से कम 4 अक्षर और 2 अंक)।"
+          : locale === "kn"
+          ? "ದಯವಿಟ್ಟು ಮಾನ್ಯವಾದ UTR / ಬ್ಯಾಂಕ್ ವಹಿವಾಟು ಉಲ್ಲೇಖವನ್ನು ನಮೂದಿಸಿ (ಕನಿಷ್ಠ 4 ಅಕ್ಷರಗಳು ಮತ್ತು ಕನಿಷ್ಠ 2 ಅಂಕಿಗಳು)."
           : "Please enter a valid UTR / bank transaction reference (min 4 characters with at least 2 digits)."
       );
       return;
@@ -395,6 +434,8 @@ function BuyerOrderMilestoneContent() {
                   ? `अंतिम तारीख ${formatShortDate(order.dueDate, locale)}`
                   : locale === "hi"
                   ? `अंतिम तिथि ${formatShortDate(order.dueDate, locale)}`
+                  : locale === "kn"
+                  ? `ಕೊನೆಯ ದಿನಾಂಕ ${formatShortDate(order.dueDate, locale)}`
                   : `Due ${formatShortDate(order.dueDate, locale)}`}
               </CardDescription>
             </div>
@@ -439,11 +480,15 @@ function BuyerOrderMilestoneContent() {
                       ? "पडताळणी पूर्ण"
                       : locale === "hi"
                       ? "सत्यापित"
+                      : locale === "kn"
+                      ? "ಪರಿಶೀಲಿಸಲಾಗಿದೆ"
                       : "Verified"
                     : locale === "mr"
                     ? "काम सुरू आहे"
                     : locale === "hi"
                     ? "प्रगति में"
+                    : locale === "kn"
+                    ? "ಪ್ರಗತಿಯಲ್ಲಿದೆ"
                     : "In progress"}
                 </p>
               </div>
@@ -576,6 +621,8 @@ function BuyerOrderMilestoneContent() {
                         ? `अंशतः पेमेंट भरले: ${formatInrAmount(data.totalPaidAmount || "0.00")} · बाकी: ${formatInrAmount(data.remainingBalance || data.order.totalAmount)}`
                         : locale === "hi"
                         ? `आंशिक भुगतान दर्ज: ${formatInrAmount(data.totalPaidAmount || "0.00")} · शेष: ${formatInrAmount(data.remainingBalance || data.order.totalAmount)}`
+                        : locale === "kn"
+                        ? `ಭಾಗಶಃ ಪಾವತಿ ದಾಖಲಾಗಿದೆ: ${formatInrAmount(data.totalPaidAmount || "0.00")} · ಬಾಕಿ ಮೊತ್ತ: ${formatInrAmount(data.remainingBalance || data.order.totalAmount)}`
                         : `Partial payment recorded: ${formatInrAmount(data.totalPaidAmount || "0.00")} · Remaining balance: ${formatInrAmount(data.remainingBalance || data.order.totalAmount)}`}
                     </p>
                     <ul className="space-y-1 text-[11px]">

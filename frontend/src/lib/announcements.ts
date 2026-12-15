@@ -303,6 +303,49 @@ export const ANNOUNCEMENTS_COPY: Record<Locale, AnnouncementsScreenCopy> = {
     bannerViewAll: "सभी देखें",
     bannerDismissAria: "घोषणा सूचना बंद करें",
   },
+  kn: {
+    eyebrow: "ಹಂಚಿದ ಸ್ವಸಹಾಯ ಸಂಘದ ಮಾಹಿತಿ",
+    title: "ಗುಂಪಿನ ಪ್ರಕಟಣೆಗಳು",
+    subtitle:
+      "ಹೊಸ ಬೃಹತ್ ಆರ್ಡರ್‌ಗಳು, ಖರೀದಿದಾರರ ಪಾವತಿಗಳು, ಬಿಲ್ಲಿಂಗ್ ಸ್ಥಿತಿ ಮತ್ತು ಸಾಪ್ತಾಹಿಕ ಸ್ವಸಹಾಯ ಸಂಘದ ಸಭೆಗಳ ಸ್ಪಷ್ಟ ಮಾಹಿತಿ — ನಾಯಕಿಯರು, ಸದಸ್ಯರು ಮತ್ತು ಗುಣಮಟ್ಟ ಪರಿಶೀಲಕರಿಗೆ ಒಂದೇ ಸ್ಥಳದಲ್ಲಿ.",
+    categories: {
+      new_order: "ಹೊಸ ಆರ್ಡರ್",
+      billing_status: "ಬಿಲ್ಲಿಂಗ್ ಸ್ಥಿತಿ",
+      payment_received: "ಪಾವತಿ ಸ್ವೀಕೃತ",
+      meeting_details: "ಸಭೆಯ ವಿವರಗಳು",
+      general: "ಸಾಮಾನ್ಯ",
+    },
+    composerTitle: "ಹೊಸ ಪ್ರಕಟಣೆ ಪ್ರಕಟಿಸಿ",
+    composerSubtitle:
+      "ಗುಂಪಿನ ನಾಯಕಿ ಮಾತ್ರ ಪ್ರಕಟಿಸಬಹುದು. ಪ್ರಕಟಿಸಿದ ತಕ್ಷಣ ಗುಂಪಿನ ಎಲ್ಲರಿಗೂ ಮೇಲ್ಭಾಗದಲ್ಲಿ ಸೂಚನೆ ಕಾಣಿಸುತ್ತದೆ.",
+    categoryLabel: "ಪ್ರಕಟಣೆಯ ವರ್ಗ",
+    orderLabel: "ಸಂಬಂಧಿತ ಆರ್ಡರ್ (ಐಚ್ಛಿಕ)",
+    noOrderOption: "ಯಾವುದೇ ನಿರ್ದಿಷ್ಟ ಆರ್ಡರ್ ಇಲ್ಲ",
+    titleLabel: "ಶೀರ್ಷಿಕೆ",
+    titlePlaceholder: "ಉದಾ. ನಾಳೆ 100 ಟೋಟ್ ಬ್ಯಾಗ್ ಸೆಟ್‌ಗಳ ರವಾನೆ ನಿಗದಿಯಾಗಿದೆ",
+    messageLabel: "ಸಂಕ್ಷಿಪ್ತ ಸಂದೇಶ",
+    messagePlaceholder:
+      "ಸದಸ್ಯರು ಮತ್ತು ಪರಿಶೀಲಕರು ಓದಲು ಮತ್ತು ಗಟ್ಟಿಯಾಗಿ ಕೇಳಲು ಸಾಧ್ಯವಾಗುವಂತೆ ಸರಳ, ಸ್ಪಷ್ಟ ವಿವರಗಳನ್ನು ಬರೆಯಿರಿ…",
+    publishButton: "ಪ್ರಕಟಣೆ ಪ್ರಕಟಿಸಿ",
+    publishingButton: "ಪ್ರಕಟಿಸಲಾಗುತ್ತಿದೆ…",
+    validationWarning: "ದಯವಿಟ್ಟು ಶೀರ್ಷಿಕೆ ಮತ್ತು ಸಂಕ್ಷಿಪ್ತ ಸಂದೇಶ ಎರಡನ್ನೂ ನಮೂದಿಸಿ.",
+    publishedSuccess:
+      "ಪ್ರಕಟಣೆ ಪ್ರಕಟವಾಗಿದೆ! ಗುಂಪಿನ ಎಲ್ಲಾ ಸದಸ್ಯರಿಗೆ ಸೂಚನಾ ಪಟ್ಟಿ ಕಾಣಿಸುತ್ತದೆ.",
+    feedTitle: "ಇತ್ತೀಚಿನ ಗುಂಪಿನ ಮಾಹಿತಿಗಳು",
+    feedSubtitle:
+      "ಕನ್ನಡ, ಇಂಗ್ಲಿಷ್, ಮರಾಠಿ ಅಥವಾ ಹಿಂದಿಯಲ್ಲಿ ಕೇಳಲು ಯಾವುದೇ ಕಾರ್ಡ್‌ನಲ್ಲಿ 'ಗಟ್ಟಿಯಾಗಿ ಓದಿ' ಒತ್ತಿ.",
+    newBadge: "ಹೊಸದು",
+    orderChipPrefix: "ಆರ್ಡರ್",
+    postedByPrefix: "ಪ್ರಕಟಿಸಿದವರು:",
+    listenButton: "ಗಟ್ಟಿಯಾಗಿ ಓದಿ",
+    stopListeningButton: "ಓದುವುದನ್ನು ನಿಲ್ಲಿಸಿ",
+    ttsUnavailable:
+      "ಧ್ವನಿ ಓದುವಿಕೆ ಇಲ್ಲಿ ಲಭ್ಯವಿಲ್ಲ — ದಯವಿಟ್ಟು ಮೇಲಿನ ಕಾರ್ಡ್ ಪಠ್ಯವನ್ನು ಓದಿ.",
+    emptyFeed: "ಇನ್ನೂ ಯಾವುದೇ ಪ್ರಕಟಣೆಗಳನ್ನು ಪೋಸ್ಟ್ ಮಾಡಲಾಗಿಲ್ಲ.",
+    bannerBadge: "ಹೊಸ ಪ್ರಕಟಣೆ",
+    bannerViewAll: "ಎಲ್ಲಾ ನೋಡಿ",
+    bannerDismissAria: "ಪ್ರಕಟಣೆ ಸೂಚನೆ ಮುಚ್ಚಿ",
+  },
 };
 
 export function buildAnnouncementReadbackSentence(
@@ -316,6 +359,8 @@ export function buildAnnouncementReadbackSentence(
       ? ` ${item.orderCode} साठी.`
       : locale === "hi"
       ? ` ${item.orderCode} के लिए।`
+      : locale === "kn"
+      ? ` ${item.orderCode} ಗಾಗಿ.`
       : ` for ${item.orderCode}.`
     : ".";
   if (locale === "mr") {
@@ -323,6 +368,9 @@ export function buildAnnouncementReadbackSentence(
   }
   if (locale === "hi") {
     return `${categoryLabel}${orderPart} ${item.title}। ${item.message}`;
+  }
+  if (locale === "kn") {
+    return `${categoryLabel}${orderPart} ${item.title}. ${item.message}`;
   }
   return `${categoryLabel}${orderPart} ${item.title}. ${item.message}`;
 }

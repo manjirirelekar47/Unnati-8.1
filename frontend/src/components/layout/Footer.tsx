@@ -90,6 +90,24 @@ const FOOTER_COPY: Record<Locale, FooterCopy> = {
     copyright: "© 2026 उन्नति · महिला स्वयं सहायता समूहों के लिए निर्मित",
     demoWorkspaceTag: "डेमो कार्यक्षेत्र",
   },
+  kn: {
+    brandName: "ಉನ್ನತಿ",
+    tagline: "ಮಹಿಳಾ ಸ್ವ-ಸಹಾಯ ಗುಂಪುಗಳಿಗಾಗಿ ಕಾರ್ಯಕ್ಷೇತ್ರ",
+    mission:
+      "ನ್ಯಾಯಯುತ ವೆಚ್ಚ ಗಣನೆ, ಸಮತೋಲಿತ ಕೆಲಸದ ಹಂಚಿಕೆ ಮತ್ತು ಪಾರದರ್ಶಕ ಗಳಿಕೆ ಎಲ್ಲವೂ ಒಂದೇ ಶಾಂತ ಕಾರ್ಯಕ್ಷೇತ್ರದಲ್ಲಿ.",
+    trustHeading: "UNNATI ಹೇಗೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ",
+    trustItems: {
+      offlineVernacular: "ಆಫ್‌ಲೈನ್ ಸಿದ್ಧ ಮತ್ತು ಬಹುಭಾಷಾ (EN · मराठी · हिंदी · ಕನ್ನಡ)",
+      quorumApproval: "ಸದಸ್ಯರ ಒಪ್ಪಿಗೆಯೊಂದಿಗೆ ಅನುಮೋದನೆಗಳು (YES / NO)",
+      transparentPayouts: "ಪ್ರತಿ ವಸ್ತುವಿನ ಆಧಾರದ ಮೇಲೆ ಪಾರದರ್ಶಕ ಪಾವತಿ",
+    },
+    workspaceInfoHeading: "ಕಾರ್ಯಕ್ಷೇತ್ರದ ಮಾಹಿತಿ",
+    demoNotice:
+      "ಸ್ಯಾಂಡ್‌ಬಾಕ್ಸ್ ಡೆಮೊ ಮೋಡ್: ಕಾಲ್ಪನಿಕ SHG ಮಾದರಿ ದಾಖಲೆಗಳು ಮತ್ತು ಖಾತೆಗಳು ಸಕ್ರಿಯವಾಗಿವೆ — ಪಾಸ್‌ವರ್ಡ್ ಅಗತ್ಯವಿಲ್ಲ.",
+    switchRoleCta: "ಪಾತ್ರ ಬದಲಿಸಿ / ಲಾಗಿನ್",
+    copyright: "© 2026 UNNATI · ಮಹಿಳಾ ಸ್ವ-ಸಹಾಯ ಗುಂಪುಗಳಿಗಾಗಿ ನಿರ್ಮಿಸಲಾಗಿದೆ",
+    demoWorkspaceTag: "ಡೆಮೊ ಕಾರ್ಯಕ್ಷೇತ್ರ",
+  },
 };
 
 export function Footer({ hasMobileBottomNav = false }: FooterProps) {

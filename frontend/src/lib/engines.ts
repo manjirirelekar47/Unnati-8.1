@@ -390,7 +390,7 @@ export interface ShgMemberProfile {
   currentAssignedLoad: number;
   dailyHours?: number;
   isAvailable: boolean;
-  language: "mr" | "hi" | "en";
+  language: "mr" | "hi" | "kn" | "en";
 }
 
 export interface AllocationWeightsSpec {
@@ -409,7 +409,7 @@ export interface RecommendedAssignment {
   capacityScore: number;
   balanceScore: number;
   compositeScore: number;
-  language: "mr" | "hi" | "en";
+  language: "mr" | "hi" | "kn" | "en";
   reason: string;
 }
 

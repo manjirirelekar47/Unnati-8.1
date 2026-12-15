@@ -29,6 +29,7 @@ export const DEFECT_CATEGORY_TAGS: DefectCategoryTag[] = [
       en: "Loose / Leaking Seal",
       mr: "झाकण सैल / गळती",
       hi: "ढीला ढक्कन / रिसाव",
+      kn: "ಸಡಿಲ ಮುಚ್ಚಳ / ಸೋರಿಕೆ",
     },
   },
   {
@@ -38,6 +39,7 @@ export const DEFECT_CATEGORY_TAGS: DefectCategoryTag[] = [
       en: "Missing / Blurred Label",
       mr: "लेबल गहाळ / अस्पष्ट",
       hi: "लेबल गायब / धुंधला",
+      kn: "ಕಾಣೆಯಾದ / ಮಸುಕಾದ ಲೇಬಲ್",
     },
   },
   {
@@ -47,6 +49,7 @@ export const DEFECT_CATEGORY_TAGS: DefectCategoryTag[] = [
       en: "Uneven Seam / Stitch",
       mr: "शिलाई सैल / वाकडी",
       hi: "सिलाई ढीली / टेढ़ी",
+      kn: "ಅಸಮ ಹೊಲಿಗೆ / ಸಡಿಲ ಸೀಮ್",
     },
   },
   {
@@ -56,6 +59,7 @@ export const DEFECT_CATEGORY_TAGS: DefectCategoryTag[] = [
       en: "Net Weight Shortfall",
       mr: "वजन कमी आहे",
       hi: "वजन कम है",
+      kn: "ನಿವ್ವಳ ತೂಕ ಕಡಿಮೆ ಇದೆ",
     },
   },
   {
@@ -65,6 +69,7 @@ export const DEFECT_CATEGORY_TAGS: DefectCategoryTag[] = [
       en: "Surface Chip / Crack",
       mr: "तडा / पृष्ठभाग खराब",
       hi: "दरार / सतह खराब",
+      kn: "ಮೇಲ್ಮೈ ಒಡೆತ / ಬಿರುಕು",
     },
   },
   {
@@ -74,6 +79,7 @@ export const DEFECT_CATEGORY_TAGS: DefectCategoryTag[] = [
       en: "Outer Packing Tear",
       mr: "पॅकिंग फाटलेले",
       hi: "बाहरी पैकिंग फटी",
+      kn: "ಹೊರ ಪ್ಯಾಕಿಂಗ್ ಹರಿದಿದೆ",
     },
   },
 ];
@@ -169,6 +175,8 @@ export function evaluateQualityGate(params: {
         ? `तपासलेले नग (${reconciliation.inspected}) बॅचपेक्षा ${excess} ने जास्त आहेत.`
         : locale === "hi"
         ? `जांची गई इकाइयां (${reconciliation.inspected}) बैच से ${excess} अधिक हैं।`
+        : locale === "kn"
+        ? `ಪರಿಶೀಲಿಸಿದ ಘಟಕಗಳು (${reconciliation.inspected}) ಬ್ಯಾಚ್ ಪ್ರಮಾಣಕ್ಕಿಂತ ${excess} ಹೆಚ್ಚು ಇವೆ.`
         : `Inspected units (${reconciliation.inspected}) exceed batch quantity by ${excess} units.`
     );
   }
@@ -179,6 +187,8 @@ export function evaluateQualityGate(params: {
         ? `अजून ${reconciliation.remaining} नगांची तपासणी बाकी आहे.`
         : locale === "hi"
         ? `अभी ${reconciliation.remaining} इकाइयों की जांच बाकी है।`
+        : locale === "kn"
+        ? `ರವಾನೆಗೆ ಮುನ್ನ ಇನ್ನೂ ${reconciliation.remaining} ಘಟಕಗಳ ಪರಿಶೀಲನೆ ಬಾಕಿ ಇದೆ.`
         : `${reconciliation.remaining} units still pending inspection before dispatch.`
     );
   }
@@ -189,6 +199,8 @@ export function evaluateQualityGate(params: {
         ? `${reconciliation.rework} नग दुरुस्तीसाठी (Rework) आहेत — दुरुस्तीनंतर पुन्हा तपासणी आवश्यक आहे.`
         : locale === "hi"
         ? `${reconciliation.rework} इकाइयां सुधार (Rework) में हैं — दोबारा जांच जरूरी है।`
+        : locale === "kn"
+        ? `${reconciliation.rework} ಘಟಕಗಳನ್ನು ದುರಸ್ತಿಗೆ (Rework) ಗುರುತಿಸಲಾಗಿದೆ — ದುರಸ್ತಿಯಾಗುವವರೆಗೆ ಪಾವತಿಯಲ್ಲಿ ಸೇರಿಸಲಾಗುವುದಿಲ್ಲ.`
         : `${reconciliation.rework} units marked for rework — rework units never count toward payout until fixed.`
     );
   }
@@ -199,6 +211,8 @@ export function evaluateQualityGate(params: {
         ? `${reconciliation.rejected} नग नाकारले आहेत; पूर्ण ऑर्डर संख्या पूर्ण करण्यासाठी पर्यायी नग हवेत.`
         : locale === "hi"
         ? `${reconciliation.rejected} इकाइयां अस्वीकृत हैं; पूर्ण ऑर्डर मात्रा पूरी होनी चाहिए।`
+        : locale === "kn"
+        ? `${reconciliation.rejected} ಘಟಕಗಳನ್ನು ತಿರಸ್ಕರಿಸಲಾಗಿದೆ — ಅಂಗೀಕೃತ ಘಟಕಗಳು (${reconciliation.accepted}/${reconciliation.batchQuantity}) ಪೂರ್ಣ ಆರ್ಡರ್ ಪ್ರಮಾಣವನ್ನು ಪೂರೈಸುವುದಿಲ್ಲ.`
         : `${reconciliation.rejected} units rejected — accepted units (${reconciliation.accepted}/${reconciliation.batchQuantity}) do not cover the full order.`
     );
   }
@@ -210,6 +224,8 @@ export function evaluateQualityGate(params: {
         ? `गुणवत्ता यादीतील ${missing} आवश्यक मुद्दे अद्याप पास झालेले नाहीत.`
         : locale === "hi"
         ? `जांच सूची के ${missing} अनिवार्य बिंदु अभी पूरे नहीं हुए हैं।`
+        : locale === "kn"
+        ? `ಗುಣಮಟ್ಟ ಪರಿಶೀಲನಾ ಪಟ್ಟಿಯ ${missing} ಕಡ್ಡಾಯ ಅಂಶಗಳು ಇನ್ನೂ ತೇರ್ಗಡೆಯಾಗಿಲ್ಲ.`
         : `${missing} required quality checklist item(s) are not marked passed.`
     );
   }
@@ -264,6 +280,13 @@ export function buildQualityVerdictReadback(params: {
     return `ऑर्डर ${orderTitle}: ${batchQuantity} ${unitLabel} में से ${accepted} स्वीकृत, ${rework} सुधार के लिए और ${rejected} अस्वीकृत हैं। ${verdict}`;
   }
 
+  if (locale === "kn") {
+    const verdict = evaluation.dispatchReady
+      ? "ಗುಣಮಟ್ಟ ಪರಿಶೀಲನೆ ತೇರ್ಗಡೆಯಾಗಿದೆ. ರವಾನೆ ಸಿದ್ಧತೆ ಮತ್ತು ಪಾವತಿ ಹಂತ 2 ತೆರೆಯಲಾಗಿದೆ."
+      : `ರವಾನೆ ಮತ್ತು ಪಾವತಿ ಬಿಡುಗಡೆಯನ್ನು ತಡೆಹಿಡಿಯಲಾಗಿದೆ. ${evaluation.blockReasons[0] ?? ""}`;
+    return `ಆರ್ಡರ್ ${orderTitle}: ಒಟ್ಟು ${batchQuantity} ${unitLabel} ರಲ್ಲಿ ${accepted} ಅಂಗೀಕರಿಸಲಾಗಿದೆ, ${rework} ದುರಸ್ತಿಗೆ ಗುರುತಿಸಲಾಗಿದೆ ಮತ್ತು ${rejected} ತಿರಸ್ಕರಿಸಲಾಗಿದೆ. ${verdict}`;
+  }
+
   const verdict = evaluation.dispatchReady
     ? "Inspection passed. Dispatch readiness and Payout Stage 2 are unlocked."
     : `Dispatch and payout release are blocked. ${evaluation.blockReasons[0] ?? ""}`;
@@ -272,71 +295,87 @@ export function buildQualityVerdictReadback(params: {
 
 const SEEDED_CHECKLIST_TRANSLATIONS: Record<
   string,
-  Record<"mr" | "hi", string>
+  Record<"mr" | "hi" | "kn", string>
 > = {
   "size & measurements match order sheet": {
     mr: "आकार आणि मोजमाप ऑर्डर पत्रकानुसार अचूक आहेत",
     hi: "आकार और माप ऑर्डर शीट के अनुसार सटीक हैं",
+    kn: "ಗಾತ್ರ ಮತ್ತು ಅಳತೆಗಳು ಆರ್ಡರ್ ಪಟ್ಟಿಯಂತೆ ನಿಖರವಾಗಿವೆ",
   },
   "clean seams and pressed finish": {
     mr: "स्वच्छ शिलाई आणि नीटनेटके फिनिशिंग पूर्ण",
     hi: "साफ सिलाई और प्रेस की हुई फिनिश पूरी",
+    kn: "ಸ್ವಚ್ಛ ಹೊಲಿಗೆ ಮತ್ತು ಅಂದವಾದ ಫಿನಿಶಿಂಗ್ ಪೂರ್ಣಗೊಂಡಿದೆ",
   },
   "folded and labelled per bundle": {
     mr: "प्रत्येक बंडलची घडी व लेबलिंग पूर्ण",
     hi: "हर बंडल की तह और लेबलिंग पूरी",
+    kn: "ಪ್ರತಿ ಬಂಡಲ್‌ಗೂ ಮಡಿಸಿ ಲೇಬಲ್ ಅಂಟಿಸಲಾಗಿದೆ",
   },
   "airtight seal and tamper check passed": {
     mr: "हवाबंद सील आणि सुरक्षा तपासणी पास",
     hi: "एयरटाइट सील और सुरक्षा जांच पास",
+    kn: "ಗಾಳಿಯಾಡದ ಸೀಲ್ ಮತ್ತು ಸುರಕ್ಷತಾ ಪರಿಶೀಲನೆ ತೇರ್ಗಡೆಯಾಗಿದೆ",
   },
   "net weight matches label": {
     mr: "निव्वळ वजन लेबलप्रमाणे अचूक आहे",
     hi: "शुद्ध वजन लेबल के अनुसार सही है",
+    kn: "ನಿವ್ವಳ ತೂಕ ಲೇಬಲ್‌ಗೆ ಸರಿಯಾಗಿ ಹೊಂದಿಕೆಯಾಗುತ್ತದೆ",
   },
   "batch & best-before date stamped clearly": {
     mr: "बॅच आणि अंतिम वापर तारीख स्पष्ट छापलेली आहे",
     hi: "बैच और उपयोग अवधि तारीख स्पष्ट छपी है",
+    kn: "ಬ್ಯಾಚ್ ಮತ್ತು ಬಳಕೆಯ ಅಂತಿಮ ದಿನಾಂಕ ಸ್ಪಷ್ಟವಾಗಿ ಮುದ್ರಿತವಾಗಿದೆ",
   },
   "surface finish even and crack-free": {
     mr: "पृष्ठभाग गुळगुळीत व तडे नसलेला आहे",
     hi: "सतह चिकनी और दरार-रहित है",
+    kn: "ಮೇಲ್ಮೈ ನಯವಾಗಿದೆ ಮತ್ತು ಬಿರುಕುಗಳಿಲ್ಲ",
   },
   "protective wrapping ready for transit": {
     mr: "वाहतुकीसाठी संरक्षक पॅकिंग तयार आहे",
     hi: "परिवहन के लिए सुरक्षित पैकिंग तैयार है",
+    kn: "ಸಾಗಣೆಗೆ ಸುರಕ್ಷಿತ ಪ್ಯಾಕಿಂಗ್ ಸಿದ್ಧವಾಗಿದೆ",
   },
   "handle load & reinforced seam check": {
     mr: "हँडलची ताकद आणि मजबूत शिलाई तपासणी",
     hi: "हैंडल क्षमता और मजबूत सिलाई जांच",
+    kn: "ಹ್ಯಾಂಡಲ್ ಸಾಮರ್ಥ್ಯ ಮತ್ತು ಬಲವಾದ ಹೊಲಿಗೆ ಪರಿಶೀಲನೆ",
   },
   "dimensions and dye consistency verified": {
     mr: "माप आणि रंगाची एकसारखपणा तपासली",
     hi: "आकार और रंग की एकरूपता सत्यापित",
+    kn: "ಅಳತೆಗಳು ಮತ್ತು ಬಣ್ಣದ ಏಕರೂಪತೆಯನ್ನು ದೃಢೀಕರಿಸಲಾಗಿದೆ",
   },
   "airtight jar seal and zero oil leakage": {
     mr: "हवाबंद बरणी सील आणि तेल गळती शून्य",
     hi: "एयरटाइट जार सील और शून्य तेल रिसाव",
+    kn: "ಗಾಳಿಯಾಡದ ಜಾರ್ ಸೀಲ್ ಮತ್ತು ಶೂನ್ಯ ಎಣ್ಣೆ ಸೋರಿಕೆ",
   },
   "net weight 500g and batch date label verified": {
     mr: "५०० ग्रॅम वजन आणि बॅच तारीख लेबल तपासले",
     hi: "500 ग्राम शुद्ध वजन और बैच तारीख लेबल जांच",
+    kn: "500 ಗ್ರಾಂ ನಿವ್ವಳ ತೂಕ ಮತ್ತು ಬ್ಯಾಚ್ ದಿನಾಂಕ ಲೇಬಲ್ ದೃಢೀಕರಿಸಲಾಗಿದೆ",
   },
   "kiln surface even and crack-free": {
     mr: "भट्टीतील पृष्ठभाग एकसमान आणि तडे-रहित",
     hi: "भट्टी की सतह समतल और दरार-रहित",
+    kn: "ಭಟ್ಟಿಯ ಮೇಲ್ಮೈ ಸಮತಟ್ಟಾಗಿದೆ ಮತ್ತು ಬಿರುಕುಗಳಿಲ್ಲ",
   },
   "protective paper-pulp sleeve wrapped": {
     mr: "संरक्षक कागदी पल्प आवरण लावले आहे",
     hi: "सुरक्षात्मक पेपर-पल्प आवरण लपेटा गया",
+    kn: "ಸುರಕ್ಷಿತ ಕಾಗದದ ಪಲ್ಪ್ ಕವರ್ ಸುತ್ತಲಾಗಿದೆ",
   },
   "moisture-proof pouch heat seal intact": {
     mr: "ओलावा-प्रतिरोधक पाऊच हीट सील अबाधित आहे",
     hi: "नमी-रोधी पाउच हीट सील सुरक्षित है",
+    kn: "ತೇವಾಂಶ-ನಿರೋಧಕ ಪೌಚ್ ಹೀಟ್ ಸೀಲ್ ಭದ್ರವಾಗಿದೆ",
   },
   "visual quality & quantity count verified": {
     mr: "दिसणारी गुणवत्ता आणि नग संख्या तपासली",
     hi: "दृश्य गुणवत्ता और गिनती सत्यापित",
+    kn: "ನೋಟದ ಗುಣಮಟ್ಟ ಮತ್ತು ಘಟಕಗಳ ಎಣಿಕೆ ದೃಢೀಕರಿಸಲಾಗಿದೆ",
   },
 };
 
@@ -609,6 +648,75 @@ export const QUALITY_COPY: Record<Locale, QualityPageCopy> = {
     savedOfflineMsg: "ऑफ़लाइन सहेजा गया — ऑनलाइन होने पर सिंक हो जाएगा।",
     invalidBatchMsg: "जांची गई इकाइयां 0 से अधिक और बैच मात्रा से कम या बराबर होनी चाहिए।",
   },
+  kn: {
+    eyebrow: "ರವಾನೆ-ಪೂರ್ವ ಪರಿಶೀಲನೆ",
+    title: "ಪ್ರತಿ ಆರ್ಡರ್‌ನ ಗುಣಮಟ್ಟ ಪರಿಶೀಲಕ",
+    subtitle:
+      "ಪರಿಶೀಲಕರು ಬ್ಯಾಚ್‌ಗಳನ್ನು ವರ್ಗೀಕರಿಸುತ್ತಾರೆ (ಗ್ರೇಡ್ A / ದುರಸ್ತಿ) → ಕೇವಲ ಗ್ರೇಡ್ A ಘಟಕಗಳನ್ನು ಮಾತ್ರ ಪಾವತಿಗೆ ಲೆಕ್ಕಹಾಕಲಾಗುತ್ತದೆ.",
+    rules: [
+      {
+        title: "ಆರ್ಡರ್-ನಿರ್ದಿಷ್ಟ ಪರಿಶೀಲನಾ ಪಟ್ಟಿ",
+        subtitle: "ಪ್ರತಿ ಉತ್ಪನ್ನಕ್ಕೂ ತನ್ನದೇ ಆದ ಸೀಲ್, ತೂಕ, ಹೊಲಿಗೆ ಅಥವಾ ಫಿನಿಶ್ ಪರಿಶೀಲನೆಗಳಿರುತ್ತವೆ.",
+      },
+      {
+        title: "ದುರಸ್ತಿ ಮಾಲಿಗೆ ಪಾವತಿ ಇಲ್ಲ",
+        subtitle: "ದುರಸ್ತಿ (Grade B) ಮತ್ತು ತಿರಸ್ಕೃತ ಘಟಕಗಳು ಸರಿಪಡಿಸಿ ಮರು-ಪರಿಶೀಲಿಸುವವರೆಗೆ ಪಾವತಿಯಿಂದ ಹೊರಗಿಡಲ್ಪಡುತ್ತವೆ.",
+      },
+      {
+        title: "ರವಾನೆ ಮತ್ತು ಪಾವತಿ ನಿಯಂತ್ರಣ",
+        subtitle: "ಎಲ್ಲಾ ಕಡ್ಡಾಯ ಪರಿಶೀಲನೆಗಳು ತೇರ್ಗಡೆಯಾದಾಗ ಮಾತ್ರ ರವಾನೆ ಮತ್ತು ಪಾವತಿ ಹಂತ 2 ತೆರೆಯುತ್ತದೆ.",
+      },
+    ],
+    orderPickerLabel: "ಪರಿಶೀಲನೆಯಲ್ಲಿರುವ ಆರ್ಡರ್",
+    stageLabel: "ಪರಿಶೀಲನಾ ಹಂತ",
+    stages: {
+      before_production: "ಉತ್ಪಾದನೆಗೆ ಮುನ್ನ",
+      during_production: "ಉತ್ಪಾದನೆಯ ಸಮಯದಲ್ಲಿ",
+      before_dispatch: "ರವಾನೆಗೆ ಮುನ್ನ",
+    },
+    gatePassedBadge: "ರವಾನೆ ಮತ್ತು ಪಾವತಿ ಗೇಟ್: ತೇರ್ಗಡೆ",
+    gateBlockedBadge: "ರವಾನೆ ಮತ್ತು ಪಾವತಿ ಗೇಟ್: ತಡೆಹಿಡಿಯಲಾಗಿದೆ",
+    gateIncompleteBadge: "ಪರಿಶೀಲನೆ ಅಪೂರ್ಣವಾಗಿದೆ",
+    gateBannerPassedTitle: "ಗುಣಮಟ್ಟ ತೇರ್ಗಡೆ — ರವಾನೆ ಮತ್ತು ಪಾವತಿ ಹಂತ 2 ತೆರೆಯಲಾಗಿದೆ",
+    gateBannerBlockedTitle: "ಸಮಸ್ಯೆ ಬಗೆಹರಿಯುವವರೆಗೆ ರವಾನೆ ಮತ್ತು ಪಾವತಿ ಬಿಡುಗಡೆ ತಡೆಹಿಡಿಯಲಾಗಿದೆ",
+    checklistTitle: "ಪ್ರತಿ ಆರ್ಡರ್ ಗುಣಮಟ್ಟ ಪರಿಶೀಲನಾ ಪಟ್ಟಿ",
+    checklistSubtitle: "ತೇರ್ಗಡೆ ಅಥವಾ ದುರಸ್ತಿ ಬೇಕು ಎಂದು ಗುರುತಿಸಲು ಪ್ರತಿ ಅಂಶವನ್ನು ಟ್ಯಾಪ್ ಮಾಡಿ",
+    markAllRequired: "ಎಲ್ಲಾ ಕಡ್ಡಾಯ ಅಂಶಗಳನ್ನು ತೇರ್ಗಡೆ ಎಂದು ಗುರುತಿಸಿ",
+    requiredLabel: "ಕಡ್ಡಾಯ",
+    optionalLabel: "ಐಚ್ಛಿಕ",
+    passedLabel: "ತೇರ್ಗಡೆ",
+    needsFixLabel: "ದುರಸ್ತಿ ಬೇಕು",
+    countersTitle: "ಬ್ಯಾಚ್ ಘಟಕ ಎಣಿಕೆ ಮತ್ತು ಹೊಂದಾಣಿಕೆ",
+    countersSubtitle: "ಅಂಗೀಕೃತ + ದುರಸ್ತಿ + ತಿರಸ್ಕೃತ ಒಟ್ಟು ಸಂಖ್ಯೆ ಬ್ಯಾಚ್ ಪ್ರಮಾಣಕ್ಕೆ ಸಮನಾಗಿರಬೇಕು",
+    acceptedLabel: "ಅಂಗೀಕೃತ (Grade A)",
+    reworkLabel: "ದುರಸ್ತಿ (Grade B)",
+    rejectedLabel: "ತಿರಸ್ಕೃತ",
+    reconciledLabel: "ಹೊಂದಾಣಿಕೆಯಾದ ಘಟಕಗಳು",
+    overAllocatedError: "ಒಟ್ಟು ಪರಿಶೀಲಿಸಿದ ಘಟಕಗಳು ಬ್ಯಾಚ್ ಪ್ರಮಾಣವನ್ನು ಮೀರಿವೆ! ಹೊಂದಾಣಿಕೆ ಮಾಡಲು ಎಣಿಕೆಯನ್ನು ಕಡಿಮೆ ಮಾಡಿ.",
+    fillRemainingAccepted: "ಉಳಿದವನ್ನು ಅಂಗೀಕೃತ ಎಂದು ಗುರುತಿಸಿ",
+    defectsTitle: "ದೋಷ ವರ್ಗದ ಟ್ಯಾಗ್‌ಗಳು ಮತ್ತು ಟಿಪ್ಪಣಿಗಳು",
+    defectsSubtitle: "ಸದಸ್ಯರಿಗೆ ಏನು ಸರಿಪಡಿಸಬೇಕು ಎಂದು ಸ್ಪಷ್ಟವಾಗಿ ತಿಳಿಯಲು ಸರಳ ಪದಗಳಲ್ಲಿ ಗುರುತಿಸಿ",
+    severityLabel: "ತೀವ್ರತೆ",
+    severities: {
+      minor: "ಸಣ್ಣದು",
+      major: "ದೊಡ್ಡದು",
+      critical: "ಗಂಭೀರ",
+    },
+    notesLabel: "ಸರಳ ಭಾಷೆಯಲ್ಲಿ ದೋಷ / ದುರಸ್ತಿ ಟಿಪ್ಪಣಿಗಳು",
+    notesPlaceholder: "ಉದಾ. 6 ಜಾರ್‌ಗಳ ಮೇಲಿನ ಬ್ಯಾಚ್ ದಿನಾಂಕದ ಸ್ಟಿಕ್ಕರ್ ಮಸುಕಾಗಿದೆ; ಹೊಸ ಲೇಬಲ್ ಅಂಟಿಸಿ ಮರು-ಪರಿಶೀಲಿಸಿ.",
+    verdictReadbackTitle: "ಪರಿಶೀಲನಾ ಫಲಿತಾಂಶ ಓದು (Text-to-Speech)",
+    listenButton: "ಕೇಳಿ (ಫಲಿತಾಂಶವನ್ನು ಗಟ್ಟಿಯಾಗಿ ಓದಿ)",
+    stopListeningButton: "ಓದುವುದನ್ನು ನಿಲ್ಲಿಸಿ",
+    ttsUnavailable: "ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಧ್ವನಿ ವಾಚನ ಲಭ್ಯವಿಲ್ಲ — ದಯವಿಟ್ಟು ಮೇಲಿನ ಸಾರಾಂಶವನ್ನು ಓದಿ.",
+    submitOnline: "ಗುಣಮಟ್ಟ ಪರಿಶೀಲನೆ ಉಳಿಸಿ",
+    submitOffline: "ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಪರಿಶೀಲನೆ ಉಳಿಸಿ",
+    submittingLabel: "ಪರಿಶೀಲನೆ ಉಳಿಸಲಾಗುತ್ತಿದೆ…",
+    historyTitle: "ದಾಖಲಿಸಿದ ಪರಿಶೀಲನೆಗಳು",
+    emptyHistory: "ಈ ಅವಧಿಯಲ್ಲಿ ಇನ್ನೂ ಯಾವುದೇ ಪರಿಶೀಲನೆ ದಾಖಲಾಗಿಲ್ಲ. ಪ್ರಮಾಣವನ್ನು ದೃಢೀಕರಿಸಿ ಮೇಲಿನಿಂದ ಉಳಿಸಿ.",
+    savedOnlineMsg: "ಪರಿಶೀಲನೆ ಉಳಿಸಲಾಗಿದೆ ಮತ್ತು ರವಾನೆ ಸಿದ್ಧತಾ ಗೇಟ್ ನವೀಕರಿಸಲಾಗಿದೆ!",
+    savedOfflineMsg: "ಪರಿಶೀಲನೆಯನ್ನು ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ — ಆನ್‌ಲೈನ್ ಆದ ತಕ್ಷಣ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಸಿಂಕ್ ಆಗುತ್ತದೆ.",
+    invalidBatchMsg: "ಪರಿಶೀಲಿಸಿದ ಘಟಕಗಳು 0 ಗಿಂತ ಹೆಚ್ಚಿರಬೇಕು ಮತ್ತು ಬ್ಯಾಚ್ ಪ್ರಮಾಣವನ್ನು ಮೀರಬಾರದು.",
+  },
 };
 
 export function getOrderDefectNotesPlaceholder(
@@ -628,6 +736,9 @@ export function getOrderDefectNotesPlaceholder(
     if (locale === "hi") {
       return "जैसे 5 थैलों के हैंडल की सिलाई ढीली है; सिलाई मजबूत करके दोबारा जांचें।";
     }
+    if (locale === "kn") {
+      return "ಉದಾ. 5 ಟೋಟ್ ಬ್ಯಾಗ್‌ಗಳ ಹ್ಯಾಂಡಲ್ ಹೊಲಿಗೆ ಸಡಿಲವಾಗಿದೆ; ಹ್ಯಾಂಡಲ್ ಬಲಪಡಿಸಿ ಮರು-ಪರಿಶೀಲಿಸಿ.";
+    }
     return "e.g. 5 tote bags have loose handle stitching; reinforce handles and recheck.";
   }
 
@@ -641,6 +752,9 @@ export function getOrderDefectNotesPlaceholder(
     if (locale === "hi") {
       return "जैसे 4 गमलों पर रंग असमान है या हल्की दरार दिख रही है; ठीक करके दोबारा जांचें।";
     }
+    if (locale === "kn") {
+      return "ಉದಾ. 4 ಕುಂಡಗಳ ಮೇಲೆ ಬಣ್ಣ ಅಸಮವಾಗಿದೆ ಅಥವಾ ಸಣ್ಣ ಬಿರುಕು ಕಾಣುತ್ತಿದೆ; ಸರಿಪಡಿಸಿ ಮರು-ಪರಿಶೀಲಿಸಿ.";
+    }
     return "e.g. 4 planters show uneven paint glaze or hairline kiln marks; touch up and recheck.";
   }
 
@@ -653,6 +767,9 @@ export function getOrderDefectNotesPlaceholder(
     }
     if (locale === "hi") {
       return "जैसे 6 जार पर तारीख का लेबल धुंधला है या ढक्कन ढीला है; ठीक करके दोबारा जांचें।";
+    }
+    if (locale === "kn") {
+      return "ಉದಾ. 6 ಜಾರ್‌ಗಳ ಮೇಲಿನ ದಿನಾಂಕದ ಸ್ಟಿಕ್ಕರ್ ಮಸುಕಾಗಿದೆ ಅಥವಾ ಮುಚ್ಚಳ ಸಡಿಲವಾಗಿದೆ; ಮರು-ಸೀಲ್ ಮಾಡಿ ಪರಿಶೀಲಿಸಿ.";
     }
     return "e.g. 6 jars have smudged batch date stickers or loose lids; re-seal and recheck.";
   }
@@ -988,6 +1105,90 @@ export const QUALITY_MEMBER_UI_COPY: Record<Locale, QualityMemberUiCopy> = {
       `${memberName} की जांच सहेजी गई और भुगतान अपडेट हो गया!`,
     noNotesProvided: "सभी आवश्यक जांच बिना किसी दोष के पूरी हुईं।",
   },
+  kn: {
+    overallSummaryTab: "ಒಟ್ಟು ಸಾರಾಂಶ",
+    emptyLinkedMembersTitle: "ಈ ಆರ್ಡರ್‌ಗೆ ಇನ್ನೂ ಸದಸ್ಯರನ್ನು ನಿಯೋಜಿಸಲಾಗಿಲ್ಲ",
+    emptyLinkedMembersDesc:
+      "ವೈಯಕ್ತಿಕ ಬ್ಯಾಚ್‌ಗಳನ್ನು ಪರಿಶೀಲಿಸುವ ಮೊದಲು ಕೆಲಸ ಹಂಚಿಕೆಯಲ್ಲಿ ಕಾರ್ಯಗಳನ್ನು ನಿಯೋಜಿಸಿ ಅಥವಾ ಸದಸ್ಯರು ಕೆಲಸ ದಾಖಲಿಸುವವರೆಗೆ ಕಾಯಿರಿ.",
+    goToAllocationBtn: "ಕೆಲಸ ಹಂಚಿಕೆಗೆ ಹೋಗಿ",
+    totalAssignedLabel: "ಒಟ್ಟು ನಿಯೋಜಿತ",
+    gradeAAcceptedLabel: "ಅಂಗೀಕೃತ (ಗ್ರೇಡ್ A)",
+    reworkHeldLabel: "ದುರಸ್ತಿ ಬೇಕು (ಗ್ರೇಡ್ B)",
+    rejectedLabel: "ತಿರಸ್ಕೃತ",
+    batchQualityPassLabel: "ಬ್ಯಾಚ್ ಗುಣಮಟ್ಟ ತೇರ್ಗಡೆ %",
+    memberPayoutDueLabel: "ಒಟ್ಟು ಸದಸ್ಯರಿಗೆ ಬಾಕಿ ಪಾವತಿ",
+    rollupTitle: "ಸದಸ್ಯ-ವಾರು ಪರಿಶೀಲನಾ ಪಟ್ಟಿ",
+    rollupSubtitle:
+      "ಗ್ರೇಡ್ A, ದುರಸ್ತಿ ಬೇಕು, ಅಥವಾ ತಿರಸ್ಕೃತ ಸಂಖ್ಯೆಗಳನ್ನು ನಮೂದಿಸಲು ಯಾವುದೇ ಸದಸ್ಯರ 'ಪರಿಶೀಲಿಸಿ' ಮೇಲೆ ಕ್ಲಿಕ್ ಮಾಡಿ.",
+    qcRollupSubtitle:
+      "ಪ್ರತಿ ಸದಸ್ಯರ ಬ್ಯಾಚ್ ಅನ್ನು ನಿಖರವಾಗಿ ಪರಿಶೀಲಿಸಿ. ಪಾವತಿ ಮತ್ತು ಲಾಭದ ವಿವರಗಳು ನಾಯಕಿಗೆ ಮಾತ್ರ ಸೀಮಿತವಾಗಿರುತ್ತವೆ.",
+    memberCol: "ಸದಸ್ಯರು",
+    taskCol: "ನಿಯೋಜಿತ ಕೌಶಲ್ಯ / ಕೆಲಸ",
+    assignedCol: "ನಿಯೋಜಿತ ಪ್ರಮಾಣ",
+    gradeACol: "ಗ್ರೇಡ್ A",
+    reworkCol: "ದುರಸ್ತಿ ಬೇಕು",
+    rejectedCol: "ತಿರಸ್ಕೃತ",
+    statusCol: "ಸ್ಥಿತಿ",
+    statusPassed: "ತೇರ್ಗಡೆ",
+    statusNeedsRework: "ದುರಸ್ತಿ ಬೇಕು",
+    statusPending: "ಬಾಕಿ ಇದೆ",
+    payableNowCol: "ಈಗ ಪಾವತಿಸಬೇಕಾದ್ದು",
+    actionCol: "ಪರಿಶೀಲಿಸಿ",
+    inspectBtn: "ಪರಿಶೀಲಿಸಿ →",
+    totalsRowLabel: "ಆರ್ಡರ್ ಒಟ್ಟು",
+    viewPayoutMarginLink: "ಪಾವತಿ ಮತ್ತು ಲಾಭದ ಪರಿಣಾಮ ನೋಡಿ →",
+    qcPureHint: "ನಿಷ್ಪಕ್ಷಪಾತ ಪರಿಶೀಲನಾ ಮೋಡ್: ಕೇವಲ ಘಟಕಗಳು ಮತ್ತು ಗುಣಮಟ್ಟದ ಪರಿಶೀಲನೆಗಳ ಮೇಲೆ ಮಾತ್ರ ಗಮನಹರಿಸಿ.",
+    qcGradeABadge: "ಗ್ರೇಡ್ A — ಪೂರ್ಣ ಶ್ರೇಯ",
+    qcGradeASub: "ಆರ್ಡರ್‌ನ ಎಲ್ಲಾ ಗುಣಮಟ್ಟದ ಮಾನದಂಡಗಳನ್ನು ಪೂರೈಸುತ್ತದೆ.",
+    qcReworkBadge: "ದುರಸ್ತಿ ಬೇಕು — ಸರಿಪಡಿಸಿ ಮರು-ಪರಿಶೀಲಿಸಿ",
+    qcReworkSub: "ದುರಸ್ತಿಗಾಗಿ ತಡೆಹಿಡಿಯಿರಿ ಮತ್ತು ಸರಿಪಡಿಸಿದ ನಂತರ ಗ್ರೇಡ್ A ಗೆ ಸೇರಿಸಿ.",
+    qcRejectedBadge: (cap) => `ತಿರಸ್ಕೃತ — ಭತ್ಯೆ ಮಿತಿ: ${cap} ಪೀಸ್`,
+    qcRejectedSub: (cap) =>
+      `ದುರಸ್ತಿಗೆ ಮೀರಿ ಹಾನಿಯಾಗಿದೆ; 5% ವ್ಯರ್ಥ ಭತ್ಯೆ ಮಿತಿ ${cap} ಪೀಸ್ ಆಗಿದೆ.`,
+    qcUnitsFormulaTitle: "ಸದಸ್ಯರ ಘಟಕ ಪರಿಶೀಲನಾ ಹೊಂದಾಣಿಕೆ",
+    qcUnitsFormulaLine: (inspected, assigned, uninspected, unit) =>
+      `${assigned} ${unit} ರಲ್ಲಿ ${inspected} ಪರಿಶೀಲಿಸಲಾಗಿದೆ (${uninspected} ಬಾಕಿ ಇವೆ).`,
+    profitProtectionTitle: "ಗುಂಪು ಲಾಭ ರಕ್ಷಣಾ ಪಟ್ಟಿ",
+    profitProtectionHealthy: "ಕಚ್ಚಾ ಸಾಮಗ್ರಿ ವ್ಯರ್ಥವು ಸುರಕ್ಷಿತ ಮಿತಿಯಲ್ಲಿದೆ.",
+    profitProtectionAlert: "ತಿರಸ್ಕೃತ ಘಟಕಗಳ ಮೇಲೆ ಕಚ್ಚಾ ಸಾಮಗ್ರಿ ಮತ್ತು ಭತ್ಯೆ ಕಡಿತ ಅನ್ವಯವಾಗಿದೆ.",
+    projectedOrderProfit: "ನಿರೀಕ್ಷಿತ ಆರ್ಡರ್ ಲಾಭ",
+    rejectedMaterialLoss: "ತಿರಸ್ಕೃತ ಸಾಮಗ್ರಿ ನಷ್ಟ",
+    rejectedEffortStipend: "ತಿರಸ್ಕೃತ ಶ್ರಮ ಭತ್ಯೆ",
+    revisedGroupProfit: "ಪರಿಷ್ಕೃತ ಗುಂಪು ಲಾಭ",
+    rejectionRateLabel: "ತಿರಸ್ಕರಣೆ ದರ",
+    taskLabel: "ಕೆಲಸ",
+    assignedQtyLabel: "ನಿಯೋಜಿತ",
+    pieceRateLabel: "ಪ್ರತಿ ವಸ್ತುವಿನ ದರ",
+    rejectionCapBadge: (cap) => `5% ಭತ್ಯೆ ಮಿತಿ: ${cap} ಘಟಕಗಳು`,
+    gradeATitle: "ಗ್ರೇಡ್ A — ಅಂಗೀಕೃತ",
+    gradeABadge: "100% ಪಾವತಿ",
+    gradeASub: "ಅಂಗೀಕೃತ ಪ್ರತಿ ಘಟಕಕ್ಕೆ ಪೂರ್ಣ ದರ ಪಡೆಯಿರಿ.",
+    reworkTitle: "ಗ್ರೇಡ್ B — ದುರಸ್ತಿ ಬೇಕು",
+    reworkBadge: "₹0 ತಡೆಹಿಡಿಯಲಾಗಿದೆ · ಸರಿಪಡಿಸಿದ ನಂತರ 100%",
+    reworkSub: "ದುರಸ್ತಿ ಆಗುವವರೆಗೆ ತಡೆಹಿಡಿಯಲಾಗುತ್ತದೆ. ಸರಿಪಡಿಸಿದ ನಂತರ 100% ಗ್ರೇಡ್ A ಪಾವತಿಗೆ ಸೇರುತ್ತದೆ.",
+    rejectedTitle: "ತಿರಸ್ಕೃತ (ಹಾನಿಗೊಳಗಾದ)",
+    rejectedBadge: "10% ಶ್ರಮ ಭತ್ಯೆ (ಮಿತಿಗೊಳಪಡಿಸಲಾಗಿದೆ)",
+    rejectedSub: (cap, stipendRate) =>
+      `ಗರಿಷ್ಠ ${cap} ಘಟಕಗಳವರೆಗೆ ₹${stipendRate}/ಘಟಕ ಭತ್ಯೆ (ಹೆಚ್ಚಿನ ವ್ಯರ್ಥವನ್ನು ತಡೆಯಲು).`,
+    capOverflowWarning: (cap, excess) =>
+      `ಮಿತಿ ತಲುಪಿದೆ (ಗರಿಷ್ಠ ${cap}) — ಹೆಚ್ಚುವರಿ ${excess} ಘಟಕಗಳಿಗೆ ₹0.00 ಭತ್ಯೆ ಸಿಗುತ್ತದೆ.`,
+    livePayoutFormulaTitle: "ನೇರ ಸದಸ್ಯ ಪಾವತಿ ಲೆಕ್ಕಾಚಾರ",
+    gradeACalcLabel: "ಅಂಗೀಕೃತ (100% ಪಾವತಿ)",
+    reworkHeldCalcLabel: "ದುರಸ್ತಿ ತಡೆಹಿಡಿಯಲಾಗಿದೆ (ಈಗ 0%)",
+    rejectedStipendCalcLabel: "ತಿರಸ್ಕೃತ 10% ಶ್ರಮ ಭತ್ಯೆ",
+    excessZeroNote: (excess) => `ಮಿತಿಗಿಂತ ಹೆಚ್ಚುವರಿ ${excess} = ₹0.00`,
+    totalPayableNowLabel: "ಈಗ ಒಟ್ಟು ಪಾವತಿಸಬೇಕಾದ ಮೊತ್ತ",
+    remainingUninspected: (remaining, unit) =>
+      `ಇನ್ನೂ ${remaining} ${unit} ಪರಿಶೀಲನೆಯಾಗಿಲ್ಲ`,
+    notesForMemberLabel: (memberName) => `${memberName} ಅವರಿಗಾಗಿ ಪರಿಶೀಲನಾ ಟಿಪ್ಪಣಿ`,
+    notesForMemberPlaceholder: (memberName) =>
+      `${memberName} ಅವರಿಗಾಗಿ ಟಿಪ್ಪಣಿ (ಉದಾ., ರವಾನೆಗೆ ಮುನ್ನ 3 ಘಟಕಗಳ ಹ್ಯಾಂಡಲ್ ಬಲಪಡಿಸಬೇಕು)...`,
+    saveForMemberBtn: (memberName) => `${memberName} ಅವರ ಪರಿಶೀಲನೆ ಉಳಿಸಿ`,
+    sendReworkSmsToMemberBtn: (memberName) => `${memberName} ಅವರಿಗೆ ದುರಸ್ತಿ SMS ಕಳುಹಿಸಿ`,
+    memberSavedOnline: (memberName) =>
+      `${memberName} ಅವರ ಪರಿಶೀಲನೆ ಉಳಿಸಿ ಪಾವತಿ ಸಿಂಕ್ ಮಾಡಲಾಗಿದೆ!`,
+    noNotesProvided: "ಯಾವುದೇ ದೋಷಗಳಿಲ್ಲದೆ ಪರಿಶೀಲನಾ ಪಟ್ಟಿ ಸ್ವಚ್ಛವಾಗಿ ತೇರ್ಗಡೆಯಾಗಿದೆ.",
+  },
 };
 
 export function buildQualityOverallReadAloud(
@@ -1002,11 +1203,15 @@ export function buildQualityOverallReadAloud(
       ? "गुणवत्ता तपासणी पूर्णपणे पास झाली आहे."
       : locale === "hi"
       ? "गुणवत्ता जांच पूरी तरह पास हो गई है।"
+      : locale === "kn"
+      ? "ಬ್ಯಾಚ್ ಗುಣಮಟ್ಟ ಪರಿಶೀಲನೆ ತೇರ್ಗಡೆಯಾಗಿದೆ."
       : "Batch quality inspection has passed."
     : locale === "mr"
     ? "तपासणी प्रलंबित किंवा दुरुस्ती आवश्यक आहे."
     : locale === "hi"
     ? "जांच लंबित है या सुधार आवश्यक है।"
+    : locale === "kn"
+    ? "ಪರಿಶೀಲನೆ ಇನ್ನೂ ಬಾಕಿ ಇದೆ ಅಥವಾ ದುರಸ್ತಿ ಅಗತ್ಯವಿದೆ."
     : "Inspection is still pending or requires rework.";
 
   if (locale === "mr") {
@@ -1014,6 +1219,9 @@ export function buildQualityOverallReadAloud(
   }
   if (locale === "hi") {
     return `${data.order_title} का गुणवत्ता सारांश। कुल आवंटित ${s.total_assigned} ${data.unit} में से ${s.total_grade_a} ग्रेड A स्वीकृत, ${s.total_rework} सुधार में और ${s.total_rejected} अस्वीकृत हैं। बैच पास दर ${passPct} प्रतिशत और अस्वीकृति दर ${rejPct} प्रतिशत है। ${gateText}`;
+  }
+  if (locale === "kn") {
+    return `${data.order_title} ಗಾಗಿ ಗುಣಮಟ್ಟದ ಸಾರಾಂಶ. ನಿಯೋಜಿತ ${s.total_assigned} ${data.unit} ರಲ್ಲಿ, ${s.total_grade_a} ಗ್ರೇಡ್ A ಅಂಗೀಕರಿಸಲಾಗಿದೆ, ${s.total_rework} ದುರಸ್ತಿಗೆ ಗುರುತಿಸಲಾಗಿದೆ ಮತ್ತು ${s.total_rejected} ತಿರಸ್ಕರಿಸಲಾಗಿದೆ. ಬ್ಯಾಚ್ ಗುಣಮಟ್ಟ ತೇರ್ಗಡೆ ${passPct} ಶೇಕಡಾ ಮತ್ತು ತಿರಸ್ಕರಣೆ ದರ ${rejPct} ಶೇಕಡಾ ಆಗಿದೆ. ${gateText}`;
   }
   return `Quality summary for ${data.order_title}. Out of ${s.total_assigned} assigned ${data.unit}, ${s.total_grade_a} are Grade A accepted, ${s.total_rework} are marked for rework, and ${s.total_rejected} are rejected. Batch quality pass is ${passPct} percent and rejection rate is ${rejPct} percent. ${gateText}`;
 }
@@ -1032,6 +1240,11 @@ export function buildQualityMemberReadAloud(
   if (locale === "hi") {
     return `${member.member_name}, कार्य ${member.task_name}। आवंटित ${p.assigned_qty} ${unit} में से ${p.grade_a_qty} ग्रेड A स्वीकृत, ${p.rework_qty} सुधार के लिए और ${p.rejected_qty} अस्वीकृत हैं (भत्ता सीमा ${p.rejection_allowance_cap} इकाइयां)।${
       member.notes ? ` जांच टिप्पणी: ${member.notes}` : ""
+    }`;
+  }
+  if (locale === "kn") {
+    return `${member.member_name}, ಕೆಲಸ ${member.task_name}. ನಿಯೋಜಿತ ${p.assigned_qty} ${unit} ರಲ್ಲಿ, ${p.grade_a_qty} ಗ್ರೇಡ್ A ಅಂಗೀಕರಿಸಲಾಗಿದೆ, ${p.rework_qty} ದುರಸ್ತಿಗೆ ಗುರುತಿಸಲಾಗಿದೆ ಮತ್ತು ${p.rejected_qty} ತಿರಸ್ಕರಿಸಲಾಗಿದೆ, ಭತ್ಯೆ ಮಿತಿ ${p.rejection_allowance_cap} ಘಟಕಗಳು.${
+      member.notes ? ` ಪರಿಶೀಲನಾ ಟಿಪ್ಪಣಿ: ${member.notes}` : ""
     }`;
   }
   return `${member.member_name}, task ${member.task_name}. Out of ${p.assigned_qty} assigned ${unit}, ${p.grade_a_qty} are Grade A accepted, ${p.rework_qty} are marked for rework, and ${p.rejected_qty} are rejected, with allowance cap ${p.rejection_allowance_cap} units.${

@@ -322,6 +322,9 @@ export function buildEvidenceReadbackSentence(params: {
   if (locale === "hi") {
     return `ऑर्डर ${orderTitle}: ${orderedQty} में से ${acceptedQty} इकाइयां गुणवत्ता पास हैं और ${proofCount} फोटो प्रमाण सहेजे गए हैं।`;
   }
+  if (locale === "kn") {
+    return `ಆರ್ಡರ್ ${orderTitle}: ${orderedQty} ರಲ್ಲಿ ${acceptedQty} ಘಟಕಗಳು ಗುಣಮಟ್ಟ ಪರಿಶೀಲನೆಯಲ್ಲಿ ತೇರ್ಗಡೆಯಾಗಿವೆ ಮತ್ತು ${proofCount} ಫೋಟೋ ಪುರಾವೆ ದಾಖಲೆಗಳನ್ನು ಉಳಿಸಲಾಗಿದೆ.`;
+  }
   return `Order ${orderTitle}: ${acceptedQty} of ${orderedQty} units passed quality checks with ${proofCount} photo proof records saved.`;
 }
 
@@ -560,5 +563,66 @@ export const EVIDENCE_COPY: Record<Locale, EvidencePageCopy> = {
     savedOnlineMsg: "कंप्रेस्ड फोटो प्रमाण ऑर्डर रिकॉर्ड में सहेजा गया!",
     savedOfflineMsg: "फोटो प्रमाण ऑफ़लाइन कतार में सहेजा गया — ऑनलाइन होने पर सिंक होगा।",
     needPhotoWarning: "सहेजने से पहले कृपया एक फोटो चुनें या नमूना फोटो बनाएं।",
+  },
+  kn: {
+    eyebrow: "ಉತ್ಪನ್ನ ಗುಣಮಟ್ಟ ಪುರಾವೆ ಮತ್ತು ಆರ್ಡರ್ ಸಿದ್ಧತೆ",
+    title: "ಉತ್ಪನ್ನ ಗುಣಮಟ್ಟ ಪುರಾವೆಗಳು",
+    subtitle:
+      "ಗ್ರಾಮೀಣ ಸಂಪರ್ಕ ಮತ್ತು ಆರ್ಡರ್ ಸಿದ್ಧತೆಗಾಗಿ ಬ್ಯಾಚ್, ಪ್ಯಾಕಿಂಗ್ ಮತ್ತು ರವಾನೆ ಫೋಟೋಗಳನ್ನು ಬ್ರೌಸರ್‌ನಲ್ಲಿಯೇ ಕುಗ್ಗಿಸಿ.",
+    rules: [
+      {
+        title: "ಸಾಧನದಲ್ಲೇ ಕ್ಯಾನ್ವಾಸ್ ಕಂಪ್ರೆಷನ್",
+        subtitle: "ಗ್ರಾಮೀಣ ಮೊಬೈಲ್ ಡೇಟಾ ಉಳಿಸಲು ಅಪ್‌ಲೋಡ್‌ಗೆ ಮುನ್ನವೇ ಫೋನ್ ಫೋಟೋಗಳನ್ನು ಸಾಧನದಲ್ಲೇ ಚಿಕ್ಕದಾಗಿಸುತ್ತದೆ.",
+      },
+      {
+        title: "ಆಫ್‌ಲೈನ್-ಮೊದಲ ಪುರಾವೆ ಸರದಿ",
+        subtitle: "ಬ್ಯಾಚ್ ಮತ್ತು ರವಾನೆ ರಸೀದಿಗಳನ್ನು ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಉಳಿಸುತ್ತದೆ ಮತ್ತು ಸಂಪರ್ಕ ಬಂದಾಗ ಸಿಂಕ್ ಮಾಡುತ್ತದೆ.",
+      },
+      {
+        title: "ಆರ್ಡರ್ ಸಿದ್ಧತೆ ಆಡಿಟ್ ದಾಖಲೆ",
+        subtitle: "ಬ್ಯಾಚ್ ಪೂರ್ಣತೆ, ಪ್ಯಾಕಿಂಗ್ ಮತ್ತು ರವಾನೆ ಪುರಾವೆಗಳನ್ನು ನೇರವಾಗಿ ಪರಿಶೀಲಿಸಿದ ಆರ್ಡರ್‌ಗಳಿಗೆ ಜೋಡಿಸುತ್ತದೆ.",
+      },
+    ],
+    showcaseTitle: "ಸ್ವಸಹಾಯ ಸಂಘದ ಉತ್ಪಾದನೆ ಮತ್ತು ಪುರಾವೆ ಗ್ಯಾಲರಿ",
+    showcaseSubtitle: "ಬಟ್ಟೆ, ಆಹಾರ ಉತ್ಪನ್ನಗಳು ಮತ್ತು ಕೈಕಸುಬುಗಳಲ್ಲಿ ನೈಜ ಉದ್ಯಮ ಬ್ಯಾಚ್ ಮಾನದಂಡಗಳು",
+    uploaderTitle: "ಬ್ಯಾಚ್ ಅಥವಾ ರವಾನೆ ಫೋಟೋ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ",
+    uploaderSubtitle:
+      "ಗುಣಮಟ್ಟ ಪರಿಶೀಲಕರು ಅಥವಾ ನಾಯಕಿ ಅಪ್‌ಲೋಡ್ ಮಾಡುತ್ತಾರೆ · ನಿಮ್ಮ ಗುಂಪು ಮತ್ತು ಖರೀದಿದಾರರಿಗೆ ಕಾಣಿಸುತ್ತದೆ · ನಿಧಾನ ನೆಟ್‌ವರ್ಕ್‌ಗಾಗಿ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಚಿಕ್ಕದಾಗುತ್ತದೆ.",
+    orderLabel: "ಸಂಬಂಧಿತ ಆರ್ಡರ್",
+    proofTypeLabel: "ಪುರಾವೆ ಪ್ರಕಾರ",
+    proofTypes: {
+      batch_completion: "ಬ್ಯಾಚ್ ಪೂರ್ಣಗೊಂಡಿದೆ",
+      packaging: "ಪ್ಯಾಕಿಂಗ್",
+      dispatch_receipt: "ರವಾನೆ ರಸೀದಿ",
+    },
+    uploaderRoles: {
+      leader: "ನಾಯಕಿ",
+      quality_checker: "ಪರಿಶೀಲಕರು",
+      member: "ಸದಸ್ಯೆ",
+    },
+    uploadedByPrefix: "ಅಪ್‌ಲೋಡ್ ಮಾಡಿದವರು",
+    sharedVisibilityLabel: "ಗುಂಪು ಮತ್ತು ಖರೀದಿದಾರರೊಂದಿಗೆ ಹಂಚಲಾಗಿದೆ",
+    savedBadgeLabel: "ಉಳಿಸಲಾಗಿದೆ",
+    queuedOfflineBadgeLabel: "ಆಫ್‌ಲೈನ್ ಸರದಿಯಲ್ಲಿದೆ",
+    pickPhotoBtn: "ಫೋಟೋ ತೆಗೆಯಿರಿ / ಅಪ್‌ಲೋಡ್ ಮಾಡಿ",
+    demoSampleBtn: "ಮಾದರಿ ಕಂಪ್ರೆಸ್ ಮಾಡಿದ ಫೋಟೋ ರಚಿಸಿ",
+    originalSizeLabel: "ಮೂಲ ಗಾತ್ರ",
+    compressedSizeLabel: "ಕಂಪ್ರೆಸ್ ಮಾಡಿದ್ದು (<canvas>)",
+    keptOriginalSizeLabel: "ಮೂಲ ಫೋಟೋ ಉಳಿಸಿಕೊಳ್ಳಲಾಗಿದೆ",
+    keptOriginalThresholdNote: "ಮೂಲ ಫೋಟೋ ಉಳಿಸಿಕೊಳ್ಳಲಾಗಿದೆ (ಈಗಾಗಲೇ < 100 KB)",
+    keptOriginalNoReductionNote: "ಮೂಲ ಫೋಟೋ ಉಳಿಸಿಕೊಳ್ಳಲಾಗಿದೆ (ಈಗಾಗಲೇ ಸೂಕ್ತ ಗಾತ್ರದಲ್ಲಿದೆ)",
+    savingsLabel: "ಉಳಿತಾಯವಾದ ಡೇಟಾ",
+    captionLabel: "ಫೋಟೋ ಟಿಪ್ಪಣಿ / ರಸೀದಿ ಉಲ್ಲೇಖ",
+    captionPlaceholder: "ಉದಾ. 100 ಟೋಟ್ ಸೆಟ್‌ಗಳನ್ನು 4 ಜಲನಿರೋಧಕ ಬಾಕ್ಸ್‌ಗಳಲ್ಲಿ ಸೀಲ್ ಮಾಡಲಾಗಿದೆ, LR #4021",
+    saveProofOnline: "ಫೋಟೋ ಪುರಾವೆ ಉಳಿಸಿ",
+    saveProofOffline: "ಫೋಟೋ ಪುರಾವೆಯನ್ನು ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಉಳಿಸಿ",
+    savedProofsTitle: "ಉಳಿಸಿದ ಬ್ಯಾಚ್ ಮತ್ತು ರವಾನೆ ಪುರಾವೆಗಳು",
+    readbackTitle: "ಸಾರಾಂಶ ಓದು (Text-to-Speech)",
+    listenButton: "ಕೇಳಿ (ಗುಣಮಟ್ಟ ಪುರಾವೆ ಸಾರಾಂಶ ಓದಿ)",
+    stopListeningButton: "ಓದುವುದನ್ನು ನಿಲ್ಲಿಸಿ",
+    ttsUnavailable: "ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಧ್ವನಿ ವಾಚನ ಲಭ್ಯವಿಲ್ಲ — ಮೇಲಿನ ಸಾರಾಂಶವನ್ನು ಓದಿ.",
+    savedOnlineMsg: "ಕಂಪ್ರೆಸ್ ಮಾಡಿದ ಫೋಟೋ ಪುರಾವೆಯನ್ನು ಆರ್ಡರ್ ಆಡಿಟ್ ದಾಖಲೆಗಾಗಿ ಉಳಿಸಲಾಗಿದೆ!",
+    savedOfflineMsg: "ಕಂಪ್ರೆಸ್ ಮಾಡಿದ ಫೋಟೋ ಪುರಾವೆಯನ್ನು ಆಫ್‌ಲೈನ್ ಸರದಿಯಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ — ಆನ್‌ಲೈನ್ ಆದಾಗ ಸಿಂಕ್ ಆಗಲು ಸಿದ್ಧವಾಗಿದೆ.",
+    needPhotoWarning: "ಉಳಿಸುವ ಮೊದಲು ದಯವಿಟ್ಟು ಫೋಟೋ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ ಅಥವಾ ಮಾದರಿ ಫೋಟೋ ರಚಿಸಿ.",
   },
 };

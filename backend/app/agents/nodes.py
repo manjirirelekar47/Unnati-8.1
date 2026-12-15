@@ -378,6 +378,10 @@ def _run_pricing_tools(
             title = "मूल्य और उचित मजदूरी प्रस्ताव"
             summary = f"{order_qty} यूनिट के लिए कुल लागत ₹{cost_res['total_cost']}, अनुशंसित दर ₹{cost_res['price_per_unit']}/यूनिट."
             expl = f"न्यूनतम उचित दर ₹{floor_unit}/यूनिट है; अंतिम निर्णय के लिए समूह की मंजूरी आवश्यक है।"
+        elif language == "kn":
+            title = "ಬೆಲೆ ಮತ್ತು ನ್ಯಾಯಯುತ ಕೂಲಿ ಪ್ರಸ್ತಾವನೆ"
+            summary = f"{order_qty} ಘಟಕಗಳಿಗೆ ಒಟ್ಟು ವೆಚ್ಚ ₹{cost_res['total_cost']}, ಶಿಫಾರಸು ಮಾಡಿದ ದರ ₹{cost_res['price_per_unit']}/ಘಟಕ."
+            expl = f"ನ್ಯಾಯಯುತ ಕೂಲಿ ದರ ₹{floor_unit}/ಘಟಕ; ಅಂತಿಮ ಅನುಮೋದನೆ ಗುಂಪಿನಿಂದ ಅಗತ್ಯವಿದೆ."
 
         executor.execute(
             "create_pending_proposal",
@@ -482,6 +486,10 @@ def _run_allocation_tools(
             title = "कार्य आवंटन प्रस्ताव"
             summary = f"{task_name} के लिए {assigned_cnt} सदस्यों को {alloc_res['allocated_quantity']} यूनिट आवंटित किए गए।"
             expl = "कौशल और शेष क्षमता के आधार पर योजना बनाई गई है; समूह की मंजूरी बाकी है।"
+        elif language == "kn":
+            title = "ಕೆಲಸ ಹಂಚಿಕೆ ಪ್ರಸ್ತಾವನೆ"
+            summary = f"{task_name} ಗಾಗಿ {assigned_cnt} ಸದಸ್ಯರಿಗೆ {alloc_res['allocated_quantity']} ಘಟಕಗಳನ್ನು ಹಂಚಲಾಗಿದೆ."
+            expl = "ಕೌಶಲ್ಯ ಮತ್ತು ಉಳಿದ ಸಾಮರ್ಥ್ಯದ ಆಧಾರದ ಮೇಲೆ ಯೋಜಿಸಲಾಗಿದೆ; ಗುಂಪಿನ ಅನುಮೋದನೆ ಬಾಕಿ ಇದೆ."
 
         executor.execute(
             "create_pending_proposal",
@@ -573,6 +581,10 @@ def _run_quality_tools(
             title = "गुणवत्ता रीवर्क प्रस्ताव"
             summary = f"डिस्पैच रुका है: {accepted_qty} स्वीकृत, {rework_qty} यूनिट रीवर्क के लिए लंबित हैं।"
             expl = "गुणवत्ता जांच पास होने के बाद ही डिस्पैच और भुगतान की अनुमति होगी।"
+        elif language == "kn":
+            title = "ಗುಣಮಟ್ಟ ಮರುಕೆಲಸ ಪ್ರಸ್ತಾವನೆ"
+            summary = f"ರವಾನೆ ನಿಲ್ಲಿಸಲಾಗಿದೆ: {accepted_qty} ಅಂಗೀಕೃತ, {rework_qty} ಘಟಕಗಳು ಮರುಕೆಲಸಕ್ಕೆ ಬಾಕಿ ಇವೆ."
+            expl = "ಮರುಕೆಲಸ ಮತ್ತು ಮರುಪರಿಶೀಲನೆ ಪೂರ್ಣಗೊಂಡ ನಂತರವೇ ರವಾನೆಗೆ ಅನುಮತಿ ನೀಡಲಾಗುತ್ತದೆ."
 
         executor.execute(
             "create_pending_proposal",
@@ -642,6 +654,10 @@ def _run_payout_tools(
             title = "भुगतान वितरण मंजूरी प्रस्ताव"
             summary = f"₹{total_net} शुद्ध भुगतान के लिए समूह की मंजूरी आवश्यक है (चरण: {payout_res.get('stage')})."
             expl = "गुणवत्ता जांच, खरीदार भुगतान और समूह की मंजूरी के बाद ही भुगतान जारी होगा।"
+        elif language == "kn":
+            title = "ಪಾವತಿ ಬಿಡುಗಡೆ ಅನುಮೋದನೆ ಪ್ರಸ್ತಾವನೆ"
+            summary = f"₹{total_net} ನಿವ್ವಳ ಪಾವತಿಗೆ ಗುಂಪಿನ ಅನುಮೋದನೆ ಅಗತ್ಯವಿದೆ (ಹಂತ: {payout_res.get('stage')})."
+            expl = "ಗುಣಮಟ್ಟ ತೇರ್ಗಡೆ, ಖರೀದಿದಾರರ ಪಾವತಿ ಮತ್ತು ಗುಂಪಿನ ಅನುಮೋದನೆಯ ನಂತರವೇ ಪಾವತಿ ಬಿಡುಗಡೆಯಾಗುತ್ತದೆ."
 
         executor.execute(
             "create_pending_proposal",
@@ -734,6 +750,10 @@ def _run_monitor_tools(
             title = "ऑर्डर सहायता प्रस्ताव"
             summary = f"जोखिम ({highest['risk_level']}, स्कोर {highest['risk_score']}) मिला; कार्य पुनर्वितरण प्रस्ताव तैयार है।"
             expl = "समूह की मंजूरी के बाद ही कार्य में बदलाव किया जाएगा।"
+        elif language == "kn":
+            title = "ಆರ್ಡರ್ ಸಹಾಯ ಪ್ರಸ್ತಾವನೆ"
+            summary = f"ಗರಿಷ್ಠ ಅಪಾಯ ({highest['risk_level']}, ಅಂಕ {highest['risk_score']}) ಕಂಡುಬಂದಿದೆ; ಕೆಲಸ ಮರುಹಂಚಿಕೆ ಪ್ರಸ್ತಾವನೆ ಸಿದ್ಧವಾಗಿದೆ."
+            expl = "ಗುಂಪಿನ ಅನುಮೋದನೆಯ ನಂತರವೇ ಕೆಲಸದಲ್ಲಿ ಬದಲಾವಣೆ ಮಾಡಲಾಗುತ್ತದೆ."
 
         executor.execute(
             "create_pending_proposal",

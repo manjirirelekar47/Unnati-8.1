@@ -880,7 +880,7 @@ class VoiceIntakeResponse(BaseModel):
 
 class TtsRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=4000)
-    language: Literal["en", "mr", "hi"] | None = None
+    language: Literal["en", "mr", "hi", "kn"] | None = None
     lang: str = Field(default="mr-IN", min_length=2, max_length=20)
 
 
@@ -905,7 +905,7 @@ class RagIngestRequest(BaseModel):
     docType: Literal[
         "buyer_spec", "group_rules", "wage_notification", "faq", "general"
     ] = "buyer_spec"
-    language: Literal["en", "mr", "hi"] = "en"
+    language: Literal["en", "mr", "hi", "kn"] = "en"
     content: str = Field(..., min_length=10)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
@@ -971,7 +971,7 @@ class EnterpriseCategoryConfig(BaseModel):
 
 class CreateGroupInput(BaseModel):
     name: str = Field(..., min_length=1)
-    primaryLanguage: Literal["en", "mr", "hi"] = "en"
+    primaryLanguage: Literal["en", "mr", "hi", "kn"] = "en"
     fairnessWeights: dict[str, float] | None = None
     leaderName: str | None = None
     leaderMobile: str | None = None
@@ -980,7 +980,7 @@ class CreateGroupInput(BaseModel):
 class GroupSchema(BaseModel):
     id: str
     name: str
-    primaryLanguage: Literal["en", "mr", "hi"] = "en"
+    primaryLanguage: Literal["en", "mr", "hi", "kn"] = "en"
     fairnessWeights: dict[str, float] = Field(default_factory=dict)
     createdAt: str
     leaderMemberId: str | None = None
@@ -989,7 +989,7 @@ class GroupSchema(BaseModel):
 
 class GroupRegisterInput(BaseModel):
     groupName: str = Field(..., min_length=2, max_length=120)
-    primaryLanguage: Literal["en", "mr", "hi"] = "mr"
+    primaryLanguage: Literal["en", "mr", "hi", "kn"] = "mr"
     leaderName: str = Field(..., min_length=2, max_length=120)
     leaderMobile: str = Field(..., min_length=10, max_length=24)
 
@@ -1008,7 +1008,7 @@ class CreateMemberInput(BaseModel):
     availableCapacity: int = Field(default=30, ge=0)
     currentAssignedLoad: int = Field(default=0, ge=0)
     isAvailable: bool = True
-    language: Literal["en", "mr", "hi"] = "mr"
+    language: Literal["en", "mr", "hi", "kn"] = "mr"
 
 
 class UpdateMemberInput(BaseModel):
@@ -1019,7 +1019,7 @@ class UpdateMemberInput(BaseModel):
     availableCapacity: int | None = Field(default=None, ge=0)
     isAvailable: bool | None = None
     isActive: bool | None = None
-    language: Literal["en", "mr", "hi"] | None = None
+    language: Literal["en", "mr", "hi", "kn"] | None = None
 
 
 class SkillProficiencyItem(BaseModel):
@@ -1176,7 +1176,7 @@ class AllocationRequestInput(BaseModel):
     dueDate: str | None = None
     fairnessVsSpeed: float | None = Field(default=None, ge=0.0, le=1.0)
     createProposal: bool = True
-    language: Literal["en", "mr", "hi"] = "en"
+    language: Literal["en", "mr", "hi", "kn"] = "en"
 
 
 class AssignmentSchema(BaseModel):
@@ -1434,7 +1434,7 @@ class AgentRunRequest(BaseModel):
         "monitor_scan",
     ]
     orderId: str | None = None
-    language: Literal["en", "mr", "hi"] = "en"
+    language: Literal["en", "mr", "hi", "kn"] = "en"
     inputPayload: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -1468,7 +1468,7 @@ class OrderRiskResponse(BaseModel):
 
 class MonitorRunRequest(BaseModel):
     orderId: str | None = None
-    language: Literal["en", "mr", "hi"] = "en"
+    language: Literal["en", "mr", "hi", "kn"] = "en"
     daysRemainingOverride: int | None = None
     stalledAssignmentCountOverride: int | None = None
     buyerPaymentOverdueOverride: bool | None = None
@@ -1824,7 +1824,7 @@ GroupRegisterResponse.model_rebuild()
 
 class TranslateRequest(BaseModel):
     texts: list[str] = Field(default_factory=list, max_length=40)
-    target_locale: Literal["en", "mr", "hi"] = "en"
+    target_locale: Literal["en", "mr", "hi", "kn"] = "en"
 
 
 class TranslateResponse(BaseModel):
@@ -1844,7 +1844,7 @@ class KeypadMemberSchema(BaseModel):
     memberName: str
     phone: str
     phoneE164: str
-    preferredLanguage: Literal["en", "mr", "hi"] = "mr"
+    preferredLanguage: Literal["en", "mr", "hi", "kn"] = "mr"
     createdAt: str
 
 
@@ -1861,7 +1861,7 @@ class CreateShgGroupRequest(BaseModel):
     group_name: str = Field(..., min_length=1)
     leader_name: str = Field(..., min_length=1)
     phone: str = Field(..., min_length=1)
-    preferred_language: Literal["en", "mr", "hi"] = "mr"
+    preferred_language: Literal["en", "mr", "hi", "kn"] = "mr"
 
 
 class GroupCreateWithInvitesResponse(BaseModel):
@@ -1870,7 +1870,7 @@ class GroupCreateWithInvitesResponse(BaseModel):
     leader_id: str
     leader_name: str
     role: Literal["leader"] = "leader"
-    preferred_language: Literal["en", "mr", "hi"] = "mr"
+    preferred_language: Literal["en", "mr", "hi", "kn"] = "mr"
     phone: str
     profile_completed: bool = False
     invites: dict[str, str] = Field(default_factory=dict)
@@ -1886,7 +1886,7 @@ class JoinInviteRequest(BaseModel):
     invite_code: str = Field(..., min_length=1)
     member_name: str = Field(..., min_length=1)
     phone: str = Field(..., min_length=1)
-    preferred_language: Literal["en", "mr", "hi"] = "mr"
+    preferred_language: Literal["en", "mr", "hi", "kn"] = "mr"
     expected_role: Literal["member", "quality_checker", "checker"] | None = None
 
 
@@ -1897,7 +1897,7 @@ class JoinInviteResponse(BaseModel):
     member_name: str
     role: Literal["quality_checker", "member"]
     canonical_role: Literal["checker", "member"]
-    preferred_language: Literal["en", "mr", "hi"]
+    preferred_language: Literal["en", "mr", "hi", "kn"]
     phone: str
     profile_completed: bool = False
     accessToken: str
@@ -1908,7 +1908,7 @@ class JoinInviteResponse(BaseModel):
 class CreateKeypadMemberInput(BaseModel):
     member_name: str = Field(..., min_length=1)
     phone: str = Field(..., min_length=1)
-    preferred_language: Literal["en", "mr", "hi"] = "mr"
+    preferred_language: Literal["en", "mr", "hi", "kn"] = "mr"
 
 
 class SimpleCostingRequest(BaseModel):

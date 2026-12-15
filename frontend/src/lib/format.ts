@@ -31,7 +31,13 @@ export function formatShortDate(
   const date = new Date(isoDate);
   if (Number.isNaN(date.getTime())) return isoDate;
   const intlLocale =
-    locale === "mr" ? "mr-IN" : locale === "hi" ? "hi-IN" : "en-IN";
+    locale === "mr"
+      ? "mr-IN"
+      : locale === "hi"
+      ? "hi-IN"
+      : locale === "kn"
+      ? "kn-IN"
+      : "en-IN";
   return new Intl.DateTimeFormat(intlLocale, {
     day: "numeric",
     month: "short",
@@ -46,7 +52,13 @@ export function formatTimeAgoOrClock(
   const date = new Date(isoDate);
   if (Number.isNaN(date.getTime())) return isoDate;
   const intlLocale =
-    locale === "mr" ? "mr-IN" : locale === "hi" ? "hi-IN" : "en-IN";
+    locale === "mr"
+      ? "mr-IN"
+      : locale === "hi"
+      ? "hi-IN"
+      : locale === "kn"
+      ? "kn-IN"
+      : "en-IN";
   return new Intl.DateTimeFormat(intlLocale, {
     day: "numeric",
     month: "short",

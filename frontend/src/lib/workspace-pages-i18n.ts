@@ -9,87 +9,101 @@ import type {
 } from "../types/api";
 
 const CATEGORY_TRANSLATIONS: Record<string, Record<Locale, string>> = {
-  garments: { en: "Garments", mr: "कपडे", hi: "कपड़े" },
-  food: { en: "Food products", mr: "खाद्यपदार्थ", hi: "खाद्य उत्पाद" },
-  "food products": { en: "Food products", mr: "खाद्यपदार्थ", hi: "खाद्य उत्पाद" },
-  crafts: { en: "Handmade crafts", mr: "हस्तकला", hi: "हस्तशिल्प" },
-  "handmade crafts": { en: "Handmade crafts", mr: "हस्तकला", hi: "हस्तशिल्प" },
+  garments: { en: "Garments", mr: "कपडे", hi: "कपड़े", kn: "ಬಟ್ಟೆಗಳು" },
+  food: { en: "Food products", mr: "खाद्यपदार्थ", hi: "खाद्य उत्पाद", kn: "ಆಹಾರ ಉತ್ಪನ್ನಗಳು" },
+  "food products": { en: "Food products", mr: "खाद्यपदार्थ", hi: "खाद्य उत्पाद", kn: "ಆಹಾರ ಉತ್ಪನ್ನಗಳು" },
+  crafts: { en: "Handmade crafts", mr: "हस्तकला", hi: "हस्तशिल्प", kn: "ಕೈಕಸುಬುಗಳು" },
+  "handmade crafts": { en: "Handmade crafts", mr: "हस्तकला", hi: "हस्तशिल्प", kn: "ಕೈಕಸುಬುಗಳು" },
   "other shg goods": {
     en: "Other SHG Goods",
     mr: "इतर बचत गट उत्पादने",
     hi: "अन्य समूह उत्पाद",
+    kn: "ಇತರೆ ಸ್ವಸಹಾಯ ಸಂಘದ ವಸ್ತುಗಳು",
   },
 };
 
 const UNIT_TRANSLATIONS: Record<string, Record<Locale, string>> = {
-  pieces: { en: "pieces", mr: "नग", hi: "पीस" },
-  pcs: { en: "pcs", mr: "नग", hi: "पीस" },
-  kg: { en: "kg", mr: "किलो", hi: "किलो" },
-  grams: { en: "grams", mr: "ग्रॅम", hi: "ग्राम" },
-  g: { en: "g", mr: "ग्रॅम", hi: "ग्राम" },
-  litres: { en: "litres", mr: "लिटर", hi: "लीटर" },
-  l: { en: "L", mr: "लि.", hi: "ली." },
-  jars: { en: "jars", mr: "बरण्या", hi: "जार" },
-  packs: { en: "packs", mr: "पॅकेट्स", hi: "पैकेट" },
-  sets: { en: "sets", mr: "सेट", hi: "सेट" },
-  dozens: { en: "dozens", mr: "डझन", hi: "दर्जन" },
-  doz: { en: "doz", mr: "डझन", hi: "दर्जन" },
-  units: { en: "units", mr: "नग", hi: "इकाइयां" },
-  "jars & kg": { en: "jars & kg", mr: "बरण्या व किलो", hi: "जार और किलो" },
+  pieces: { en: "pieces", mr: "नग", hi: "पीस", kn: "ಪೀಸ್‌ಗಳು" },
+  pcs: { en: "pcs", mr: "नग", hi: "पीस", kn: "ಪೀಸ್" },
+  kg: { en: "kg", mr: "किलो", hi: "किलो", kn: "ಕೆ.ಜಿ" },
+  grams: { en: "grams", mr: "ग्रॅम", hi: "ग्राम", kn: "ಗ್ರಾಂ" },
+  g: { en: "g", mr: "ग्रॅम", hi: "ग्राम", kn: "ಗ್ರಾಂ" },
+  litres: { en: "litres", mr: "लिटर", hi: "लीटर", kn: "ಲೀಟರ್" },
+  l: { en: "L", mr: "लि.", hi: "ली.", kn: "ಲೀ." },
+  jars: { en: "jars", mr: "बरण्या", hi: "जार", kn: "ಜಾರ್‌ಗಳು" },
+  packs: { en: "packs", mr: "पॅकेट्स", hi: "पैकेट", kn: "ಪ್ಯಾಕ್‌ಗಳು" },
+  sets: { en: "sets", mr: "सेट", hi: "सेट", kn: "ಸೆಟ್‌ಗಳು" },
+  dozens: { en: "dozens", mr: "डझन", hi: "दर्जन", kn: "ಡಜನ್" },
+  doz: { en: "doz", mr: "डझन", hi: "दर्जन", kn: "ಡಜನ್" },
+  units: { en: "units", mr: "नग", hi: "इकाइयां", kn: "ಘಟಕಗಳು" },
+  "jars & kg": { en: "jars & kg", mr: "बरण्या व किलो", hi: "जार और किलो", kn: "ಜಾರ್‌ಗಳು ಮತ್ತು ಕೆ.ಜಿ" },
 };
 
 const ORDER_TITLE_TRANSLATIONS: Record<string, Record<Exclude<Locale, "en">, string>> = {
   "handloom cotton tote sets": {
     mr: "हातमाग कॉटन टोट बॅग सेट्स",
     hi: "हैंडलूम कॉटन टोट बैग सेट",
+    kn: "ಕೈಮಗ್ಗದ ಹತ್ತಿ ಟೋಟ್ ಬ್ಯಾಗ್ ಸೆಟ್‌ಗಳು",
   },
   "hand-printed cotton tote sets": {
     mr: "हाताने छपाई केलेले कॉटन टोट सेट्स",
     hi: "हाथ से छपे कॉटन टोट सेट",
+    kn: "ಕೈಯಿಂದ ಮುದ್ರಿಸಿದ ಹತ್ತಿ ಟೋಟ್ ಸೆಟ್‌ಗಳು",
   },
   "cotton tote sets": {
     mr: "कॉटन टोट बॅग सेट्स",
     hi: "कॉटन टोट बैग सेट",
+    kn: "ಹತ್ತಿ ಟೋಟ್ ಬ್ಯಾಗ್ ಸೆಟ್‌ಗಳು",
   },
   "cotton tote bags": {
     mr: "कॉटन टोट बॅग्स",
     hi: "कॉटन टोट बैग्स",
+    kn: "ಹತ್ತಿ ಟೋಟ್ ಬ್ಯಾಗ್‌ಗಳು",
   },
   "mango pickle jars & spice blends": {
     mr: "आंबा लोणचे बरण्या व मसाले",
     hi: "आम अचार जार और मसाले",
+    kn: "ಮಾವಿನಕಾಯಿ ಉಪ್ಪಿನಕಾಯಿ ಜಾರ್‌ಗಳು ಮತ್ತು ಮಸಾಲೆಗಳು",
   },
   "mango pickle & roasted masala jars": {
     mr: "आंबा लोणचे व भाजलेला मसाला बरण्या",
     hi: "आम अचार और भुना मसाला जार",
+    kn: "ಮಾವಿನಕಾಯಿ ಉಪ್ಪಿನಕಾಯಿ ಮತ್ತು ಹುರಿದ ಮಸಾಲಾ ಜಾರ್‌ಗಳು",
   },
   "500g mango pickle glass jars": {
     mr: "५०० ग्रॅम आंबा लोणचे काचेच्या बरण्या",
     hi: "500 ग्राम आम अचार कांच के जार",
+    kn: "500 ಗ್ರಾಂ ಮಾವಿನಕಾಯಿ ಉಪ್ಪಿನಕಾಯಿ ಗಾಜಿನ ಜಾರ್‌ಗಳು",
   },
   "hand-painted terracotta planters": {
     mr: "हाताने रंगवलेल्या टेराकोटा कुंड्या",
     hi: "हाथ से रंगे टेराकोटा गमले",
+    kn: "ಕೈಯಿಂದ ಬಣ್ಣ ಹಚ್ಚಿದ ಟೆರಾಕೋಟಾ ಕುಂಡಗಳು",
   },
   "hand-painted terracotta festival planters": {
     mr: "हाताने रंगवलेल्या सणासुदीच्या टेराकोटा कुंड्या",
     hi: "हाथ से रंगे उत्सव टेराकोटा गमले",
+    kn: "ಕೈಯಿಂದ ಬಣ್ಣ ಹಚ್ಚಿದ ಹಬ್ಬದ ಟೆರಾಕೋಟಾ ಕುಂಡಗಳು",
   },
   "roasted millet snack packs": {
     mr: "भाजलेली बाजरी स्नॅक पॅकेट्स",
     hi: "भुने बाजरा स्नैक पैक",
+    kn: "ಹುರಿದ ಸಿರಿಧಾನ್ಯದ ತಿಂಡಿ ಪ್ಯಾಕ್‌ಗಳು",
   },
   "millet snack packs": {
     mr: "बाजरी स्नॅक पॅकेट्स",
     hi: "बाजरा स्नैक पैक",
+    kn: "ಸಿರಿಧಾನ್ಯದ ತಿಂಡಿ ಪ್ಯಾಕ್‌ಗಳು",
   },
   "new shg bulk order": {
     mr: "नवीन बचत गट मोठी ऑर्डर",
     hi: "नया समूह थोक ऑर्डर",
+    kn: "ಹೊಸ ಸ್ವಸಹಾಯ ಸಂಘದ ಬೃಹತ್ ಆರ್ಡರ್",
   },
   "shg order": {
     mr: "बचत गट ऑर्डर",
     hi: "समूह ऑर्डर",
+    kn: "ಸ್ವಸಹಾಯ ಸಂಘದ ಆರ್ಡರ್",
   },
 };
 
@@ -97,30 +111,37 @@ const BUYER_NAME_TRANSLATIONS: Record<string, Record<Exclude<Locale, "en">, stri
   "district craft emporium": {
     mr: "जिल्हा हस्तकला एम्पोरियम",
     hi: "जिला हस्तशिल्प एम्पोरियम",
+    kn: "ಜಿಲ್ಲಾ ಕರಕುಶಲ ಎಂಪೋರಿಯಂ",
   },
   "sahyadri agro co-op": {
     mr: "सह्याद्री ॲग्रो को-ऑप",
     hi: "सह्याद्री एग्रो को-ऑप",
+    kn: "ಸಹ್ಯಾದ್ರಿ ಆಗ್ರೋ ಕೋ-ಆಪ್",
   },
   "kala gram craft collective": {
     mr: "कला ग्राम हस्तकला समूह",
     hi: "कला ग्राम शिल्प समूह",
+    kn: "ಕಲಾ ಗ್ರಾಮ ಕರಕುಶಲ ಸಮೂಹ",
   },
   "regional nutrition program": {
     mr: "प्रादेशिक पोषण प्रकल्प",
     hi: "क्षेत्रीय पोषण कार्यक्रम",
+    kn: "ಪ್ರಾದೇಶಿಕ ಪೋಷಣಾ ಕಾರ್ಯಕ್ರಮ",
   },
   "sahyadri eco retail": {
     mr: "सह्याद्री इको रिटेल",
     hi: "सह्याद्री इको रिटेल",
+    kn: "ಸಹ್ಯಾದ್ರಿ ಇಕೋ ರಿಟೇಲ್",
   },
   "sahyadri retail": {
     mr: "सह्याद्री रिटेल",
     hi: "सह्याद्री रिटेल",
+    kn: "ಸಹ್ಯಾದ್ರಿ ರಿಟೇಲ್",
   },
   "janseva co-op store": {
     mr: "जनसेवा सहकारी भांडार",
     hi: "जनसेवा सहकारी भंडार",
+    kn: "ಜನಸೇವಾ ಸಹಕಾರಿ ಮಳಿಗೆ",
   },
 };
 
@@ -167,6 +188,9 @@ export function findStaticBlockReasonTranslation(
   const trimmed = reason.trim();
   if (/^awaiting shg member quorum approval\.?$/i.test(trimmed)) {
     if (locale === "en") return "Group Votes Needed before release.";
+    if (locale === "kn") {
+      return "ಬಿಡುಗಡೆಯ ಮೊದಲು ಸ್ವಸಹಾಯ ಸಂಘದ ಸದಸ್ಯರ ಬಹುಮತ ಅನುಮೋದನೆಗಾಗಿ ಕಾಯಲಾಗುತ್ತಿದೆ.";
+    }
     return locale === "mr"
       ? "बचत गट सदस्यांच्या बहुमत मंजुरीची प्रतीक्षा आहे."
       : "स्वयं सहायता समूह सदस्यों की बहुमत मंजूरी की प्रतीक्षा है।";
@@ -177,6 +201,9 @@ export function findStaticBlockReasonTranslation(
   if (reworkInspectMatch) {
     const count = reworkInspectMatch[1];
     if (locale === "en") return `${count} units awaiting fix & re-check.`;
+    if (locale === "kn") {
+      return `${count} ಘಟಕಗಳು ಸರಿಪಡಿಸಿದ ನಂತರ ಮರು-ಪರಿಶೀಲನೆಗಾಗಿ ಕಾಯುತ್ತಿವೆ.`;
+    }
     return locale === "mr"
       ? `${count} नग दुरुस्तीनंतर पुन्हा तपासणीसाठी प्रतीक्षेत आहेत.`
       : `${count} इकाइयां सुधार के बाद पुनः जांच की प्रतीक्षा में हैं।`;
@@ -187,6 +214,9 @@ export function findStaticBlockReasonTranslation(
   );
   if (shortMatch) {
     const [, done, total] = shortMatch;
+    if (locale === "kn") {
+      return `ಸ್ವೀಕರಿಸಿದ ಪ್ರಮಾಣ (${done}/${total}) ಗುರಿಗಿಂತ ಕಡಿಮೆಯಿದೆ.`;
+    }
     return locale === "mr"
       ? `मंजूर नग (${done}/${total}) उद्दिष्टापेक्षा कमी आहेत.`
       : `स्वीकृत मात्रा (${done}/${total}) लक्ष्य से कम है।`;
@@ -194,6 +224,9 @@ export function findStaticBlockReasonTranslation(
   const packMatch = trimmed.match(/^(\d+)\s+units still to be packed and logged\.?$/i);
   if (packMatch) {
     const count = packMatch[1];
+    if (locale === "kn") {
+      return `${count} ಘಟಕಗಳನ್ನು ಇನ್ನೂ ಪ್ಯಾಕ್ ಮಾಡಿ ದಾಖಲಿಸಬೇಕಾಗಿದೆ.`;
+    }
     return locale === "mr"
       ? `${count} नग अजून पॅक करून नोंदवायचे बाकी आहेत.`
       : `${count} इकाइयां अभी पैक और दर्ज होना बाकी हैं।`;
@@ -201,11 +234,17 @@ export function findStaticBlockReasonTranslation(
   const reworkMatch = trimmed.match(/^(\d+)\s+units marked for label rework before dispatch\.?$/i);
   if (reworkMatch) {
     const count = reworkMatch[1];
+    if (locale === "kn") {
+      return `ರವಾನೆಗೂ ಮುನ್ನ ${count} ಘಟಕಗಳನ್ನು ಲೇಬಲ್ ಸರಿಪಡಿಸುವಿಕೆಗಾಗಿ ಗುರುತಿಸಲಾಗಿದೆ.`;
+    }
     return locale === "mr"
       ? `माल पाठवण्यापूर्वी ${count} नगांचे लेबल दुरुस्तीसाठी ठेवले आहेत.`
       : `डिस्पैच से पहले ${count} इकाइयां लेबल सुधार के लिए चिह्नित हैं।`;
   }
   if (/waiting for group approval to begin work/i.test(trimmed)) {
+    if (locale === "kn") {
+      return "ಕೆಲಸ ಪ್ರಾರಂಭಿಸಲು ಗುಂಪಿನ ಅನುಮೋದನೆಗಾಗಿ ಕಾಯಲಾಗುತ್ತಿದೆ.";
+    }
     return locale === "mr"
       ? "काम सुरू करण्यासाठी गटाच्या मंजुरीची प्रतीक्षा आहे."
       : "काम शुरू करने के लिए समूह की मंजूरी की प्रतीक्षा है।";
@@ -269,6 +308,42 @@ export function localizePayoutExplanation(
       hasDeductions ? `कपात: ${formatInrAmount(item.deductions)}.` : "शून्य कपात."
     );
     parts.push(`आता एकूण देय मोबदला: ${formatInrAmount(item.net_payout)}.`);
+    return parts.join(" ");
+  }
+
+  if (locale === "kn") {
+    const parts: string[] = [
+      `ಪರಿಶೀಲನೆಯಲ್ಲಿ ಅನುಮೋದಿಸಲಾದ ${item.accepted_quantity} ${unitLabel} ಅನ್ನು ತಲಾ ${formatInrAmount(
+        item.piece_rate
+      )} ದರದಲ್ಲಿ ಪೂರ್ಣಗೊಳಿಸಿದ್ದೀರಿ (${formatInrAmount(
+        item.grade_a_pay ?? item.gross_piece_earnings
+      )}).`,
+    ];
+    if (item.rework_quantity > 0) {
+      const heldPart = item.rework_held_potential
+        ? ` (ಪ್ರಸ್ತುತ ₹0.00 ತಡೆಹಿಡಿಯಲಾಗಿದೆ; ಸರಿಪಡಿಸಿದ ನಂತರ ${formatInrAmount(item.rework_held_potential)} ಸಿಗುತ್ತದೆ)`
+        : "";
+      parts.push(`${item.rework_quantity} ${unitLabel} ಸರಿಪಡಿಸಲು ಬಾಕಿ ಇವೆ${heldPart}.`);
+    }
+    if (item.rejected_quantity > 0) {
+      const eligible = item.stipend_eligible_rejected ?? item.rejected_quantity;
+      const stipendAmt = item.rejected_stipend_pay ?? "0.00";
+      parts.push(
+        `${eligible}/${item.rejected_quantity} ತಿರಸ್ಕೃತ ಘಟಕಗಳ ಮೇಲೆ 10% ಶ್ರಮ ಭತ್ಯೆ = ${formatInrAmount(
+          stipendAmt
+        )}.`
+      );
+      if ((item.uncapped_excess_rejected ?? 0) > 0) {
+        parts.push(`ಮಿತಿಯನ್ನು ಮೀರಿದ ${item.uncapped_excess_rejected} ಘಟಕಗಳು = ₹0.00.`);
+      }
+    }
+    if (hasBonus) {
+      parts.push(`ಬೋನಸ್: ${formatInrAmount(item.bonus)}.`);
+    }
+    parts.push(
+      hasDeductions ? `ಕಡಿತ: ${formatInrAmount(item.deductions)}.` : "ಯಾವುದೇ ಕಡಿತವಿಲ್ಲ."
+    );
+    parts.push(`ಈಗ ಪಾವತಿಸಬೇಕಾದ ಒಟ್ಟು ನಿವ್ವಳ ಮೊತ್ತ: ${formatInrAmount(item.net_payout)}.`);
     return parts.join(" ");
   }
 
@@ -345,6 +420,16 @@ const MOCK_PROPOSAL_TRANSLATIONS: Record<
         "खरीदार का ऑफर लक्ष्य कीमत से ₹1,400.00 कम है — लागत निकल आती है, पर समूह लाभ घटता है।",
       ],
     },
+    kn: {
+      title: "100 ಹತ್ತಿ ಟೋಟ್ ಸೆಟ್‌ಗಳಿಗೆ ಸೂಚಿಸಿದ ದರ",
+      summary:
+        "100 ಸೆಟ್‌ಗಳು: ಬಟ್ಟೆ ₹80.00/ಘಟಕ, ಕೂಲಿ ₹7,000.00, ಪ್ಯಾಕೇಜಿಂಗ್ ₹500.00, ಸಾರಿಗೆ ₹500.00, ಇತರೆ ವೆಚ್ಚ ₹1,000.00.",
+      plainExplanation:
+        "ನ್ಯಾಯಯುತ ಕೂಲಿ ಮತ್ತು ವೆಚ್ಚಗಳ ನಂತರ ಗುಂಪಿನ ಲಾಭ: ₹3,400.00 (20% ಮಾರ್ಕಪ್‌ನಲ್ಲಿ ₹204.00/ಸೆಟ್).",
+      warnings: [
+        "ಖರೀದಿದಾರರ ಕೊಡುಗೆ ಗುರಿಗಿಂತ ₹1,400.00 ಕಡಿಮೆಯಿದೆ — ವೆಚ್ಚ ಭರಿಸುತ್ತದೆ, ಆದರೆ ಗುಂಪಿನ ಲಾಭ ಕಡಿಮೆಯಾಗುತ್ತದೆ.",
+      ],
+    },
   },
   "30000000-0000-4000-8000-000000000302": {
     en: {
@@ -374,6 +459,15 @@ const MOCK_PROPOSAL_TRANSLATIONS: Record<
         "खरीदार का ऑफर लक्ष्य कीमत से ₹1,250.00 कम है — लागत निकल आती है, पर समूह लाभ घटता है।",
       ],
     },
+    kn: {
+      title: "90 ಟೆರಾಕೋಟಾ ಕುಂಡಗಳಿಗೆ ಸೂಚಿಸಿದ ದರ",
+      summary:
+        "90 ಪೀಸ್‌ಗಳು: ಮಣ್ಣು ಮತ್ತು ನೈಸರ್ಗಿಕ ಬಣ್ಣಗಳು, ಆವಿಗೆ ಇಂಧನ, ಪ್ಯಾಕೇಜಿಂಗ್, ನ್ಯಾಯಯುತ ಕೂಲಿ (6 ಸದಸ್ಯರು).",
+      plainExplanation: "ನ್ಯಾಯಯುತ ಕೂಲಿ ಮತ್ತು ವೆಚ್ಚಗಳ ನಂತರ ಗುಂಪಿನ ಲಾಭ: ₹3,150.00",
+      warnings: [
+        "ಖರೀದಿದಾರರ ಕೊಡುಗೆ ಗುರಿಗಿಂತ ₹1,250.00 ಕಡಿಮೆಯಿದೆ — ವೆಚ್ಚ ಭರಿಸುತ್ತದೆ, ಆದರೆ ಗುಂಪಿನ ಲಾಭ ಕಡಿಮೆಯಾಗುತ್ತದೆ.",
+      ],
+    },
   },
   "30000000-0000-4000-8000-000000000303": {
     en: {
@@ -400,6 +494,14 @@ const MOCK_PROPOSAL_TRANSLATIONS: Record<
         "12 दिसंबर की समयसीमा से पहले प्रत्येक सदस्य के लिए 20% अतिरिक्त क्षमता रखी गई है।",
       warnings: [],
     },
+    kn: {
+      title: "ಮಾವಿನಕಾಯಿ ಉಪ್ಪಿನಕಾಯಿ ಮತ್ತು ಮಸಾಲೆ ಜಾರ್‌ಗಳಿಗೆ ಕೆಲಸ ಹಂಚಿಕೆ",
+      summary:
+        "ಲಭ್ಯವಿರುವ 4 ಸದಸ್ಯರ ನಡುವೆ ಜಾರ್ ತುಂಬುವುದು, ಸೀಲಿಂಗ್ ಮತ್ತು ತೂಕ ಮಾಡುವ ಸಮತೋಲಿತ ಹಂಚಿಕೆ.",
+      plainExplanation:
+        "ಡಿಸೆಂಬರ್ 12 ರ ಅಂತಿಮ ದಿನಾಂಕದ ಮೊದಲು ಪ್ರತಿ ಸದಸ್ಯರಿಗೆ 20% ಹೆಚ್ಚುವರಿ ಸಾಮರ್ಥ್ಯದ ಬಫರ್ ಇರಿಸಲಾಗಿದೆ.",
+      warnings: [],
+    },
   },
   "30000000-0000-4000-8000-000000000401": {
     en: {
@@ -424,6 +526,14 @@ const MOCK_PROPOSAL_TRANSLATIONS: Record<
         "60 पैक: अनाज व मसाले, भुनाई, पैकिंग, उचित सदस्य मजदूरी।",
       plainExplanation:
         "उचित मजदूरी और लागत के बाद समूह लाभ: ₹1,800.00 (₹150.00/पैक)।",
+      warnings: [],
+    },
+    kn: {
+      title: "60 ಸಿರಿಧಾನ್ಯದ ತಿಂಡಿ ಪ್ಯಾಕ್‌ಗಳಿಗೆ ಸೂಚಿಸಿದ ದರ",
+      summary:
+        "60 ಪ್ಯಾಕ್‌ಗಳು: ಧಾನ್ಯಗಳು ಮತ್ತು ಮಸಾಲೆಗಳು, ಹುರಿಯುವುದು, ಪ್ಯಾಕೇಜಿಂಗ್, ನ್ಯಾಯಯುತ ಸದಸ್ಯರ ಕೂಲಿ.",
+      plainExplanation:
+        "ನ್ಯಾಯಯುತ ಕೂಲಿ ಮತ್ತು ವೆಚ್ಚಗಳ ನಂತರ ಗುಂಪಿನ ಲಾಭ: ₹1,800.00 (₹150.00/ಪ್ಯಾಕ್).",
       warnings: [],
     },
   },
@@ -455,6 +565,15 @@ const MOCK_PROPOSAL_TRANSLATIONS: Record<
         "खरीदार का ऑफर लक्ष्य कीमत से ₹1,250.00 कम है — लागत निकल आती है, पर समूह लाभ घटता है।",
       ],
     },
+    kn: {
+      title: "90 ಟೆರಾಕೋಟಾ ಕುಂಡಗಳಿಗೆ ಸೂಚಿಸಿದ ದರ",
+      summary:
+        "90 ಪೀಸ್‌ಗಳು: ಮಣ್ಣು ಮತ್ತು ನೈಸರ್ಗಿಕ ಬಣ್ಣಗಳು, ಆವಿಗೆ ಇಂಧನ, ಸುರಕ್ಷಿತ ಪ್ಯಾಕೇಜಿಂಗ್, ನ್ಯಾಯಯುತ ಕೂಲಿ (6 ಸದಸ್ಯರು).",
+      plainExplanation: "ನ್ಯಾಯಯುತ ಕೂಲಿ ಮತ್ತು ವೆಚ್ಚಗಳ ನಂತರ ಗುಂಪಿನ ಲಾಭ: ₹3,150.00",
+      warnings: [
+        "ಖರೀದಿದಾರರ ಕೊಡುಗೆ ಗುರಿಗಿಂತ ₹1,250.00 ಕಡಿಮೆಯಿದೆ — ವೆಚ್ಚ ಭರಿಸುತ್ತದೆ, ಆದರೆ ಗುಂಪಿನ ಲಾಭ ಕಡಿಮೆಯಾಗುತ್ತದೆ.",
+      ],
+    },
   },
   "33333333-3333-4333-8333-333333333302": {
     en: {
@@ -481,6 +600,14 @@ const MOCK_PROPOSAL_TRANSLATIONS: Record<
         "केवल स्वीकृत सेट्स के आधार पर 3 सदस्यों का कुल शुद्ध भुगतान ₹14,200.00 है।",
       warnings: [],
     },
+    kn: {
+      title: "ಹತ್ತಿ ಟೋಟ್ ಸೆಟ್‌ಗಳಿಗೆ ಪಾವತಿ ಬಿಡುಗಡೆ ಮಾಡಿ",
+      summary:
+        "ಎಲ್ಲಾ 100 ಸೆಟ್‌ಗಳು ಗುಣಮಟ್ಟ ಪರಿಶೀಲನೆಯಲ್ಲಿ ತೇರ್ಗಡೆಯಾಗಿವೆ ಮತ್ತು ಖರೀದಿದಾರರ ಪಾವತಿ ಬಂದಿದೆ. ಗುಂಪಿನ ಅನುಮೋದನೆಗೆ ಸಿದ್ಧವಾಗಿದೆ.",
+      plainExplanation:
+        "3 ಸದಸ್ಯರ ಒಟ್ಟು ನಿವ್ವಳ ಪಾವತಿ: ₹14,200.00 (ಅನುಮೋದಿತ ಘಟಕಗಳಿಗೆ ಮಾತ್ರ).",
+      warnings: [],
+    },
   },
   "33333333-3333-4333-8333-333333333303": {
     en: {
@@ -505,6 +632,14 @@ const MOCK_PROPOSAL_TRANSLATIONS: Record<
         "इस सप्ताह के उपलब्ध समय के अनुसार 5 सदस्यों में तैयारी, जार स्वच्छता और मसाला पैकिंग का काम बांटा गया है।",
       plainExplanation:
         "डिलीवरी तिथि से पहले किसी पर अतिरिक्त बोझ न पड़े, इसलिए हर सदस्य के पास कम से कम 20% अतिरिक्त समय रखा गया है।",
+      warnings: [],
+    },
+    kn: {
+      title: "ಉಪ್ಪಿನಕಾಯಿ ಮತ್ತು ಮಸಾಲೆ ಆರ್ಡರ್‌ಗೆ ಸಮತೋಲಿತ ಕೆಲಸ ಹಂಚಿಕೆ",
+      summary:
+        "ಲಭ್ಯವಿರುವ ಗಂಟೆಗಳ ಆಧಾರದ ಮೇಲೆ 5 ಸದಸ್ಯರ ನಡುವೆ ಪೂರ್ವಸಿದ್ಧತೆ, ಜಾರ್ ಶುಚಿಗೊಳಿಸುವಿಕೆ ಮತ್ತು ಮಸಾಲೆ ಪ್ಯಾಕಿಂಗ್ ಹಂಚಲಾಗಿದೆ.",
+      plainExplanation:
+        "ವಿತರಣಾ ದಿನಾಂಕದ ಮೊದಲು ಪ್ರತಿ ಸದಸ್ಯರಿಗೆ ಕನಿಷ್ಠ 20% ಸಮಯದ ಬಫರ್ ಇರಿಸಲಾಗಿದೆ.",
       warnings: [],
     },
   },
@@ -538,6 +673,9 @@ function cleanProposalWarning(
     }
     if (locale === "hi") {
       return `खरीदार का ऑफर लक्ष्य कीमत से ${gap} कम है — लागत निकल आती है, पर समूह लाभ घटता है।`;
+    }
+    if (locale === "kn") {
+      return `ಖರೀದಿದಾರರ ಕೊಡುಗೆ ಗುರಿಗಿಂತ ${gap} ಕಡಿಮೆಯಿದೆ — ವೆಚ್ಚ ಭರಿಸುತ್ತದೆ, ಆದರೆ ಗುಂಪಿನ ಲಾಭ ಕಡಿಮೆಯಾಗುತ್ತದೆ.`;
     }
     return `Buyer offer is ${gap} below target — still covers cost, but lowers group profit.`;
   }
@@ -599,6 +737,8 @@ export function localizeProposalContent(proposal: Proposal, locale: Locale): Pro
           ? `रास्त मजुरी व खर्चानंतर गटाचा नफा: ${formatInrAmount(profit)}`
           : locale === "hi"
           ? `उचित मजदूरी और लागत के बाद समूह लाभ: ${formatInrAmount(profit)}`
+          : locale === "kn"
+          ? `ನ್ಯಾಯಯುತ ಕೂಲಿ ಮತ್ತು ವೆಚ್ಚಗಳ ನಂತರ ಗುಂಪಿನ ಲಾಭ: ${formatInrAmount(profit)}`
           : `Group profit: ${formatInrAmount(profit)} after fair wages & costs`;
     } else {
       const loss = formatInrAmount(Math.abs(profit));
@@ -607,6 +747,8 @@ export function localizeProposalContent(proposal: Proposal, locale: Locale): Pro
           ? `खर्चापेक्षा ${loss} तूट`
           : locale === "hi"
           ? `लागत से ${loss} कम`
+          : locale === "kn"
+          ? `ವೆಚ್ಚಕ್ಕಿಂತ ${loss} ಕಡಿಮೆ`
           : `Below cost by ${loss}`;
     }
   }
@@ -919,6 +1061,82 @@ export const ORDERS_PAGE_COPY: Record<Locale, OrdersPageCopy> = {
       statusPrefix: "स्थिति",
     },
   },
+  kn: {
+    pageTitle: "ಆರ್ಡರ್‌ಗಳು",
+    pageSubtitle:
+      "ನಾಯಕಿ ನ್ಯಾಯಯುತ ಬೆಲೆ ನಿಗದಿಪಡಿಸಿ ಕೆಲಸ ಹಂಚುತ್ತಾರೆ → ಪ್ರತಿ ಸದಸ್ಯರಿಗೆ ಕೆಲಸಗಳು ಕಾಣಿಸುತ್ತವೆ.",
+    refresh: "ರಿಫ್ರೆಶ್",
+    closeForm: "ಫಾರ್ಮ್ ಮುಚ್ಚಿ",
+    recordNewOrder: "ಹೊಸ ಆರ್ಡರ್ ದಾಖಲಿಸಿ",
+    loadError: "ಈಗ ಆರ್ಡರ್‌ಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+    saveError: "ಆರ್ಡರ್ ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+    tryAgain: "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
+    statusLabels: {
+      enquiry: "ಹೊಸ ವಿಚಾರಣೆ",
+      proposed: "ಗುಂಪಿನ ಅನುಮೋದನೆಗೆ ಕಾಯುತ್ತಿದೆ",
+      in_progress: "ಕೆಲಸ ಪ್ರಗತಿಯಲ್ಲಿದೆ",
+      quality_review: "ಗುಣಮಟ್ಟ ಪರಿಶೀಲನೆ",
+      ready_for_dispatch: "ರವಾನೆಗೆ ಸಿದ್ಧ",
+      completed: "ಪೂರ್ಣಗೊಂಡಿದೆ",
+    },
+    form: {
+      title: "ಬೃಹತ್ ಆರ್ಡರ್ ದಾಖಲಿಸಿ",
+      subtitle:
+        "ಬಟ್ಟೆಗಳು, ಆಹಾರ ಉತ್ಪನ್ನಗಳು, ಕೈಕಸುಬುಗಳು ಅಥವಾ ಇತರ ಯಾವುದೇ ಉದ್ಯಮಕ್ಕೆ ಸೂಕ್ತವಾಗಿದೆ.",
+      buyerLabel: "ಖರೀದಿದಾರರು / ಪಾಲುದಾರರ ಹೆಸರು",
+      buyerPlaceholder: "ಉದಾ. ಜನಸೇವಾ ಸಹಕಾರಿ ಮಳಿಗೆ",
+      orderTitleLabel: "ಆರ್ಡರ್ ಶೀರ್ಷಿಕೆ",
+      orderTitlePlaceholder: "ಉದಾ. ಸಿರಿಧಾನ್ಯ ಲಡ್ಡು ಮತ್ತು ಮಸಾಲೆ ಗಿಫ್ಟ್ ಬಾಕ್ಸ್‌ಗಳು",
+      enterpriseTypeLabel: "ಉದ್ಯಮದ ಪ್ರಕಾರ",
+      otherGoodsOption: "ಇತರ ಸ್ಥಳೀಯ ವಸ್ತುಗಳು",
+      otherGoodsDefault: "ಇತರೆ ಸ್ವಸಹಾಯ ಸಂಘದ ವಸ್ತುಗಳು",
+      customCategoryLabel: "ಕಸ್ಟಮ್ ಉದ್ಯಮದ ಹೆಸರು",
+      customCategoryPlaceholder: "ಉದಾ. ಹರ್ಬಲ್ ಸೋಪುಗಳು",
+      productLabel: "ಉತ್ಪನ್ನ / ಬ್ಯಾಚ್ ವಸ್ತು",
+      productPlaceholder: "ಉದಾ. 250 ಗ್ರಾಂ ಮಸಾಲೆ ಜಾರ್‌ಗಳು",
+      dueDateLabel: "ಗುರಿ ವಿತರಣಾ ದಿನಾಂಕ",
+      quantityLabel: "ಪ್ರಮಾಣ",
+      unitLabel: "ಘಟಕ",
+      customUnitOption: "ಕಸ್ಟಮ್ ಘಟಕ…",
+      customUnitLabel: "ಕಸ್ಟಮ್ ಘಟಕದ ಹೆಸರು",
+      customUnitPlaceholder: "ಉದಾ. ಕಟ್ಟುಗಳು, ಟ್ರೇಗಳು",
+      customUnitDefault: "ಘಟಕಗಳು",
+      quotedValueLabel: "ನಮೂದಿಸಿದ ಆರ್ಡರ್ ಮೌಲ್ಯ (₹ INR)",
+      checklistTitle: "ಆರ್ಡರ್-ನಿರ್ದಿಷ್ಟ ಗುಣಮಟ್ಟ ಪರಿಶೀಲನಾ ಪಟ್ಟಿ",
+      defaultCheckLabel: "ದೃಶ್ಯ ಗುಣಮಟ್ಟ ಮತ್ತು ಪ್ರಮಾಣ ಎಣಿಕೆ ಪರಿಶೀಲಿಸಲಾಗಿದೆ",
+      removeCheckPrefix: "ತೆಗೆದುಹಾಕಿ",
+      addCheckPlaceholder: "ಈ ಉತ್ಪನ್ನಕ್ಕೆ ಕಸ್ಟಮ್ ಗುಣಮಟ್ಟ ಪರಿಶೀಲನೆ ಸೇರಿಸಿ…",
+      addCheckBtn: "ಪರಿಶೀಲನೆ ಸೇರಿಸಿ",
+      cancel: "ರದ್ದುಮಾಡಿ",
+      saving: "ಉಳಿಸಲಾಗುತ್ತಿದೆ…",
+      saveOrder: "ಆರ್ಡರ್ ಉಳಿಸಿ",
+    },
+    empty: {
+      title: "ಇನ್ನೂ ಯಾವುದೇ ಆರ್ಡರ್ ದಾಖಲಾಗಿಲ್ಲ",
+      description:
+        "ಬೆಲೆ, ಕೆಲಸ ಹಂಚಿಕೆ ಮತ್ತು ಪಾವತಿಗಳನ್ನು ಯೋಜಿಸಲು ನಿಮ್ಮ ಗುಂಪಿನ ಮೊದಲ ಬೃಹತ್ ಆರ್ಡರ್ ದಾಖಲಿಸಿ.",
+      cta: "ಮೊದಲ ಆರ್ಡರ್ ದಾಖಲಿಸಿ",
+    },
+    details: {
+      duePrefix: "ಕೊನೆಯ ದಿನಾಂಕ",
+      buyerPrefix: "ಖರೀದಿದಾರರು",
+      orderValue: "ಆರ್ಡರ್ ಮೌಲ್ಯ",
+      workLogged: "ದಾಖಲಾದ ಕೆಲಸ",
+      qualityAccepted: "ಗುಣಮಟ್ಟ ಸ್ವೀಕೃತ",
+      itemsTitle: "ವಸ್ತುಗಳು ಮತ್ತು ಒದಗಿಸಿದ ಗುಣಮಟ್ಟ ಪರಿಶೀಲನೆಗಳು",
+      requiredTag: "(ಅಗತ್ಯ)",
+      openCostCalc: "ವೆಚ್ಚ ಲೆಕ್ಕಾಚಾರ ತೆರೆಯಿರಿ",
+      openQualityInspection: "ಗುಣಮಟ್ಟ ಪರಿಶೀಲನೆ ತೆರೆಯಿರಿ",
+      shareQuote: "ದರ ಪಟ್ಟಿ ಹಂಚಿಕೊಳ್ಳಿ",
+      buyerMilestoneLink: "ಖರೀದಿದಾರರ ಹಂತದ ಲಿಂಕ್",
+      openBuyerPortal: "ಖರೀದಿದಾರರ ಪೋರ್ಟಲ್ ತೆರೆಯಿರಿ",
+      sendLinkViaSms: "SMS ಮೂಲಕ ಲಿಂಕ್ ಕಳುಹಿಸಿ",
+      copyBuyerLink: "ಲಿಂಕ್ ನಕಲಿಸಿ",
+      linkCopiedToast: "ಖರೀದಿದಾರರ ಟ್ರ್ಯಾಕಿಂಗ್ ಲಿಂಕ್ ನಕಲಿಸಲಾಗಿದೆ",
+      viewPayoutStatus: "ಪಾವತಿ ಸ್ಥಿತಿ ನೋಡಿ",
+      statusPrefix: "ಸ್ಥಿತಿ",
+    },
+  },
 };
 
 export interface ProposalsPageCopy {
@@ -1049,6 +1267,40 @@ export const PROPOSALS_PAGE_COPY: Record<Locale, ProposalsPageCopy> = {
     requestChanges: "बदलाव मांगें",
     saving: "सहेजा जा रहा है…",
     approve: "मंजूर करें",
+  },
+  kn: {
+    pageTitle: "ಪ್ರಸ್ತಾವನೆಗಳ ಇನ್‌ಬಾಕ್ಸ್",
+    pageSubtitle:
+      "ನಿಮ್ಮ ಗುಂಪಿನ ನಿರ್ಧಾರಕ್ಕಾಗಿ ಕಾಯುತ್ತಿರುವ ಸೂಚಿಸಿದ ಬೆಲೆಗಳು, ಕೆಲಸದ ಯೋಜನೆಗಳು ಮತ್ತು ಪಾವತಿ ವಿನಂತಿಗಳು.",
+    refresh: "ರಿಫ್ರೆಶ್",
+    loadError: "ಈಗ ಪ್ರಸ್ತಾವನೆಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.",
+    decisionError: "ನಿಮ್ಮ ಪ್ರತಿಕ್ರಿಯೆಯನ್ನು ದಾಖಲಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+    tryAgain: "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
+    tabs: {
+      all: "ಎಲ್ಲಾ",
+      pending: "ಕಾಯುತ್ತಿದೆ",
+      approved: "ಅನುಮೋದಿತ",
+      rejected: "ಬದಲಾವಣೆಗೆ ಹಿಂತಿರುಗಿಸಲಾಗಿದೆ",
+    },
+    statusLabels: {
+      pending: "ಗುಂಪಿನ ಅನುಮೋದನೆಗಾಗಿ ಕಾಯುತ್ತಿದೆ",
+      approved: "ಗುಂಪಿನಿಂದ ಅನುಮೋದಿತ",
+      rejected: "ಬದಲಾವಣೆಗಳನ್ನು ಕೋರಲಾಗಿದೆ",
+      expired: "ಅನುಮೋದನೆ ಅವಧಿ ಮುಗಿದಿದೆ",
+    },
+    emptyTitle: "ಈ ವಿಭಾಗದಲ್ಲಿ ಏನೂ ಬಾಕಿ ಇಲ್ಲ",
+    emptyDescription:
+      "ಗುಂಪಿನ ಪರಿಶೀಲನೆಗಾಗಿ ಹೊಸ ಸೂಚಿಸಿದ ದರಗಳು ಮತ್ತು ಪಾವತಿ ವಿನಂತಿಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.",
+    estimatedCost: "ಅಂದಾಜು ವೆಚ್ಚ",
+    suggestedPrice: "ಸೂಚಿಸಿದ ಬೆಲೆ",
+    buyerOffer: "ಖರೀದಿದಾರರ ಕೊಡುಗೆ",
+    repliesProgress: (received, required) =>
+      `ಗುಂಪಿನ ಉತ್ತರಗಳು (${required} ರಲ್ಲಿ ${received} ಅಗತ್ಯವಿದೆ)`,
+    openUntil: (formattedDate) =>
+      `${formattedDate} ರವರೆಗೆ ತೆರೆದಿದೆ · ಮೌನವನ್ನು ಎಂದಿಗೂ ಅನುಮೋದನೆ ಎಂದು ಗಣಿಸಲಾಗುವುದಿಲ್ಲ`,
+    requestChanges: "ಬದಲಾವಣೆ ಕೋರಿ",
+    saving: "ಉಳಿಸಲಾಗುತ್ತಿದೆ…",
+    approve: "ಅನುಮೋದಿಸಿ",
   },
 };
 
@@ -1793,6 +2045,197 @@ export const PAYOUTS_PAGE_COPY: Record<Locale, PayoutsPageCopy> = {
       exportOrderPdf: "ऑर्डर PDF",
     },
   },
+  kn: {
+    pageTitle: "ಪಾವತಿ ದಾಖಲೆಗಳು ಮತ್ತು ಹಂತಗಳು",
+    pageSubtitle:
+      "ಗುಂಪು YES / NO ಮತ ಚಲಾಯಿಸುತ್ತದೆ → ಪ್ರತಿ ಸದಸ್ಯರಿಗೂ 'ನನಗೆ ಇದು ಏಕೆ ಸಿಕ್ಕಿತು' ಎಂಬುದು ಕಾಣಿಸುತ್ತದೆ.",
+    selectOrderLabel: "ಆರ್ಡರ್ ಆಯ್ಕೆಮಾಡಿ",
+    chooseOrderPlaceholder: "ಒಂದು ಆರ್ಡರ್ ಆಯ್ಕೆಮಾಡಿ",
+    refresh: "ರಿಫ್ರೆಶ್",
+    loadError: "ಈಗ ಪಾವತಿ ವಿವರಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.",
+    loadOrderError: "ಆರ್ಡರ್ ಪಾವತಿಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.",
+    approveError: "ಪಾವತಿ ಬಿಡುಗಡೆಯನ್ನು ಅನುಮೋದಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.",
+    tryAgain: "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
+    speechUnsupported: "ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಧ್ವನಿ ಆಡಿಯೋ ಲಭ್ಯವಿಲ್ಲ — ಜೊತೆಗೆ ಓದುವ ಹೈಲೈಟ್ ತೋರಿಸಲಾಗುತ್ತಿದೆ.",
+    speechReadingNow: (memberName) => `${memberName} ಅವರ ಪಾವತಿ ವಿವರಣೆಯನ್ನು ಓದಲಾಗುತ್ತಿದೆ…`,
+    speechAudioFallback: (memberName) =>
+      `ಈ ಸಾಧನದಲ್ಲಿ ಧ್ವನಿ ಆಡಿಯೋ ಲಭ್ಯವಿಲ್ಲ — ${memberName} ಅವರಿಗಾಗಿ ಜೊತೆಗೆ ಓದುವಿಕೆ ಸಕ್ರಿಯವಾಗಿದೆ.`,
+    emptyTitle: "ಇನ್ನೂ ಯಾವುದೇ ಪಾವತಿ ದಾಖಲೆಗಳು ಲಭ್ಯವಿಲ್ಲ",
+    emptyDescription:
+      "ಆರ್ಡರ್‌ನಲ್ಲಿ ಕೆಲಸ ದಾಖಲಾದ ನಂತರ, ಸದಸ್ಯರ ಗಳಿಕೆ ಮತ್ತು ಅನುಮೋದನೆ ಹಂತಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.",
+    stepperTitle: "4-ಹಂತದ ಪಾವತಿ ಪ್ರಕ್ರಿಯೆ",
+    stepperSubtitle:
+      "ಗುಣಮಟ್ಟ ತೇರ್ಗಡೆಯಾದ ನಂತರ, ಖರೀದಿದಾರರು ಪಾವತಿಸಿದ ನಂತರ ಮತ್ತು ಗುಂಪು ಅನುಮೋದಿಸಿದ ನಂತರವೇ ಪಾವತಿ ಬಿಡುಗಡೆಯಾಗುತ್ತದೆ.",
+    totalNetPayout: "ಒಟ್ಟು ನಿವ್ವಳ ಪಾವತಿ",
+    completedAria: "ಪೂರ್ಣಗೊಂಡಿದೆ",
+    waitingAria: "ಕಾಯುತ್ತಿದೆ",
+    steps: [
+      { key: "work_done", title: "1. ಕೆಲಸ ಪೂರ್ಣ", subtitle: "ಸದಸ್ಯರಿಂದ ಘಟಕಗಳು ದಾಖಲಾಗಿವೆ" },
+      {
+        key: "quality_passed",
+        title: "2. ಗುಣಮಟ್ಟ ತೇರ್ಗಡೆ",
+        subtitle: "ಆರ್ಡರ್ ಪರಿಶೀಲನಾ ಪಟ್ಟಿ ದೃಢೀಕರಿಸಲಾಗಿದೆ",
+      },
+      { key: "buyer_paid", title: "3. ಖರೀದಿದಾರರ ಪಾವತಿ", subtitle: "ಗುಂಪಿನ ಪಾವತಿ ಸ್ವೀಕೃತ" },
+      {
+        key: "payout_approved",
+        title: "4. ಗುಂಪಿನ ಅನುಮೋದನೆ",
+        subtitle: "ಬಿಡುಗಡೆಗೆ ಸಿದ್ಧ",
+      },
+    ],
+    gates: {
+      released:
+        "ಎಲ್ಲಾ ಪರಿಶೀಲನೆಗಳು ತೇರ್ಗಡೆಯಾಗಿವೆ ಮತ್ತು ಗುಂಪು ಅನುಮೋದಿಸಿದೆ. ಪಾವತಿಗಳು ಬಿಡುಗಡೆಗೆ ಸಿದ್ಧವಾಗಿವೆ.",
+      waitingQuality:
+        "ಪಾವತಿ ಬಿಡುಗಡೆಯ ಮೊದಲು ಗುಣಮಟ್ಟ ಪರಿಶೀಲನೆ ತೇರ್ಗಡೆಯಾಗಲು ಕಾಯಲಾಗುತ್ತಿದೆ.",
+      waitingBuyer: "ಗುಣಮಟ್ಟ ತೇರ್ಗಡೆಯಾಗಿದೆ. ಖರೀದಿದಾರರ ಪಾವತಿ ದೃಢೀಕರಣಕ್ಕಾಗಿ ಕಾಯಲಾಗುತ್ತಿದೆ.",
+      openBuyerLink: "ಖರೀದಿದಾರರ ಪೋರ್ಟಲ್ ತೆರೆಯಿರಿ →",
+      readyForQuorum:
+        "ಗುಣಮಟ್ಟ ತೇರ್ಗಡೆಯಾಗಿದೆ ಮತ್ತು ಖರೀದಿದಾರರು ಪಾವತಿಸಿದ್ದಾರೆ. ಅಂತಿಮ ಬಿಡುಗಡೆಯ ಮೊದಲು ಗುಂಪಿನ ಮತಗಳು ಅಗತ್ಯವಿದೆ.",
+    },
+    approving: "ಅನುಮೋದಿಸಲಾಗುತ್ತಿದೆ…",
+    approveReleaseBtn: "ಗುಂಪಿನ ಪಾವತಿ ಅನುಮೋದಿಸಿ",
+    breakdownTitle: "ಸದಸ್ಯವಾರು ಪಾವತಿ ವಿವರಣೆ",
+    noVerifiedLogs: "ಈ ಆರ್ಡರ್‌ಗೆ ಇನ್ನೂ ಯಾವುದೇ ಪರಿಶೀಲಿಸಿದ ಕೆಲಸದ ದಾಖಲೆಗಳು ದಾಖಲಾಗಿಲ್ಲ.",
+    netPayoutLabel: "ನಿವ್ವಳ ಪಾವತಿ",
+    acceptedLabel: "ಸ್ವೀಕೃತ",
+    ratePerUnitLabel: "ದರ / ಘಟಕ",
+    reworkLabel: "ಸರಿಪಡಿಸುವಿಕೆ ಅಗತ್ಯ",
+    whyHeading: "ನಿಮಗೆ ಈ ಮೊತ್ತ ಏಕೆ ಸಿಕ್ಕಿತು",
+    yourPayoutBadge: "ನಿಮ್ಮ ಪಾವತಿ",
+    shareSlipBtn: "ರಸೀದಿ ಹಂಚಿ",
+    stopSpeechBtn: "ನಿಲ್ಲಿಸಿ",
+    readAloudBtn: "ಗಟ್ಟಿಯಾಗಿ ಓದಿ",
+    tierBreakdown: {
+      gradeALabel: "ಸ್ವೀಕೃತ ಗ್ರೇಡ್ A (100%)",
+      reworkHeldLabel: "ಸರಿಪಡಿಸುವಿಕೆಗೆ ತಡೆಹಿಡಿಯಲಾಗಿದೆ (ಈಗ 0%)",
+      reworkHeldSuffix: (heldAmt) => `ಸರಿಪಡಿಸಿದ ನಂತರ ${heldAmt}`,
+      rejectedStipendLabel: "ತಿರಸ್ಕೃತ 10% ಶ್ರಮ ಭತ್ಯೆ",
+      excessRejectedNote: (excess) => `5% ಮಿತಿಗಿಂತ ಹೆಚ್ಚಾದ ${excess} = ₹0.00`,
+      totalPayableNowLabel: "ಈಗ ಪಾವತಿಸಬೇಕಾದ ಒಟ್ಟು ಮೊತ್ತ",
+    },
+    profitProtection: {
+      title: "ಗುಂಪಿನ ಲಾಭ ರಕ್ಷಣಾ ಪಟ್ಟಿ",
+      healthyNote: "ಸಾಮಗ್ರಿ ವ್ಯರ್ಥವು ಸುರಕ್ಷಿತ ಮಿತಿಯಲ್ಲಿದೆ.",
+      alertNote: "ತಿರಸ್ಕೃತ ಘಟಕಗಳ ಮೇಲೆ ಸಾಮಗ್ರಿ ಮತ್ತು ಭತ್ಯೆ ಕಡಿತಗಳು ಸಕ್ರಿಯವಾಗಿವೆ.",
+      projectedProfit: "ನಿರೀಕ್ಷಿತ ಆರ್ಡರ್ ಲಾಭ",
+      materialLoss: "ತಿರಸ್ಕೃತ ಸಾಮಗ್ರಿ ನಷ್ಟ",
+      effortStipend: "ತಿರಸ್ಕೃತ ಶ್ರಮ ಭತ್ಯೆ",
+      revisedProfit: "ಪರಿಷ್ಕೃತ ಗುಂಪಿನ ಲಾಭ",
+      rejectionRateLabel: "ತಿರಸ್ಕರಣೆ ದರ",
+    },
+    payoutRollup: {
+      title: "ಸದಸ್ಯವಾರು ಪಾವತಿ ಸಾರಾಂಶ ಪಟ್ಟಿ",
+      memberCol: "ಸದಸ್ಯೆ",
+      taskCol: "ಕೆಲಸ",
+      gradeACol: "ಗ್ರೇಡ್ A (100%)",
+      reworkHeldCol: "ಸರಿಪಡಿಸುವಿಕೆ (ತಡೆಹಿಡಿದದ್ದು)",
+      rejectedCapCol: "ತಿರಸ್ಕೃತ (10% ಮಿತಿ)",
+      payableNowCol: "ಈಗ ಪಾವತಿಸಬೇಕಾದದ್ದು",
+      totalRow: "ಆರ್ಡರ್ ಒಟ್ಟು",
+      qcRestrictedTitle: "ಪರಿಶೀಲನಾ ಮೋಡ್ — ಪಾವತಿ ದಾಖಲೆಗಳು ನಿರ್ಬಂಧಿತವಾಗಿವೆ",
+      qcRestrictedDesc:
+        "ಸದಸ್ಯರ ಗಳಿಕೆ ಮತ್ತು ಗುಂಪಿನ ಲಾಭಾಂಶಗಳು ಗುಂಪಿನ ನಾಯಕಿ ಮತ್ತು ಸಂಬಂಧಿತ ಸದಸ್ಯರಿಗೆ ಮಾತ್ರ ಗೋಚರಿಸುತ್ತವೆ.",
+      openQualityLink: "ಗುಣಮಟ್ಟ ಪರಿಶೀಲನೆಗೆ ಹಿಂತಿರುಗಿ →",
+      memberSelfSubtitle: "ಈ ಆರ್ಡರ್‌ಗಾಗಿ ನಿಮ್ಮ ವೈಯಕ್ತಿಕ ಗಳಿಕೆ ಮತ್ತು ಪಾರದರ್ಶಕ ವಿವರಣೆ.",
+    },
+    disputes: {
+      title: "ಪಾವತಿ ಪ್ರಶ್ನೆಗಳು ಮತ್ತು ತಕರಾರುಗಳು",
+      subtitle: "ಪಾರದರ್ಶಕ ಗುಂಪು ಪರಿಶೀಲನೆಗಾಗಿ ಯಾವುದೇ ಪೀಸ್-ಎಣಿಕೆ, ದರ ಅಥವಾ ಕಡಿತದ ಪ್ರಶ್ನೆಯನ್ನು ದಾಖಲಿಸಿ.",
+      raiseBtn: "ತಕರಾರು ದಾಖಲಿಸಿ",
+      cancelBtn: "ರದ್ದುಮಾಡಿ",
+      memberLabel: "ಸದಸ್ಯೆ",
+      generalOrderOption: "ಸಂಪೂರ್ಣ ಆರ್ಡರ್ / ಗುಂಪಿನ ಪ್ರಶ್ನೆ",
+      reasonLabel: "ಕಾರಣ / ಪ್ರಶ್ನೆ",
+      reasonPlaceholder: "ಪೀಸ್-ಎಣಿಕೆ, ದರ ಅಥವಾ ಕಡಿತದ ಕುರಿತು ವಿವರಿಸಿ…",
+      quickReasons: [
+        "ಸ್ವೀಕರಿಸಿದ ಪೀಸ್ ಸಂಖ್ಯೆಯಲ್ಲಿ ವ್ಯತ್ಯಾಸ",
+        "ಪ್ರತಿ ವಸ್ತುವಿನ ಕೂಲಿ ಸ್ಪಷ್ಟೀಕರಣ ಬೇಕು",
+        "ಸರಿಪಡಿಸುವಿಕೆ ಅಥವಾ ಕಡಿತ ಪರಿಶೀಲನೆ",
+      ],
+      submitBtn: "ತಕರಾರು ಸಲ್ಲಿಸಿ",
+      submittingBtn: "ಸಲ್ಲಿಸಲಾಗುತ್ತಿದೆ…",
+      emptyList: "ಈ ಆರ್ಡರ್‌ಗೆ ಯಾವುದೇ ತಕರಾರುಗಳನ್ನು ದಾಖಲಿಸಲಾಗಿಲ್ಲ.",
+      statusOpen: "ತೆರೆದಿದೆ",
+      statusResolved: "ಪರಿಹರಿಸಲಾಗಿದೆ",
+      minReasonError: "ದಯವಿಟ್ಟು ಸಮಸ್ಯೆಯನ್ನು ವಿವರಿಸಲು ಕನಿಷ್ಠ 3 ಅಕ್ಷರಗಳನ್ನು ನಮೂದಿಸಿ.",
+      submitSuccess: "ಪಾರದರ್ಶಕ ಗುಂಪು ಪರಿಶೀಲನೆಗಾಗಿ ತಕರಾರನ್ನು ದಾಖಲಿಸಲಾಗಿದೆ.",
+      submitError: "ಈಗ ತಕರಾರನ್ನು ದಾಖಲಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.",
+      resolveBtn: "ಪರಿಹರಿಸಿ ಮತ್ತು ಸರಿಹೊಂದಿಸಿ",
+      resolvingBtn: "ಪರಿಹರಿಸಲಾಗುತ್ತಿದೆ…",
+      resolutionNotesLabel: "ಪರಿಹಾರ ನಿರ್ಧಾರದ ಟಿಪ್ಪಣಿಗಳು",
+      resolutionNotesPlaceholder: "ಎಣಿಕೆ ಪರಿಶೀಲನೆ, ಬೋನಸ್ ಅಥವಾ ಕಡಿತದ ನಿರ್ಧಾರವನ್ನು ವಿವರಿಸಿ",
+      bonusInputLabel: "ಬೋನಸ್ (₹)",
+      deductionInputLabel: "ಕಡಿತ (₹)",
+      resolveSuccess: "ತಕರಾರು ಪರಿಹಾರವಾಗಿದೆ ಮತ್ತು ಆರ್ಡರ್ ಪಾವತಿ ಸಾರಾಂಶವನ್ನು ನವೀಕರಿಸಲಾಗಿದೆ.",
+      resolveError: "ಈಗ ತಕರಾರನ್ನು ಪರಿಹರಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.",
+      resolvedByPrefix: "ಪರಿಹರಿಸಿದವರು",
+      bonusAppliedPrefix: "ಬೋನಸ್ ಅನ್ವಯಿಸಲಾಗಿದೆ",
+      deductionAppliedPrefix: "ಕಡಿತ ಅನ್ವಯಿಸಲಾಗಿದೆ",
+      openDisputeBlocker: (count) =>
+        `ಅಂತಿಮ ಗುಂಪು ಪಾವತಿಯನ್ನು ಬಿಡುಗಡೆ ಮಾಡುವ ಮೊದಲು ${count} ತೆರೆದ ತಕರಾರು(ಗಳನ್ನು) ಪರಿಹರಿಸಬೇಕು.`,
+    },
+    tracker: {
+      leaderSubtitle:
+        "ಸದಸ್ಯರು, ಗುಣಮಟ್ಟ ಪರಿಶೀಲಕಿ ಮತ್ತು ನಾಯಕಿಯ ಆರ್ಡರ್-ವಾರು ಪಾವತಿಗಳು — UPI ಅಥವಾ ನಗದು ಮೂಲಕ ಇತ್ಯರ್ಥಪಡಿಸಿ.",
+      memberSubtitle:
+        "ಪ್ರತಿ ವಸ್ತುವಿನ ನಿಮ್ಮ ವೈಯಕ್ತಿಕ ಗಳಿಕೆ, ಪ್ರತಿ ರೂಪಾಯಿ ಪಾವತಿಯ ಕಾರಣ ಮತ್ತು ನಗದು ರಸೀದಿ ದೃಢೀಕರಣಗಳು.",
+      checkerSubtitle:
+        "ಪರಿಶೀಲಿಸಿದ ಆರ್ಡರ್‌ಗಳ ನಿಮ್ಮ ಪರಿಶೀಲನಾ ಶುಲ್ಕಗಳು. ಸದಸ್ಯರ ಕೂಲಿ ಗೌಪ್ಯವಾಗಿರುತ್ತದೆ.",
+      kpiPaidOut: "ಒಟ್ಟು ಪಾವತಿಸಿದ ಮೊತ್ತ",
+      kpiPendingRelease: "ಬಿಡುಗಡೆ ಬಾಕಿ",
+      kpiUpiCashSplit: "UPI vs ನಗದು ಪಾವತಿ",
+      kpiOrdersAssigned: "ಹಂಚಲಾದ ಆರ್ಡರ್‌ಗಳು",
+      kpiQcPaid: "ಪಾವತಿಸಿದ ಪರಿಶೀಲನಾ ಶುಲ್ಕಗಳು",
+      kpiQcPending: "ಬಾಕಿ ಇರುವ ಪರಿಶೀಲನಾ ಶುಲ್ಕಗಳು",
+      totalOrderPayoutLabel: "ಒಟ್ಟು ಪಾವತಿ",
+      membersQcLeaderHint: "ಸದಸ್ಯರು + ಗುಣಮಟ್ಟ ಪರಿಶೀಲಕಿ + ನಾಯಕಿ",
+      viewDetails: "ನಿರ್ವಹಿಸಿ ಮತ್ತು ಪಾವತಿಸಿ",
+      hideDetails: "ಕುಗ್ಗಿಸಿ",
+      groupMembers: "ಉತ್ಪಾದನಾ ಸದಸ್ಯರು",
+      groupQc: "ಗುಣಮಟ್ಟ ಪರಿಶೀಲಕಿ",
+      groupLeader: "ಸ್ವಸಹಾಯ ಸಂಘದ ನಾಯಕಿ",
+      coordPlusProd: (coord, prod) => `ಸಮನ್ವಯ ${coord} + ಉತ್ಪಾದನೆ ${prod}`,
+      coordOnlyLabel: "ಸಮನ್ವಯ ಶುಲ್ಕ",
+      inspectedUnitsPill: (count, unit) => `${count} ${unit} ಪರಿಶೀಲಿಸಲಾಗಿದೆ`,
+      modeUpi: "UPI",
+      modeCash: "ನಗದು",
+      statusPending: "ಬಾಕಿ ಇದೆ",
+      statusAwaitingCash: "ನಗದು ದೃಢೀಕರಣಕ್ಕೆ ಕಾಯುತ್ತಿದೆ",
+      statusVerifiedPaid: "ದೃಢೀಕೃತ ಪಾವತಿ",
+      utrTag: (utr) => `UTR: ${utr}`,
+      payUpiBtn: "UPI ಮೂಲಕ ಪಾವತಿಸಿ",
+      markCashBtn: "ನಗದು ಪಾವತಿಸಿದೆ ಎಂದು ಗುರುತಿಸಿ",
+      detailsToggle: "ವಿವರಗಳು",
+      confirmCashBtn: (amountInr) => `✓ ಹೌದು, ನನಗೆ ${amountInr} ನಗದು ಸಿಕ್ಕಿದೆ`,
+      confirmingCash: "ದೃಢೀಕರಿಸಲಾಗುತ್ತಿದೆ…",
+      upiModalTitle: "UPI ಪಾವತಿ ಮತ್ತು UTR ದಾಖಲಿಸಿ",
+      upiModalRecipient: "ಸ್ವೀಕರಿಸುವವರು",
+      upiModalAmount: "ಪಾವತಿಸಬೇಕಾದ ಮೊತ್ತ",
+      upiIdLabel: "ಸ್ವೀಕರಿಸುವವರ UPI ID",
+      upiIdPlaceholder: "ಉದಾ. member@upi",
+      copyUpiBtn: "UPI ID ನಕಲಿಸಿ",
+      copiedUpi: "ನಕಲಿಸಲಾಗಿದೆ!",
+      openUpiAppBtn: "UPI ಆ್ಯಪ್‌ನಲ್ಲಿ ತೆರೆಯಿರಿ",
+      upiQrScanHint: "GPay, PhonePe, Paytm ಅಥವಾ BHIM ಮೂಲಕ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ",
+      upiInvalidHint: "ಸ್ಕ್ಯಾನ್ ಮಾಡಬಹುದಾದ QR ಕೋಡ್ ರಚಿಸಲು ಮಾನ್ಯವಾದ UPI ID (@ ಸಹಿತ) ನಮೂದಿಸಿ.",
+      utrInputLabel: "12-ಅಂಕಿಯ UTR / ವಹಿವಾಟು ಉಲ್ಲೇಖ",
+      utrInputPlaceholder: "UPI ಆ್ಯಪ್‌ನಲ್ಲಿ ಪಾವತಿಸಿದ ನಂತರ UTR ಸಂಖ್ಯೆಯನ್ನು ನಮೂದಿಸಿ",
+      utrMinError: "ಮಾನ್ಯವಾದ UTR ಉಲ್ಲೇಖವನ್ನು ನಮೂದಿಸಿ (ಕನಿಷ್ಠ 6 ಅಕ್ಷರಗಳು).",
+      confirmUpiPaidBtn: "UPI ಪಾವತಿ ದೃಢೀಕರಿಸಿ",
+      settlingBtn: "ಉಳಿಸಲಾಗುತ್ತಿದೆ…",
+      settlementSuccess: "ಪಾವತಿ ಸ್ಥಿತಿಯನ್ನು ಯಶಸ್ವಿಯಾಗಿ ನವೀಕರಿಸಲಾಗಿದೆ.",
+      settlementError: "ಈಗ ಪಾವತಿಯನ್ನು ದಾಖಲಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.",
+      qcOrdersHeading: "ನಾನು ಪರಿಶೀಲಿಸಿದ ಆರ್ಡರ್‌ಗಳು ಮತ್ತು ಶುಲ್ಕಗಳು",
+      qcEmptyTitle: "ಇನ್ನೂ ಯಾವುದೇ ಪರಿಶೀಲಿಸಿದ ಆರ್ಡರ್‌ಗಳಿಲ್ಲ",
+      qcEmptyDesc: "ಗುಣಮಟ್ಟ ಪರಿಶೀಲನೆಯಲ್ಲಿ ನೀವು ಆರ್ಡರ್ ಘಟಕಗಳನ್ನು ಪರಿಶೀಲಿಸಿದ ನಂತರ, ನಿಮ್ಮ ಪರಿಶೀಲನಾ ಶುಲ್ಕ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ.",
+      memberEmptyDesc: "ನೀವು ಕೆಲಸವನ್ನು ದಾಖಲಿಸಿದ ನಂತರ ಅಥವಾ ನಿಮಗೆ ಆರ್ಡರ್ ಹಂಚಿಕೆಯಾದ ನಂತರ, ನಿಮ್ಮ ವೈಯಕ್ತಿಕ ಪಾವತಿ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ.",
+      exportPayrollCsv: "ಪಾವತಿ CSV",
+      exportPayrollPdf: "ಪಾವತಿ PDF",
+      exportOrderCsv: "ಆರ್ಡರ್ CSV",
+      exportOrderPdf: "ಆರ್ಡರ್ PDF",
+    },
+  },
 };
 
 export interface ShareSlipModalCopy {
@@ -1901,6 +2344,21 @@ export const SMS_SHARE_COPY: Record<Locale, SmsShareCopy> = {
       phone
         ? `${recipient} (${phone}) के लिए SMS तैयार और कॉपी किया गया`
         : `${recipient} के लिए SMS तैयार और कॉपी किया गया`,
+  },
+  kn: {
+    shareViaSms: "SMS ಮೂಲಕ ಹಂಚಿಕೊಳ್ಳಿ",
+    shareQuoteSms: "SMS ಮೂಲಕ ದರ ಪಟ್ಟಿ ಹಂಚಿ",
+    shareLinkSms: "SMS ಮೂಲಕ ಲಿಂಕ್ ಹಂಚಿ",
+    sendTaskSms: "SMS ಮೂಲಕ ಕೆಲಸ ಕಳುಹಿಸಿ",
+    sendQuorumSms: "SMS ಮೂಲಕ ಮತದಾನ ಜ್ಞಾಪನೆ ಕಳುಹಿಸಿ",
+    sendPaySms: "SMS ಮೂಲಕ ಪಾವತಿ ಕಳುಹಿಸಿ",
+    sendReworkSms: "ಸರಿಪಡಿಸುವಿಕೆ SMS ಕಳುಹಿಸಿ",
+    reworkMemberLabel: "SMS ಮೂಲಕ ಸದಸ್ಯರಿಗೆ ತಿಳಿಸಿ",
+    smsReadyToast: "SMS ಸಿದ್ಧವಾಗಿದೆ ಮತ್ತು ನಕಲಿಸಲಾಗಿದೆ",
+    smsReadyForRecipientToast: (recipient, phone) =>
+      phone
+        ? `${recipient} (${phone}) ಅವರಿಗಾಗಿ SMS ಸಿದ್ಧವಾಗಿದೆ ಮತ್ತು ನಕಲಿಸಲಾಗಿದೆ`
+        : `${recipient} ಅವರಿಗಾಗಿ SMS ಸಿದ್ಧವಾಗಿದೆ ಮತ್ತು ನಕಲಿಸಲಾಗಿದೆ`,
   },
 };
 
@@ -2048,5 +2506,53 @@ export const SHARE_SLIP_MODAL_COPY: Record<Locale, ShareSlipModalCopy> = {
     printPdf: "PDF सहेजें",
     downloadCsv: "CSV डाउनलोड करें",
     downloadPdf: "PDF डाउनलोड करें",
+  },
+  kn: {
+    quoteHeading: "ಖರೀದಿದಾರರ ದರ ಪಟ್ಟಿ ಹಂಚಿಕೊಳ್ಳಿ",
+    payoutHeading: "ಸದಸ್ಯರ ಪಾವತಿ ರಸೀದಿ ಹಂಚಿಕೊಳ್ಳಿ",
+    subtitle:
+      "ಐಚ್ಛಿಕ UPI ID ಅಥವಾ ಪಾವತಿ ಉಲ್ಲೇಖವನ್ನು ಸೇರಿಸಿ, ನಂತರ ಕೆಳಗಿನಿಂದ ಹಂಚಿಕೊಳ್ಳಿ ಅಥವಾ ಉಳಿಸಿ.",
+    closeAria: "ರಸೀದಿ ಮುನ್ನೋಟ ಮುಚ್ಚಿ",
+    upiLabel: "QR ಗಾಗಿ UPI ID (ಐಚ್ಛಿಕ)",
+    upiPlaceholder: "ಉದಾ. unnati.shg@upi",
+    refLabel: "ಪಾವತಿ / UTR ಉಲ್ಲೇಖ (ಐಚ್ಛಿಕ)",
+    refPlaceholder: "ಉದಾ. UTR-43289102",
+    brandTitle: "ಉನ್ನತಿ",
+    brandSubtitle: "ಮಹಿಳಾ ಸ್ವಸಹಾಯ ಸಂಘಗಳ ಬೃಹತ್ ಆರ್ಡರ್‌ಗಳ ವೇದಿಕೆ",
+    quoteBadge: "ಖರೀದಿದಾರರ ದರ ಪಟ್ಟಿ",
+    payoutBadge: "ಪಾವತಿ ರಸೀದಿ",
+    datePrefix: "ದಿನಾಂಕ",
+    orderLabel: "ಆರ್ಡರ್",
+    buyerPrefix: "ಖರೀದಿದಾರರು",
+    quantityPrefix: "ಪ್ರಮಾಣ",
+    duePrefix: "ಕೊನೆಯ ದಿನಾಂಕ",
+    totalQuotedPrice: "ಒಟ್ಟು ನಮೂದಿಸಿದ ಬೆಲೆ",
+    perUnitSuffix: "ಪ್ರತಿ ಘಟಕ",
+    memberLabel: "ಸದಸ್ಯೆ",
+    stagePrefix: "ಹಂತ",
+    acceptedPrefix: "ಸ್ವೀಕೃತ",
+    bonusLabel: "ಬೋನಸ್",
+    deductionsLabel: "ಕಡಿತಗಳು",
+    pendingRework: "ಸರಿಪಡಿಸುವಿಕೆ ಅಗತ್ಯ (ಬಾಕಿ)",
+    netPayout: "ನಿವ್ವಳ ಪಾವತಿ",
+    explanationPrefix: "ಸರಳ ಭಾಷೆಯಲ್ಲಿ ವಿವರಣೆ:",
+    qualityPassed: "✓ ಗುಣಮಟ್ಟ ತೇರ್ಗಡೆ",
+    qualityPending: "ಗುಣಮಟ್ಟ ಬಾಕಿ",
+    buyerPaid: "✓ ಖರೀದಿದಾರರ ಪಾವತಿ ಪೂರ್ಣ",
+    buyerPending: "ಖರೀದಿದಾರರ ಪಾವತಿ ಬಾಕಿ",
+    groupApproved: "✓ ಗುಂಪು ಅನುಮೋದಿತ",
+    groupPending: "ಗುಂಪಿನ ಅನುಮೋದನೆ ಬಾಕಿ",
+    upiRefTitle: "UPI ಪಾವತಿ ಉಲ್ಲೇಖ",
+    upiIdPrefix: "UPI ID",
+    refPrefix: "ಉಲ್ಲೇಖ / UTR",
+    scanHint: "ಯಾವುದೇ UPI ಆ್ಯಪ್ ಮೂಲಕ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ",
+    copied: "ನಕಲಿಸಲಾಗಿದೆ!",
+    copySummary: "ಸಾರಾಂಶ ನಕಲಿಸಿ",
+    whatsapp: "WhatsApp",
+    sms: "SMS",
+    smsCopiedNotice: "SMS ಸಿದ್ಧವಾಗಿದೆ ಮತ್ತು ನಕಲಿಸಲಾಗಿದೆ",
+    printPdf: "PDF ಉಳಿಸಿ",
+    downloadCsv: "CSV ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ",
+    downloadPdf: "PDF ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ",
   },
 };

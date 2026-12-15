@@ -217,7 +217,13 @@ function ShareSlipDialogContent({
   };
 
   const intlLocale =
-    locale === "mr" ? "mr-IN" : locale === "hi" ? "hi-IN" : "en-IN";
+    locale === "mr"
+      ? "mr-IN"
+      : locale === "hi"
+      ? "hi-IN"
+      : locale === "kn"
+      ? "kn-IN"
+      : "en-IN";
   const generatedDate = new Date().toLocaleDateString(intlLocale, {
     day: "numeric",
     month: "short",

@@ -13,12 +13,14 @@ import {
 export const DYNAMIC_TRANSLATION_STORAGE_KEY = "unnati_dynamic_i18n_v1";
 
 const HAS_DEVANAGARI_RE = /[\u0900-\u097F]/;
+const HAS_KANNADA_RE = /[\u0C80-\u0CFF]/;
 
 type DynamicCachePayload = Record<Exclude<Locale, "en">, Record<string, string>>;
 
 const memoryFallbackCache: DynamicCachePayload = {
   mr: {},
   hi: {},
+  kn: {},
 };
 
 /**
@@ -34,7 +36,8 @@ export function resolveStaticTranslation(
   if (locale === "en") return text;
   const trimmed = text.trim();
   if (!trimmed) return text;
-  if (HAS_DEVANAGARI_RE.test(trimmed)) return text;
+  if ((locale === "mr" || locale === "hi") && HAS_DEVANAGARI_RE.test(trimmed)) return text;
+  if (locale === "kn" && HAS_KANNADA_RE.test(trimmed)) return text;
 
   return (
     findStaticOrderTitleTranslation(trimmed, locale) ??
@@ -50,6 +53,7 @@ function readAllCachedTranslations(): DynamicCachePayload {
     return {
       mr: { ...memoryFallbackCache.mr },
       hi: { ...memoryFallbackCache.hi },
+      kn: { ...memoryFallbackCache.kn },
     };
   }
   try {
@@ -58,6 +62,7 @@ function readAllCachedTranslations(): DynamicCachePayload {
       return {
         mr: { ...memoryFallbackCache.mr },
         hi: { ...memoryFallbackCache.hi },
+        kn: { ...memoryFallbackCache.kn },
       };
     }
     const parsed = JSON.parse(raw) as Partial<DynamicCachePayload> | null;
@@ -70,11 +75,16 @@ function readAllCachedTranslations(): DynamicCachePayload {
         parsed?.hi && typeof parsed.hi === "object"
           ? { ...memoryFallbackCache.hi, ...parsed.hi }
           : { ...memoryFallbackCache.hi },
+      kn:
+        parsed?.kn && typeof parsed.kn === "object"
+          ? { ...memoryFallbackCache.kn, ...parsed.kn }
+          : { ...memoryFallbackCache.kn },
     };
   } catch {
     return {
       mr: { ...memoryFallbackCache.mr },
       hi: { ...memoryFallbackCache.hi },
+      kn: { ...memoryFallbackCache.kn },
     };
   }
 }
@@ -129,6 +139,7 @@ export function writeDynamicTranslationCache(
 export function clearDynamicTranslationCache(): void {
   memoryFallbackCache.mr = {};
   memoryFallbackCache.hi = {};
+  memoryFallbackCache.kn = {};
   if (typeof window !== "undefined") {
     try {
       window.localStorage.removeItem(DYNAMIC_TRANSLATION_STORAGE_KEY);

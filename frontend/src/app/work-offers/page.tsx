@@ -649,7 +649,15 @@ export default function WorkOffersPage() {
                                   remainingUnits
                                 )
                               }
-                              aria-label="Decrease committed units"
+                              aria-label={
+                                locale === "mr"
+                                  ? "नग कमी करा"
+                                  : locale === "hi"
+                                  ? "इकाइयाँ कम करें"
+                                  : locale === "kn"
+                                  ? "ಒಪ್ಪಿಕೊಂಡ ಘಟಕಗಳನ್ನು ಕಡಿಮೆ ಮಾಡಿ"
+                                  : "Decrease committed units"
+                              }
                               data-testid={`commitment-minus-btn-${order.id}`}
                               className="size-10 rounded-full border-[#E6D7CF] bg-[#FDF8F5] p-0 text-ink-plum hover:bg-canvas-peach"
                             >
@@ -681,7 +689,15 @@ export default function WorkOffersPage() {
                                   remainingUnits
                                 )
                               }
-                              aria-label="Increase committed units"
+                              aria-label={
+                                locale === "mr"
+                                  ? "नग वाढवा"
+                                  : locale === "hi"
+                                  ? "इकाइयाँ बढ़ाएँ"
+                                  : locale === "kn"
+                                  ? "ಒಪ್ಪಿಕೊಂಡ ಘಟಕಗಳನ್ನು ಹೆಚ್ಚಿಸಿ"
+                                  : "Increase committed units"
+                              }
                               data-testid={`commitment-plus-btn-${order.id}`}
                               className="size-10 rounded-full border-[#E6D7CF] bg-[#FDF8F5] p-0 text-ink-plum hover:bg-canvas-peach"
                             >

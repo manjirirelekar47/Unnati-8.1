@@ -309,6 +309,86 @@ export const COSTING_ALLOCATION_COPY: Record<
       pendingCount: "सिंक लंबित",
     },
   },
+  kn: {
+    costing: {
+      title: "ನ್ಯಾಯಯುತ ವೆಚ್ಚ ಲೆಕ್ಕಾಚಾರ",
+      subtitle:
+        "ಯಾವುದೇ ಸ್ವಸಹಾಯ ಸಂಘದ ಆರ್ಡರ್ ಒಪ್ಪಿಕೊಳ್ಳುವ ಮೊದಲು ಕಚ್ಚಾ ಸಾಮಗ್ರಿ, ನ್ಯಾಯಯುತ ಕೂಲಿ, ಇತರೆ ವೆಚ್ಚಗಳು ಮತ್ತು ಲಾಭವನ್ನು ಲೆಕ್ಕಹಾಕಿ.",
+      loadGolden: "ಮಾದರಿ ಸನ್ನಿವೇಶ ಲೋಡ್ ಮಾಡಿ (100 ಟೋಟ್ ಬ್ಯಾಗ್‌ಗಳು)",
+      resetBlank: "ಮರುಹೊಂದಿಸಿ",
+      orderDetails: "ಆರ್ಡರ್ ಮತ್ತು ಪ್ರಮಾಣ",
+      orderName: "ಆರ್ಡರ್ ಶೀರ್ಷಿಕೆ",
+      orderQty: "ಆರ್ಡರ್ ಪ್ರಮಾಣ (ಘಟಕಗಳು)",
+      materialsTitle: "ಕಚ್ಚಾ ಸಾಮಗ್ರಿಗಳು",
+      addMaterial: "ಸಾಮಗ್ರಿ ಸೇರಿಸಿ",
+      labourTitle: "ಕೂಲಿ ಮತ್ತು ಕನಿಷ್ಠ ವೇತನ ಪರಿಶೀಲನೆ",
+      personDays: "ಅಂದಾಜು ಶ್ರಮ-ದಿನಗಳು",
+      skillLevel: "ಕೌಶಲ್ಯ ವರ್ಗ (ಅಧಿಕೃತ ಅಧಿಸೂಚನೆ)",
+      expensesTitle: "ಪ್ಯಾಕೇಜಿಂಗ್, ಸಾರಿಗೆ ಮತ್ತು ಇತರೆ ವೆಚ್ಚಗಳು",
+      packaging: "ಪ್ಯಾಕೇಜಿಂಗ್ (₹)",
+      transport: "ಸಾರಿಗೆ (₹)",
+      utilities: "ವಿದ್ಯುತ್/ನೀರು (₹)",
+      overhead: "ಹಂಚಿದ ಇತರೆ ವೆಚ್ಚ (₹)",
+      wastagePct: "ನಿರೀಕ್ಷಿತ ವ್ಯರ್ಥ (%)",
+      pricingTitle: "ಮಾರ್ಕಪ್ vs ಲಾಭಾಂಶ ಮತ್ತು ಖರೀದಿದಾರರ ದರ",
+      markupLabel: "ಮಾರ್ಕಪ್ % (ವೆಚ್ಚದ ಮೇಲೆ)",
+      marginLabel: "ಲಾಭಾಂಶ % (ಮಾರಾಟ ಬೆಲೆಯ ಮೇಲೆ)",
+      buyerOffer: "ಖರೀದಿದಾರರ ಒಟ್ಟು ಕೊಡುಗೆ (₹)",
+      summaryTitle: "ನಿಖರ ವೆಚ್ಚ ಮತ್ತು ದರ ವಿವರಣೆ",
+      totalCost: "ಒಟ್ಟು ಆರ್ಡರ್ ವೆಚ್ಚ",
+      costPerUnit: "ಲಾಭ-ನಷ್ಟ ರಹಿತ ದರ / ಘಟಕ",
+      recommendedPrice: "ಶಿಫಾರಸು ಮಾಡಿದ ದರ",
+      expectedProfit: "ನಿರೀಕ್ಷಿತ ಲಾಭ",
+      saveSnapshot: "ವೆಚ್ಚದ ಆವೃತ್ತಿ ಉಳಿಸಿ",
+      sendProposal: "ಬೆಲೆ ಪ್ರಸ್ತಾವನೆ ರಚಿಸಿ",
+      snapshotHistory: "ಉಳಿಸಿದ ಅಂದಾಜು ಆವೃತ್ತಿಗಳು",
+      wageFloorTitle: "ಕನಿಷ್ಠ ವೇತನ ಮಿತಿ ಪರಿಶೀಲನೆ",
+    },
+    allocation: {
+      title: "ಕೆಲಸವನ್ನು ನ್ಯಾಯಯುತವಾಗಿ ಹಂಚಿ",
+      subtitle:
+        "ಕೌಶಲ್ಯ, ಸಾಮರ್ಥ್ಯ ಮತ್ತು ಕೆಲಸದ ಸಮತೋಲನದ ಆಧಾರದ ಮೇಲೆ ಕೆಲಸಗಳನ್ನು ಹಂಚಿ. ನಾಯಕಿಯ ಪ್ರತಿ ಬದಲಾವಣೆಯೂ ದಾಖಲಾಗುತ್ತದೆ.",
+      taskConfig: "ಕೆಲಸದ ಬೇಡಿಕೆ ಮತ್ತು ನ್ಯಾಯಸಮ್ಮತ ನಿಯಂತ್ರಣಗಳು",
+      requiredSkill: "ಅಗತ್ಯವಿರುವ ಕೌಶಲ್ಯ",
+      quantityRequired: "ಹಂಚಿಕೆ ಮಾಡಬೇಕಾದ ಘಟಕಗಳು",
+      dueDate: "ನಿಗದಿತ ಅಂತಿಮ ದಿನಾಂಕ",
+      fairnessSlider: "ನ್ಯಾಯಸಮ್ಮತತೆ vs ವೇಗ ಸಮತೋಲನ",
+      fairnessFirst: "ಗರಿಷ್ಠ ನ್ಯಾಯಸಮ್ಮತತೆ",
+      balancedDefault: "ಡೀಫಾಲ್ಟ್ (40/35/25)",
+      speedFirst: "ಗರಿಷ್ಠ ವೇಗ",
+      workSplitModeLabel: "ಕೆಲಸ ಹಂಚಿಕೆ ವಿಧಾನ",
+      splitModes: {
+        equalShare: {
+          title: "ಸಮಾನ ಪಾಲು",
+          badge: "ನ್ಯಾಯಸಮ್ಮತತೆ",
+          description: "ಲಭ್ಯವಿರುವ ಎಲ್ಲಾ ಸದಸ್ಯರ ನಡುವೆ ಕೆಲಸ ಮತ್ತು ಆದಾಯವನ್ನು ಸಮಾನವಾಗಿ ಹಂಚುತ್ತದೆ.",
+        },
+        smartBalance: {
+          title: "ಸ್ಮಾರ್ಟ್ ಸಮತೋಲನ",
+          badge: "ಶಿಫಾರಸು ಮಾಡಿದ್ದು",
+          description: "ಕೌಶಲ್ಯ ಹೊಂದಾಣಿಕೆ, ಬಿಡುವಿನ ಸಮಯ ಮತ್ತು ನ್ಯಾಯಯುತ ಗಳಿಕೆಯನ್ನು ಸಮತೋಲನಗೊಳಿಸುತ್ತದೆ.",
+        },
+        urgentDelivery: {
+          title: "ತುರ್ತು ವಿತರಣೆ",
+          badge: "ಅತ್ಯಂತ ವೇಗ",
+          description: "ಕಡಿಮೆ ಅವಧಿಯ ಗಡುವುಗಳಿಗಾಗಿ ವೇಗವಾಗಿ ಪೂರ್ಣಗೊಳಿಸಲು ಆದ್ಯತೆ ನೀಡುತ್ತದೆ.",
+        },
+      },
+      recommendedCards: "ಶಿಫಾರಸು ಮಾಡಿದ ಸದಸ್ಯರ ಕೆಲಸದ ಕಾರ್ಡ್‌ಗಳು",
+      excludedMembers: "ಹೊರಗಿಟ್ಟ ಸದಸ್ಯರು (ಸುರಕ್ಷತಾ ನಿಯಮಗಳು)",
+      auditLog: "ನಾಯಕಿಯ ಬದಲಾವಣೆ ಆಡಿಟ್ ದಾಖಲೆ",
+      approveAllocation: "ಅನುಮೋದಿಸಿ ಮತ್ತು ಕೆಲಸದ ಕಾರ್ಡ್‌ಗಳನ್ನು ಪ್ರಕಟಿಸಿ",
+    },
+    offline: {
+      savedOfflineBadge: "ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ",
+      onlineBadge: "ಆನ್‌ಲೈನ್",
+      offlineBadge: "ಆಫ್‌ಲೈನ್ ಮೋಡ್",
+      simulateOffline: "ಆಫ್‌ಲೈನ್ ಪರೀಕ್ಷೆ",
+      goOnline: "ಆನ್‌ಲೈನ್‌ಗೆ ಬನ್ನಿ",
+      syncNow: "ಈಗ ಸಿಂಕ್ ಮಾಡಿ",
+      pendingCount: "ಸಿಂಕ್ ಬಾಕಿ ಇದೆ",
+    },
+  },
 };
 
 export interface CostingExtraCopy {
@@ -744,6 +824,118 @@ export const COSTING_EXTRA_COPY: Record<Locale, CostingExtraCopy> = {
         `सदस्य मजदूरी (₹${labour}) ÷ ऑर्डर मात्रा (${qty}) = ₹${pieceRate}/इकाई`,
       step3Note:
         "संचालन शुल्क अलग रखे जाते हैं ताकि श्रमिकों की प्रति इकाई दर निष्पक्ष और पारदर्शी रहे।",
+    },
+  },
+  kn: {
+    materialTotalPrefix: "ಒಟ್ಟು",
+    itemLabel: "ಸಾಮಗ್ರಿ",
+    qtyLabel: "ಪ್ರಮಾಣ",
+    unitLabel: "ಘಟಕ",
+    rateLabel: "ದರ (₹)",
+    removeAriaPrefix: "ತೆಗೆದುಹಾಕಿ",
+    wageScheduleNote: (id, floor) =>
+      `ಅಧಿಸೂಚನೆ ${id}: ಅರೆ-ಕುಶಲ ಕನಿಷ್ಠ ಕೂಲಿ ₹${floor}/ದಿನ`,
+    labourModeFixed: "ಒಟ್ಟು ಕೂಲಿ (₹)",
+    labourModePiece: "ಪ್ರತಿ ವಸ್ತುವಿನ ದರ",
+    labourModeHourly: "ಗಂಟೆಯ ದರ",
+    labourTotalInput: "ಒಟ್ಟು ಕೂಲಿ (₹)",
+    pieceRateInput: "ಪ್ರತಿ ವಸ್ತುವಿನ ದರ (₹)",
+    totalHoursInput: "ಒಟ್ಟು ಗಂಟೆಗಳು",
+    hourlyRateInput: "ಗಂಟೆಯ ದರ (₹)",
+    skillUnskilled: "ಅಕುಶಲ (₹420/ದಿನ)",
+    skillSemiSkilled: "ಅರೆ-ಕುಶಲ (₹480/ದಿನ)",
+    skillSkilled: "ಕುಶಲ (₹540/ದಿನ)",
+    pricingSubtitle:
+      "ಮಾರ್ಕಪ್ ವೆಚ್ಚದ ಮೇಲೆ % ಸೇರಿಸುತ್ತದೆ; ಮಾರ್ಜಿನ್ ಅಂತಿಮ ಮಾರಾಟ ಬೆಲೆಯಲ್ಲಿ ಲಾಭದ % ಅನ್ನು ಖಚಿತಪಡಿಸುತ್ತದೆ.",
+    targetPctLabel: (isMarkup) =>
+      `ಗುರಿ ${isMarkup ? "ಮಾರ್ಕಪ್" : "ಲಾಭಾಂಶ"} (%)`,
+    buyerOfferPlaceholder: "ಐಚ್ಛಿಕ ಉದಾ. 19000",
+    summarySubtitle: "ಪರಿಶೀಲಿಸಿದ ಸೂತ್ರ ಆಧಾರಿತ ವೆಚ್ಚ ಲೆಕ್ಕಾಚಾರ (ಊಹೆಯಿಲ್ಲ)",
+    perUnitSuffix: "/ ಘಟಕ",
+    materialsRow: "ಸಾಮಗ್ರಿಗಳು",
+    labourRow: "ಕೂಲಿ",
+    pieceRateRow: "ಪಡೆದ ಪ್ರತಿ ವಸ್ತುವಿನ ದರ",
+    materialPerUnitRow: "ಸಾಮಗ್ರಿ ವೆಚ್ಚ / ಘಟಕ",
+    expensesRow: "ಪ್ಯಾಕೇಜಿಂಗ್ + ಸಾರಿಗೆ + ಇತರೆ ವೆಚ್ಚ",
+    wastageRow: "ವ್ಯರ್ಥ ಬಫರ್",
+    leaderFeeLabel: "ನಾಯಕಿ ಸಮನ್ವಯ ಶುಲ್ಕ (₹)",
+    qcFeeLabel: "ಗುಣಮಟ್ಟ ಪರಿಶೀಲನಾ ಶುಲ್ಕ (₹)",
+    operationalFeesHint: "ಆರ್ಡರ್ ಮೇಲ್ವಿಚಾರಣಾ ಶುಲ್ಕಗಳು (₹0 ಗೆ ಬದಲಾಯಿಸಬಹುದು)",
+    markupVsMarginLabel: "ಮಾರ್ಕಪ್ vs ಲಾಭಾಂಶ",
+    markupSuffix: "ಮಾರ್ಕಪ್",
+    marginSuffix: "ಲಾಭಾಂಶ",
+    buyerOfferHeading: (offer, perUnit) =>
+      `ಖರೀದಿದಾರರ ಕೊಡುಗೆ: ₹${offer} (₹${perUnit}/ಘಟಕ)`,
+    buyerBelowCost: (loss) =>
+      `ವೆಚ್ಚಕ್ಕಿಂತ ಕಡಿಮೆ! ಈ ಕೊಡುಗೆಯಲ್ಲಿ ಗುಂಪಿಗೆ ₹${loss} ನಷ್ಟವಾಗುತ್ತದೆ.`,
+    buyerBelowTarget: (profit, actualMargin, targetMargin) =>
+      `ಕಡಿಮೆ ಲಾಭಾಂಶ ಎಚ್ಚರಿಕೆ: ಲಾಭ ₹${profit} (${actualMargin}% ಲಾಭಾಂಶ vs ${targetMargin}% ಗುರಿ).`,
+    buyerHealthy: (profit, actualMargin) =>
+      `ಉತ್ತಮ ಕೊಡುಗೆ! ಲಾಭ ₹${profit} (${actualMargin}% ಲಾಭಾಂಶ).`,
+    wageFloorLine: (daily, hourly, floor, shortfall) =>
+      `ಪ್ರತ್ಯಕ್ಷ ದೈನಂದಿನ ಕೂಲಿ: ₹${daily}/ದಿನ (₹${hourly}/ಗಂಟೆ) vs ಕನಿಷ್ಠ ಮಿತಿ ₹${floor}/ದಿನ.${
+        shortfall ? ` ಒಟ್ಟು ಕೊರತೆ: ₹${shortfall}.` : ""
+      }`,
+    shareQuoteBtn: "ದರ ಪಟ್ಟಿ ಹಂಚಿಕೊಳ್ಳಿ",
+    slipUnitsSuffix: "ಘಟಕಗಳು",
+    slipLineMaterials: "ಕಚ್ಚಾ ಸಾಮಗ್ರಿಗಳು",
+    slipLineLabour: "ನ್ಯಾಯಯುತ ಕೂಲಿ",
+    slipLineExpenses: "ಪ್ಯಾಕೇಜಿಂಗ್, ಸಾರಿಗೆ ಮತ್ತು ಇತರೆ ವೆಚ್ಚ",
+    slipLineWastage: "ವ್ಯರ್ಥ ಬಫರ್",
+    slipLineTotalCost: "ಒಟ್ಟು ಆರ್ಡರ್ ವೆಚ್ಚ",
+    slipLineMargin: (pct) => `ಗುಂಪಿನ ಲಾಭಾಂಶ (${pct}%)`,
+    slipWageNote: (id, daily) =>
+      `ಕನಿಷ್ಠ ಕೂಲಿ ಪರಿಶೀಲಿಸಲಾಗಿದೆ (${id}): ₹${daily}/ದಿನ.`,
+    snapshotCostPrefix: "ವೆಚ್ಚ",
+    linkedOrderLabel: "ಸಂಬಂಧಿತ ಆರ್ಡರ್",
+    goldenSeedTimestamp: "ಮಾದರಿ ಪ್ರಮಾಣಿತ ಅಂದಾಜು",
+    retryLabel: "ಮರುಪ್ರಯತ್ನಿಸಿ",
+    savingLabel: "ಉಳಿಸಲಾಗುತ್ತಿದೆ…",
+    sendingLabel: "ರಚಿಸಲಾಗುತ್ತಿದೆ…",
+    publishingLabel: "ಪ್ರಕಟಿಸಲಾಗುತ್ತಿದೆ…",
+    costingLoadError: "ಬ್ಯಾಕೆಂಡ್‌ನಿಂದ ನೇರ ಆರ್ಡರ್‌ಗಳು ಅಥವಾ ಉಳಿಸಿದ ವೆಚ್ಚದ ಅಂದಾಜುಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.",
+    costingSaveError: "ವೆಚ್ಚದ ಸ್ನ್ಯಾಪ್‌ಶಾಟ್ ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+    costingProposalError: "ಬೆಲೆ ಪ್ರಸ್ತಾವನೆಯನ್ನು ರಚಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+    costingSavedMsg: (version, totalInr) =>
+      `ವೆಚ್ಚದ ಸ್ನ್ಯಾಪ್‌ಶಾಟ್ v${version} ಉಳಿಸಲಾಗಿದೆ (₹${totalInr}).`,
+    costingSavedOfflineMsg: (version) =>
+      `ಸ್ನ್ಯಾಪ್‌ಶಾಟ್ v${version} ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ — ಸಿಂಕ್‌ಗಾಗಿ ಸರದಿಯಲ್ಲಿದೆ.`,
+    proposalCreatedMsg: (orderName, recommendedInr) =>
+      `${orderName} ಗಾಗಿ ಬೆಲೆ ಪ್ರಸ್ತಾವನೆ ರಚಿಸಲಾಗಿದೆ (ದರ ₹${recommendedInr}) — ಪ್ರಸ್ತಾವನೆಗಳು ಮತ್ತು ಅನುಮೋದನೆಗಳಿಗೆ ಸೇರಿಸಲಾಗಿದೆ.`,
+    proposalSavedOfflineMsg:
+      "ಬೆಲೆ ಪ್ರಸ್ತಾವನೆಯನ್ನು ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ ಮತ್ತು ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಸಿಂಕ್ ಆಗುತ್ತದೆ.",
+    allocationLoadError: "ಬ್ಯಾಕೆಂಡ್‌ನಿಂದ ನೇರ ಆರ್ಡರ್‌ಗಳು ಅಥವಾ ಸದಸ್ಯರ ಸಾಮರ್ಥ್ಯವನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.",
+    allocationApproveError: "ಕೆಲಸ ಹಂಚಿಕೆ ಯೋಜನೆಯನ್ನು ಪ್ರಕಟಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+    allocationSavedOfflineMsg: "ಕೆಲಸ ಹಂಚಿಕೆಯನ್ನು ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ ಮತ್ತು ಸಿಂಕ್‌ಗಾಗಿ ಸರದಿಯಲ್ಲಿದೆ.",
+    allocationPublishedMsg: (cards, allocated, required) =>
+      `${cards} ಕೆಲಸದ ಕಾರ್ಡ್‌ಗಳನ್ನು ಪ್ರಕಟಿಸಲಾಗಿದೆ (${allocated}/${required} ಘಟಕಗಳು).`,
+    allocatedBadgeLabel: (allocated, required) =>
+      `ಹಂಚಿಕೆ: ${allocated} / ${required} ಘಟಕಗಳು`,
+    scoreCapacityLine: (score, remCap) =>
+      `ಅಂಕ ${score} · ಉಳಿದ ಸಾಮರ್ಥ್ಯ ${remCap} ಘಟಕಗಳು`,
+    assignedUnitsLabel: "ಹಂಚಲಾದ ಘಟಕಗಳು",
+    exceedsCapacityError: (remCap) =>
+      `ಸುರಕ್ಷಿತ ಉಳಿದ ಸಾಮರ್ಥ್ಯವನ್ನು (${remCap} ಘಟಕಗಳು) ಮೀರಿದೆ!`,
+    allMembersEligibleMsg: (count) => `ಎಲ್ಲಾ ${count} ಸದಸ್ಯರು ಅರ್ಹರಾಗಿದ್ದಾರೆ.`,
+    noMatchingMembersMsg: (skill) =>
+      `"${skill}" ಕೌಶಲ್ಯಕ್ಕೆ ಹೊಂದಾಣಿಕೆಯಾಗುವ ಅರ್ಹ ಸದಸ್ಯರು ಲಭ್ಯವಿಲ್ಲ.`,
+    markAvailableBtn: "ಲಭ್ಯವೆಂದು ಗುರುತಿಸಿ",
+    shortfallTitle: (allocated, required, shortQty) =>
+      `ಸಾಮರ್ಥ್ಯದ ಕೊರತೆ: ${allocated}/${required} ಘಟಕಗಳನ್ನು ಹಂಚಲಾಗಿದೆ (${shortQty} ಘಟಕಗಳು ಕಡಿಮೆ)`,
+    formulaCard: {
+      title: "ವೆಚ್ಚ ಮತ್ತು ಪ್ರತಿ ವಸ್ತುವಿನ ಕೂಲಿ ಸೂತ್ರ ವಿವರಣೆ",
+      subtitle: "ಒಟ್ಟು ಆರ್ಡರ್ ವೆಚ್ಚ, ಖರೀದಿದಾರರ ದರ ಮತ್ತು ಪ್ರತಿ ವಸ್ತುವಿನ ಕೂಲಿಯನ್ನು ಹೇಗೆ ಲೆಕ್ಕಹಾಕಲಾಗುತ್ತದೆ ಎಂಬುದನ್ನು ನಿಖರವಾಗಿ ನೋಡಿ.",
+      step1Title: "1. ಉತ್ಪಾದನೆ ಮತ್ತು ಕಾರ್ಯಾಚರಣೆ ವೆಚ್ಚ",
+      step1Line: ({ materials, labour, overhead, leaderFee, qcFee, totalCost }) =>
+        `ಸಾಮಗ್ರಿಗಳು (₹${materials}) + ಸದಸ್ಯರ ಕೂಲಿ (₹${labour}) + ಇತರೆ ವೆಚ್ಚ (₹${overhead}) + ನಾಯಕಿ ಶುಲ್ಕ (₹${leaderFee}) + ಗುಣಮಟ್ಟ ಶುಲ್ಕ (₹${qcFee}) = ಒಟ್ಟು ವೆಚ್ಚ (₹${totalCost})`,
+      step2Title: "2. ನ್ಯಾಯಯುತ ಖರೀದಿದಾರರ ದರ",
+      step2Line: ({ totalCost, margin, quote, perUnit }) =>
+        `ಒಟ್ಟು ವೆಚ್ಚ (₹${totalCost}) + ಗುಂಪಿನ ಲಾಭಾಂಶ (₹${margin}) = ಖರೀದಿದಾರರ ದರ (₹${quote}) (₹${perUnit}/ಘಟಕ)`,
+      step3Title: "3. ಕಾರ್ಮಿಕರ ಪ್ರತಿ ವಸ್ತುವಿನ ಕೂಲಿ",
+      step3Line: ({ labour, qty, pieceRate }) =>
+        `ಸದಸ್ಯರ ಕೂಲಿ (₹${labour}) ÷ ಆರ್ಡರ್ ಪ್ರಮಾಣ (${qty}) = ₹${pieceRate}/ಘಟಕ`,
+      step3Note:
+        "ಕಾರ್ಮಿಕರ ಪ್ರತಿ ವಸ್ತುವಿನ ಕೂಲಿ ನ್ಯಾಯಯುತವಾಗಿ ಮತ್ತು ಪಾರದರ್ಶಕವಾಗಿರಲು ಕಾರ್ಯಾಚರಣೆ ಶುಲ್ಕಗಳನ್ನು ಪ್ರತ್ಯೇಕವಾಗಿ ಇರಿಸಲಾಗುತ್ತದೆ.",
     },
   },
 };

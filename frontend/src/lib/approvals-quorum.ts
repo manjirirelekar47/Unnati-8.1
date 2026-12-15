@@ -372,6 +372,17 @@ export function buildApprovalListenSentence(
     return `प्रस्ताव: ${proposal.title}।${orderPart}${amountPart} ${statusPart}`;
   }
 
+  if (locale === "kn") {
+    const amountPart = amountText ? ` ಒಟ್ಟು ಮೊತ್ತ ${amountText} ಆಗಿದೆ.` : "";
+    const statusPart = quorum.isExpired
+      ? "ಈ ಪ್ರಸ್ತಾವನೆಯ ಅನುಮೋದನೆ ಅವಧಿ ಮುಗಿದಿದೆ; ಮೌನವನ್ನು ಎಂದಿಗೂ ಒಪ್ಪಿಗೆ ಎಂದು ಪರಿಗಣಿಸಲಾಗುವುದಿಲ್ಲ."
+      : quorum.isApproved
+      ? `ಗುಂಪಿನ ಬಹುಮತ ಪೂರ್ಣಗೊಂಡಿದೆ (${quorum.yesCount}/${quorum.requiredApprovals} ಅನುಮೋದನೆಗಳು).`
+      : `ಬಹುಮತದ ಅನುಮೋದನೆಗಾಗಿ ${quorum.totalEligibleMembers} ಸದಸ್ಯರಲ್ಲಿ ${quorum.requiredApprovals} ಸದಸ್ಯರ ಒಪ್ಪಿಗೆ ಅಗತ್ಯವಿದೆ. ಇದುವರೆಗೆ ${quorum.yesCount} ಸದಸ್ಯರು YES ಎಂದು ಉತ್ತರಿಸಿದ್ದಾರೆ. ಅನುಮೋದಿಸಲು YES ಅಥವಾ 1, ಅಥವಾ ತಿರಸ್ಕರಿಸಲು NO ಅಥವಾ 2 ಎಂದು ಕಳುಹಿಸಿ.`;
+    const orderPart = includeOrderName ? ` ಆರ್ಡರ್: ${proposal.orderName}.` : "";
+    return `ಪ್ರಸ್ತಾವನೆ: ${proposal.title}.${orderPart}${amountPart} ${statusPart}`;
+  }
+
   const amountPart = amountText ? ` Amount: ${amountText}.` : "";
   const statusPart = quorum.isExpired
     ? "This approval window has expired, and silence never counts as consent."
@@ -666,5 +677,84 @@ export const APPROVALS_COPY: Record<Locale, ApprovalsConsoleCopy> = {
       "अस्पष्ट या खाली संदेश — इसे अमान्य मानकर अनदेखा किया गया और मंजूरी नहीं गिना गया।",
     offlineQueuedNotice:
       "ऑफ़लाइन मोड सक्रिय: आपका वोट कतार में सहेजा गया है और ऑनलाइन होने पर सिंक होगा।",
+  },
+  kn: {
+    eyebrow: "ಗುಂಪಿನ ಒಪ್ಪಿಗೆ ಮತ್ತು ಸದಸ್ಯರ ಮತದಾನ",
+    title: "ಗುಂಪಿನ ಅನುಮೋದನೆ ಕೇಂದ್ರ",
+    subtitle:
+      "ಪ್ರತಿ ಬೆಲೆ ದರ, ಕೆಲಸದ ಯೋಜನೆ ಮತ್ತು ಪಾವತಿಗೂ ಸ್ಪಷ್ಟ ಬಹುಮತದ ಒಪ್ಪಿಗೆ ಅಗತ್ಯವಿದೆ. ಸರಳ ಭಾಷೆಯ ಸಾರಾಂಶವನ್ನು ಪರಿಶೀಲಿಸಿ ನಿಮ್ಮ ಸ್ವಂತ ಮತವನ್ನು ಚಲಾಯಿಸಿ.",
+    guardrailBannerTitle: "ಮುಖ್ಯ ನಿಯಮ: ಮೌನವನ್ನು ಎಂದಿಗೂ ಒಪ್ಪಿಗೆ ಎಂದು ಪರಿಗಣಿಸಲಾಗುವುದಿಲ್ಲ",
+    guardrailBannerBody:
+      "ಉತ್ತರಿಸದಿರುವುದು, ಅಸ್ಪಷ್ಟ ಸಂದೇಶ ಮತ್ತು ಅವಧಿ ಮೀರಿದ ಪ್ರಸ್ತಾವನೆಗಳು ಎಂದಿಗೂ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಅನುಮೋದನೆಗೊಳ್ಳುವುದಿಲ್ಲ. ಕೊನೆಯ ದಿನಾಂಕದ ಮೊದಲು ಸ್ಪಷ್ಟ ಅನುಮೋದನೆಗಳು ಬಹುಮತದ ಮಿತಿಯನ್ನು ತಲುಪಬೇಕು.",
+    rules: [
+      {
+        title: "ಮೌನವು ಎಂದಿಗೂ ಒಪ್ಪಿಗೆಯಲ್ಲ",
+        subtitle: "ಉತ್ತರಿಸದ ವಿನಂತಿಗಳು ಬಾಕಿ ಉಳಿಯುತ್ತವೆ ಮತ್ತು ಎಂದಿಗೂ ಅನುಮೋದನೆಗೆ ಸೇರುವುದಿಲ್ಲ.",
+      },
+      {
+        title: "ಕಟ್ಟುನಿಟ್ಟಾದ >50% ಬಹುಮತ",
+        subtitle: "6 ಅರ್ಹ ಸದಸ್ಯರಲ್ಲಿ ಕನಿಷ್ಠ 4 ಸ್ಪಷ್ಟ YES ಮತಗಳು ಅಗತ್ಯವಿದೆ.",
+      },
+      {
+        title: "ಕಠಿಣ ಅವಧಿ ಮುಕ್ತಾಯ",
+        subtitle: "ಅನುಮೋದನೆ ಗಡುವು ಮೀರಿದ ನಂತರ, ಸ್ವಯಂ-ಅನುಮೋದನೆಯಿಲ್ಲದೆ ಪ್ರಸ್ತಾವನೆಗಳು ತಾನಾಗಿಯೇ ಮುಚ್ಚಲ್ಪಡುತ್ತವೆ.",
+      },
+    ],
+    proposalListTitle: "ಸಕ್ರಿಯ ಪ್ರಸ್ತಾವನೆಗಳು ಮತ್ತು ಮತಗಳು",
+    quorumCardTitle: "ಗುಂಪಿನ ಮತಗಳು ಅಗತ್ಯವಿದೆ",
+    quorumMathLabel: "ಗುಂಪಿನ ಮತಗಳ ನಿಯಮ",
+    progressLabel: "ಗುಂಪಿನ ಅನುಮೋದನೆಗೆ YES ಮತಗಳು",
+    yesVotesLabel: "ಅನುಮೋದಿತ",
+    noVotesLabel: "ತಿರಸ್ಕೃತ",
+    silentMembersLabel: "ಮೌನ / ಬಾಕಿ",
+    invalidRepliesLabel: "ಅಮಾನ್ಯ (ನಿರ್ಲಕ್ಷಿಸಲಾಗಿದೆ)",
+    simulateExpiryLabel: "ಅವಧಿ ಮುಗಿದ ಪರೀಕ್ಷೆ ಮಾಡಿ",
+    restoreExpiryLabel: "ಸಕ್ರಿಯ ಅವಧಿ ಮರುಸ್ಥಾಪಿಸಿ",
+    plainSummaryTitle: "ಯಾವುದರ ಮೇಲೆ ಮತದಾನ ನಡೆಯುತ್ತಿದೆ (ಸರಳ ಭಾಷೆಯಲ್ಲಿ)",
+    listenButton: "ಆಲಿಸಿ (ಪ್ರಸ್ತಾವನೆಯನ್ನು ಗಟ್ಟಿಯಾಗಿ ಓದಿ)",
+    stopListeningButton: "ಓದುವುದನ್ನು ನಿಲ್ಲಿಸಿ",
+    ttsUnavailable: "ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಧ್ವನಿ ಓದುವಿಕೆ ಲಭ್ಯವಿಲ್ಲ — ಮೇಲಿನ ಸಾರಾಂಶವನ್ನು ಓದಿ.",
+    decisionTitle: "ನಿಮ್ಮ ನಿರ್ಧಾರ",
+    decisionSubtitle:
+      "ಪ್ರತಿ ಪ್ರಸ್ತಾವನೆಯ ಮೇಲೆ ನಿಮ್ಮ ಪರವಾಗಿ ನೀವು ಒಮ್ಮೆ ಮಾತ್ರ ಮತ ಚಲಾಯಿಸಬಹುದು. ಬೇರೆ ಯಾರ ಪರವಾಗಿಯೂ ಮತ ಹಾಕುವಂತಿಲ್ಲ.",
+    votingAsLabel: "ಮತದಾರರು",
+    approveButton: "ಅನುಮೋದಿಸಿ",
+    rejectButton: "ತಿರಸ್ಕರಿಸಿ",
+    alreadyVotedBadge: "ನಿಮ್ಮ ಮತ ದಾಖಲಾಗಿದೆ",
+    smsHelperToggle: "SMS / ಕೀಪ್ಯಾಡ್ ಕೋಡ್ ಸಹಾಯ (ಸಾಮಾನ್ಯ ಫೋನ್‌ಗಳಿಗಾಗಿ)",
+    smsHelperHint:
+      "ಸಾಮಾನ್ಯ ಫೋನ್‌ಗಳಲ್ಲಿರುವ ಸದಸ್ಯರು ಅನುಮೋದಿಸಲು YES ಅಥವಾ 1, ಮತ್ತು ತಿರಸ್ಕರಿಸಲು NO ಅಥವಾ 2 ಎಂದು ಉತ್ತರಿಸಬಹುದು.",
+    smsInputLabel: "SMS / ಕೀಪ್ಯಾಡ್ ಉತ್ತರ ನಮೂದಿಸಿ",
+    smsInputPlaceholder: "YES / 1",
+    sendSmsButton: "SMS ಕೋಡ್ ಕಳುಹಿಸಿ",
+    myVoteStatusTitle: "ನಿಮ್ಮ ದಾಖಲಾದ ಮತದ ಸ್ಥಿತಿ",
+    notVotedYet: "ನೀವು ಇನ್ನೂ ಈ ಪ್ರಸ್ತಾವನೆಗೆ ಮತ ಹಾಕಿಲ್ಲ — ಮೌನವನ್ನು ಒಪ್ಪಿಗೆ ಎಂದು ಗಣಿಸಲಾಗುವುದಿಲ್ಲ.",
+    statusLabels: {
+      pending: "ಗುಂಪಿನ ಮತಗಳು ಅಗತ್ಯವಿದೆ",
+      approved: "ಗುಂಪಿನಿಂದ ಅನುಮೋದಿತ",
+      rejected: "ಗುಂಪಿನಿಂದ ತಿರಸ್ಕೃತ",
+      expired: "ಅವಧಿ ಮುಗಿದಿದೆ (ಅನುಮೋದಿತವಲ್ಲ)",
+    },
+    typeLabels: {
+      pricing_quote: "ನ್ಯಾಯಯುತ ಬೆಲೆ ಪ್ರಸ್ತಾವನೆ",
+      payout_release: "ಪಾವತಿ ಬಿಡುಗಡೆ",
+      allocation_plan: "ಕೆಲಸ ಹಂಚಿಕೆ ಯೋಜನೆ",
+      buyer_counter: "ಖರೀದಿದಾರರ ಪ್ರತಿದರ",
+      quality_rework: "ಗುಣಮಟ್ಟ ಸರಿಪಡಿಸುವಿಕೆ ಅಗತ್ಯ",
+      rescue_plan: "ಪರಿಹಾರ ಯೋಜನೆ",
+    },
+    duplicateMemberError: "ಈ ಪ್ರಸ್ತಾವನೆಗೆ ನಿಮ್ಮ ಮತವು ಈಗಾಗಲೇ ದಾಖಲಾಗಿದೆ.",
+    expiredBlockNotice:
+      "ಈ ಅನುಮೋದನೆ ಅವಧಿ ಮುಗಿದಿದೆ. ಅವಧಿ ಮುಗಿದ ವಿನಂತಿಗಳು ಎಂದಿಗೂ ಸ್ವಯಂ-ಅನುಮೋದನೆಗೊಳ್ಳುವುದಿಲ್ಲ ಅಥವಾ ತಡವಾದ ಮತಗಳನ್ನು ಸ್ವೀಕರಿಸುವುದಿಲ್ಲ.",
+    votingClosedExpiredNotice:
+      "ಮತದಾನ ಮುಚ್ಚಲಾಗಿದೆ — ಈ ಅನುಮೋದನೆ ಅವಧಿ ಮುಗಿದಿದೆ.",
+    votingClosedApprovedNotice:
+      "ಮತದಾನ ಮುಚ್ಚಲಾಗಿದೆ — ಬಹುಮತ ತಲುಪಿದ್ದು ಈಗಾಗಲೇ ಅನುಮೋದಿಸಲಾಗಿದೆ.",
+    votingClosedRejectedNotice:
+      "ಮತದಾನ ಮುಚ್ಚಲಾಗಿದೆ — ಈ ಪ್ರಸ್ತಾವನೆಯನ್ನು ಗುಂಪಿನ ಬಹುಮತದಿಂದ ತಿರಸ್ಕರಿಸಲಾಗಿದೆ.",
+    invalidSmsNotice:
+      "ಗುರುತಿಸಲಾಗದ ಅಥವಾ ಖಾಲಿ ಉತ್ತರ — ಇದನ್ನು ನಿರ್ಲಕ್ಷಿಸಲಾಗಿದೆ ಮತ್ತು ಅನುಮೋದನೆಯಾಗಿ ಗಣಿಸಲಾಗಿಲ್ಲ.",
+    offlineQueuedNotice:
+      "ಆಫ್‌ಲೈನ್ ಮೋಡ್ ಸಕ್ರಿಯವಾಗಿದೆ: ನಿಮ್ಮ ಮತವನ್ನು ಸ್ಥಳೀಯವಾಗಿ ಉಳಿಸಲಾಗಿದೆ ಮತ್ತು ಆನ್‌ಲೈನ್ ಆದಾಗ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಸಿಂಕ್ ಆಗುತ್ತದೆ.",
   },
 };
