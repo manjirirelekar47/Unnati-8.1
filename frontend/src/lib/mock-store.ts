@@ -18,6 +18,10 @@ import {
   sortAnnouncementsNewestFirst,
 } from "./announcements";
 import { parseApprovalSmsLocally, type ApprovalDecision } from "./approvals-quorum";
+import {
+  clearPilotCheckStore,
+  QUALITY_PILOT_STORAGE_KEY,
+} from "./quality-inspection";
 import { clearWorkOfferResponses } from "./work-offers";
 import type {
   AgentEvent,
@@ -430,6 +434,7 @@ export function clearAllMockStoreData(): void {
     PAYOUT_SETTLEMENTS_STORAGE_KEY,
     ANNOUNCEMENTS_STORAGE_KEY,
     MOCK_DISPUTES_STORAGE_KEY,
+    QUALITY_PILOT_STORAGE_KEY,
   ];
   for (const k of keys) {
     memoryStore.delete(k);
@@ -443,6 +448,7 @@ export function clearAllMockStoreData(): void {
   }
   clearDismissedAnnouncements();
   clearWorkOfferResponses();
+  clearPilotCheckStore();
 }
 
 export function readMockCreatedOrders(): Order[] {

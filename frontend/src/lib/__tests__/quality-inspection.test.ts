@@ -1,10 +1,19 @@
-import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { canRoleAccessPath } from "../role-access";
 import {
   buildQualityVerdictReadback,
+  buildTwoStepQualityMemberReadAloud,
+  clearPilotCheckStore,
   evaluateQualityGate,
   getOrderDefectNotesPlaceholder,
+  getPilotCheckRecord,
   QUALITY_COPY,
+  QUALITY_PILOT_STORAGE_KEY,
   reconcileBatchQuantities,
+  resolveMemberTwoStepStatus,
+  savePilotCheckRecord,
 } from "../quality-inspection";
 import type { QualityCheck } from "../../types/api";
 
@@ -100,5 +109,145 @@ describe("Quality Inspection Checklist & Gate Helpers", () => {
       expect(picklePlaceholder).not.toBe(planterPlaceholder);
       expect(totePlaceholder.length).toBeGreaterThan(10);
     }
+  });
+});
+
+describe("Two-Step Quality Inspection Workflow (4 Languages + Offline Fallback)", () => {
+  afterEach(() => {
+    clearPilotCheckStore();
+    vi.unstubAllGlobals();
+  });
+
+  it("allows checker on /quality/inspect/[memberId] and blocks leader and member", () => {
+    expect(canRoleAccessPath("checker", "/quality/inspect/mem-01")).toBe(true);
+    expect(canRoleAccessPath("quality_checker", "/quality/inspect/mem-01")).toBe(
+      true
+    );
+    expect(canRoleAccessPath("leader", "/quality/inspect/mem-01")).toBe(false);
+    expect(canRoleAccessPath("member", "/quality/inspect/mem-01")).toBe(false);
+  });
+
+  it("computes the 4 member inspection status badges accurately and persists pilot checks", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, v);
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+      },
+    });
+
+    expect(
+      resolveMemberTwoStepStatus({
+        assignedQty: 35,
+        gradeAQty: 0,
+        reworkQty: 0,
+        rejectedQty: 0,
+        pilotVerdict: null,
+      })
+    ).toBe("pending_pilot");
+
+    savePilotCheckRecord({
+      orderId: "ord-101",
+      memberId: "mem-1",
+      verdict: "grade_a",
+      sampleSize: 5,
+      checklistResults: [
+        { id: "c1", label: "Check seam", required: true, passed: true },
+      ],
+      notes: "",
+      inspectorName: "Asha",
+    });
+    expect(store.has(QUALITY_PILOT_STORAGE_KEY)).toBe(true);
+    expect(getPilotCheckRecord("ord-101", "mem-1")?.verdict).toBe("grade_a");
+
+    expect(
+      resolveMemberTwoStepStatus({
+        assignedQty: 35,
+        gradeAQty: 5,
+        reworkQty: 0,
+        rejectedQty: 0,
+        pilotVerdict: "grade_a",
+      })
+    ).toBe("pilot_approved_pending_final");
+
+    expect(
+      resolveMemberTwoStepStatus({
+        assignedQty: 35,
+        gradeAQty: 30,
+        reworkQty: 5,
+        rejectedQty: 0,
+        pilotVerdict: "grade_b",
+      })
+    ).toBe("rework_needed");
+
+    expect(
+      resolveMemberTwoStepStatus({
+        assignedQty: 35,
+        gradeAQty: 35,
+        reworkQty: 0,
+        rejectedQty: 0,
+        pilotVerdict: "grade_a",
+        checklistResults: [
+          { id: "c1", label: "Check seam", required: true, passed: true },
+        ],
+      })
+    ).toBe("inspection_complete");
+  });
+
+  it("provides 4-language qualityWorkflow copy, TTS two-step readback, offline fallback, and uniform Step 1 / Step 2 blocks", () => {
+    for (const locale of ["en", "mr", "hi", "kn"] as const) {
+      const sentence = buildTwoStepQualityMemberReadAloud({
+        memberName: "Sunita",
+        taskName: "Stitching",
+        assignedQty: 35,
+        pilotVerdict: "grade_a",
+        gradeAQty: 33,
+        reworkQty: 2,
+        rejectedQty: 0,
+        unitLabel: "pieces",
+        notes: "Reinforce 2 handles",
+        locale,
+      });
+      expect(sentence).toContain("Sunita");
+      expect(sentence).toContain("35");
+      expect(sentence).toContain("Reinforce 2 handles");
+    }
+
+    const i18nSrc = fs.readFileSync(path.resolve(__dirname, "../i18n.ts"), "utf-8");
+    const wfMatches = i18nSrc.match(/qualityWorkflow:/g) ?? [];
+    expect(wfMatches).toHaveLength(4);
+    expect(i18nSrc).toContain("Pending Pilot Check");
+    expect(i18nSrc).toContain("Pilot Approved — Pending Final Check");
+    expect(i18nSrc).toContain("Inspection Complete");
+    expect(i18nSrc).toContain("Rework Needed");
+    expect(i18nSrc).toContain("ಪೈಲಟ್ ಪರಿಶೀಲನೆ ಬಾಕಿ ಇದೆ");
+
+    const landingSrc = fs.readFileSync(
+      path.resolve(__dirname, "../../app/quality/page.tsx"),
+      "utf-8"
+    );
+    expect(landingSrc).toContain("getAllMockOrdersHydrated");
+    expect(landingSrc).toContain("getMockOrderMemberQuality");
+    expect(landingSrc).toContain("isOfflineOrTransientError");
+    expect(landingSrc).toContain('data-testid="quality-active-work-header"');
+    expect(landingSrc).toContain('data-testid="required-quality-checks-banner"');
+    expect(landingSrc).toContain('data-testid="contributing-members-list"');
+    expect(landingSrc).toContain('data-testid="total-batch-summary-block"');
+
+    const inspectSrc = fs.readFileSync(
+      path.resolve(__dirname, "../../app/quality/inspect/[memberId]/page.tsx"),
+      "utf-8"
+    );
+    expect(inspectSrc).toContain('data-testid="back-to-members-btn"');
+    expect(inspectSrc).toContain('data-testid="section-a-pilot-panel"');
+    expect(inspectSrc).toContain('data-testid="section-b-final-panel"');
+    expect(inspectSrc).toContain("data-testid={`pilot-option-${verdict}`}");
+    expect(inspectSrc).toContain("data-testid={`final-option-${option}`}");
+    expect(inspectSrc).toContain('data-testid="submit-quality-btn"');
   });
 });
