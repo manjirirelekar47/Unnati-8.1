@@ -436,6 +436,7 @@ export const LOGIN_TOUR_HELP_COPY: Record<
   {
     howToLoginBtn: string;
     needHelpTourBtn: string;
+    guidePill: string;
     stepBadge: (idx: number, total: number) => string;
     listen: string;
     stop: string;
@@ -448,6 +449,7 @@ export const LOGIN_TOUR_HELP_COPY: Record<
   en: {
     howToLoginBtn: "How to Login?",
     needHelpTourBtn: "Need help logging in? (Tour)",
+    guidePill: "Guide",
     stepBadge: (idx, total) => `${idx} / ${total}`,
     listen: "Listen",
     stop: "Stop",
@@ -459,6 +461,7 @@ export const LOGIN_TOUR_HELP_COPY: Record<
   mr: {
     howToLoginBtn: "लॉगिन कसे करावे?",
     needHelpTourBtn: "लॉगिनसाठी मदत हवी? (सहल)",
+    guidePill: "सहल",
     stepBadge: (idx, total) => `${idx} / ${total}`,
     listen: "ऐका",
     stop: "थांबवा",
@@ -470,6 +473,7 @@ export const LOGIN_TOUR_HELP_COPY: Record<
   hi: {
     howToLoginBtn: "लॉगिन कैसे करें?",
     needHelpTourBtn: "लॉगिन में मदद चाहिए? (टूर)",
+    guidePill: "गाइड",
     stepBadge: (idx, total) => `${idx} / ${total}`,
     listen: "सुनें",
     stop: "रोकें",

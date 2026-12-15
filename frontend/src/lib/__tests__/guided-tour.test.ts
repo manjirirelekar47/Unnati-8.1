@@ -110,6 +110,7 @@ describe("UNNATI Guided Tour & /tour Visual Journey", () => {
       expect(PRELOGIN_INTRO_COPY[locale].slides).toHaveLength(3);
       expect(PRELOGIN_INTRO_COPY[locale].getStarted.length).toBeGreaterThan(0);
       expect(LOGIN_TOUR_HELP_COPY[locale].howToLoginBtn.length).toBeGreaterThan(0);
+      expect(LOGIN_TOUR_HELP_COPY[locale].guidePill.length).toBeGreaterThan(0);
       expect(TOUR_CHROME_COPY[locale].welcomeStartBtn.length).toBeGreaterThan(0);
       expect(TOUR_PAGE_COPY[locale].practiceModeBadge.length).toBeGreaterThan(0);
     }

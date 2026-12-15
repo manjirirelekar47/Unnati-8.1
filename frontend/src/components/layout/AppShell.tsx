@@ -79,7 +79,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { locale, setLocale, t } = useI18n();
-  const { isTourActive, currentStep, openWelcomeModal } = useTour();
+  const { isTourActive, currentStep, startTour, openWelcomeModal } = useTour();
   const {
     role,
     setRole,
@@ -773,7 +773,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {readyForClientRole && isSignedInSession && (
                   <button
                     type="button"
-                    onClick={openWelcomeModal}
+                    onClick={() => {
+                      if (typeof window !== "undefined" && window.innerWidth < 640) {
+                        startTour(0);
+                        return;
+                      }
+                      openWelcomeModal();
+                    }}
                     data-testid="header-tour-btn"
                     aria-label={t.nav.tour}
                     className={cn(

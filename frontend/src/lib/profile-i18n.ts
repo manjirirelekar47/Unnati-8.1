@@ -412,6 +412,14 @@ export interface ProfilePageCopy {
     qcInspectorTag: string;
     qcActiveSpecialtiesLabel: string;
   };
+  demoSection: {
+    title: string;
+    subtitle: string;
+    resetBtn: string;
+    resettingBtn: string;
+    resetSuccess: string;
+    resetError: string;
+  };
 }
 
 const PROFILE_COPY: Record<Locale, ProfilePageCopy> = {
@@ -577,6 +585,14 @@ const PROFILE_COPY: Record<Locale, ProfilePageCopy> = {
       qcInspectorTag: "Inspector on Duty",
       qcActiveSpecialtiesLabel: "Specialties:",
     },
+    demoSection: {
+      title: "Demo Workspace",
+      subtitle: "Restore sample orders, proposals, payouts, and tour progress.",
+      resetBtn: "Reset Demo Data",
+      resettingBtn: "Resetting Demo Data...",
+      resetSuccess: "Demo data restored to a clean starting state.",
+      resetError: "Could not reset demo data right now.",
+    },
   },
   mr: {
     setupHeading: "तुमची प्रोफाइल पूर्ण करा",
@@ -740,6 +756,14 @@ const PROFILE_COPY: Record<Locale, ProfilePageCopy> = {
       qcInspectorTag: "तपासनीस",
       qcActiveSpecialtiesLabel: "तपासणी क्षेत्रे:",
     },
+    demoSection: {
+      title: "डेमो कार्यक्षेत्र",
+      subtitle: "नमुना ऑर्डर्स, प्रस्ताव, मोबदला आणि टूर प्रगती पुन्हा सुरुवातीच्या स्थितीत आणा.",
+      resetBtn: "डेमो डेटा रीसेट करा",
+      resettingBtn: "डेमो डेटा रीसेट होत आहे...",
+      resetSuccess: "डेमो डेटा पुन्हा स्वच्छ सुरुवातीच्या स्थितीत आणला आहे.",
+      resetError: "सध्या डेमो डेटा रीसेट करता आला नाही.",
+    },
   },
   hi: {
     setupHeading: "अपनी प्रोफ़ाइल सेट करें",
@@ -902,6 +926,14 @@ const PROFILE_COPY: Record<Locale, ProfilePageCopy> = {
       qcHighlightBadge: "आपकी जांच श्रेणी से मेल खाता है",
       qcInspectorTag: "निरीक्षक",
       qcActiveSpecialtiesLabel: "जांच विशेषज्ञता:",
+    },
+    demoSection: {
+      title: "डेमो कार्यक्षेत्र",
+      subtitle: "नमूना ऑर्डर, प्रस्ताव, भुगतान और टूर प्रगति को फिर से शुरुआती स्थिति में लाएं।",
+      resetBtn: "डेमो डेटा रीसेट करें",
+      resettingBtn: "डेमो डेटा रीसेट हो रहा है...",
+      resetSuccess: "डेमो डेटा फिर से साफ शुरुआती स्थिति में आ गया है।",
+      resetError: "अभी डेमो डेटा रीसेट नहीं हो सका।",
     },
   },
 };

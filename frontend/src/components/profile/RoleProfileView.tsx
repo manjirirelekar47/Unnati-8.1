@@ -21,6 +21,7 @@ import {
   Package,
   Palette,
   Plus,
+  RotateCcw,
   Ruler,
   Scissors,
   ShieldCheck,
@@ -125,6 +126,11 @@ export function RoleProfileView() {
   const [saving, setSaving] = useState<boolean>(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
+  const [resettingDemo, setResettingDemo] = useState<boolean>(false);
+  const [resetDemoNotice, setResetDemoNotice] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const { speak, stop, isSpeaking, isLoading, activeId } = useReadAloud();
@@ -339,6 +345,32 @@ export function RoleProfileView() {
     if (ok) {
       setCopiedKey(key);
       window.setTimeout(() => setCopiedKey(null), 2000);
+    }
+  };
+
+  const handleResetDemoFromProfile = async () => {
+    if (resettingDemo) return;
+    setResettingDemo(true);
+    setResetDemoNotice(null);
+    try {
+      await apiClient.resetDemoData({
+        role,
+        locale,
+        preserveAuth: true,
+      });
+      setResetDemoNotice({
+        kind: "success",
+        text: copy.demoSection.resetSuccess,
+      });
+      setReloadNonce((n) => n + 1);
+      router.refresh();
+    } catch {
+      setResetDemoNotice({
+        kind: "error",
+        text: copy.demoSection.resetError,
+      });
+    } finally {
+      setResettingDemo(false);
     }
   };
 
@@ -1367,6 +1399,61 @@ export function RoleProfileView() {
                   )}
                 </button>
               </form>
+            )}
+
+            {!loading && !loadError && (
+              <div
+                data-testid="profile-demo-reset-section"
+                className="mt-6 border-t border-[#F2E3DA] pt-5"
+              >
+                <div className="flex flex-col gap-3 rounded-2xl border border-[#EEDBD0] bg-[#FFF7F2]/65 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-ink-plum">
+                      {copy.demoSection.title}
+                    </p>
+                    <p className="mt-0.5 text-xs text-ink-body">
+                      {copy.demoSection.subtitle}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={resettingDemo}
+                    onClick={() => void handleResetDemoFromProfile()}
+                    data-testid="profile-reset-demo-btn"
+                    className="inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#E6CFC3] bg-[#FFFDFB] px-4 py-2 text-xs font-semibold text-ink-body transition-colors hover:border-accent-terracotta/50 hover:text-ink-plum focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum disabled:cursor-wait disabled:opacity-60 sm:min-h-9"
+                  >
+                    <RotateCcw
+                      className={`size-3.5 ${resettingDemo ? "animate-spin" : ""}`}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {resettingDemo
+                        ? copy.demoSection.resettingBtn
+                        : copy.demoSection.resetBtn}
+                    </span>
+                  </button>
+                </div>
+
+                {resetDemoNotice && (
+                  <p
+                    role="status"
+                    aria-live="polite"
+                    data-testid="profile-reset-toast"
+                    className={`mt-2.5 inline-flex w-full items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold ${
+                      resetDemoNotice.kind === "success"
+                        ? "border-[#CFE4D1] bg-[#EDF6EE] text-[#244D32]"
+                        : "border-destructive/40 bg-destructive/10 text-destructive"
+                    }`}
+                  >
+                    {resetDemoNotice.kind === "success" ? (
+                      <Check className="size-3.5 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>{resetDemoNotice.text}</span>
+                  </p>
+                )}
+              </div>
             )}
           </div>
         </div>
