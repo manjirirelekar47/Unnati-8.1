@@ -1113,5 +1113,15 @@ export const WORK_LOG_COPY: Record<Locale, WorkLogScreenCopy> = {
     savedOfflineMessage: "ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ — ನೀವು ಆನ್‌ಲೈನ್ ಆದ ತಕ್ಷಣ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಸಿಂಕ್ ಆಗುತ್ತದೆ.",
     clarificationWarning:
       "ಸಲ್ಲಿಸುವ ಮೊದಲು ದಯವಿಟ್ಟು ಒಂದು ವಸ್ತು ಮತ್ತು ಧನಾತ್ಮಕ ಪ್ರಮಾಣವನ್ನು ಆಯ್ಕೆಮಾಡಿ (ಅಥವಾ ಸ್ಪಷ್ಟವಾಗಿ ಪುನರಾವರ್ತಿಸಿ).",
+    micUnavailableNotice:
+      "ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಧ್ವನಿ ರೆಕಾರ್ಡಿಂಗ್ ಲಭ್ಯವಿಲ್ಲ. ಕೆಳಗಿನ ತ್ವರಿತ ವಾಕ್ಯವನ್ನು ಟ್ಯಾಪ್ ಮಾಡಿ ಅಥವಾ 1-ಟ್ಯಾಪ್ ಕೀಪ್ಯಾಡ್ ಬಳಸಿ.",
+    micPermissionDeniedNotice:
+      "ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿ ನಿರಾಕರಿಸಲಾಗಿದೆ. ಕೆಳಗಿನ ತ್ವರಿತ ವಾಕ್ಯವನ್ನು ಟ್ಯಾಪ್ ಮಾಡಿ ಅಥವಾ 1-ಟ್ಯಾಪ್ ಕೀಪ್ಯಾಡ್‌ಗೆ ಬದಲಿಸಿ.",
+    micOfflineSampleNotice: (sizeKb, mimeType) =>
+      `ಆಫ್‌ಲೈನ್ ಆಡಿಯೋ ಉಳಿಸಲಾಗಿದೆ (${sizeKb} KB, ${mimeType}). ಕೆಳಗಿನ ಪಠ್ಯವನ್ನು ಪರಿಶೀಲಿಸಿ ಅಥವಾ ಬದಲಾಯಿಸಿ.`,
+    micTranscribedNotice: (sizeKb, mimeType) =>
+      `ಆಡಿಯೋ ಲಿಪ್ಯಂತರಣಗೊಂಡಿದೆ (${sizeKb} KB, ${mimeType}). ಕೆಳಗೆ ಪರಿಶೀಲಿಸಿ ಸಲ್ಲಿಸಿ.`,
+    micQuickFallbackNotice: (sizeKb, mimeType) =>
+      `ಆಡಿಯೋ ಕ್ಲಿಪ್ ಉಳಿಸಲಾಗಿದೆ (${sizeKb} KB, ${mimeType}); ತ್ವರಿತ ವಾಕ್ಯ ಪರ್ಯಾಯಕ್ಕೆ ಬದಲಾಯಿಸಲಾಗಿದೆ.`,
   },
 };

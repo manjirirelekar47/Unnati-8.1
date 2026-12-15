@@ -572,6 +572,7 @@ export const LOGIN_TOUR_HELP_COPY: Record<
   kn: {
     howToLoginBtn: "ಲಾಗಿನ್ ಮಾಡುವುದು ಹೇಗೆ?",
     needHelpTourBtn: "ಲಾಗಿನ್ ಮಾಡಲು ಸಹಾಯ ಬೇಕೇ? (ಪ್ರವಾಸ)",
+    guidePill: "ಮಾರ್ಗದರ್ಶಿ",
     stepBadge: (idx, total) => `${idx} / ${total}`,
     listen: "ಕೇಳಿ",
     stop: "ನಿಲ್ಲಿಸಿ",

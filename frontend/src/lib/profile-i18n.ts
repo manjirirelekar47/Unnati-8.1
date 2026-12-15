@@ -1098,6 +1098,14 @@ const PROFILE_COPY: Record<Locale, ProfilePageCopy> = {
       qcInspectorTag: "ಕರ್ತವ್ಯದಲ್ಲಿರುವ ತಪಾಸಕಿ",
       qcActiveSpecialtiesLabel: "ವಿಶೇಷತೆಗಳು:",
     },
+    demoSection: {
+      title: "ಡೆಮೋ ಕಾರ್ಯಕ್ಷೇತ್ರ",
+      subtitle: "ಮಾದರಿ ಆರ್ಡರ್‌ಗಳು, ಪ್ರಸ್ತಾವನೆಗಳು, ಪಾವತಿಗಳು ಮತ್ತು ಪ್ರವಾಸ ಪ್ರಗತಿಯನ್ನು ಮರುಸ್ಥಾಪಿಸಿ.",
+      resetBtn: "ಡೆಮೋ ಡೇಟಾ ಮರುಹೊಂದಿಸಿ",
+      resettingBtn: "ಡೆಮೋ ಡೇಟಾ ಮರುಹೊಂದಿಸಲಾಗುತ್ತಿದೆ...",
+      resetSuccess: "ಡೆಮೋ ಡೇಟಾವನ್ನು ಶುದ್ಧ ಆರಂಭಿಕ ಸ್ಥಿತಿಗೆ ಮರುಸ್ಥಾಪಿಸಲಾಗಿದೆ.",
+      resetError: "ಸದ್ಯಕ್ಕೆ ಡೆಮೋ ಡೇಟಾವನ್ನು ಮರುಹೊಂದಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.",
+    },
   },
 };
 
