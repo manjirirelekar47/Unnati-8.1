@@ -164,9 +164,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     .map((candidate) => t.roles[toDemoRole(candidate)])
     .join(" / ");
 
-  const isPartnerRouteActive = partnerRoutes.some(
-    (item) => pathname === item.href || pathname.startsWith(`${item.href}/`)
-  );
+  const isPartnerRouteActive =
+    pathname === "/progress" ||
+    pathname.startsWith("/progress/") ||
+    partnerRoutes.some(
+      (item) => pathname === item.href || pathname.startsWith(`${item.href}/`)
+    );
   const hasAnnouncementsInMore = partnerRoutes.some(
     (item) => item.href === "/announcements"
   );
@@ -490,6 +493,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         </Link>
                       );
                     })}
+                    <div className="my-1 border-t border-border-warm/60 pt-1">
+                      <Link
+                        href="/progress"
+                        role="menuitem"
+                        data-testid="more-menu-progress-link"
+                        onClick={() => setMoreOpen(false)}
+                        className={cn(
+                          "flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum",
+                          pathname === "/progress" || pathname.startsWith("/progress/")
+                            ? "bg-canvas-peach text-ink-plum font-semibold"
+                            : "text-ink-body hover:bg-canvas-peach/60 hover:text-ink-plum"
+                        )}
+                      >
+                        <TrendingUp className="size-4 shrink-0 text-accent-terracotta" />
+                        <span>{t.nav.progress}</span>
+                      </Link>
+                    </div>
                   </div>
                 )}
               </div>
