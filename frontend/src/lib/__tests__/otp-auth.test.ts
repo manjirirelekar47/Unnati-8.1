@@ -3,12 +3,15 @@ import {
   ApiError,
   apiClient,
   getAuthToken,
+  isBackendWarm,
   isMockModeEnabled,
   isValidIndianMobile10,
   isValidOptionalIndianMobile,
   normalizeIndianMobile,
+  resetBackendWarmUpState,
   setAuthToken,
   setClientDemoSessionMode,
+  warmUpBackend,
 } from "../api";
 import { getLoginPageCopy } from "../role-access";
 
@@ -18,6 +21,8 @@ describe("Mobile SMS OTP Login Flow", () => {
     vi.unstubAllGlobals();
     setClientDemoSessionMode(false);
     setAuthToken(null);
+    resetBackendWarmUpState();
+    vi.useRealTimers();
   });
 
   it("sends and verifies OTP in mock mode and issues a session token", async () => {
@@ -173,5 +178,74 @@ describe("Mobile SMS OTP Login Flow", () => {
     const demoSession = await apiClient.createAuthSession({ role: "leader" });
     expect(demoSession.role).toBe("leader");
     expect(isMockModeEnabled()).toBe(true);
+  });
+
+  it("deduplicates cold-start warm-up pings, retries 503 during boot, and retries transient OTP failures on remote backends", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("NEXT_PUBLIC_MOCK_MODE", "false");
+    vi.stubEnv("NEXT_PUBLIC_API_URL", "https://unnati-backend.onrender.com");
+
+    let wakingSignals = 0;
+    let healthCalls = 0;
+    let otpCalls = 0;
+
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.endsWith("/api/health")) {
+        healthCalls += 1;
+        if (healthCalls === 1) {
+          return new Response("Booting", { status: 503 });
+        }
+        return new Response(
+          JSON.stringify({ status: "ok", mockMode: false, timestamp: "2026-12-15T09:00:00Z" }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      if (url.endsWith("/api/auth/otp/send")) {
+        otpCalls += 1;
+        if (otpCalls === 1) {
+          return new Response("Bad Gateway", { status: 502 });
+        }
+        return new Response(
+          JSON.stringify({
+            challengeId: "chg-warm-1",
+            maskedMobile: "+91******1223",
+            provider: "twilio",
+            expiresInSeconds: 300,
+            cooldownSeconds: 30,
+            devOtp: null,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      throw new Error(`Unexpected fetch URL: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    // Concurrent warmUpBackend calls share one single-flight /api/health sequence and retry 503 -> 200
+    const p1 = warmUpBackend({
+      onWaking: () => {
+        wakingSignals += 1;
+      },
+    });
+    const p2 = warmUpBackend();
+
+    await vi.advanceTimersByTimeAsync(2000);
+    const [h1, h2] = await Promise.all([p1, p2]);
+    expect(h1?.status).toBe("ok");
+    expect(h2?.status).toBe("ok");
+    expect(healthCalls).toBe(2);
+    expect(wakingSignals).toBeGreaterThanOrEqual(1);
+    expect(isBackendWarm()).toBe(true);
+
+    // Subsequent remote OTP request retries once cleanly on transient 502
+    const otpPromise = apiClient.sendLoginOtp({
+      mobileNumber: "9823011223",
+      role: "leader",
+    });
+    await vi.advanceTimersByTimeAsync(2000);
+    const sent = await otpPromise;
+    expect(otpCalls).toBe(2);
+    expect(sent.challengeId).toBe("chg-warm-1");
   });
 });

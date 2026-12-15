@@ -661,6 +661,247 @@ export function createIdempotencyKey(): string {
   return `idem-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
+function isLocalApiHost(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return (
+      parsed.hostname === "localhost" ||
+      parsed.hostname === "127.0.0.1" ||
+      parsed.hostname === "::1" ||
+      parsed.hostname === "[::1]"
+    );
+  } catch {
+    return false;
+  }
+}
+
+const WARMUP_CACHE_TTL_MS = 60_000;
+let warmUpInFlightPromise: Promise<HealthResponse | null> | null = null;
+let warmUpTrackedBaseUrl: string | null = null;
+let warmUpStartedAt = 0;
+let warmUpSucceededAt = 0;
+let warmUpCachedHealth: HealthResponse | null = null;
+const warmUpWakingListeners = new Set<() => void>();
+
+export function resetBackendWarmUpState(): void {
+  warmUpInFlightPromise = null;
+  warmUpTrackedBaseUrl = null;
+  warmUpStartedAt = 0;
+  warmUpSucceededAt = 0;
+  warmUpCachedHealth = null;
+  warmUpWakingListeners.clear();
+}
+
+export function isBackendWarm(): boolean {
+  const baseUrl = getApiUrl();
+  return (
+    warmUpTrackedBaseUrl === baseUrl &&
+    warmUpCachedHealth !== null &&
+    Date.now() - warmUpSucceededAt < WARMUP_CACHE_TTL_MS
+  );
+}
+
+function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+function raceWithAbort<T>(
+  promise: Promise<T>,
+  signal?: AbortSignal,
+  onAbortValue?: T
+): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    return Promise.resolve(onAbortValue as T);
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => resolve(onAbortValue as T);
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (val) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(val);
+      },
+      (err) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      }
+    );
+  });
+}
+
+/**
+ * Single-flight backend warm-up helper for Render cold starts.
+ * Retries transient 502/503/504/network responses on remote hosts while staying single-shot on localhost.
+ */
+export async function warmUpBackend(options?: {
+  maxWaitMs?: number;
+  onWaking?: () => void;
+  force?: boolean;
+  signal?: AbortSignal;
+}): Promise<HealthResponse | null> {
+  const envMockRaw = process.env.NEXT_PUBLIC_MOCK_MODE?.trim().toLowerCase();
+  if (
+    envMockRaw === "true" ||
+    (!envMockRaw && isMockModeEnabled()) ||
+    typeof fetch === "undefined"
+  ) {
+    return null;
+  }
+
+  const baseUrl = getApiUrl();
+  if (warmUpTrackedBaseUrl !== baseUrl) {
+    warmUpInFlightPromise = null;
+    warmUpTrackedBaseUrl = baseUrl;
+    warmUpStartedAt = 0;
+    warmUpSucceededAt = 0;
+    warmUpCachedHealth = null;
+  }
+
+  if (
+    !options?.force &&
+    warmUpCachedHealth &&
+    Date.now() - warmUpSucceededAt < WARMUP_CACHE_TTL_MS
+  ) {
+    return warmUpCachedHealth;
+  }
+
+  const notifyWaking = () => {
+    for (const listener of warmUpWakingListeners) {
+      try {
+        listener();
+      } catch {
+        // Ignore UI listener errors
+      }
+    }
+  };
+
+  if (options?.onWaking) {
+    warmUpWakingListeners.add(options.onWaking);
+    if (warmUpInFlightPromise && Date.now() - warmUpStartedAt >= 2000) {
+      try {
+        options.onWaking();
+      } catch {
+        // Ignore UI listener errors
+      }
+    }
+  }
+
+  if (!warmUpInFlightPromise || options?.force) {
+    const maxWaitMs = options?.maxWaitMs ?? 50_000;
+    const isLocal = isLocalApiHost(baseUrl);
+    warmUpStartedAt = Date.now();
+
+    warmUpInFlightPromise = (async (): Promise<HealthResponse | null> => {
+      const deadline = Date.now() + (isLocal ? 5_000 : maxWaitMs);
+      const wakingTimer = setTimeout(notifyWaking, 2000);
+
+      try {
+        while (Date.now() < deadline) {
+          const remaining = deadline - Date.now();
+          if (remaining <= 0) break;
+          const attemptTimeout = isLocal
+            ? Math.min(5_000, remaining)
+            : Math.min(18_000, remaining);
+          const attemptController = new AbortController();
+          const attemptTimer = setTimeout(() => attemptController.abort(), attemptTimeout);
+
+          try {
+            const response = await fetch(`${baseUrl}/api/health`, {
+              method: "GET",
+              headers: { Accept: "application/json" },
+              signal: attemptController.signal,
+            });
+            clearTimeout(attemptTimer);
+
+            if (response.ok) {
+              const payload = (await response.json().catch(() => null)) as HealthResponse | null;
+              if (payload && typeof payload === "object" && "status" in payload) {
+                warmUpCachedHealth = payload;
+                warmUpSucceededAt = Date.now();
+                return payload;
+              }
+            }
+
+            if (isLocal) {
+              return null;
+            }
+            if (response.status >= 400 && response.status < 500) {
+              return null;
+            }
+            notifyWaking();
+          } catch {
+            clearTimeout(attemptTimer);
+            if (isLocal) {
+              return null;
+            }
+            notifyWaking();
+          }
+
+          const pauseMs = Math.min(1_500, Math.max(0, deadline - Date.now()));
+          if (pauseMs <= 0) break;
+          await sleepWithAbort(pauseMs);
+        }
+        return null;
+      } finally {
+        clearTimeout(wakingTimer);
+        warmUpInFlightPromise = null;
+        warmUpWakingListeners.clear();
+      }
+    })();
+  }
+
+  const pending = warmUpInFlightPromise;
+  try {
+    return await raceWithAbort(pending, options?.signal, null);
+  } finally {
+    if (options?.onWaking) {
+      warmUpWakingListeners.delete(options.onWaking);
+    }
+  }
+}
+
+async function requestWithColdStartRetry<T>(
+  path: string,
+  options: RequestOptions = {}
+): Promise<T> {
+  const baseUrl = getApiUrl();
+  if (isLocalApiHost(baseUrl)) {
+    return apiRequest<T>(path, options);
+  }
+
+  // If a warm-up ping is already booting a remote host (e.g. Render cold start), wait for it first
+  if (warmUpInFlightPromise) {
+    await Promise.race([warmUpInFlightPromise, sleepWithAbort(40_000)]);
+  }
+
+  const coldStartOptions: RequestOptions = {
+    ...options,
+    timeoutMs: Math.max(options.timeoutMs ?? 15_000, 45_000),
+  };
+
+  try {
+    return await apiRequest<T>(path, coldStartOptions);
+  } catch (err) {
+    if (isOfflineOrTransientError(err)) {
+      await sleepWithAbort(1_500);
+      return apiRequest<T>(path, coldStartOptions);
+    }
+    throw err;
+  }
+}
+
 function resolveEndpointUrl(path: string): string {
   const rootUrl = getApiUrl();
   const normalized = path.startsWith("/") ? path : `/${path}`;
@@ -753,6 +994,8 @@ export async function apiRequest<T>(
     clearTimeout(timer);
   }
 }
+
+const inFlightProfileRequests = new Map<string, Promise<ProfileMeResponse>>();
 
 export const apiClient = {
   getConfig: getApiConfig,
@@ -1987,7 +2230,7 @@ export const apiClient = {
       return runMock();
     }
     try {
-      return await apiRequest("/api/demo/accounts", { method: "GET" });
+      return await requestWithColdStartRetry("/api/demo/accounts", { method: "GET" });
     } catch (err) {
       if (isOfflineOrTransientError(err)) {
         return runMock();
@@ -2288,8 +2531,22 @@ export const apiClient = {
       return runMock();
     }
     try {
+      const baseUrl = getApiUrl();
+      const isBlankDemo = !normalizedMobile;
+      const isRemoteColdBlankDemo =
+        isBlankDemo && !isLocalApiHost(baseUrl) && !isBackendWarm();
+
+      if (isRemoteColdBlankDemo && warmUpInFlightPromise) {
+        // Give an in-flight warm-up up to 4.5s to finish so 1-click Demo Login never hangs for 15-45s
+        await Promise.race([warmUpInFlightPromise, sleepWithAbort(4_500)]);
+      }
+
+      const sessionTimeoutMs =
+        isRemoteColdBlankDemo && !isBackendWarm() ? 5_000 : 25_000;
+
       const res = await apiRequest<AuthSessionResponse>("/api/auth/session", {
         method: "POST",
+        timeoutMs: sessionTimeoutMs,
         body: {
           ...input,
           mobileNumber: normalizedMobile || undefined,
@@ -2354,7 +2611,7 @@ export const apiClient = {
     }
 
     try {
-      return await apiRequest<OtpSendResponse>("/api/auth/otp/send", {
+      return await requestWithColdStartRetry<OtpSendResponse>("/api/auth/otp/send", {
         method: "POST",
         body: {
           mobileNumber: normalized,
@@ -2429,7 +2686,7 @@ export const apiClient = {
     }
 
     try {
-      const res = await apiRequest<AuthSessionResponse>("/api/auth/otp/verify", {
+      const res = await requestWithColdStartRetry<AuthSessionResponse>("/api/auth/otp/verify", {
         method: "POST",
         body: {
           challengeId: input.challengeId,
@@ -3023,7 +3280,7 @@ export const apiClient = {
     }
 
     try {
-      const res = await apiRequest<CreateShgGroupResponse>("/api/groups/create", {
+      const res = await requestWithColdStartRetry<CreateShgGroupResponse>("/api/groups/create", {
         method: "POST",
         body: {
           group_name: cleanGroup,
@@ -3226,7 +3483,7 @@ export const apiClient = {
     }
 
     try {
-      const res = await apiRequest<JoinInviteResponse>("/api/auth/join-invite", {
+      const res = await requestWithColdStartRetry<JoinInviteResponse>("/api/auth/join-invite", {
         method: "POST",
         body: {
           invite_code: cleanCode,
@@ -3364,17 +3621,30 @@ export const apiClient = {
     if (isMockModeEnabled()) {
       return runMock();
     }
-    try {
-      return await apiRequest<ProfileMeResponse>("/api/profile/me", {
-        method: "GET",
-        ...opts,
-      });
-    } catch (err) {
-      if (isOfflineOrTransientError(err)) {
-        return runMock();
-      }
-      throw err;
+    const dedupeKey = `${getApiUrl()}::${getAuthToken() ?? ""}::${opts?.role ?? ""}::${opts?.locale ?? ""}`;
+    const existingInFlight = inFlightProfileRequests.get(dedupeKey);
+    if (existingInFlight) {
+      return existingInFlight;
     }
+
+    const requestPromise = (async () => {
+      try {
+        return await requestWithColdStartRetry<ProfileMeResponse>("/api/profile/me", {
+          method: "GET",
+          ...opts,
+        });
+      } catch (err) {
+        if (isOfflineOrTransientError(err)) {
+          return runMock();
+        }
+        throw err;
+      }
+    })().finally(() => {
+      inFlightProfileRequests.delete(dedupeKey);
+    });
+
+    inFlightProfileRequests.set(dedupeKey, requestPromise);
+    return requestPromise;
   },
 
   updateMyProfile: async (

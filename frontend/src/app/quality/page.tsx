@@ -149,7 +149,7 @@ export default function QualityPage() {
   const profileCopy = getProfilePageCopy(locale);
 
   const inspectorDisplayName =
-    userProfile?.display_name || demoAccountName || "Quality Checker";
+    userProfile?.display_name || demoAccountName || profileCopy.checker.title;
   const qcSpecialties = useMemo(
     () => userProfile?.inspection_specialties ?? [],
     [userProfile?.inspection_specialties]
@@ -193,12 +193,25 @@ export default function QualityPage() {
   const ttsNotice = readAloudError;
 
   const dynamicQualityTexts = useMemo(
-    () =>
-      orders.flatMap((ord) => [
+    () => [
+      ...orders.flatMap((ord) => [
         ord.title,
         ...ord.items.flatMap((it) => it.qualityChecklist.map((c) => c.label)),
       ]),
-    [orders]
+      ...(memberQuality
+        ? [
+            memberQuality.order_title,
+            ...(memberQuality.overall_summary?.member_rows.map((r) => r.task_name) ?? []),
+            ...memberQuality.member_inspections.flatMap((m) => [
+              m.task_name,
+              m.notes ?? "",
+              ...(m.checklist_results?.map((c) => c.label) ?? []),
+            ]),
+          ]
+        : []),
+      ...reworkRecords.map((rw) => rw.followUpNotes || "Waiting for fix & re-check"),
+    ],
+    [memberQuality, orders, reworkRecords]
   );
   const tx = useTranslatedTextLookup(dynamicQualityTexts, locale);
 
@@ -417,7 +430,8 @@ export default function QualityPage() {
         grade_a_qty: liveMemberPayout.gradeAQty,
         rework_qty: liveMemberPayout.reworkQty,
         rejected_qty: liveMemberPayout.rejectedQty,
-        notes: activeMemberDraft.notes,
+        task_name: tx(activeMember.task_name),
+        notes: activeMemberDraft.notes ? tx(activeMemberDraft.notes) : "",
         payout: {
           ...activeMember.payout,
           assigned_qty: liveMemberPayout.assignedQty,
@@ -441,10 +455,17 @@ export default function QualityPage() {
       return buildQualityMemberReadAloud(liveItem, unitLabel, locale);
     }
     if (memberQuality) {
-      return buildQualityOverallReadAloud(memberQuality, locale);
+      return buildQualityOverallReadAloud(
+        {
+          ...memberQuality,
+          order_title: tx(memberQuality.order_title),
+          unit: localizeUnitLabel(memberQuality.unit, locale),
+        },
+        locale
+      );
     }
     return "";
-  }, [activeMember, activeMemberDraft, liveMemberPayout, locale, memberQuality, unitLabel]);
+  }, [activeMember, activeMemberDraft, liveMemberPayout, locale, memberQuality, tx, unitLabel]);
 
   usePageReadAloud(memberVerdictSentence);
 
@@ -1129,7 +1150,7 @@ export default function QualityPage() {
                         {remainingUnits} {unitLabel}
                       </p>
                       <p className="text-xs text-ink-body">
-                        {rw.followUpNotes || "Waiting for fix & re-check"}
+                        {tx(rw.followUpNotes || "Waiting for fix & re-check")}
                       </p>
                     </div>
                     <Button
@@ -1359,7 +1380,7 @@ export default function QualityPage() {
                         className="border-b border-border-warm/60"
                       >
                         <td className="py-3 pr-3 font-semibold text-ink-plum">{row.member_name}</td>
-                        <td className="py-3 pr-3 text-ink-body">{row.task_name}</td>
+                        <td className="py-3 pr-3 text-ink-body">{tx(row.task_name)}</td>
                         <td className="py-3 pr-3 text-right font-mono tabular-nums">
                           {row.assigned_qty}
                         </td>
@@ -1449,7 +1470,7 @@ export default function QualityPage() {
                     {activeMember.member_name}
                   </h2>
                   <p className="text-xs text-ink-body">
-                    {mCopy.taskLabel}: <span className="font-semibold">{activeMember.task_name}</span>{" "}
+                    {mCopy.taskLabel}: <span className="font-semibold">{tx(activeMember.task_name)}</span>{" "}
                     · {mCopy.assignedQtyLabel}:{" "}
                     <span className="font-mono font-bold text-ink-plum">
                       {activeMember.assigned_qty} {unitLabel}
@@ -1912,10 +1933,9 @@ export default function QualityPage() {
                         const smsBody = buildReworkSmsText(
                           {
                             memberName: activeMember.member_name,
-                            orderTitle: localizeOrderTitle(
-                              selectedOrder?.title ?? "SHG Order",
-                              locale
-                            ),
+                            orderTitle: selectedOrder?.title
+                              ? tx(selectedOrder.title)
+                              : localizeOrderTitle("SHG Order", locale),
                             reworkQuantity: activeMemberDraft.reworkQty,
                             unitLabel: localizeUnitLabel(unitLabel, locale),
                             defectNote,

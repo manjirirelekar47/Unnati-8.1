@@ -14,6 +14,7 @@ import {
   isMockModeEnabled,
   setAuthToken,
   setClientDemoSessionMode,
+  warmUpBackend,
 } from "./api";
 import { toDemoRole } from "./role-access";
 import type { ProfileMeResponse } from "../types/api";
@@ -187,11 +188,13 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (isMockMode) return;
     let active = true;
-    apiClient
-      .healthCheck()
+    const controller = new AbortController();
+    warmUpBackend({ signal: controller.signal })
       .then((health) => {
-        if (active) {
+        if (active && health) {
           setBackendMockMode(Boolean(health.mockMode));
+        } else if (active) {
+          setBackendMockMode(null);
         }
       })
       .catch(() => {
@@ -201,6 +204,7 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
       });
     return () => {
       active = false;
+      controller.abort();
     };
   }, [isMockMode]);
 

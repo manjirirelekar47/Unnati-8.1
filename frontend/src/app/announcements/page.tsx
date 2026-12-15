@@ -41,6 +41,7 @@ import {
   readDismissedAnnouncementIds,
 } from "@/lib/announcements";
 import { apiClient, isMockModeEnabled } from "@/lib/api";
+import { useTranslatedTextLookup } from "@/lib/dynamic-translate";
 import { useI18n } from "@/lib/i18n";
 import { MOCK_ORDERS } from "@/lib/mock-data";
 import {
@@ -129,6 +130,19 @@ export default function AnnouncementsPage() {
   >("all");
   const [loading, setLoading] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  const dynamicAnnouncementTexts = useMemo(
+    () => [
+      ...announcements.flatMap((a) => [
+        a.title,
+        a.message,
+        a.createdBy || "Group Leader",
+      ]),
+      ...orders.map((o) => o.title),
+    ],
+    [announcements, orders]
+  );
+  const tx = useTranslatedTextLookup(dynamicAnnouncementTexts, locale);
   const {
     speak,
     stop,
@@ -161,6 +175,12 @@ export default function AnnouncementsPage() {
       setLoadError(
         err instanceof Error && err.message
           ? err.message
+          : locale === "mr"
+          ? "बॅकएंडवरून घोषणा ताज्या करता आल्या नाहीत."
+          : locale === "hi"
+          ? "बैकएंड से घोषणाएं रीफ़्रेश नहीं हो सकीं।"
+          : locale === "kn"
+          ? "ಬ್ಯಾಕೆಂಡ್‌ನಿಂದ ಪ್ರಕಟಣೆಗಳನ್ನು ರಿಫ್ರೆಶ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
           : "Could not refresh announcements from backend."
       );
     } finally {
@@ -188,6 +208,12 @@ export default function AnnouncementsPage() {
         setLoadError(
           err instanceof Error && err.message
             ? err.message
+            : locale === "mr"
+            ? "बॅकएंडवरून घोषणा ताज्या करता आल्या नाहीत."
+            : locale === "hi"
+            ? "बैकएंड से घोषणाएं रीफ़्रेश नहीं हो सकीं।"
+            : locale === "kn"
+            ? "ಬ್ಯಾಕೆಂಡ್‌ನಿಂದ ಪ್ರಕಟಣೆಗಳನ್ನು ರಿಫ್ರೆಶ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
             : "Could not refresh announcements from backend."
         );
       });
@@ -223,25 +249,27 @@ export default function AnnouncementsPage() {
   const announcementsSummaryText = useMemo(() => {
     const count = announcements.length;
     const latest = announcements[0];
+    const latestTitle = latest ? tx(latest.title) : "";
+    const latestMsg = latest ? tx(latest.message) : "";
     if (locale === "mr") {
       return `${copy.title}. गटाच्या एकूण ${count} सूचना आहेत.${
-        latest ? ` ताजी सूचना: ${latest.title}. ${latest.message}` : ""
+        latest ? ` ताजी सूचना: ${latestTitle}. ${latestMsg}` : ""
       }`;
     }
     if (locale === "hi") {
       return `${copy.title}। समूह की कुल ${count} सूचनाएं हैं।${
-        latest ? ` ताज़ा सूचना: ${latest.title}। ${latest.message}` : ""
+        latest ? ` ताज़ा सूचना: ${latestTitle}। ${latestMsg}` : ""
       }`;
     }
     if (locale === "kn") {
       return `${copy.title}. ಒಟ್ಟು ${count} ಗುಂಪಿನ ಪ್ರಕಟಣೆಗಳಿವೆ.${
-        latest ? ` ಇತ್ತೀಚಿನದು: ${latest.title}. ${latest.message}` : ""
+        latest ? ` ಇತ್ತೀಚಿನದು: ${latestTitle}. ${latestMsg}` : ""
       }`;
     }
     return `${copy.title}. ${count} group announcements.${
-      latest ? ` Latest: ${latest.title}. ${latest.message}` : ""
+      latest ? ` Latest: ${latestTitle}. ${latestMsg}` : ""
     }`;
-  }, [announcements, copy.title, locale]);
+  }, [announcements, copy.title, locale, tx]);
 
   usePageReadAloud(announcementsSummaryText);
 
@@ -322,7 +350,14 @@ export default function AnnouncementsPage() {
       return;
     }
 
-    const spokenText = buildAnnouncementReadbackSentence(item, locale);
+    const spokenText = buildAnnouncementReadbackSentence(
+      {
+        ...item,
+        title: tx(item.title),
+        message: tx(item.message),
+      },
+      locale
+    );
     void speak(spokenText, trackId);
   };
 
@@ -384,7 +419,13 @@ export default function AnnouncementsPage() {
             onClick={() => void refreshFromBackend()}
             className="min-h-11 rounded-full sm:min-h-8"
           >
-            Retry
+            {locale === "mr"
+              ? "पुन्हा प्रयत्न करा"
+              : locale === "hi"
+              ? "पुनः प्रयास करें"
+              : locale === "kn"
+              ? "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ"
+              : "Retry"}
           </Button>
         </div>
       )}
@@ -479,7 +520,7 @@ export default function AnnouncementsPage() {
                                 (o) => o.id === linkedOrderId
                               );
                               return found
-                                ? `${found.code} — ${found.title}`
+                                ? `${found.code} — ${tx(found.title)}`
                                 : copy.noOrderOption;
                             })()}
                       </SelectValue>
@@ -494,7 +535,7 @@ export default function AnnouncementsPage() {
                           value={ord.id}
                           className="min-h-10"
                         >
-                          {ord.code} — {ord.title}
+                          {ord.code} — {tx(ord.title)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -663,10 +704,10 @@ export default function AnnouncementsPage() {
 
                     <div className="space-y-1.5">
                       <h3 className="text-lg font-bold text-ink-plum">
-                        {item.title}
+                        {tx(item.title)}
                       </h3>
                       <p className="text-sm leading-relaxed text-ink-body">
-                        {item.message}
+                        {tx(item.message)}
                       </p>
                     </div>
 
@@ -674,7 +715,7 @@ export default function AnnouncementsPage() {
                       <p className="text-xs text-muted-foreground">
                         {copy.postedByPrefix}{" "}
                         <span className="font-semibold text-ink-plum">
-                          {item.createdBy || "Group Leader"}
+                          {tx(item.createdBy || "Group Leader")}
                         </span>
                       </p>
 

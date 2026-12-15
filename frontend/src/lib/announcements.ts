@@ -348,6 +348,61 @@ export const ANNOUNCEMENTS_COPY: Record<Locale, AnnouncementsScreenCopy> = {
   },
 };
 
+export const SEEDED_ANNOUNCEMENT_TRANSLATIONS: Record<
+  string,
+  Record<Exclude<Locale, "en">, string>
+> = {
+  "new festival order: 90 terracotta planters": {
+    mr: "नवीन सणासुदीची ऑर्डर: ९० टेराकोटा कुंड्या",
+    hi: "नया उत्सव ऑर्डर: 90 टेराकोटा गमले",
+    kn: "ಹೊಸ ಹಬ್ಬದ ಆರ್ಡರ್: 90 ಟೆರಾಕೋಟಾ ಕುಂಡಗಳು",
+  },
+  "greencraft homes confirmed 90 hand-painted terracotta festival planters due dec 18. review checklist and member split before dispatch.": {
+    mr: "ग्रीनक्राफ्ट होम्सने १८ डिसेंबरपर्यंत ९० हाताने रंगवलेल्या सणासुदीच्या टेराकोटा कुंड्यांची ऑर्डर निश्चित केली आहे. पाठवण्यापूर्वी तपासणी यादी आणि सदस्य वाटप तपासा.",
+    hi: "ग्रीनक्राफ्ट होम्स ने 18 दिसंबर तक 90 हाथ से रंगे उत्सव टेराकोटा गमलों का ऑर्डर पक्का किया है। डिस्पैच से पहले जांच सूची और सदस्य बंटवारा देखें।",
+    kn: "ಡಿಸೆಂಬರ್ 18 ರೊಳಗೆ ಪೂರೈಸಬೇಕಾದ 90 ಕೈಯಿಂದ ಬಣ್ಣ ಹಚ್ಚಿದ ಹಬ್ಬದ ಟೆರಾಕೋಟಾ ಕುಂಡಗಳನ್ನು ಗ್ರೀನ್‌ಕ್ರಾಫ್ಟ್ ಹೋಮ್ಸ್ ದೃಢಪಡಿಸಿದೆ. ರವಾನೆಗೆ ಮುನ್ನ ಪರಿಶೀಲನಾ ಪಟ್ಟಿ ಮತ್ತು ಸದಸ್ಯರ ಹಂಚಿಕೆಯನ್ನು ಪರಿಶೀಲಿಸಿ.",
+  },
+  "buyer payment received for ord-2026-101": {
+    mr: "ORD-2026-101 साठी खरेदीदाराचे पेमेंट जमा झाले",
+    hi: "ORD-2026-101 के लिए खरीदार का भुगतान प्राप्त हुआ",
+    kn: "ORD-2026-101 ಗಾಗಿ ಖರೀದಿದಾರರ ಪಾವತಿ ಸ್ವೀಕೃತವಾಗಿದೆ",
+  },
+  "district craft emporium settled ₹20,400.00 for 100 handloom cotton tote sets. payout release is open for group majority approval.": {
+    mr: "जिल्हा हस्तकला एम्पोरियमने १०० हातमाग कॉटन टोट बॅग सेट्ससाठी ₹२०,४००.०० जमा केले आहेत. पेमेंट सोडण्यासाठी गटाची बहुमत मंजुरी सुरू आहे.",
+    hi: "जिला हस्तशिल्प एम्पोरियम ने 100 हैंडलूम कॉटन टोट बैग सेट के लिए ₹20,400.00 का भुगतान किया है। भुगतान जारी करने के लिए समूह की बहुमत मंजूरी खुली है।",
+    kn: "ಜಿಲ್ಲಾ ಕರಕುಶಲ ಎಂಪೋರಿಯಂ 100 ಕೈಮಗ್ಗದ ಹತ್ತಿ ಟೋಟ್ ಬ್ಯಾಗ್ ಸೆಟ್‌ಗಳಿಗಾಗಿ ₹20,400.00 ಪಾವತಿಸಿದೆ. ಪಾವತಿ ಬಿಡುಗಡೆಗೆ ಗುಂಪಿನ ಬಹುಮತದ ಅನುಮೋದನೆ ತೆರೆದಿದೆ.",
+  },
+  "weekly shg meeting — friday 4:00 pm": {
+    mr: "साप्ताहिक बचत गट बैठक — शुक्रवार सायं. ४:०० वा.",
+    hi: "साप्ताहिक समूह बैठक — शुक्रवार शाम 4:00 बजे",
+    kn: "ಸಾಪ್ತಾಹಿಕ ಸ್ವಸಹಾಯ ಸಂಘದ ಸಭೆ — ಶುಕ್ರವಾರ ಸಂಜೆ 4:00 ಗಂಟೆಗೆ",
+  },
+  "all members and quality checkers meet at savitribai community hall on friday at 4:00 pm to review pickle jar labelling and cotton bag stock.": {
+    mr: "लोणचे बरण्यांचे लेबलिंग आणि कापडी पिशव्यांचा साठा तपासण्यासाठी सर्व सदस्य व गुणवत्ता तपासणीस शुक्रवारी सायंकाळी ४:०० वाजता सावित्रीबाई समाज मंदिरात भेटावेत.",
+    hi: "अचार के जार की लेबलिंग और कपड़े के थैलों के स्टॉक की समीक्षा के लिए सभी सदस्य और गुणवत्ता जांचकर्ता शुक्रवार शाम 4:00 बजे सावित्रीबाई सामुदायिक भवन में मिलें।",
+    kn: "ಉಪ್ಪಿನಕಾಯಿ ಜಾರ್ ಲೇಬಲಿಂಗ್ ಮತ್ತು ಹತ್ತಿ ಬ್ಯಾಗ್ ದಾಸ್ತಾನು ಪರಿಶೀಲಿಸಲು ಎಲ್ಲಾ ಸದಸ್ಯರು ಮತ್ತು ಗುಣಮಟ್ಟ ಪರಿಶೀಲಕರು ಶುಕ್ರವಾರ ಸಂಜೆ 4:00 ಗಂಟೆಗೆ ಸಾವಿತ್ರಿಬಾಯಿ ಸಮುದಾಯ ಭವನದಲ್ಲಿ ಸಭೆ ಸೇರಿ.",
+  },
+  "manglatai (group leader)": {
+    mr: "मंगलाताई (गट प्रमुख)",
+    hi: "मंगलाताई (समूह प्रमुख)",
+    kn: "ಮಂಗಳತಾಯಿ (ಗುಂಪಿನ ನಾಯಕಿ)",
+  },
+  "group leader": {
+    mr: "गट प्रमुख",
+    hi: "समूह प्रमुख",
+    kn: "ಗುಂಪಿನ ನಾಯಕಿ",
+  },
+};
+
+export function findStaticAnnouncementTranslation(
+  raw: string,
+  locale: Locale
+): string | null {
+  if (locale === "en") return raw;
+  const hit = SEEDED_ANNOUNCEMENT_TRANSLATIONS[raw.trim().toLowerCase()];
+  return hit ? hit[locale] : null;
+}
+
 export function buildAnnouncementReadbackSentence(
   item: Announcement,
   locale: Locale

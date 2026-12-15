@@ -1,4 +1,7 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { resolveStaticTranslation } from "../dynamic-translate";
 import {
   buildQualityVerdictReadback,
   evaluateQualityGate,
@@ -74,7 +77,7 @@ describe("Quality Inspection Checklist & Gate Helpers", () => {
       checklist: [{ id: "c1", label: "Seal intact", required: true, passed: true }],
     });
 
-    for (const locale of ["en", "mr", "hi"] as const) {
+    for (const locale of ["en", "mr", "hi", "kn"] as const) {
       const sentence = buildQualityVerdictReadback({
         orderTitle: "Mango Pickle Jars",
         unitLabel: "jars",
@@ -99,6 +102,37 @@ describe("Quality Inspection Checklist & Gate Helpers", () => {
       expect(totePlaceholder).not.toBe(picklePlaceholder);
       expect(picklePlaceholder).not.toBe(planterPlaceholder);
       expect(totePlaceholder.length).toBeGreaterThan(10);
+    }
+  });
+
+  it("translates seeded quality task names, rework notes, and verdict inputs across mr/hi/kn", () => {
+    const qualityPageSource = fs.readFileSync(
+      path.resolve(__dirname, "../../app/quality/page.tsx"),
+      "utf-8"
+    );
+    expect(qualityPageSource).toContain("{tx(row.task_name)}");
+    expect(qualityPageSource).toContain("{tx(activeMember.task_name)}");
+    expect(qualityPageSource).toContain("localizeUnitLabel(memberQuality.unit, locale)");
+
+    const offlineBannerSource = fs.readFileSync(
+      path.resolve(__dirname, "../../components/offline/OfflineQueueBanner.tsx"),
+      "utf-8"
+    );
+    expect(offlineBannerSource).toContain("ನಕಲು ಇಲ್ಲದೆ ಸಿಂಕ್ ಆಗಿವೆ");
+
+    const seededTasks = [
+      "Cut & panel preparation",
+      "Assembly & finishing",
+      "Labeling & bundle packing",
+      "Jar filling and lid sealing completed",
+      "Stitching & Tailoring",
+      "Pending rework re-inspection",
+    ];
+    for (const loc of ["mr", "hi", "kn"] as const) {
+      for (const item of seededTasks) {
+        const translated = resolveStaticTranslation(item, loc);
+        expect(translated && translated !== item).toBe(true);
+      }
     }
   });
 });

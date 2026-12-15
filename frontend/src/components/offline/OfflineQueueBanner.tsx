@@ -128,7 +128,13 @@ export function OfflineQueueBanner({
 
         {!compact && pendingItems.length === 0 && syncedItems.length > 0 && (
           <span className="text-xs font-medium text-muted-foreground">
-            {syncedItems.length} synced without duplicates
+            {locale === "mr"
+              ? `${syncedItems.length} नोंदी डुप्लिकेटशिवाय सिंक झाल्या`
+              : locale === "hi"
+              ? `${syncedItems.length} प्रविष्टियां बिना दोहराव के सिंक हुईं`
+              : locale === "kn"
+              ? `${syncedItems.length} ದಾಖಲೆಗಳು ನಕಲು ಇಲ್ಲದೆ ಸಿಂಕ್ ಆಗಿವೆ`
+              : `${syncedItems.length} synced without duplicates`}
           </span>
         )}
       </div>

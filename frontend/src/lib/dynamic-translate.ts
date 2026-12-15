@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiClient } from "./api";
+import { findStaticAnnouncementTranslation } from "./announcements";
 import type { Locale } from "./i18n";
 import { findStaticChecklistTranslation } from "./quality-inspection";
 import {
@@ -44,6 +45,7 @@ export function resolveStaticTranslation(
     findStaticBuyerNameTranslation(trimmed, locale) ??
     findStaticBlockReasonTranslation(trimmed, locale) ??
     findStaticChecklistTranslation(trimmed, locale) ??
+    findStaticAnnouncementTranslation(trimmed, locale) ??
     null
   );
 }
