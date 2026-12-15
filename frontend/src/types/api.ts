@@ -727,6 +727,7 @@ export type ProfileMeResponse = {
   does_production: boolean;
   inspection_specialties: string[];
   invite_codes: Record<string, string>;
+  photo_url?: string | null;
   updated_at: string;
 };
 
@@ -741,6 +742,7 @@ export type ProfileMeUpdateInput = {
   does_production?: boolean;
   inspection_specialties?: string[];
   display_name?: string;
+  photo_url?: string | null;
 };
 
 export type MemberItem = GroupMemberSummary & {
@@ -947,4 +949,128 @@ export type WorkOfferRecord = {
   unitLabel: string;
   respondedAt: string;
   updatedAt: string;
+};
+
+export type ProgressDayTaskDetail = {
+  orderId: UUID;
+  orderCode: string;
+  orderTitle: string;
+  productName: string;
+  unitsCompleted: number;
+  acceptedQuantity: number;
+  unitLabel: string;
+  earnings: MoneyString;
+  approved: boolean;
+};
+
+export type ProgressHeatmapDay = {
+  date: string;
+  unitsCompleted: number;
+  acceptedQuantity: number;
+  earnings: MoneyString;
+  approvedEarnings: MoneyString;
+  level: 0 | 1 | 2 | 3 | 4;
+  tasks: ProgressDayTaskDetail[];
+};
+
+export type ProgressSummaryCards = {
+  totalWorkCompleted: number;
+  totalAcceptedUnits: number;
+  totalApprovedEarnings: MoneyString;
+  totalAmountReceived: MoneyString;
+  pendingBalance: MoneyString;
+  unapprovedEstimatedEarnings?: MoneyString;
+};
+
+export type ProgressWorkQualityStatus =
+  | "approved"
+  | "rework_pending"
+  | "rejected"
+  | "pending_check";
+
+export type ProgressWorkHistoryItem = {
+  id: string;
+  orderId: UUID;
+  orderCode: string;
+  orderTitle: string;
+  productName: string;
+  category: string;
+  date: string;
+  createdAt: ISODateTimeString;
+  loggedQuantity: number;
+  acceptedQuantity: number;
+  reworkQuantity: number;
+  rejectedQuantity: number;
+  unitLabel: string;
+  qualityStatus: ProgressWorkQualityStatus;
+  estimatedEarnings: MoneyString;
+  payoutApproved: boolean;
+};
+
+export type ProgressPaymentStatus =
+  | "verified_paid"
+  | "awaiting_cash_confirm"
+  | "pending"
+  | "awaiting_group_approval";
+
+export type ProgressPaymentHistoryItem = {
+  id: string;
+  orderId: UUID;
+  orderCode: string;
+  orderTitle: string;
+  date: string;
+  paidAt?: ISODateTimeString | null;
+  confirmedAt?: ISODateTimeString | null;
+  amount: MoneyString;
+  paymentMode: "upi" | "cash";
+  upiId?: string | null;
+  utrReference?: string | null;
+  status: ProgressPaymentStatus;
+  payoutApproved: boolean;
+};
+
+export type ProgressMemberOption = {
+  memberId: string;
+  name: string;
+  role: "leader" | "member" | "checker";
+  photoUrl?: string | null;
+  skills: string[];
+};
+
+export type ProgressMemberProfile = {
+  memberId: string;
+  groupId: UUID;
+  name: string;
+  role: "leader" | "member" | "checker";
+  shgName: string;
+  villageArea: string;
+  photoUrl?: string | null;
+  skills: SkillProficiencyItem[];
+  dailyHours: number;
+  availableForOrders: boolean;
+  upiId?: string | null;
+};
+
+export type ProgressShgOverview = {
+  activeMembersCount: number;
+  totalWorkCompleted: number;
+  totalAcceptedUnits: number;
+  totalApprovedEarnings: MoneyString;
+  totalAmountReceived: MoneyString;
+  pendingBalance: MoneyString;
+};
+
+export type MemberProgressResponse = {
+  profile: ProgressMemberProfile;
+  summary: ProgressSummaryCards;
+  heatmapDays: ProgressHeatmapDay[];
+  workHistory: ProgressWorkHistoryItem[];
+  paymentHistory: ProgressPaymentHistoryItem[];
+  availableYears: number[];
+  selectedYear?: number | null;
+  selectedMonth?: number | null;
+  viewerRole: "leader" | "member" | "quality_checker";
+  canInspectGroup: boolean;
+  groupMembers: ProgressMemberOption[];
+  shgOverview?: ProgressShgOverview | null;
 };

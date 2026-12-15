@@ -1306,3 +1306,225 @@ export function buildQualityMemberReadAloud(
     member.notes ? ` Inspection note: ${member.notes}` : ""
   }`;
 }
+
+export type PilotVerdict = "grade_a" | "grade_b" | "rejected";
+
+export type MemberTwoStepStatus =
+  | "pending_pilot"
+  | "pilot_approved_pending_final"
+  | "inspection_complete"
+  | "rework_needed";
+
+export interface StoredPilotCheckRecord {
+  orderId: string;
+  memberId: string;
+  verdict: PilotVerdict;
+  sampleSize: number;
+  checklistResults: QualityCheck[];
+  notes: string;
+  inspectorName: string;
+  updatedAt: string;
+}
+
+export const QUALITY_PILOT_STORAGE_KEY = "unnati_quality_pilot_checks_v1";
+
+const memoryPilotCheckStore: Record<string, StoredPilotCheckRecord> = {};
+
+function pilotStorageKey(orderId: string, memberId: string): string {
+  return `${orderId}::${memberId}`;
+}
+
+export function readPilotCheckStore(): Record<string, StoredPilotCheckRecord> {
+  if (typeof window === "undefined" || !window.localStorage) {
+    return { ...memoryPilotCheckStore };
+  }
+  try {
+    const raw = window.localStorage.getItem(QUALITY_PILOT_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {};
+    }
+    return parsed as Record<string, StoredPilotCheckRecord>;
+  } catch {
+    return { ...memoryPilotCheckStore };
+  }
+}
+
+export function getPilotCheckRecord(
+  orderId: string,
+  memberId: string
+): StoredPilotCheckRecord | undefined {
+  const store = readPilotCheckStore();
+  return store[pilotStorageKey(orderId, memberId)];
+}
+
+export function savePilotCheckRecord(
+  record: Omit<StoredPilotCheckRecord, "updatedAt"> & { updatedAt?: string }
+): StoredPilotCheckRecord {
+  const nextRecord: StoredPilotCheckRecord = {
+    ...record,
+    checklistResults: record.checklistResults.map((c) => ({ ...c })),
+    updatedAt: record.updatedAt ?? new Date().toISOString(),
+  };
+  const key = pilotStorageKey(record.orderId, record.memberId);
+  memoryPilotCheckStore[key] = nextRecord;
+  if (typeof window !== "undefined" && window.localStorage) {
+    try {
+      const store = readPilotCheckStore();
+      store[key] = nextRecord;
+      window.localStorage.setItem(QUALITY_PILOT_STORAGE_KEY, JSON.stringify(store));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  return nextRecord;
+}
+
+export function clearPilotCheckStore(): void {
+  for (const k of Object.keys(memoryPilotCheckStore)) {
+    delete memoryPilotCheckStore[k];
+  }
+  if (typeof window !== "undefined" && window.localStorage) {
+    try {
+      window.localStorage.removeItem(QUALITY_PILOT_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}
+
+export function pilotVerdictFromMemberItem(
+  item?: Pick<
+    MemberQualityInspectionItem,
+    "grade_a_qty" | "rework_qty" | "rejected_qty" | "checklist_results" | "stage" | "updated_at"
+  > | null
+): PilotVerdict | null {
+  if (!item) return null;
+  const hasCounts =
+    item.grade_a_qty > 0 || item.rework_qty > 0 || item.rejected_qty > 0;
+  if (!hasCounts && !item.updated_at) return null;
+  if (item.rework_qty > 0) return "grade_b";
+  if (item.rejected_qty > 0 && item.grade_a_qty === 0) return "rejected";
+  if (item.grade_a_qty > 0) return "grade_a";
+  return null;
+}
+
+export function resolveMemberTwoStepStatus(params: {
+  assignedQty: number;
+  gradeAQty: number;
+  reworkQty: number;
+  rejectedQty: number;
+  pilotVerdict?: PilotVerdict | null;
+  checklistResults?: QualityCheck[];
+}): MemberTwoStepStatus {
+  const assigned = Math.max(0, Math.round(params.assignedQty));
+  const gradeA = Math.max(0, Math.round(params.gradeAQty));
+  const rework = Math.max(0, Math.round(params.reworkQty));
+  const rejected = Math.max(0, Math.round(params.rejectedQty));
+  const inspected = gradeA + rework + rejected;
+  const uninspected = Math.max(0, assigned - inspected);
+  const pilotVerdict = params.pilotVerdict ?? null;
+
+  if (rework > 0 || pilotVerdict === "grade_b" || pilotVerdict === "rejected") {
+    return "rework_needed";
+  }
+
+  if (rejected > 0 && uninspected === 0 && gradeA + rejected <= assigned) {
+    if (gradeA === 0) return "rework_needed";
+  }
+
+  const requiredFailed = (params.checklistResults ?? []).some(
+    (c) => c.required && c.passed === false
+  );
+  if (requiredFailed) {
+    return "rework_needed";
+  }
+
+  if (assigned > 0 && uninspected === 0 && gradeA > 0) {
+    return "inspection_complete";
+  }
+
+  if (pilotVerdict === "grade_a" || (inspected > 0 && uninspected > 0 && gradeA > 0)) {
+    return "pilot_approved_pending_final";
+  }
+
+  return "pending_pilot";
+}
+
+export function buildTwoStepQualityMemberReadAloud(params: {
+  memberName: string;
+  taskName: string;
+  assignedQty: number;
+  pilotVerdict: PilotVerdict | null;
+  gradeAQty: number;
+  reworkQty: number;
+  rejectedQty: number;
+  unitLabel: string;
+  notes?: string;
+  locale: Locale;
+}): string {
+  const {
+    memberName,
+    taskName,
+    assignedQty,
+    pilotVerdict,
+    gradeAQty,
+    reworkQty,
+    rejectedQty,
+    unitLabel,
+    notes,
+    locale,
+  } = params;
+  const pilotLabel =
+    locale === "mr"
+      ? pilotVerdict === "grade_a"
+        ? "ग्रेड A मंजूर"
+        : pilotVerdict === "grade_b"
+        ? "ग्रेड B दुरुस्ती"
+        : pilotVerdict === "rejected"
+        ? "नाकारलेले"
+        : "प्रलंबित"
+      : locale === "hi"
+      ? pilotVerdict === "grade_a"
+        ? "ग्रेड A स्वीकृत"
+        : pilotVerdict === "grade_b"
+        ? "ग्रेड B सुधार"
+        : pilotVerdict === "rejected"
+        ? "अस्वीकृत"
+        : "लंबित"
+      : locale === "kn"
+      ? pilotVerdict === "grade_a"
+        ? "ಗ್ರೇಡ್ A ಅನುಮೋದಿತ"
+        : pilotVerdict === "grade_b"
+        ? "ಗ್ರೇಡ್ B ದುರಸ್ತಿ"
+        : pilotVerdict === "rejected"
+        ? "ತಿರಸ್ಕೃತ"
+        : "ಬಾಕಿ ಇದೆ"
+      : pilotVerdict === "grade_a"
+      ? "Grade A Approved"
+      : pilotVerdict === "grade_b"
+      ? "Grade B Needs Rework"
+      : pilotVerdict === "rejected"
+      ? "Rejected"
+      : "Pending";
+
+  if (locale === "mr") {
+    return `${memberName}, काम ${taskName}. पायलट तपासणी: ${pilotLabel}. अंतिम बॅच ${assignedQty} ${unitLabel} पैकी ${gradeAQty} ग्रेड A मंजूर, ${reworkQty} दुरुस्ती आणि ${rejectedQty} नाकारलेले आहेत.${
+      notes?.trim() ? ` टीप: ${notes.trim()}` : ""
+    }`;
+  }
+  if (locale === "hi") {
+    return `${memberName}, कार्य ${taskName}। पायलट जांच: ${pilotLabel}। अंतिम बैच ${assignedQty} ${unitLabel} में से ${gradeAQty} ग्रेड A स्वीकृत, ${reworkQty} सुधार और ${rejectedQty} अस्वीकृत हैं।${
+      notes?.trim() ? ` टिप्पणी: ${notes.trim()}` : ""
+    }`;
+  }
+  if (locale === "kn") {
+    return `${memberName}, ಕೆಲಸ ${taskName}. ಪೈಲಟ್ ಪರಿಶೀಲನೆ: ${pilotLabel}. ಅಂತಿಮ ಬ್ಯಾಚ್ ${assignedQty} ${unitLabel} ರಲ್ಲಿ ${gradeAQty} ಗ್ರೇಡ್ A ಅಂಗೀಕೃತ, ${reworkQty} ದುರಸ್ತಿ ಮತ್ತು ${rejectedQty} ತಿರಸ್ಕೃತ.${
+      notes?.trim() ? ` ಟಿಪ್ಪಣಿ: ${notes.trim()}` : ""
+    }`;
+  }
+  return `${memberName}, task ${taskName}. First-5 pilot check: ${pilotLabel}. Final batch out of ${assignedQty} ${unitLabel}: ${gradeAQty} Grade A accepted, ${reworkQty} Grade B rework, and ${rejectedQty} rejected.${
+    notes?.trim() ? ` Note: ${notes.trim()}` : ""
+  }`;
+}

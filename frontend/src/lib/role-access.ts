@@ -132,6 +132,9 @@ export function canRoleAccessPath(
   if (normalizedPath === "/tour" || normalizedPath.startsWith("/tour/")) {
     return true;
   }
+  if (normalizedPath === "/progress" || normalizedPath.startsWith("/progress/")) {
+    return true;
+  }
   const key = normalizeRoleKey(role);
   const allowed = ROLE_ACCESS_MAP[key].allowedRoutes;
   return allowed.some((route) => {

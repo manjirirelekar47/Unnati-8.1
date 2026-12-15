@@ -13,6 +13,7 @@ import {
   LogOut,
   Megaphone,
   Menu,
+  TrendingUp,
   UserCheck,
   UserRound,
   X,
@@ -669,6 +670,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       {renderDrawerNavigation()}
                       <div className="mt-2 space-y-1 px-1">
                         <Link
+                          href="/progress"
+                          onClick={() => setDrawerOpen(false)}
+                          className={cn(
+                            "flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors",
+                            pathname === "/progress"
+                              ? "bg-accent-terracotta text-white font-semibold"
+                              : "text-ink-plum hover:bg-canvas-peach"
+                          )}
+                        >
+                          <TrendingUp className="size-4 shrink-0" />
+                          <span>{t.nav.progress}</span>
+                        </Link>
+                        <Link
                           href="/profile"
                           onClick={() => setDrawerOpen(false)}
                           className={cn(
@@ -812,26 +826,48 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <PolicyAssistantDrawer />
 
                 {readyForClientRole && isSignedInSession && (
-                  <Link
-                    href="/profile"
-                    data-testid="header-profile-link"
-                    aria-label={t.nav.profile}
-                    className={cn(
-                      "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:h-9 sm:min-h-0 sm:px-3",
-                      pathname === "/profile"
-                        ? "border-accent-terracotta bg-accent-terracotta text-white"
-                        : "border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
-                    )}
-                  >
-                    <UserRound
+                  <>
+                    <Link
+                      href="/progress"
+                      data-testid="header-progress-link"
+                      aria-label={t.nav.progress}
                       className={cn(
-                        "size-3.5 shrink-0",
-                        pathname === "/profile" ? "text-white" : "text-accent-terracotta"
+                        "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:h-9 sm:min-h-0 sm:px-3",
+                        pathname === "/progress"
+                          ? "border-accent-terracotta bg-accent-terracotta text-white"
+                          : "border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
                       )}
-                      aria-hidden="true"
-                    />
-                    <span className="hidden sm:inline">{t.nav.profile}</span>
-                  </Link>
+                    >
+                      <TrendingUp
+                        className={cn(
+                          "size-3.5 shrink-0",
+                          pathname === "/progress" ? "text-white" : "text-accent-terracotta"
+                        )}
+                        aria-hidden="true"
+                      />
+                      <span className="hidden sm:inline">{t.nav.progress}</span>
+                    </Link>
+                    <Link
+                      href="/profile"
+                      data-testid="header-profile-link"
+                      aria-label={t.nav.profile}
+                      className={cn(
+                        "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:h-9 sm:min-h-0 sm:px-3",
+                        pathname === "/profile"
+                          ? "border-accent-terracotta bg-accent-terracotta text-white"
+                          : "border-border-warm bg-surface-ivory text-ink-plum hover:bg-canvas-peach"
+                      )}
+                    >
+                      <UserRound
+                        className={cn(
+                          "size-3.5 shrink-0",
+                          pathname === "/profile" ? "text-white" : "text-accent-terracotta"
+                        )}
+                        aria-hidden="true"
+                      />
+                      <span className="hidden sm:inline">{t.nav.profile}</span>
+                    </Link>
+                  </>
                 )}
               </div>
             </div>

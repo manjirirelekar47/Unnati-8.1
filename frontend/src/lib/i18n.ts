@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useMemo } from "react";
-import { usePersistedSetting } from "@/lib/persisted-store";
+import { usePersistedSetting } from "./persisted-store";
 
 export type Locale = "en" | "mr" | "hi" | "kn";
 
@@ -18,7 +18,7 @@ export const LOCALE_OPTIONS: LocaleOption[] = [
   { code: "kn", shortLabel: "ಕನ್ನಡ", nativeLabel: "ಕನ್ನಡ" },
 ];
 
-const dictionaries = {
+export const dictionaries = {
   en: {
     brandName: "UNNATI",
     brandTagline: "Organised Bulk Orders for Women’s Self-Help Groups",
@@ -60,6 +60,7 @@ const dictionaries = {
       evidence: "Proofs",
       profile: "Profile",
       tour: "Guided Tour",
+      progress: "My Progress",
       announcements: "Announcements",
       workOffers: "Work Offers",
     },
@@ -164,6 +165,94 @@ const dictionaries = {
         "This screen shares the UNNATI theme, language switcher, role switcher, and API client.",
       backToOverview: "Back to Home",
     },
+    qualityWorkflow: {
+      activeOrderEyebrow: "Active Order Under Inspection",
+      orderCodeLabel: "Order ID",
+      batchQuantityLabel: "Batch Quantity",
+      targetDispatchLabel: "Target Dispatch",
+      switchOrderLabel: "Switch Active Order",
+      requiredChecksBannerTitle: "Required Quality Checks for this Task",
+      requiredChecksBannerSubtitle:
+        "Verify every member's work against these acceptance criteria before releasing for packing and dispatch.",
+      contributingMembersTitle: "Contributing Members",
+      contributingMembersSubtitle:
+        "Select any member below to open their dedicated two-step First-5 Pilot & Final Batch inspection.",
+      inspectAction: "Inspect",
+      statusBadges: {
+        pending_pilot: "Pending Pilot Check",
+        pilot_approved_pending_final: "Pilot Approved — Pending Final Check",
+        inspection_complete: "Inspection Complete",
+        rework_needed: "Rework Needed",
+      },
+      summaryBlockTitle: "Total Batch Summary",
+      summaryBlockSubtitle:
+        "Live rollup across all members contributing units to the selected order.",
+      totalContributingMembersLabel: "Contributing Members",
+      totalAssignedUnitsLabel: "Total Assigned Units",
+      totalInspectedUnitsLabel: "Total Inspected Units",
+      gradeAPassedLabel: "Grade A (Passed)",
+      gradeBReworkLabel: "Grade B (Rework)",
+      rejectedUnitsLabel: "Rejected",
+      dispatchReadinessLabel: "Overall Dispatch Readiness Gate",
+      backToAllMembers: "Back to All Members",
+      memberInspectionEyebrow: "Two-Step Member Inspection",
+      referenceChecksLabel: "Required Quality Checks Reference",
+      sectionATitle: "Section A: First 5-Item Pilot Check (Early Guarantee)",
+      sectionASubtitle:
+        "Check the member's first 5 sample items against the required checkpoints before bulk production proceeds.",
+      pilotSampleBadgePrefix: "First",
+      pilotSampleBadgeSuffix: "sample items",
+      pilotVerdictLabel: "Pilot Verdict",
+      pilotNotGraded: "Not Graded Yet",
+      pilotOptions: {
+        grade_a: {
+          title: "Grade A",
+          sub: "Approved — 100% Quality",
+        },
+        grade_b: {
+          title: "Grade B",
+          sub: "Needs Rework",
+        },
+        rejected: {
+          title: "Rejected",
+          sub: "Defective — 10% Effort Stipend",
+        },
+      },
+      pilotReworkWarning:
+        "Pilot check flagged rework/defects. Add clear feedback notes or send an SMS alert so the member fixes issues before continuing bulk work.",
+      sectionBTitle: "Section B: Final Batch Check (Before Dispatch)",
+      sectionBSubtitle:
+        "Grade completed batch units before packing and dispatch. Choose a quick verdict or fine-tune partial split counts below.",
+      finalOptions: {
+        grade_a: {
+          title: "Grade A",
+          sub: "Accept Batch",
+        },
+        grade_b: {
+          title: "Grade B",
+          sub: "Batch Rework",
+        },
+        rejected: {
+          title: "Rejected",
+          sub: "Discard Batch",
+        },
+      },
+      splitValidationErrorPrefix:
+        "Accepted + Rework + Rejected cannot exceed assigned units",
+      optionalEvidenceTitle: "Optional Defect / Proof Photo",
+      optionalEvidenceHint:
+        "Attach a clear photo for quality or defect proof (automatically compressed above 100 KB).",
+      attachPhotoBtn: "Attach Proof Photo",
+      removePhotoBtn: "Remove Photo",
+      photoSavedHint: "Photo will be saved to Proofs on submit.",
+      liveRollupTitle: "Live Inspection Rollup & Read-Back",
+      saveAndSubmitPrefix: "Save & Submit Inspection for",
+      saveAndInspectNextBtn: "Save & Inspect Next Member",
+      savingInspectionBtn: "Saving Inspection…",
+      memberNotFoundTitle: "Member Assignment Not Found",
+      memberNotFoundDesc:
+        "This member does not have assigned units for the selected order.",
+    },
   },
   mr: {
     brandName: "उन्नती",
@@ -206,6 +295,7 @@ const dictionaries = {
       evidence: "पुरावे",
       profile: "प्रोफाइल",
       tour: "मार्गदर्शक सहल",
+      progress: "माझी प्रगती",
       announcements: "घोषणा",
       workOffers: "कामाच्या संधी",
     },
@@ -307,6 +397,94 @@ const dictionaries = {
         "हा विभाग उन्नतीची मांडणी, भाषा निवड, भूमिका बदल आणि API जोडणी वापरतो.",
       backToOverview: "मुख्य पानावर जा",
     },
+    qualityWorkflow: {
+      activeOrderEyebrow: "तपासणीखालील सक्रिय ऑर्डर",
+      orderCodeLabel: "ऑर्डर क्रमांक",
+      batchQuantityLabel: "एकूण बॅच संख्या",
+      targetDispatchLabel: "लक्ष्य पाठवण्याची तारीख",
+      switchOrderLabel: "सक्रिय ऑर्डर बदला",
+      requiredChecksBannerTitle: "या कामासाठी आवश्यक गुणवत्ता तपासण्या",
+      requiredChecksBannerSubtitle:
+        "पॅकिंग आणि माल पाठवण्यापूर्वी प्रत्येक सदस्याचे काम या निकषांनुसार तपासा.",
+      contributingMembersTitle: "सहभागी सदस्य",
+      contributingMembersSubtitle:
+        "दोन-टप्प्यांची पायलट व अंतिम बॅच तपासणी उघडण्यासाठी खालील सदस्यावर क्लिक करा.",
+      inspectAction: "तपासा",
+      statusBadges: {
+        pending_pilot: "पायलट तपासणी प्रलंबित",
+        pilot_approved_pending_final: "पायलट मंजूर — अंतिम तपासणी बाकी",
+        inspection_complete: "तपासणी पूर्ण",
+        rework_needed: "दुरुस्ती आवश्यक",
+      },
+      summaryBlockTitle: "एकूण बॅच सारांश",
+      summaryBlockSubtitle:
+        "निवडलेल्या ऑर्डरमध्ये काम करणाऱ्या सर्व सदस्यांची एकत्रित स्थिती.",
+      totalContributingMembersLabel: "सहभागी सदस्य",
+      totalAssignedUnitsLabel: "एकूण नेमलेले नग",
+      totalInspectedUnitsLabel: "एकूण तपासलेले नग",
+      gradeAPassedLabel: "ग्रेड A (मंजूर)",
+      gradeBReworkLabel: "ग्रेड B (दुरुस्ती)",
+      rejectedUnitsLabel: "नाकारलेले",
+      dispatchReadinessLabel: "एकूण डिस्पॅच तयारी गेट",
+      backToAllMembers: "सर्व सदस्यांकडे परत जा",
+      memberInspectionEyebrow: "दोन-टप्प्यांची सदस्य तपासणी",
+      referenceChecksLabel: "आवश्यक गुणवत्ता निकष संदर्भ",
+      sectionATitle: "विभाग A: पहिले ५ नगांची पायलट तपासणी (प्रारंभिक खात्री)",
+      sectionASubtitle:
+        "मोठ्या प्रमाणात उत्पादन पुढे नेण्यापूर्वी सदस्याच्या पहिल्या ५ नमुना नगांची तपासणी करा.",
+      pilotSampleBadgePrefix: "पहिले",
+      pilotSampleBadgeSuffix: "नमुना नग",
+      pilotVerdictLabel: "पायलट निकाल",
+      pilotNotGraded: "अद्याप तपासलेले नाही",
+      pilotOptions: {
+        grade_a: {
+          title: "ग्रेड A",
+          sub: "मंजूर — १००% गुणवत्ता",
+        },
+        grade_b: {
+          title: "ग्रेड B",
+          sub: "दुरुस्ती हवी",
+        },
+        rejected: {
+          title: "नाकारलेले",
+          sub: "दोषपूर्ण — १०% कष्ट मानधन",
+        },
+      },
+      pilotReworkWarning:
+        "पायलट तपासणीत दोष आढळला आहे. पुढील काम थांबवून सुधारणा करण्यासाठी सदस्याला टीप किंवा SMS पाठवा.",
+      sectionBTitle: "विभाग B: अंतिम बॅच तपासणी (पाठवण्यापूर्वी)",
+      sectionBSubtitle:
+        "पॅकिंग व डिस्पॅचपूर्वी पूर्ण बॅचची प्रतवारी करा. झटपट पर्याय निवडा किंवा खाली भागशः संख्या बदला.",
+      finalOptions: {
+        grade_a: {
+          title: "ग्रेड A",
+          sub: "बॅच मंजूर करा",
+        },
+        grade_b: {
+          title: "ग्रेड B",
+          sub: "बॅच दुरुस्ती",
+        },
+        rejected: {
+          title: "नाकारलेले",
+          sub: "बॅच रद्द करा",
+        },
+      },
+      splitValidationErrorPrefix:
+        "मंजूर + दुरुस्ती + नाकारलेले यांची बेरीज नेमलेल्या नगांपेक्षा जास्त असू शकत नाही",
+      optionalEvidenceTitle: "ऐच्छिक दोष / पुरावा फोटो",
+      optionalEvidenceHint:
+        "गुणवत्ता किंवा दोषाचा फोटो जोडा (१०० KB पेक्षा मोठा फोटो आपोआप संकुचित केला जातो).",
+      attachPhotoBtn: "पुरावा फोटो जोडा",
+      removePhotoBtn: "फोटो काढा",
+      photoSavedHint: "सबमिट केल्यावर फोटो 'पुरावे' मध्ये जतन होईल.",
+      liveRollupTitle: "थेट तपासणी बेरीज व निकाल वाचन",
+      saveAndSubmitPrefix: "तपासणी जतन व सबमिट करा:",
+      saveAndInspectNextBtn: "जतन करा आणि पुढील सदस्य तपासा",
+      savingInspectionBtn: "तपासणी जतन होत आहे…",
+      memberNotFoundTitle: "सदस्य काम आढळले नाही",
+      memberNotFoundDesc:
+        "निवडलेल्या ऑर्डरसाठी या सदस्याला अद्याप नग नेमलेले नाहीत.",
+    },
   },
   hi: {
     brandName: "उन्नति",
@@ -349,6 +527,7 @@ const dictionaries = {
       evidence: "प्रमाण",
       profile: "प्रोफ़ाइल",
       tour: "गाइडेड टूर",
+      progress: "मेरी प्रगति",
       announcements: "घोषणाएं",
       workOffers: "काम के प्रस्ताव",
     },
@@ -450,6 +629,94 @@ const dictionaries = {
         "यह पेज साझा उन्नति थीम, भाषा स्विचर, भूमिका स्विचर और API क्लाइंट से जुड़ा है।",
       backToOverview: "मुख्य पृष्ठ पर जाएं",
     },
+    qualityWorkflow: {
+      activeOrderEyebrow: "जांच के लिए सक्रिय ऑर्डर",
+      orderCodeLabel: "ऑर्डर आईडी",
+      batchQuantityLabel: "बैच मात्रा",
+      targetDispatchLabel: "लक्ष्य डिस्पैच तिथि",
+      switchOrderLabel: "सक्रिय ऑर्डर बदलें",
+      requiredChecksBannerTitle: "इस कार्य के लिए आवश्यक गुणवत्ता जांच",
+      requiredChecksBannerSubtitle:
+        "पैकिंग और डिस्पैच से पहले प्रत्येक सदस्य के काम को इन मानदंडों पर परखें।",
+      contributingMembersTitle: "योगदान करने वाले सदस्य",
+      contributingMembersSubtitle:
+        "दो-चरणीय पायलट और अंतिम बैच जांच खोलने के लिए किसी भी सदस्य पर क्लिक करें।",
+      inspectAction: "जांचें",
+      statusBadges: {
+        pending_pilot: "पायलट जांच लंबित",
+        pilot_approved_pending_final: "पायलट स्वीकृत — अंतिम जांच बाकी",
+        inspection_complete: "जांच पूरी हुई",
+        rework_needed: "सुधार आवश्यक",
+      },
+      summaryBlockTitle: "कुल बैच सारांश",
+      summaryBlockSubtitle:
+        "चयनित ऑर्डर में सभी योगदान करने वाले सदस्यों का लाइव सारांश।",
+      totalContributingMembersLabel: "योगदान करने वाले सदस्य",
+      totalAssignedUnitsLabel: "कुल आवंटित इकाइयां",
+      totalInspectedUnitsLabel: "कुल जांची गई इकाइयां",
+      gradeAPassedLabel: "ग्रेड A (पास)",
+      gradeBReworkLabel: "ग्रेड B (सुधार)",
+      rejectedUnitsLabel: "अस्वीकृत",
+      dispatchReadinessLabel: "समग्र डिस्पैच तैयारी गेट",
+      backToAllMembers: "सभी सदस्यों पर वापस जाएं",
+      memberInspectionEyebrow: "दो-चरणीय सदस्य जांच",
+      referenceChecksLabel: "आवश्यक गुणवत्ता जांच संदर्भ",
+      sectionATitle: "खंड A: पहले 5 आइटम की पायलट जांच (प्रारंभिक गारंटी)",
+      sectionASubtitle:
+        "थोक उत्पादन आगे बढ़ाने से पहले सदस्य के पहले 5 नमूना आइटम आवश्यक बिंदुओं पर जांचें।",
+      pilotSampleBadgePrefix: "पहले",
+      pilotSampleBadgeSuffix: "नमूना आइटम",
+      pilotVerdictLabel: "पायलट निर्णय",
+      pilotNotGraded: "अभी ग्रेड नहीं दिया गया",
+      pilotOptions: {
+        grade_a: {
+          title: "ग्रेड A",
+          sub: "स्वीकृत — 100% गुणवत्ता",
+        },
+        grade_b: {
+          title: "ग्रेड B",
+          sub: "सुधार आवश्यक",
+        },
+        rejected: {
+          title: "अस्वीकृत",
+          sub: "खराब — 10% श्रम भत्ता",
+        },
+      },
+      pilotReworkWarning:
+        "पायलट जांच में सुधार/दोष मिला है। थोक काम जारी रखने से पहले स्पष्ट टिप्पणी जोड़ें या सदस्य को SMS भेजें।",
+      sectionBTitle: "खंड B: अंतिम बैच जांच (डिस्पैच से पहले)",
+      sectionBSubtitle:
+        "पैकिंग और डिस्पैच से पहले शेष/पूर्ण बैच इकाइयों की जांच करें। त्वरित विकल्प चुनें या नीचे आंशिक गिनती समायोजित करें।",
+      finalOptions: {
+        grade_a: {
+          title: "ग्रेड A",
+          sub: "बैच स्वीकार करें",
+        },
+        grade_b: {
+          title: "ग्रेड B",
+          sub: "बैच सुधार",
+        },
+        rejected: {
+          title: "अस्वीकृत",
+          sub: "बैच अस्वीकार करें",
+        },
+      },
+      splitValidationErrorPrefix:
+        "स्वीकृत + सुधार + अस्वीकृत की कुल संख्या आवंटित इकाइयों से अधिक नहीं हो सकती",
+      optionalEvidenceTitle: "वैकल्पिक दोष / प्रमाण फोटो",
+      optionalEvidenceHint:
+        "गुणवत्ता या दोष प्रमाण के लिए फोटो संलग्न करें (100 KB से ऊपर स्वतः संपीड़ित)।",
+      attachPhotoBtn: "प्रमाण फोटो जोड़ें",
+      removePhotoBtn: "फोटो हटाएं",
+      photoSavedHint: "सबमिट करने पर फोटो 'प्रमाण' में सहेजा जाएगा।",
+      liveRollupTitle: "लाइव जांच सारांश और ऑडियो वाचन",
+      saveAndSubmitPrefix: "जांच सहेजें और सबमिट करें:",
+      saveAndInspectNextBtn: "सहेजें और अगला सदस्य जांचें",
+      savingInspectionBtn: "जांच सहेजी जा रही है…",
+      memberNotFoundTitle: "सदस्य का आवंटन नहीं मिला",
+      memberNotFoundDesc:
+        "चयनित ऑर्डर के लिए इस सदस्य को अभी इकाइयां आवंटित नहीं हैं।",
+    },
   },
   kn: {
     brandName: "ಉನ್ನತಿ",
@@ -492,6 +759,7 @@ const dictionaries = {
       evidence: "ಪುರಾವೆಗಳು",
       profile: "ಪ್ರೊಫೈಲ್",
       tour: "ಮಾರ್ಗದರ್ಶಿ ಪ್ರವಾಸ",
+      progress: "ನನ್ನ ಪ್ರಗತಿ",
       announcements: "ಪ್ರಕಟಣೆಗಳು",
       workOffers: "ಕೆಲಸದ ಅವಕಾಶಗಳು",
     },
@@ -592,6 +860,94 @@ const dictionaries = {
       comingSoonBody:
         "ಈ ಪುಟವು ಉನ್ನತಿ ವಿನ್ಯಾಸ, ಭಾಷೆ ಬದಲಾವಣೆ, ಪಾತ್ರ ಬದಲಾವಣೆ ಮತ್ತು API ಕ್ಲೈಂಟ್‌ನೊಂದಿಗೆ ಸಂಪರ್ಕ ಹೊಂದಿದೆ.",
       backToOverview: "ಮುಖಪುಟಕ್ಕೆ ಹಿಂತಿರುಗಿ",
+    },
+    qualityWorkflow: {
+      activeOrderEyebrow: "ಪರಿಶೀಲನೆಯಲ್ಲಿರುವ ಸಕ್ರಿಯ ಆರ್ಡರ್",
+      orderCodeLabel: "ಆರ್ಡರ್ ಸಂಖ್ಯೆ",
+      batchQuantityLabel: "ಬ್ಯಾಚ್ ಪ್ರಮಾಣ",
+      targetDispatchLabel: "ಗುರಿ ರವಾನೆ ದಿನಾಂಕ",
+      switchOrderLabel: "ಸಕ್ರಿಯ ಆರ್ಡರ್ ಬದಲಾಯಿಸಿ",
+      requiredChecksBannerTitle: "ಈ ಕೆಲಸಕ್ಕೆ ಅಗತ್ಯವಿರುವ ಗುಣಮಟ್ಟದ ಪರಿಶೀಲನೆಗಳು",
+      requiredChecksBannerSubtitle:
+        "ಪ್ಯಾಕಿಂಗ್ ಮತ್ತು ರವಾನೆಗೆ ಬಿಡುಗಡೆ ಮಾಡುವ ಮೊದಲು ಪ್ರತಿ ಸದಸ್ಯರ ಕೆಲಸವನ್ನು ಈ ಮಾನದಂಡಗಳ ಪ್ರಕಾರ ಪರಿಶೀಲಿಸಿ.",
+      contributingMembersTitle: "ಭಾಗವಹಿಸುವ ಸದಸ್ಯರು",
+      contributingMembersSubtitle:
+        "ಮೊದಲ 5 ಪೈಲಟ್ ಮತ್ತು ಅಂತಿಮ ಬ್ಯಾಚ್ ಪರಿಶೀಲನೆಯನ್ನು ತೆರೆಯಲು ಕೆಳಗಿನ ಸದಸ್ಯರನ್ನು ಆಯ್ಕೆಮಾಡಿ.",
+      inspectAction: "ಪರಿಶೀಲಿಸಿ",
+      statusBadges: {
+        pending_pilot: "ಪೈಲಟ್ ಪರಿಶೀಲನೆ ಬಾಕಿ ಇದೆ",
+        pilot_approved_pending_final: "ಪೈಲಟ್ ಅನುಮೋದಿತ — ಅಂತಿಮ ಪರಿಶೀಲನೆ ಬಾಕಿ",
+        inspection_complete: "ಪರಿಶೀಲನೆ ಪೂರ್ಣಗೊಂಡಿದೆ",
+        rework_needed: "ದುರಸ್ತಿ ಅಗತ್ಯವಿದೆ",
+      },
+      summaryBlockTitle: "ಒಟ್ಟು ಬ್ಯಾಚ್ ಸಾರಾಂಶ",
+      summaryBlockSubtitle:
+        "ಆಯ್ಕೆಮಾಡಿದ ಆರ್ಡರ್‌ಗೆ ಘಟಕಗಳನ್ನು ನೀಡುತ್ತಿರುವ ಎಲ್ಲಾ ಸದಸ್ಯರ ನೇರ ಸಾರಾಂಶ.",
+      totalContributingMembersLabel: "ಭಾಗವಹಿಸುವ ಸದಸ್ಯರು",
+      totalAssignedUnitsLabel: "ಒಟ್ಟು ನಿಯೋಜಿತ ಘಟಕಗಳು",
+      totalInspectedUnitsLabel: "ಒಟ್ಟು ಪರಿಶೀಲಿಸಿದ ಘಟಕಗಳು",
+      gradeAPassedLabel: "ಗ್ರೇಡ್ A (ತೇರ್ಗಡೆ)",
+      gradeBReworkLabel: "ಗ್ರೇಡ್ B (ದುರಸ್ತಿ)",
+      rejectedUnitsLabel: "ತಿರಸ್ಕೃತ",
+      dispatchReadinessLabel: "ಒಟ್ಟು ರವಾನೆ ಸಿದ್ಧತಾ ಗೇಟ್",
+      backToAllMembers: "ಎಲ್ಲಾ ಸದಸ್ಯರಿಗೆ ಹಿಂತಿರುಗಿ",
+      memberInspectionEyebrow: "ಎರಡು-ಹಂತದ ಸದಸ್ಯ ಪರಿಶೀಲನೆ",
+      referenceChecksLabel: "ಅಗತ್ಯ ಗುಣಮಟ್ಟದ ಪರಿಶೀಲನಾ ಉಲ್ಲೇಖ",
+      sectionATitle: "ವಿಭಾಗ A: ಮೊದಲ 5 ವಸ್ತುಗಳ ಪೈಲಟ್ ಪರಿಶೀಲನೆ (ಆರಂಭಿಕ ಖಾತರಿ)",
+      sectionASubtitle:
+        "ಬೃಹತ್ ಉತ್ಪಾದನೆ ಮುಂದುವರಿಯುವ ಮೊದಲು ಸದಸ್ಯರ ಮೊದಲ 5 ಮಾದರಿ ವಸ್ತುಗಳನ್ನು ಅಗತ್ಯ ಹಂತಗಳಲ್ಲಿ ಪರಿಶೀಲಿಸಿ.",
+      pilotSampleBadgePrefix: "ಮೊದಲ",
+      pilotSampleBadgeSuffix: "ಮಾದರಿ ವಸ್ತುಗಳು",
+      pilotVerdictLabel: "ಪೈಲಟ್ ತೀರ್ಪು",
+      pilotNotGraded: "ಇನ್ನೂ ಶ್ರೇಣಿ ನೀಡಿಲ್ಲ",
+      pilotOptions: {
+        grade_a: {
+          title: "ಗ್ರೇಡ್ A",
+          sub: "ಅನುಮೋದಿತ — 100% ಗುಣಮಟ್ಟ",
+        },
+        grade_b: {
+          title: "ಗ್ರೇಡ್ B",
+          sub: "ದುರಸ್ತಿ ಅಗತ್ಯವಿದೆ",
+        },
+        rejected: {
+          title: "ತಿರಸ್ಕೃತ",
+          sub: "ದೋಷಪೂರಿತ — 10% ಶ್ರಮ ಭತ್ಯೆ",
+        },
+      },
+      pilotReworkWarning:
+        "ಪೈಲಟ್ ಪರಿಶೀಲನೆಯಲ್ಲಿ ದೋಷ ಕಂಡುಬಂದಿದೆ. ಬೃಹತ್ ಕೆಲಸ ಮುಂದುವರಿಸುವ ಮೊದಲು ಸ್ಪಷ್ಟ ಟಿಪ್ಪಣಿ ಸೇರಿಸಿ ಅಥವಾ SMS ಕಳುಹಿಸಿ.",
+      sectionBTitle: "ವಿಭಾಗ B: ಅಂತಿಮ ಬ್ಯಾಚ್ ಪರಿಶೀಲನೆ (ರವಾನೆಗೆ ಮುನ್ನ)",
+      sectionBSubtitle:
+        "ಪ್ಯಾಕಿಂಗ್ ಮತ್ತು ರವಾನೆಗೆ ಮುನ್ನ ಬ್ಯಾಚ್ ಘಟಕಗಳನ್ನು ಶ್ರೇಣೀಕರಿಸಿ. ತ್ವರಿತ ಆಯ್ಕೆ ಬಳಸಿ ಅಥವಾ ಕೆಳಗೆ ವಿಭಜಿತ ಸಂಖ್ಯೆಗಳನ್ನು ಸರಿಹೊಂದಿಸಿ.",
+      finalOptions: {
+        grade_a: {
+          title: "ಗ್ರೇಡ್ A",
+          sub: "ಬ್ಯಾಚ್ ಅಂಗೀಕರಿಸಿ",
+        },
+        grade_b: {
+          title: "ಗ್ರೇಡ್ B",
+          sub: "ಬ್ಯಾಚ್ ದುರಸ್ತಿ",
+        },
+        rejected: {
+          title: "ತಿರಸ್ಕೃತ",
+          sub: "ಬ್ಯಾಚ್ ತಿರಸ್ಕರಿಸಿ",
+        },
+      },
+      splitValidationErrorPrefix:
+        "ಅಂಗೀಕೃತ + ದುರಸ್ತಿ + ತಿರಸ್ಕೃತ ಸಂಖ್ಯೆ ನಿಯೋಜಿತ ಘಟಕಗಳಿಗಿಂತ ಹೆಚ್ಚಾಗಬಾರದು",
+      optionalEvidenceTitle: "ಐಚ್ಛಿಕ ದೋಷ / ಪುರಾವೆ ಫೋಟೋ",
+      optionalEvidenceHint:
+        "ಗುಣಮಟ್ಟ ಅಥವಾ ದೋಷದ ಪುರಾವೆಗಾಗಿ ಫೋಟೋ ಲಗತ್ತಿಸಿ (100 KB ಗಿಂತ ಹೆಚ್ಚಿದ್ದರೆ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಸಂಕುಚಿತಗೊಳ್ಳುತ್ತದೆ).",
+      attachPhotoBtn: "ಪುರಾವೆ ಫೋಟೋ ಸೇರಿಸಿ",
+      removePhotoBtn: "ಫೋಟೋ ತೆಗೆಯಿರಿ",
+      photoSavedHint: "ಸಲ್ಲಿಸಿದ ನಂತರ ಫೋಟೋ 'ಪುರಾವೆಗಳು' ವಿಭಾಗದಲ್ಲಿ ಉಳಿಯುತ್ತದೆ.",
+      liveRollupTitle: "ನೇರ ಪರಿಶೀಲನೆ ಸಾರಾಂಶ ಮತ್ತು ಧ್ವನಿ ವಾಚನ",
+      saveAndSubmitPrefix: "ಪರಿಶೀಲನೆ ಉಳಿಸಿ ಮತ್ತು ಸಲ್ಲಿಸಿ:",
+      saveAndInspectNextBtn: "ಉಳಿಸಿ ಮತ್ತು ಮುಂದಿನ ಸದಸ್ಯರನ್ನು ಪರಿಶೀಲಿಸಿ",
+      savingInspectionBtn: "ಪರಿಶೀಲನೆ ಉಳಿಸಲಾಗುತ್ತಿದೆ…",
+      memberNotFoundTitle: "ಸದಸ್ಯರ ನಿಯೋಜನೆ ಕಂಡುಬಂದಿಲ್ಲ",
+      memberNotFoundDesc:
+        "ಆಯ್ಕೆಮಾಡಿದ ಆರ್ಡರ್‌ಗಾಗಿ ಈ ಸದಸ್ಯರಿಗೆ ಇನ್ನೂ ಘಟಕಗಳನ್ನು ನಿಯೋಜಿಸಲಾಗಿಲ್ಲ.",
     },
   },
 } as const;

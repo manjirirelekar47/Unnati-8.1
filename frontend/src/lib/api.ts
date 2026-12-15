@@ -26,6 +26,7 @@ import {
   applyMockProposalDecision,
   applyMockSmsApproval,
   clearAllMockStoreData,
+  computeMockMemberProgress,
   computeMockOrderPayouts,
   computeMockOrderReadiness,
   confirmMockOrderCashReceipt,
@@ -99,6 +100,7 @@ import type {
   MaterialStockInput,
   MaterialStockItem,
   MemberItem,
+  MemberProgressResponse,
   MemberQualityUpdateInput,
   MemberRecord,
   MonitorRunResponse,
@@ -3705,6 +3707,10 @@ export const apiClient = {
                 )
               )
             : current.inspection_specialties,
+        photo_url:
+          input.photo_url !== undefined
+            ? input.photo_url?.trim() || null
+            : current.photo_url ?? null,
         profile_completed: true,
         updated_at: new Date().toISOString(),
       };
@@ -4046,6 +4052,63 @@ export const apiClient = {
       });
     }
     return saved;
+  },
+
+  getMemberProgress: async (opts?: {
+    memberId?: string | null;
+    year?: number | null;
+    month?: number | null;
+    role?: string;
+    locale?: string;
+  }): Promise<MemberProgressResponse> => {
+    const runMock = (): MemberProgressResponse => {
+      const { userId, canonicalRole } = resolveMockSessionUser(opts?.role);
+      const viewerRole =
+        canonicalRole === "leader"
+          ? "leader"
+          : canonicalRole === "checker"
+          ? "quality_checker"
+          : "member";
+      if (
+        viewerRole !== "leader" &&
+        opts?.memberId &&
+        opts.memberId !== userId
+      ) {
+        throw new ApiError(
+          "Members and quality checkers may only access their own progress dashboard.",
+          403
+        );
+      }
+      return computeMockMemberProgress({
+        memberId: opts?.memberId || userId,
+        viewerRole,
+        year: opts?.year ?? null,
+        month: opts?.month ?? null,
+        profilesMap: readMockProfilesMap(),
+      });
+    };
+
+    if (isMockModeEnabled()) {
+      return runMock();
+    }
+
+    const search = new URLSearchParams();
+    if (opts?.memberId) search.set("member_id", opts.memberId);
+    if (opts?.year !== undefined && opts?.year !== null) {
+      search.set("year", String(opts.year));
+    }
+    if (opts?.month !== undefined && opts?.month !== null) {
+      search.set("month", String(opts.month));
+    }
+    const qs = search.toString();
+    return await apiRequest<MemberProgressResponse>(
+      `/api/progress${qs ? `?${qs}` : ""}`,
+      {
+        method: "GET",
+        role: opts?.role,
+        locale: opts?.locale,
+      }
+    );
   },
 };
 

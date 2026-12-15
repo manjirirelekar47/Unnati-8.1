@@ -1053,6 +1053,7 @@ class ProfileMeResponse(BaseModel):
     does_production: bool = False
     inspection_specialties: list[str] = Field(default_factory=list)
     invite_codes: dict[str, str] = Field(default_factory=dict)
+    photo_url: str | None = None
     updated_at: str = ""
 
 
@@ -1067,6 +1068,24 @@ class ProfileMeUpdateInput(BaseModel):
     does_production: bool | None = None
     inspection_specialties: list[str] | None = None
     display_name: str | None = None
+    photo_url: str | None = Field(default=None, max_length=500_000)
+
+    @model_validator(mode="after")
+    def _validate_photo_url(self) -> ProfileMeUpdateInput:
+        if self.photo_url is None:
+            return self
+        cleaned = self.photo_url.strip()
+        if not cleaned:
+            self.photo_url = ""
+            return self
+        if not (
+            cleaned.startswith("data:image/")
+            or cleaned.startswith("https://")
+            or cleaned.startswith("/")
+        ):
+            raise ValueError("photo_url must be a valid image data URI, relative path, or https URL.")
+        self.photo_url = cleaned
+        return self
 
 
 class MemberSchema(BaseModel):
@@ -2247,3 +2266,131 @@ class WorkOfferRecord(BaseModel):
     unitLabel: str
     respondedAt: str
     updatedAt: str
+
+
+class ProgressDayTaskDetail(BaseModel):
+    orderId: str
+    orderCode: str
+    orderTitle: str
+    productName: str
+    unitsCompleted: int
+    acceptedQuantity: int
+    unitLabel: str
+    earnings: str
+    approved: bool
+
+
+class ProgressHeatmapDay(BaseModel):
+    date: str
+    unitsCompleted: int = 0
+    acceptedQuantity: int = 0
+    earnings: str = "0.00"
+    approvedEarnings: str = "0.00"
+    level: Literal[0, 1, 2, 3, 4] = 0
+    tasks: list[ProgressDayTaskDetail] = Field(default_factory=list)
+
+
+class ProgressSummaryCards(BaseModel):
+    totalWorkCompleted: int = 0
+    totalAcceptedUnits: int = 0
+    totalApprovedEarnings: str = "0.00"
+    totalAmountReceived: str = "0.00"
+    pendingBalance: str = "0.00"
+    unapprovedEstimatedEarnings: str = "0.00"
+
+
+ProgressWorkQualityStatus = Literal[
+    "approved",
+    "rework_pending",
+    "rejected",
+    "pending_check",
+]
+
+
+class ProgressWorkHistoryItem(BaseModel):
+    id: str
+    orderId: str
+    orderCode: str
+    orderTitle: str
+    productName: str
+    category: str
+    date: str
+    createdAt: str
+    loggedQuantity: int
+    acceptedQuantity: int
+    reworkQuantity: int
+    rejectedQuantity: int
+    unitLabel: str
+    qualityStatus: ProgressWorkQualityStatus
+    estimatedEarnings: str
+    payoutApproved: bool
+
+
+ProgressPaymentStatus = Literal[
+    "verified_paid",
+    "awaiting_cash_confirm",
+    "pending",
+    "awaiting_group_approval",
+]
+
+
+class ProgressPaymentHistoryItem(BaseModel):
+    id: str
+    orderId: str
+    orderCode: str
+    orderTitle: str
+    date: str
+    paidAt: str | None = None
+    confirmedAt: str | None = None
+    amount: str
+    paymentMode: Literal["upi", "cash"]
+    upiId: str | None = None
+    utrReference: str | None = None
+    status: ProgressPaymentStatus
+    payoutApproved: bool
+
+
+class ProgressMemberOption(BaseModel):
+    memberId: str
+    name: str
+    role: Literal["leader", "member", "checker"]
+    photoUrl: str | None = None
+    skills: list[str] = Field(default_factory=list)
+
+
+class ProgressMemberProfile(BaseModel):
+    memberId: str
+    groupId: str
+    name: str
+    role: Literal["leader", "member", "checker"]
+    shgName: str
+    villageArea: str = ""
+    photoUrl: str | None = None
+    skills: list[SkillProficiencyItem] = Field(default_factory=list)
+    dailyHours: float = 4.5
+    availableForOrders: bool = True
+    upiId: str | None = None
+
+
+class ProgressShgOverview(BaseModel):
+    activeMembersCount: int = 0
+    totalWorkCompleted: int = 0
+    totalAcceptedUnits: int = 0
+    totalApprovedEarnings: str = "0.00"
+    totalAmountReceived: str = "0.00"
+    pendingBalance: str = "0.00"
+
+
+class MemberProgressResponse(BaseModel):
+    profile: ProgressMemberProfile
+    summary: ProgressSummaryCards
+    heatmapDays: list[ProgressHeatmapDay] = Field(default_factory=list)
+    workHistory: list[ProgressWorkHistoryItem] = Field(default_factory=list)
+    paymentHistory: list[ProgressPaymentHistoryItem] = Field(default_factory=list)
+    availableYears: list[int] = Field(default_factory=list)
+    selectedYear: int | None = None
+    selectedMonth: int | None = None
+    viewerRole: Literal["leader", "member", "quality_checker"]
+    canInspectGroup: bool = False
+    groupMembers: list[ProgressMemberOption] = Field(default_factory=list)
+    shgOverview: ProgressShgOverview | None = None

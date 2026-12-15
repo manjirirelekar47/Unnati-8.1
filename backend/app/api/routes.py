@@ -108,6 +108,7 @@ from app.schemas.api import (
     MaterialStockItemSchema,
     MaterialStockPatchInput,
     MaterialStockUpsertInput,
+    MemberProgressResponse,
     MemberQualityUpdateInput,
     MemberSchema,
     MonitorRunRequest,
@@ -614,6 +615,33 @@ def get_my_profile(
 ) -> ProfileMeResponse:
     try:
         return db.get_my_profile(ctx=ctx)
+    except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
+        raise _handle_domain_error(exc) from exc
+
+
+@router.get(
+    "/progress",
+    response_model=MemberProgressResponse,
+    tags=["progress"],
+)
+def get_member_progress(
+    member_id: str | None = Query(default=None),
+    year: int | None = Query(default=None, ge=2020, le=2100),
+    month: int | None = Query(default=None, ge=1, le=12),
+    lang: str | None = Query(default=None),
+    accept_language: str | None = Header(default=None, alias="Accept-Language"),
+    ctx: RequestContext = Depends(get_request_context),
+    db: UnnatiDatabase = Depends(get_db),
+) -> MemberProgressResponse:
+    resolved_lang = _resolve_language(accept_language, lang)
+    try:
+        return db.get_member_progress(
+            ctx=ctx,
+            member_id=member_id,
+            year=year,
+            month=month,
+            language=resolved_lang,
+        )
     except (CrossGroupAccessError, RolePermissionError, DomainValidationError) as exc:
         raise _handle_domain_error(exc) from exc
 

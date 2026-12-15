@@ -18,6 +18,10 @@ import {
   sortAnnouncementsNewestFirst,
 } from "./announcements";
 import { parseApprovalSmsLocally, type ApprovalDecision } from "./approvals-quorum";
+import {
+  clearPilotCheckStore,
+  QUALITY_PILOT_STORAGE_KEY,
+} from "./quality-inspection";
 import { clearWorkOfferResponses } from "./work-offers";
 import type {
   AgentEvent,
@@ -28,6 +32,7 @@ import type {
   DisputeRecord,
   DisputeResolveInput,
   MemberPayoutItem,
+  MemberProgressResponse,
   MemberQualityInspectionItem,
   MemberQualitySummaryRow,
   MemberQualityUpdateInput,
@@ -40,6 +45,12 @@ import type {
   PayoutFeeItem,
   PayoutSettleInput,
   PayoutSettlementActionResponse,
+  ProfileMeResponse,
+  ProgressDayTaskDetail,
+  ProgressHeatmapDay,
+  ProgressMemberOption,
+  ProgressPaymentHistoryItem,
+  ProgressWorkHistoryItem,
   Proposal,
   ProposalStatus,
   QualityCheck,
@@ -423,6 +434,7 @@ export function clearAllMockStoreData(): void {
     PAYOUT_SETTLEMENTS_STORAGE_KEY,
     ANNOUNCEMENTS_STORAGE_KEY,
     MOCK_DISPUTES_STORAGE_KEY,
+    QUALITY_PILOT_STORAGE_KEY,
   ];
   for (const k of keys) {
     memoryStore.delete(k);
@@ -436,6 +448,7 @@ export function clearAllMockStoreData(): void {
   }
   clearDismissedAnnouncements();
   clearWorkOfferResponses();
+  clearPilotCheckStore();
 }
 
 export function readMockCreatedOrders(): Order[] {
@@ -2400,4 +2413,509 @@ export function resolveMockRework(
     writeJson(MOCK_REWORK_RESOLVED_STORAGE_KEY, resolvedMap);
   }
   return computeMockOrderReadiness(orderId);
+}
+
+function toIstDateStr(isoTs?: string | null): string {
+  const raw = (isoTs || "").trim();
+  if (!raw) {
+    return new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+  }
+  const ms = Date.parse(raw);
+  if (Number.isNaN(ms)) {
+    return raw.length >= 10 ? raw.slice(0, 10) : new Date().toISOString().slice(0, 10);
+  }
+  return new Date(ms + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+function matchesYearMonth(dateStr: string, year: number | null, month: number | null): boolean {
+  if (dateStr.length < 10) return false;
+  if (year !== null && !dateStr.startsWith(`${String(year).padStart(4, "0")}-`)) {
+    return false;
+  }
+  if (month !== null) {
+    const m = Number(dateStr.slice(5, 7));
+    if (m !== month) return false;
+  }
+  return true;
+}
+
+export function computeMockMemberProgress(params: {
+  memberId: string;
+  viewerRole: string;
+  year?: number | null;
+  month?: number | null;
+  profilesMap?: Record<string, ProfileMeResponse>;
+}): MemberProgressResponse {
+  const normViewer: MemberProgressResponse["viewerRole"] =
+    params.viewerRole === "quality_checker" || params.viewerRole === "checker"
+      ? "quality_checker"
+      : params.viewerRole === "leader"
+      ? "leader"
+      : "member";
+
+  const targetId =
+    normViewer === "leader" && params.memberId
+      ? params.memberId
+      : normViewer === "leader"
+      ? "22222222-2222-4222-8222-000000000001"
+      : normViewer === "quality_checker"
+      ? "22222222-2222-4222-8222-000000000003"
+      : "22222222-2222-4222-8222-000000000002";
+
+  const allMembers = readMockMembers().filter((m) => m.isActive !== false);
+  const profilesMap = params.profilesMap ?? {};
+  const orders = getAllMockOrdersHydrated();
+  const approvedMap = readMockPayoutApprovals();
+  const allLogs = readMockWorkLogs();
+  const settlements = readMockPayoutSettlements();
+
+  const yearsSet = new Set<number>();
+  const currentIstYear = Number(toIstDateStr().slice(0, 4));
+  yearsSet.add(currentIstYear);
+
+  const computeForOneMember = (
+    mid: string,
+    yr: number | null,
+    mo: number | null
+  ) => {
+    const memLogs = allLogs.filter((w) => w.memberId === mid);
+    const workHistory: ProgressWorkHistoryItem[] = [];
+    const paymentHistory: ProgressPaymentHistoryItem[] = [];
+    const dayBuckets = new Map<
+      string,
+      {
+        units: number;
+        accepted: number;
+        earningsPaise: number;
+        approvedPaise: number;
+        tasks: ProgressDayTaskDetail[];
+      }
+    >();
+
+    let totalWork = 0;
+    let totalAccepted = 0;
+    let approvedPaise = 0;
+    let verifiedPaise = 0;
+    let unapprovedPaise = 0;
+
+    for (const ord of orders) {
+      const payoutSummary = computeMockOrderPayouts(ord.id, "leader", mid);
+      const memItem = payoutSummary.items.find((it) => it.member_id === mid);
+      const feeItem =
+        payoutSummary.leaderFeeItem?.recipientId === mid
+          ? payoutSummary.leaderFeeItem
+          : payoutSummary.qcFeeItem?.recipientId === mid
+          ? payoutSummary.qcFeeItem
+          : undefined;
+      const ordLogs = memLogs.filter((w) => w.orderId === ord.id);
+      const isApproved = Boolean(
+        approvedMap[ord.id] || payoutSummary.quorum_approved || ord.quorumApproved
+      );
+
+      // Gather log rows or seeded participation fallback in mock mode
+      const effectiveEntries: Array<{
+        id: string;
+        date: string;
+        createdAt: string;
+        units: number;
+        accepted: number;
+        rework: number;
+        rejected: number;
+        unitLabel: string;
+      }> = [];
+
+      if (ordLogs.length > 0) {
+        const sumUnits = Math.max(
+          1,
+          ordLogs.reduce((s, w) => s + w.quantity, 0)
+        );
+        const ordAcc = memItem?.accepted_quantity ?? 0;
+        const ordRew = memItem?.rework_quantity ?? 0;
+        const ordRej = memItem?.rejected_quantity ?? 0;
+        for (const w of ordLogs) {
+          const dStr = toIstDateStr(w.timestamp);
+          yearsSet.add(Number(dStr.slice(0, 4)));
+          const ratio = w.quantity / sumUnits;
+          const acc = Math.min(w.quantity, Math.round(ordAcc * ratio));
+          const rew = Math.min(Math.max(0, w.quantity - acc), Math.round(ordRew * ratio));
+          const rej = Math.min(Math.max(0, w.quantity - acc - rew), Math.round(ordRej * ratio));
+          effectiveEntries.push({
+            id: w.id,
+            date: dStr,
+            createdAt: w.timestamp,
+            units: w.quantity,
+            accepted: acc,
+            rework: rew,
+            rejected: rej,
+            unitLabel: w.unitLabel || ord.items[0]?.unit.label || "units",
+          });
+        }
+      } else if (memItem && memItem.logged_quantity > 0) {
+        const dStr = toIstDateStr(ord.updatedAt || ord.createdAt);
+        yearsSet.add(Number(dStr.slice(0, 4)));
+        effectiveEntries.push({
+          id: `seed-wl-${ord.id}-${mid}`,
+          date: dStr,
+          createdAt: ord.updatedAt || ord.createdAt,
+          units: memItem.logged_quantity,
+          accepted: memItem.accepted_quantity,
+          rework: memItem.rework_quantity,
+          rejected: memItem.rejected_quantity,
+          unitLabel: memItem.unit_label || ord.items[0]?.unit.label || "units",
+        });
+      }
+
+      const ordNetPaise = memItem
+        ? toPaise(memItem.total_payable_now ?? memItem.net_payout)
+        : 0;
+      const ordUnitsTotal = Math.max(
+        1,
+        effectiveEntries.reduce((s, e) => s + e.units, 0)
+      );
+      const productName = ord.items[0]?.productName ?? ord.title;
+      const pieceRatePaise = toPaise(
+        memItem?.piece_rate ?? ord.laborRatePerUnit ?? ord.pieceRate ?? "0.00"
+      );
+
+      for (const entry of effectiveEntries) {
+        const earnPaise =
+          ordNetPaise > 0
+            ? Math.round((ordNetPaise * entry.units) / ordUnitsTotal)
+            : entry.accepted * pieceRatePaise;
+        const qStatus: ProgressWorkHistoryItem["qualityStatus"] =
+          entry.rejected > 0 && entry.accepted === 0 && entry.rework === 0
+            ? "rejected"
+            : entry.rework > 0
+            ? "rework_pending"
+            : ord.qualityPassed || entry.accepted > 0
+            ? "approved"
+            : "pending_check";
+
+        if (matchesYearMonth(entry.date, yr, mo)) {
+          totalWork += entry.units;
+          totalAccepted += entry.accepted;
+          workHistory.push({
+            id: entry.id,
+            orderId: ord.id,
+            orderCode: ord.code,
+            orderTitle: ord.title,
+            productName,
+            category: ord.categoryLabel,
+            date: entry.date,
+            createdAt: entry.createdAt,
+            loggedQuantity: entry.units,
+            acceptedQuantity: entry.accepted,
+            reworkQuantity: entry.rework,
+            rejectedQuantity: entry.rejected,
+            unitLabel: entry.unitLabel,
+            qualityStatus: qStatus,
+            estimatedEarnings: fromPaise(earnPaise).toFixed(2),
+            payoutApproved: isApproved,
+          });
+
+          const prev = dayBuckets.get(entry.date) ?? {
+            units: 0,
+            accepted: 0,
+            earningsPaise: 0,
+            approvedPaise: 0,
+            tasks: [],
+          };
+          prev.units += entry.units;
+          prev.accepted += entry.accepted;
+          prev.earningsPaise += earnPaise;
+          if (isApproved) prev.approvedPaise += earnPaise;
+          prev.tasks.push({
+            orderId: ord.id,
+            orderCode: ord.code,
+            orderTitle: ord.title,
+            productName,
+            unitsCompleted: entry.units,
+            acceptedQuantity: entry.accepted,
+            unitLabel: entry.unitLabel,
+            earnings: fromPaise(earnPaise).toFixed(2),
+            approved: isApproved,
+          });
+          dayBuckets.set(entry.date, prev);
+        }
+      }
+
+      if (!memItem && !feeItem) continue;
+
+      const sKey = `${ord.id}::${
+        feeItem?.recipientRole === "leader"
+          ? "leader"
+          : feeItem?.recipientRole === "quality_checker"
+          ? "quality_checker"
+          : memItem?.recipientRole === "leader"
+          ? "leader"
+          : "member"
+      }::${mid}`;
+      const storedSettle = settlements[sKey];
+      const effDate = toIstDateStr(
+        storedSettle?.confirmedAt ||
+          storedSettle?.paidAt ||
+          effectiveEntries[0]?.createdAt ||
+          ord.updatedAt ||
+          ord.createdAt
+      );
+      yearsSet.add(Number(effDate.slice(0, 4)));
+
+      if (!matchesYearMonth(effDate, yr, mo)) continue;
+
+      let amtPaise = 0;
+      if (feeItem && (feeItem.recipientRole === "leader" || !memItem)) {
+        amtPaise = toPaise(feeItem.amount);
+        if (feeItem.recipientRole === "quality_checker" && memItem) {
+          amtPaise += toPaise(memItem.total_payable_now ?? memItem.net_payout);
+        }
+      } else if (memItem) {
+        amtPaise = toPaise(memItem.total_payable_now ?? memItem.net_payout);
+      }
+
+      const sStatus =
+        storedSettle?.settlementStatus ??
+        (feeItem?.settlementStatus ?? memItem?.settlementStatus ?? "pending");
+      const txStatus: ProgressPaymentHistoryItem["status"] = !isApproved
+        ? "awaiting_group_approval"
+        : sStatus === "verified_paid"
+        ? "verified_paid"
+        : sStatus === "awaiting_cash_confirm"
+        ? "awaiting_cash_confirm"
+        : "pending";
+
+      if (isApproved) {
+        approvedPaise += amtPaise;
+        if (txStatus === "verified_paid") {
+          verifiedPaise += amtPaise;
+        }
+      } else {
+        unapprovedPaise += amtPaise;
+      }
+
+      paymentHistory.push({
+        id: `pay-${ord.id}-${mid}`,
+        orderId: ord.id,
+        orderCode: ord.code,
+        orderTitle: ord.title,
+        date: effDate,
+        paidAt: storedSettle?.paidAt ?? feeItem?.paidAt ?? memItem?.paidAt ?? null,
+        confirmedAt:
+          storedSettle?.confirmedAt ??
+          feeItem?.confirmedAt ??
+          memItem?.confirmedAt ??
+          null,
+        amount: fromPaise(amtPaise).toFixed(2),
+        paymentMode:
+          storedSettle?.paymentMode ??
+          feeItem?.paymentMode ??
+          memItem?.paymentMode ??
+          "cash",
+        upiId: storedSettle?.upiId ?? feeItem?.upiId ?? memItem?.upiId ?? null,
+        utrReference:
+          storedSettle?.utrReference ??
+          feeItem?.utrReference ??
+          memItem?.utrReference ??
+          null,
+        status: txStatus,
+        payoutApproved: isApproved,
+      });
+    }
+
+    workHistory.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    paymentHistory.sort((a, b) =>
+      (b.confirmedAt || b.paidAt || b.date).localeCompare(
+        a.confirmedAt || a.paidAt || a.date
+      )
+    );
+
+    const pendingPaise = Math.max(0, approvedPaise - verifiedPaise);
+    return {
+      totalWork,
+      totalAccepted,
+      approvedPaise,
+      verifiedPaise,
+      pendingPaise,
+      unapprovedPaise,
+      workHistory,
+      paymentHistory,
+      dayBuckets,
+    };
+  };
+
+  // Pre-collect years across the target member first
+  computeForOneMember(targetId, null, null);
+  const resolvedYear =
+    params.year !== undefined && params.year !== null
+      ? params.year
+      : params.month !== undefined && params.month !== null
+      ? Math.max(...yearsSet)
+      : null;
+  const resolvedMonth =
+    params.month !== undefined && params.month !== null ? params.month : null;
+
+  const targetResult = computeForOneMember(targetId, resolvedYear, resolvedMonth);
+
+  // Build heatmap day sequence
+  let startStr = "";
+  let endStr = "";
+  if (resolvedYear !== null && resolvedMonth !== null) {
+    const daysInMonth = new Date(resolvedYear, resolvedMonth, 0).getDate();
+    startStr = `${resolvedYear}-${String(resolvedMonth).padStart(2, "0")}-01`;
+    endStr = `${resolvedYear}-${String(resolvedMonth).padStart(2, "0")}-${String(
+      daysInMonth
+    ).padStart(2, "0")}`;
+  } else if (resolvedYear !== null) {
+    startStr = `${resolvedYear}-01-01`;
+    endStr = `${resolvedYear}-12-31`;
+  } else {
+    let maxMs = Date.parse(`${toIstDateStr()}T00:00:00Z`);
+    for (const dStr of targetResult.dayBuckets.keys()) {
+      const ms = Date.parse(`${dStr}T00:00:00Z`);
+      if (!Number.isNaN(ms) && ms > maxMs) maxMs = ms;
+    }
+    endStr = new Date(maxMs).toISOString().slice(0, 10);
+    startStr = new Date(maxMs - 364 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+  }
+
+  const maxUnits = Math.max(
+    0,
+    ...Array.from(targetResult.dayBuckets.values()).map((b) => b.units)
+  );
+  const heatmapDays: ProgressHeatmapDay[] = [];
+  let cursorMs = Date.parse(`${startStr}T00:00:00Z`);
+  const endMs = Date.parse(`${endStr}T00:00:00Z`);
+  while (cursorMs <= endMs) {
+    const iso = new Date(cursorMs).toISOString().slice(0, 10);
+    const b = targetResult.dayBuckets.get(iso);
+    if (!b || b.units <= 0) {
+      heatmapDays.push({
+        date: iso,
+        unitsCompleted: 0,
+        acceptedQuantity: 0,
+        earnings: "0.00",
+        approvedEarnings: "0.00",
+        level: 0,
+        tasks: [],
+      });
+    } else {
+      const ratio = maxUnits > 0 ? b.units / maxUnits : 1;
+      const level: 0 | 1 | 2 | 3 | 4 =
+        ratio >= 0.75 ? 4 : ratio >= 0.5 ? 3 : ratio >= 0.25 ? 2 : 1;
+      heatmapDays.push({
+        date: iso,
+        unitsCompleted: b.units,
+        acceptedQuantity: b.accepted,
+        earnings: fromPaise(b.earningsPaise).toFixed(2),
+        approvedEarnings: fromPaise(b.approvedPaise).toFixed(2),
+        level,
+        tasks: b.tasks,
+      });
+    }
+    cursorMs += 24 * 3600 * 1000;
+  }
+
+  const targetMem = allMembers.find((m) => m.id === targetId);
+  const targetProf = profilesMap[targetId];
+  const canonicalRole: "leader" | "member" | "checker" =
+    targetMem?.role === "leader" || targetMem?.role === "checker"
+      ? targetMem.role
+      : targetProf?.canonical_role ??
+        (targetId === "22222222-2222-4222-8222-000000000001"
+          ? "leader"
+          : targetId === "22222222-2222-4222-8222-000000000003"
+          ? "checker"
+          : "member");
+
+  const leaderProf = profilesMap["22222222-2222-4222-8222-000000000001"];
+  const shgName =
+    targetProf?.shg_name ||
+    leaderProf?.shg_name ||
+    "Demo Enterprise Collective A";
+
+  const skillsList = targetProf?.skills?.length
+    ? targetProf.skills
+    : (targetMem?.skills ?? []).map((s) => ({
+        name: s,
+        level: "experienced" as const,
+        score: 85 as const,
+      }));
+
+  const groupMembers: ProgressMemberOption[] =
+    normViewer === "leader"
+      ? allMembers.map((m) => ({
+          memberId: m.id,
+          name: profilesMap[m.id]?.display_name || m.name,
+          role: m.role,
+          photoUrl: profilesMap[m.id]?.photo_url ?? null,
+          skills: m.skills,
+        }))
+      : [];
+
+  let shgOverview: MemberProgressResponse["shgOverview"] = null;
+  if (normViewer === "leader") {
+    let shgWork = 0;
+    let shgAcc = 0;
+    let shgApp = 0;
+    let shgVer = 0;
+    for (const m of allMembers) {
+      const r = computeForOneMember(m.id, resolvedYear, resolvedMonth);
+      shgWork += r.totalWork;
+      shgAcc += r.totalAccepted;
+      shgApp += r.approvedPaise;
+      shgVer += r.verifiedPaise;
+    }
+    shgOverview = {
+      activeMembersCount: allMembers.length,
+      totalWorkCompleted: shgWork,
+      totalAcceptedUnits: shgAcc,
+      totalApprovedEarnings: fromPaise(shgApp).toFixed(2),
+      totalAmountReceived: fromPaise(shgVer).toFixed(2),
+      pendingBalance: fromPaise(Math.max(0, shgApp - shgVer)).toFixed(2),
+    };
+  }
+
+  return {
+    profile: {
+      memberId: targetId,
+      groupId:
+        targetProf?.group_id ||
+        leaderProf?.group_id ||
+        "11111111-1111-4111-8111-000000000001",
+      name:
+        targetProf?.display_name ||
+        targetMem?.name ||
+        (canonicalRole === "leader"
+          ? "Group Coordinator (Demo)"
+          : canonicalRole === "checker"
+          ? "Quality Checker (Demo)"
+          : "SHG Member (Demo)"),
+      role: canonicalRole,
+      shgName,
+      villageArea: targetProf?.village_area || leaderProf?.village_area || "",
+      photoUrl: targetProf?.photo_url ?? null,
+      skills: skillsList,
+      dailyHours: targetProf?.daily_hours ?? 4.5,
+      availableForOrders:
+        targetProf?.available_for_orders ?? targetMem?.isAvailable ?? true,
+      upiId: targetProf?.upi_id ?? null,
+    },
+    summary: {
+      totalWorkCompleted: targetResult.totalWork,
+      totalAcceptedUnits: targetResult.totalAccepted,
+      totalApprovedEarnings: fromPaise(targetResult.approvedPaise).toFixed(2),
+      totalAmountReceived: fromPaise(targetResult.verifiedPaise).toFixed(2),
+      pendingBalance: fromPaise(targetResult.pendingPaise).toFixed(2),
+      unapprovedEstimatedEarnings: fromPaise(targetResult.unapprovedPaise).toFixed(2),
+    },
+    heatmapDays,
+    workHistory: targetResult.workHistory,
+    paymentHistory: targetResult.paymentHistory,
+    availableYears: Array.from(yearsSet).sort((a, b) => b - a),
+    selectedYear: resolvedYear,
+    selectedMonth: resolvedMonth,
+    viewerRole: normViewer,
+    canInspectGroup: normViewer === "leader",
+    groupMembers,
+    shgOverview,
+  };
 }
