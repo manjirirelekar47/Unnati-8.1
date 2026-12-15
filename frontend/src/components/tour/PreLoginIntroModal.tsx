@@ -152,7 +152,7 @@ export function PreLoginIntroModal() {
               <img
                 src={TOUR_WELCOME_HERO_IMAGE}
                 alt={slide.title}
-                className="h-48 w-full object-cover object-top sm:h-56"
+                className="aspect-video w-full object-contain sm:h-56 sm:aspect-auto sm:object-cover sm:object-top"
               />
             </div>
           )}
@@ -194,7 +194,7 @@ export function PreLoginIntroModal() {
                 <img
                   src={TOUR_ROLE_PORTRAIT.leader}
                   alt={chromeCopy.roleLabels.leader}
-                  className="h-20 w-full rounded-lg object-cover object-top"
+                  className="h-20 w-full rounded-lg object-contain"
                 />
                 <span className="mt-1 line-clamp-1 text-[11px] font-bold text-ink-plum">
                   {chromeCopy.roleLabels.leader}
@@ -211,7 +211,7 @@ export function PreLoginIntroModal() {
                 <img
                   src={TOUR_ROLE_PORTRAIT.member}
                   alt={chromeCopy.roleLabels.member}
-                  className="h-20 w-full rounded-lg object-cover object-top"
+                  className="h-20 w-full rounded-lg object-contain"
                 />
                 <span className="mt-1 line-clamp-1 font-mono text-[10px] font-bold text-ink-plum">
                   {copy.inviteFlowMemCode}
@@ -223,7 +223,7 @@ export function PreLoginIntroModal() {
                 <img
                   src={TOUR_ROLE_PORTRAIT.checker}
                   alt={chromeCopy.roleLabels.checker}
-                  className="h-20 w-full rounded-lg object-cover object-top"
+                  className="h-20 w-full rounded-lg object-contain"
                 />
                 <span className="mt-1 line-clamp-1 font-mono text-[10px] font-bold text-ink-plum">
                   {copy.inviteFlowQcCode}

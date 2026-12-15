@@ -47,7 +47,7 @@ export function TourCompanionPill() {
   return (
     <div
       ref={containerRef}
-      className="fixed right-3 bottom-[calc(76px+env(safe-area-inset-bottom))] z-30 md:right-5 md:bottom-5 print:hidden"
+      className="fixed right-3 bottom-[calc(76px+env(safe-area-inset-bottom))] z-30 hidden sm:flex sm:flex-col sm:items-end md:right-5 md:bottom-5 print:hidden"
     >
       {menuOpen && (
         <div

@@ -713,7 +713,7 @@ export default function AllocationPage() {
         role="tablist"
         aria-label="Allocation workspace sections"
         data-testid="allocation-workspace-tablist"
-        className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
+        className="-mx-1 flex flex-nowrap items-center justify-start gap-2 overflow-x-auto px-1 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
       >
         <button
           type="button"
@@ -721,7 +721,7 @@ export default function AllocationPage() {
           aria-selected={workspaceTab === "work_split"}
           data-testid="workspace-tab-work_split"
           onClick={() => setWorkspaceTab("work_split")}
-          className={`flex min-h-11 shrink-0 items-center gap-2 rounded-2xl border px-4 py-2 text-sm font-semibold transition-colors ${
+          className={`flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-2xl border px-4 py-2 text-sm font-semibold transition-colors ${
             workspaceTab === "work_split"
               ? "border-primary bg-primary text-primary-foreground shadow-xs"
               : "border-border bg-card text-foreground hover:bg-muted/60"
@@ -748,7 +748,7 @@ export default function AllocationPage() {
           aria-selected={workspaceTab === "capacity"}
           data-testid="workspace-tab-capacity"
           onClick={() => setWorkspaceTab("capacity")}
-          className={`flex min-h-11 shrink-0 items-center gap-2 rounded-2xl border px-4 py-2 text-sm font-semibold transition-colors ${
+          className={`flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-2xl border px-4 py-2 text-sm font-semibold transition-colors ${
             workspaceTab === "capacity"
               ? "border-primary bg-primary text-primary-foreground shadow-xs"
               : "border-border bg-card text-foreground hover:bg-muted/60"
@@ -775,7 +775,7 @@ export default function AllocationPage() {
           aria-selected={workspaceTab === "stock"}
           data-testid="workspace-tab-stock"
           onClick={() => setWorkspaceTab("stock")}
-          className={`flex min-h-11 shrink-0 items-center gap-2 rounded-2xl border px-4 py-2 text-sm font-semibold transition-colors ${
+          className={`flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-2xl border px-4 py-2 text-sm font-semibold transition-colors ${
             workspaceTab === "stock"
               ? "border-primary bg-primary text-primary-foreground shadow-xs"
               : "border-border bg-card text-foreground hover:bg-muted/60"

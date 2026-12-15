@@ -398,7 +398,7 @@ export default function AnnouncementsPage() {
                 <span className="block text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                   {copy.categoryLabel}
                 </span>
-                <div className="flex flex-wrap gap-2">
+                <div className="-mx-1 flex flex-nowrap items-center justify-start gap-2 overflow-x-auto px-1 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
                   {ANNOUNCEMENT_CATEGORIES.map((cat) => {
                     const selected = category === cat;
                     return (
@@ -408,7 +408,7 @@ export default function AnnouncementsPage() {
                         onClick={() => setCategory(cat)}
                         aria-pressed={selected}
                         data-testid={`announcement-cat-${cat}`}
-                        className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:min-h-10 ${
+                        className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-plum sm:min-h-10 ${
                           selected
                             ? "border-accent-terracotta bg-accent-terracotta text-white"
                             : "border-border-warm bg-canvas-peach/55 text-ink-plum hover:bg-canvas-peach"
@@ -557,7 +557,7 @@ export default function AnnouncementsPage() {
             </p>
           </div>
 
-          <div className="flex flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+          <div className="-mx-1 flex min-w-0 w-full flex-nowrap items-center justify-start gap-1.5 overflow-x-auto px-1 pb-1 sm:mx-0 sm:w-auto sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
             <button
               type="button"
               onClick={() => setFilterCategory("all")}

@@ -754,7 +754,7 @@ export function RoleProfileView() {
 
           {/* Richer Hero Banner Inside Card Top */}
           <div className="relative -mt-5 overflow-hidden rounded-t-3xl border-b border-[#F2E3DA] bg-gradient-to-br from-[#FFF4EC] via-[#FDECE1] to-[#FFF9F5] pt-8 sm:pt-9">
-            <div className="relative z-10 max-w-[70%] space-y-2 px-5 pb-6 sm:max-w-[58%] sm:px-7 sm:pb-7">
+            <div className="relative z-10 w-full space-y-2 px-5 pb-3 sm:max-w-[58%] sm:px-7 sm:pb-7">
               {(profile?.display_name || demoAccountName) && (
                 <span className="inline-flex max-w-full items-center truncate rounded-full border border-[#EEDBD0] bg-[#FFFDFB] px-3 py-1 text-xs font-bold text-ink-plum shadow-2xs">
                   {profile?.display_name || demoAccountName}
@@ -770,15 +770,15 @@ export function RoleProfileView() {
 
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 right-0 w-28 opacity-45 sm:w-64 sm:opacity-100 md:w-72"
+              className="pointer-events-none mx-4 mb-4 aspect-video overflow-hidden rounded-2xl border border-[#F2E3DA]/80 bg-[#FFFDFB]/60 sm:mx-0 sm:mb-0 sm:aspect-auto sm:rounded-none sm:border-0 sm:bg-transparent sm:absolute sm:inset-y-0 sm:right-0 sm:w-64 md:w-72"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={bannerConfig.image}
                 alt={bannerConfig.title}
-                className="h-full w-full object-cover object-right"
+                className="h-full w-full object-contain sm:object-cover sm:object-right"
               />
-              <div className="absolute inset-y-0 left-0 w-12 bg-gradient-to-r from-[#FDECE1]/85 to-transparent sm:w-16" />
+              <div className="hidden sm:block sm:absolute sm:inset-y-0 sm:left-0 sm:w-16 sm:bg-gradient-to-r sm:from-[#FDECE1]/85 sm:to-transparent" />
             </div>
           </div>
 

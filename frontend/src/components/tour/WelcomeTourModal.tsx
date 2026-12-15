@@ -42,7 +42,7 @@ export function WelcomeTourModal() {
           <img
             src={TOUR_WELCOME_HERO_IMAGE}
             alt={copy.welcomeTitle(roleLabel)}
-            className="h-48 w-full object-cover object-top sm:h-56"
+            className="aspect-video w-full object-contain sm:h-56 sm:aspect-auto sm:object-cover sm:object-top"
           />
           <button
             type="button"

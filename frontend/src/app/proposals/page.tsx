@@ -166,29 +166,30 @@ export default function ProposalsPage() {
       <Tabs
         value={filter}
         onValueChange={(v) => setFilter(v as "all" | ProposalStatus)}
+        className="min-w-0"
       >
-        <TabsList className="flex h-auto w-full items-center gap-1 overflow-x-auto rounded-full border border-border-warm bg-surface-ivory p-1 sm:inline-flex sm:w-auto sm:flex-wrap sm:overflow-visible">
+        <TabsList className="-mx-1 flex h-auto w-full flex-nowrap items-center justify-start gap-1 overflow-x-auto rounded-full border border-border-warm bg-surface-ivory px-1 py-1 sm:mx-0 sm:inline-flex sm:w-auto sm:flex-wrap sm:justify-center sm:overflow-visible sm:p-1">
           <TabsTrigger
             value="all"
-            className="min-h-11 shrink-0 rounded-full px-4 text-sm font-medium whitespace-nowrap text-ink-body data-active:bg-accent-terracotta data-active:text-white data-active:shadow-none sm:h-9 sm:min-h-0"
+            className="min-h-11 flex-none shrink-0 rounded-full px-4 text-sm font-medium whitespace-nowrap text-ink-body data-active:bg-accent-terracotta data-active:text-white data-active:shadow-none sm:h-9 sm:min-h-0"
           >
             {copy.tabs.all} ({proposals.length})
           </TabsTrigger>
           <TabsTrigger
             value="pending"
-            className="min-h-11 shrink-0 rounded-full px-4 text-sm font-medium whitespace-nowrap text-ink-body data-active:bg-accent-terracotta data-active:text-white data-active:shadow-none sm:h-9 sm:min-h-0"
+            className="min-h-11 flex-none shrink-0 rounded-full px-4 text-sm font-medium whitespace-nowrap text-ink-body data-active:bg-accent-terracotta data-active:text-white data-active:shadow-none sm:h-9 sm:min-h-0"
           >
             {copy.tabs.pending} ({proposals.filter((p) => p.status === "pending").length})
           </TabsTrigger>
           <TabsTrigger
             value="approved"
-            className="min-h-11 shrink-0 rounded-full px-4 text-sm font-medium whitespace-nowrap text-ink-body data-active:bg-accent-terracotta data-active:text-white data-active:shadow-none sm:h-9 sm:min-h-0"
+            className="min-h-11 flex-none shrink-0 rounded-full px-4 text-sm font-medium whitespace-nowrap text-ink-body data-active:bg-accent-terracotta data-active:text-white data-active:shadow-none sm:h-9 sm:min-h-0"
           >
             {copy.tabs.approved} ({proposals.filter((p) => p.status === "approved").length})
           </TabsTrigger>
           <TabsTrigger
             value="rejected"
-            className="min-h-11 shrink-0 rounded-full px-4 text-sm font-medium whitespace-nowrap text-ink-body data-active:bg-accent-terracotta data-active:text-white data-active:shadow-none sm:h-9 sm:min-h-0"
+            className="min-h-11 flex-none shrink-0 rounded-full px-4 text-sm font-medium whitespace-nowrap text-ink-body data-active:bg-accent-terracotta data-active:text-white data-active:shadow-none sm:h-9 sm:min-h-0"
           >
             {copy.tabs.rejected} ({proposals.filter((p) => p.status === "rejected").length})
           </TabsTrigger>
@@ -253,8 +254,8 @@ export default function ProposalsPage() {
                 className="bg-surface-ivory shadow-none"
               >
                 <CardHeader className="pb-1">
-                  <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+                    <div className="w-full min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                         <span>{localizeCategoryLabel(proposal.categoryLabel, locale)}</span>
                         <span>·</span>
@@ -293,7 +294,7 @@ export default function ProposalsPage() {
                     </div>
                     <Badge
                       variant="outline"
-                      className={`h-auto whitespace-normal ${STATUS_BADGE[proposal.status]}`}
+                      className={`h-auto w-fit shrink-0 whitespace-normal ${STATUS_BADGE[proposal.status]}`}
                     >
                       {copy.statusLabels[proposal.status]}
                     </Badge>
